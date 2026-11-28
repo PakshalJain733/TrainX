@@ -42,11 +42,12 @@ PM2_APP_NAME="ganeshTraining"
 
 log_info "Starting deployment from directory: ${PROJECT_ROOT}"
 
-# If NVM is available on server, ensure it is loaded
+# If NVM is available on server, ensure it is loaded and set to Node 18.20.8
 if [ -s "${HOME}/.nvm/nvm.sh" ]; then
   # shellcheck source=/dev/null
   . "${HOME}/.nvm/nvm.sh"
-  nvm use 18 2>/dev/null || true
+  nvm install 18.20.8 2>/dev/null || true
+  nvm use 18.20.8 2>/dev/null || nvm use 18 2>/dev/null || true
 fi
 
 log_info "Node version: $(node -v)"

@@ -4,7 +4,7 @@
 #
 # Build (run from the repository root):
 #   docker build -t trainx-code-runner ./Backend/docker/compiler
-FROM node:20-bookworm-slim
+FROM node:18-bookworm-slim
 
 # Install compilers / runtimes required by the supported languages.
 RUN apt-get update && apt-get install -y --no-install-recommends \
