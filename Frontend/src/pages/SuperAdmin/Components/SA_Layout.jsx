@@ -6,6 +6,7 @@ import GlobalHeaderSearch from '../../../components/Common/GlobalHeaderSearch';
 import RouteLoadingFallback from "../../../components/Common/RouteLoadingFallback";
 import FullNotificationModal from "../../../components/ui/FullNotificationModal";
 import ChangePasswordModal from '../../../components/ui/ChangePasswordModal';
+import DesktopNotificationToggle from '../../../components/Common/DesktopNotificationToggle';
 import AppTooltip from "../../../components/ui/AppTooltip";
 import "../Styles/SA_Layout.css";
 import { apiFetch, getApiBaseUrl, getAuthToken } from "../../../utils/api";
@@ -248,7 +249,8 @@ function NotificationDropdown({ onClose, onUnreadChange, onOpenViewAll, notifica
             </div>
           </div>
         </div>
-        <div className="notif-header-actions-right">
+        <div className="notif-header-actions-right" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <DesktopNotificationToggle compact />
           <button
             className="notif-mark-read-btn"
             onClick={handleMarkAllRead}

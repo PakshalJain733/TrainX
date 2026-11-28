@@ -93,6 +93,23 @@ export default function AdminAttendance() {
   const [historyRecords, setHistoryRecords] = useState([]);
   const [selectedHistoryDetail, setSelectedHistoryDetail] = useState(null);
 
+  // Student Leave Applications state
+  const [leaveModalOpen, setLeaveModalOpen] = useState(false);
+  const [leaveRequests, setLeaveRequests] = useState([]);
+  const [leaveFilter, setLeaveFilter] = useState("all");
+  const [actionLoadingId, setActionLoadingId] = useState(null);
+
+  const loadLeaveRequests = useCallback(async () => {
+    try {
+      const res = await apiFetch("/attendance/leave-requests");
+      if (res && res.data && Array.isArray(res.data)) {
+        setLeaveRequests(res.data);
+      }
+    } catch (err) {
+      console.warn("Failed to load leave requests from DB:", err);
+    }
+  }, []);
+
   const loadHistoryRecords = useCallback(async () => {
     try {
       const res = await apiFetch("/attendance/history-records");
@@ -106,27 +123,56 @@ export default function AdminAttendance() {
 
   useEffect(() => {
     loadHistoryRecords();
-  }, [loadHistoryRecords]);
+    loadLeaveRequests();
+  }, [loadHistoryRecords, loadLeaveRequests]);
+
+  const handleLeaveStatusUpdate = async (id, newStatus) => {
+    setActionLoadingId(id);
+    try {
+      const res = await apiFetch(`/attendance/leave-requests/${id}/status`, {
+        method: "PUT",
+        body: JSON.stringify({ status: newStatus })
+      });
+      if (res && res.success) {
+        setLeaveRequests(prev => prev.map(l => l.id === id ? { ...l, status: newStatus } : l));
+        await loadLeaveRequests();
+        await fetchStudentsAndAttendance(false);
+        window.dispatchEvent(new Event('attendanceUpdated'));
+        window.dispatchEvent(new Event('portal_attendance_updated'));
+      }
+    } catch (e) {
+      console.error("Failed to update leave request status:", e);
+      alert("Error updating leave status: " + (e.message || "Network error"));
+    } finally {
+      setActionLoadingId(null);
+    }
+  };
+
+  const [rosterLoading, setRosterLoading] = useState(false);
 
   const handleViewHistoryRoster = async (rec) => {
+    setSelectedHistoryDetail(rec);
     if (rec.roster && rec.roster.length > 0) {
-      setSelectedHistoryDetail(rec);
       return;
     }
+    setRosterLoading(true);
     try {
       const res = await apiFetch(`/attendance/session-roster?batch_id=${rec.batchId}&date=${rec.date}`);
       const rosterData = (res && res.data && Array.isArray(res.data)) ? res.data : [];
-      setSelectedHistoryDetail({
-        ...rec,
+      setSelectedHistoryDetail(prev => ({
+        ...(prev || rec),
         roster: rosterData.map(r => ({
           rollNo: r.rollNo,
           name: r.name,
-          status: (r.status || '').toLowerCase() === 'present' ? 'Present' : 'Absent',
+          status: (r.status || '').toLowerCase() === 'present' ? 'Present' : (r.status || '').toLowerCase() === 'excused' ? 'Excused' : 'Absent',
           mode: r.mode || 'Manual'
         }))
-      });
+      }));
     } catch (e) {
-      setSelectedHistoryDetail({ ...rec, roster: [] });
+      console.error("Failed to load session roster:", e);
+      setSelectedHistoryDetail(prev => ({ ...(prev || rec), roster: [] }));
+    } finally {
+      setRosterLoading(false);
     }
   };
 
@@ -140,6 +186,9 @@ export default function AdminAttendance() {
   const [autoRefreshCount, setAutoRefreshCount] = useState(0);
   const canvasRef = useRef(null);
   const isDirtyRef = useRef(false);
+  const manualOverridesRef = useRef({});
+  const lastLoadedBatchRef = useRef(selectedBatchCode);
+  const lastLoadedDateRef = useRef(sessionDate);
 
   // Fetch all strictly active system batches from backend API (filter out inactive batches)
   useEffect(() => {
@@ -198,104 +247,139 @@ export default function AdminAttendance() {
     loadBatches();
   }, []);
 
-  // Update student roster & live attendance records from API when batch or date changes
-  useEffect(() => {
-    isDirtyRef.current = false;
+  // Fetch student roster & live attendance records from API
+  const fetchStudentsAndAttendance = useCallback(async (isPolling = false) => {
+    if (isPolling && (isDirtyRef.current || Object.keys(manualOverridesRef.current).length > 0)) {
+      return; // User has unsaved manual edits, skip overwriting local attendance state during background sync
+    }
+
     const currentBatch = batches.find(b => b.code === selectedBatchCode);
     const batchId = currentBatch ? currentBatch.id : null;
 
-    // Reset current attendance and scan state immediately on date or batch change to prevent cross-date leakage
-    setAttendance({});
-    setQrScannedMap({});
-
-    const fetchStudentsAndAttendance = async (isPolling = false) => {
-      if (isPolling && isDirtyRef.current) {
-        return; // User has unsaved manual edits, skip overwriting local attendance state during background sync
-      }
-
-      let fetchedStudents = [];
-      if (batchId) {
-        try {
-          const res = await apiFetch(`/batches/${batchId}/students`);
-          if (res && res.data && Array.isArray(res.data)) {
-            fetchedStudents = res.data.map((s, idx) => ({
-              id: s.id || s.user_id || `S-${idx + 1}`,
-              userId: s.user_id || s.id,
-              studentId: s.id,
-              rollNo: s.roll_number || s.rollNo || `STU-${String(idx + 1).padStart(2, '0')}`,
-              name: s.name || s.full_name || "Student User",
-              status: false
-            }));
-          }
-        } catch (_) { }
-      }
-
-      // Query database for attendance marked on the selected date or present via live scan
+    let fetchedStudents = [];
+    if (batchId) {
       try {
-        const queryDate = sessionDate || new Date().toISOString().split('T')[0];
-        const attRes = await apiFetch(`/attendance/list?date=${queryDate}&batch=${encodeURIComponent(selectedBatchCode || '')}&batch_id=${batchId || ''}`);
-        const dbList = attRes && attRes.data && Array.isArray(attRes.data) ? attRes.data : [];
+        const res = await apiFetch(`/batches/${batchId}/students`);
+        if (res && res.data && Array.isArray(res.data)) {
+          fetchedStudents = res.data.map((s, idx) => ({
+            id: s.id || s.user_id || `S-${idx + 1}`,
+            userId: s.user_id || s.id,
+            studentId: s.id,
+            rollNo: s.roll_number || s.rollNo || `STU-${String(idx + 1).padStart(2, '0')}`,
+            name: s.name || s.full_name || "Student User",
+            status: false
+          }));
+        }
+      } catch (_) { }
+    }
 
-        // Dynamic union: ensure students who scanned attendance are included even if not pre-seeded in batch roster
-        const studentMap = new Map();
-        fetchedStudents.forEach(s => studentMap.set(String(s.id), s));
+    // Query database for attendance marked on the selected date or present via live scan
+    try {
+      const queryDate = sessionDate || new Date().toISOString().split('T')[0];
+      const attRes = await apiFetch(`/attendance/list?date=${queryDate}&batch=${encodeURIComponent(selectedBatchCode || '')}&batch_id=${batchId || ''}`);
+      const dbList = attRes && attRes.data && Array.isArray(attRes.data) ? attRes.data : [];
 
-        dbList.forEach(d => {
-          const dId = String(d.id || d.student_id || d.user_id || d.studentId || d.userId || '');
-          if (dId && !studentMap.has(dId) && (d.today_status === 'present' || d.is_scanned || String(d.status || '').toLowerCase() === 'present')) {
-            const extraStudent = {
-              id: dId,
-              userId: d.userId || d.user_id || dId,
-              studentId: d.studentId || d.student_id || dId,
-              rollNo: d.roll_number || d.rollNo || `STU-${dId}`,
-              name: d.student_name || d.name || d.studentName || 'Student User',
-              status: true
-            };
-            studentMap.set(dId, extraStudent);
+      // Dynamic union: ensure students who scanned attendance are included even if not pre-seeded in batch roster
+      const studentMap = new Map();
+      fetchedStudents.forEach(s => studentMap.set(String(s.id), s));
+
+      dbList.forEach(d => {
+        const dId = String(d.id || d.student_id || d.user_id || d.studentId || d.userId || '');
+        if (dId && !studentMap.has(dId) && (d.today_status === 'present' || d.is_scanned || String(d.status || '').toLowerCase() === 'present')) {
+          const extraStudent = {
+            id: dId,
+            userId: d.userId || d.user_id || dId,
+            studentId: d.studentId || d.student_id || dId,
+            rollNo: d.roll_number || d.rollNo || `STU-${dId}`,
+            name: d.student_name || d.name || d.studentName || 'Student User',
+            status: true
+          };
+          studentMap.set(dId, extraStudent);
+        }
+      });
+
+      const unifiedStudents = Array.from(studentMap.values());
+      setStudents(unifiedStudents);
+
+      const attendanceMap = {};
+      const scannedMap = {};
+
+      unifiedStudents.forEach((s) => {
+        // Check if student has marked attendance present on DB (by ID, roll number, or student name)
+        const record = dbList.find(d => {
+          const dId = Number(d.id || d.student_id || d.user_id || d.studentId || d.userId);
+          const matchesId = dId && (dId === Number(s.id) || dId === Number(s.userId) || dId === Number(s.studentId));
+          const matchesRoll = d.roll_number && s.rollNo && String(d.roll_number).trim().toLowerCase() === String(s.rollNo).trim().toLowerCase();
+          const matchesName = (d.student_name && s.name && d.student_name.toLowerCase().trim() === s.name.toLowerCase().trim()) ||
+            (d.studentName && s.name && d.studentName.toLowerCase().trim() === s.name.toLowerCase().trim());
+          return matchesId || matchesRoll || matchesName;
+        });
+
+        // Respect explicit saved status in DB (admin changes take precedence over initial scan flag)
+        let isPresentInDb = false;
+        if (record) {
+          const rawToday = (record.today_status !== undefined && record.today_status !== null) ? String(record.today_status).toLowerCase() : null;
+          const rawStatus = (record.status !== undefined && record.status !== null) ? String(record.status).toLowerCase() : null;
+
+          if (rawToday) {
+            isPresentInDb = (rawToday === 'present' || rawToday === 'late');
+          } else if (rawStatus) {
+            isPresentInDb = (rawStatus === 'present' || rawStatus === 'late');
+          } else if (record.is_scanned) {
+            isPresentInDb = true;
           }
-        });
+        }
 
-        const unifiedStudents = Array.from(studentMap.values());
-        setStudents(unifiedStudents);
+        attendanceMap[s.id] = isPresentInDb;
+        if (record && (record.is_scanned || (record.remarks && String(record.remarks).includes('QR')))) {
+          scannedMap[s.id] = true;
+        }
+      });
 
-        const attendanceMap = {};
-        const scannedMap = {};
-
-        unifiedStudents.forEach((s) => {
-          // Check if student has marked attendance present on DB (by ID, roll number, or student name)
-          const record = dbList.find(d => {
-            const dId = Number(d.id || d.student_id || d.user_id || d.studentId || d.userId);
-            const matchesId = dId && (dId === Number(s.id) || dId === Number(s.userId) || dId === Number(s.studentId));
-            const matchesRoll = d.roll_number && s.rollNo && String(d.roll_number).trim().toLowerCase() === String(s.rollNo).trim().toLowerCase();
-            const matchesName = (d.student_name && s.name && d.student_name.toLowerCase().trim() === s.name.toLowerCase().trim()) ||
-              (d.studentName && s.name && d.studentName.toLowerCase().trim() === s.name.toLowerCase().trim());
-            return matchesId || matchesRoll || matchesName;
+      // Set attendance strictly for THIS sessionDate, preserving any user manual toggle overrides
+      setAttendance(prev => {
+        const merged = { ...attendanceMap };
+        if (isDirtyRef.current || Object.keys(manualOverridesRef.current).length > 0) {
+          Object.keys(manualOverridesRef.current).forEach(id => {
+            merged[id] = manualOverridesRef.current[id];
           });
-          const isPresentInDb = record ? (
-            record.today_status === 'present' ||
-            record.is_scanned === true ||
-            String(record.status || '').toLowerCase() === 'present'
-          ) : false;
-          attendanceMap[s.id] = isPresentInDb;
-          if (record && record.is_scanned) scannedMap[s.id] = true;
-        });
+        }
+        return merged;
+      });
+      setQrScannedMap(scannedMap);
+    } catch (_) {
+      setStudents(fetchedStudents);
+      const initialMap = {};
+      fetchedStudents.forEach(s => { initialMap[s.id] = false; });
+      setAttendance(prev => {
+        const merged = { ...initialMap };
+        if (isDirtyRef.current || Object.keys(manualOverridesRef.current).length > 0) {
+          Object.keys(manualOverridesRef.current).forEach(id => {
+            merged[id] = manualOverridesRef.current[id];
+          });
+        }
+        return merged;
+      });
+    }
+    setSaved(false);
+  }, [batches, selectedBatchCode, sessionDate]);
 
-        // Set attendance strictly for THIS sessionDate (no bleed-through from other dates!)
-        setAttendance(attendanceMap);
-        setQrScannedMap(scannedMap);
-      } catch (_) {
-        setStudents(fetchedStudents);
-        const initialMap = {};
-        fetchedStudents.forEach(s => { initialMap[s.id] = false; });
-        setAttendance(initialMap);
-      }
-      setSaved(false);
-    };
+  // Update student roster & live attendance records from API when batch or date changes
+  useEffect(() => {
+    const isNewBatchOrDate = lastLoadedBatchRef.current !== selectedBatchCode || lastLoadedDateRef.current !== sessionDate;
+    if (isNewBatchOrDate) {
+      isDirtyRef.current = false;
+      manualOverridesRef.current = {};
+      lastLoadedBatchRef.current = selectedBatchCode;
+      lastLoadedDateRef.current = sessionDate;
+      setAttendance({});
+      setQrScannedMap({});
+    }
 
     fetchStudentsAndAttendance(false);
     const interval = setInterval(() => fetchStudentsAndAttendance(true), 3000); // 3 sec live sync poll
     return () => clearInterval(interval);
-  }, [selectedBatchCode, batches, sessionDate]);
+  }, [fetchStudentsAndAttendance, selectedBatchCode, sessionDate]);
 
   // Real-time QR Scan listener (window event & storage sync)
   const handleQrScanCheckIn = useCallback((scannedStudentName, studentId) => {
@@ -418,14 +502,21 @@ export default function AdminAttendance() {
 
   const toggle = (id) => {
     isDirtyRef.current = true;
-    setAttendance((prev) => ({ ...prev, [id]: !prev[id] }));
+    setAttendance((prev) => {
+      const nextVal = !prev[id];
+      manualOverridesRef.current[id] = nextVal;
+      return { ...prev, [id]: nextVal };
+    });
     setSaved(false);
   };
 
   const markAll = (val) => {
     isDirtyRef.current = true;
     const all = {};
-    students.forEach(s => { all[s.id] = val; });
+    students.forEach(s => {
+      all[s.id] = val;
+      manualOverridesRef.current[s.id] = val;
+    });
     setAttendance(all);
     setSaved(false);
   };
@@ -440,6 +531,15 @@ export default function AdminAttendance() {
     if (rosterFilter === "qr_scanned") return Boolean(qrScannedMap[s.id]);
     if (rosterFilter === "present") return Boolean(attendance[s.id]);
     if (rosterFilter === "absent") return !attendance[s.id];
+    return true;
+  });
+
+  const pendingLeavesCount = leaveRequests.filter(l => String(l.status).toLowerCase() === 'pending').length;
+  const filteredLeaves = leaveRequests.filter(l => {
+    const st = String(l.status).toLowerCase();
+    if (leaveFilter === "pending") return st === 'pending';
+    if (leaveFilter === "approved") return st.includes('approved');
+    if (leaveFilter === "rejected") return st.includes('reject');
     return true;
   });
 
@@ -463,9 +563,47 @@ export default function AdminAttendance() {
       });
 
       if (res && res.success) {
+        isDirtyRef.current = false;
+        manualOverridesRef.current = {};
         setSaved(true);
         setTimeout(() => setSaved(false), 4000);
-        loadHistoryRecords();
+
+        // 1. Immediately refresh the roster from DB so changed attendance is directly rendered
+        await fetchStudentsAndAttendance(false);
+
+        // 2. Refresh history records list
+        await loadHistoryRecords();
+
+        // 3. If History modal detail is currently open for this session, refresh its roster dynamically
+        if (selectedHistoryDetail) {
+          try {
+            const hRes = await apiFetch(`/attendance/session-roster?batch_id=${selectedHistoryDetail.batchId}&date=${selectedHistoryDetail.date}`);
+            if (hRes && hRes.data && Array.isArray(hRes.data)) {
+              const freshRoster = hRes.data.map(r => ({
+                rollNo: r.rollNo,
+                name: r.name,
+                status: (r.status || '').toLowerCase() === 'present' ? 'Present' : 'Absent',
+                mode: r.mode || 'Manual'
+              }));
+              const freshPresent = freshRoster.filter(r => r.status === 'Present').length;
+              const freshTotal = freshRoster.length;
+              const freshRate = freshTotal ? Math.round((freshPresent / freshTotal) * 100) : 0;
+              setSelectedHistoryDetail(prev => ({
+                ...prev,
+                present: freshPresent,
+                total: freshTotal,
+                rate: freshRate,
+                roster: freshRoster
+              }));
+            }
+          } catch (_) {}
+        }
+
+        // 4. Broadcast instant sync to students and other dashboards
+        localStorage.setItem("admin_live_qr_scans", JSON.stringify([{ timestamp: Date.now() }]));
+        localStorage.setItem("student_attendance_last_sync", String(Date.now()));
+        window.dispatchEvent(new Event('attendanceUpdated'));
+        window.dispatchEvent(new Event('portal_attendance_updated'));
       } else {
         alert(res?.message || "Failed to save attendance");
       }
@@ -628,22 +766,52 @@ export default function AdminAttendance() {
                         </tr>
                       </thead>
                       <tbody>
-                        {selectedHistoryDetail.roster.map((s, idx) => (
-                          <tr key={idx}>
-                            <td className="att-roll">{s.rollNo}</td>
-                            <td className="att-name">{s.name}</td>
-                            <td>
-                              <span className={`att-status-pill ${s.status === "Present" ? "att-pill-present" : "att-pill-absent"}`}>
-                                {s.status}
-                              </span>
-                            </td>
-                            <td>
-                              <span style={{ fontSize: "11px", fontWeight: "600", padding: "2px 8px", borderRadius: "12px", background: s.mode === "QR Scan" ? "#eff6ff" : "#f1f5f9", color: s.mode === "QR Scan" ? "#1d4ed8" : "#475569", border: s.mode === "QR Scan" ? "1px solid #bfdbfe" : "1px solid #cbd5e1" }}>
-                                {s.mode}
-                              </span>
+                        {rosterLoading ? (
+                          <tr>
+                            <td colSpan="4" style={{ textAlign: "center", padding: "28px 16px", color: "#64748b" }}>
+                              <div style={{ display: "inline-flex", alignItems: "center", gap: "8px", fontSize: "13px", fontWeight: "600" }}>
+                                <RefreshCw size={16} className="animate-spin" />
+                                <span>Loading student roster from database...</span>
+                              </div>
                             </td>
                           </tr>
-                        ))}
+                        ) : (!selectedHistoryDetail.roster || selectedHistoryDetail.roster.length === 0) ? (
+                          <tr>
+                            <td colSpan="4" style={{ textAlign: "center", padding: "28px 16px", color: "#64748b", fontSize: "13px" }}>
+                              No student attendance records found for this session.
+                            </td>
+                          </tr>
+                        ) : (
+                          selectedHistoryDetail.roster.map((s, idx) => (
+                            <tr key={idx}>
+                              <td className="att-roll">{s.rollNo}</td>
+                              <td className="att-name">{s.name}</td>
+                              <td>
+                                <span className={`att-status-pill ${s.status === "Present" ? "att-pill-present" : s.status === "Excused" ? "att-pill-excused" : "att-pill-absent"}`}>
+                                  {s.status}
+                                </span>
+                              </td>
+                              <td>
+                                <span style={{
+                                  fontSize: "11px",
+                                  fontWeight: "600",
+                                  padding: "3px 10px",
+                                  borderRadius: "12px",
+                                  background: s.mode === "QR Scan" ? "#eff6ff" : s.mode === "Excused" ? "#fef3c7" : "#f1f5f9",
+                                  color: s.mode === "QR Scan" ? "#1d4ed8" : s.mode === "Excused" ? "#b45309" : "#475569",
+                                  border: s.mode === "QR Scan" ? "1px solid #bfdbfe" : s.mode === "Excused" ? "1px solid #fde68a" : "1px solid #cbd5e1",
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  gap: "5px"
+                                }}>
+                                  {s.mode === "QR Scan" && <QrCode size={12} />}
+                                  {s.mode === "Manual" && <ShieldCheck size={12} />}
+                                  {s.mode}
+                                </span>
+                              </td>
+                            </tr>
+                          ))
+                        )}
                       </tbody>
                     </table>
                   </div>
@@ -723,6 +891,187 @@ export default function AdminAttendance() {
                   Close History
                 </button>
               </div>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* Student Applied Leaves Modal Portal */}
+      {leaveModalOpen && createPortal(
+        <div className="admin-qr-modal-backdrop" onClick={() => setLeaveModalOpen(false)}>
+          <div className="admin-qr-modal-box" style={{ maxWidth: "900px", width: "95%" }} onClick={e => e.stopPropagation()}>
+            <div className="admin-qr-modal-header">
+              <div className="admin-qr-modal-title-box">
+                <div className="admin-qr-icon-badge" style={{ background: "#eff6ff", color: "#2563eb" }}>
+                  <FileText size={22} />
+                </div>
+                <div>
+                  <h3 className="admin-qr-modal-title">Student Leave Applications</h3>
+                  <p className="admin-qr-modal-subtitle">Review student absence submissions, proof attachments & mentor verification status</p>
+                </div>
+              </div>
+              <button className="admin-qr-close-btn" onClick={() => setLeaveModalOpen(false)}>
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="admin-qr-modal-body" style={{ padding: "20px" }}>
+              {/* Filter Tabs */}
+              <div style={{ display: "flex", gap: "8px", marginBottom: "16px", flexWrap: "wrap" }}>
+                {[
+                  { id: "all", label: `All Requests (${leaveRequests.length})` },
+                  { id: "pending", label: `Pending Review (${leaveRequests.filter(l => String(l.status).toLowerCase() === 'pending').length})` },
+                  { id: "approved", label: `Approved (${leaveRequests.filter(l => String(l.status).toLowerCase().includes('approved')).length})` },
+                  { id: "rejected", label: `Rejected (${leaveRequests.filter(l => String(l.status).toLowerCase().includes('reject')).length})` },
+                ].map(tab => (
+                  <button
+                    key={tab.id}
+                    onClick={() => setLeaveFilter(tab.id)}
+                    style={{
+                      padding: "6px 14px",
+                      borderRadius: "20px",
+                      fontSize: "12.5px",
+                      fontWeight: "600",
+                      border: leaveFilter === tab.id ? "1px solid #4f46e5" : "1px solid #e2e8f0",
+                      background: leaveFilter === tab.id ? "#eef2ff" : "#ffffff",
+                      color: leaveFilter === tab.id ? "#4f46e5" : "#64748b",
+                      cursor: "pointer",
+                      transition: "all 0.15s ease"
+                    }}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+
+              {/* Leave Requests Table */}
+              <div style={{ maxHeight: "380px", overflowY: "auto", border: "1px solid #e2e8f0", borderRadius: "10px" }}>
+                <table className="att-table">
+                  <thead>
+                    <tr>
+                      <th>Student</th>
+                      <th>Category & Dates</th>
+                      <th>Reason & Proof</th>
+                      <th>Assigned Mentor</th>
+                      <th>Status</th>
+                      <th>Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredLeaves.length === 0 ? (
+                      <tr>
+                        <td colSpan="6" className="admin-table-empty-cell" style={{ textAlign: "center", padding: "36px 16px" }}>
+                          <FileText size={32} style={{ color: "#94a3b8", margin: "0 auto 8px", display: "block" }} />
+                          <p style={{ margin: 0, fontSize: "14px", fontWeight: "600", color: "#64748b" }}>No student leave applications matching this filter.</p>
+                        </td>
+                      </tr>
+                    ) : (
+                      filteredLeaves.map((leave) => {
+                        const isPending = String(leave.status).toLowerCase() === 'pending';
+                        const isApproved = String(leave.status).toLowerCase().includes('approved');
+                        const isRejected = String(leave.status).toLowerCase().includes('reject');
+
+                        return (
+                          <tr key={leave.id}>
+                            <td>
+                              <div className="flex-col">
+                                <span style={{ fontWeight: "700", color: "#0f172a", fontSize: "13px" }}>{leave.studentName}</span>
+                                <span style={{ fontSize: "11px", color: "#64748b" }}>{leave.rollNo} · {leave.batch}</span>
+                              </div>
+                            </td>
+                            <td>
+                              <div className="flex-col">
+                                <span style={{ fontWeight: "600", color: "#1e293b", fontSize: "12.5px" }}>{leave.category}</span>
+                                <span style={{ fontSize: "11px", color: "#64748b" }}>
+                                  📅 {leave.startDate} {leave.endDate && leave.endDate !== leave.startDate ? `to ${leave.endDate}` : ''} ({leave.days}d)
+                                </span>
+                              </div>
+                            </td>
+                            <td>
+                              <div className="flex-col" style={{ maxWidth: "200px" }}>
+                                <span style={{ fontSize: "12px", color: "#334155", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={leave.reason}>
+                                  {leave.reason || "No reason specified"}
+                                </span>
+                                {leave.attachment && (
+                                  <span style={{ fontSize: "11px", color: "#2563eb", fontWeight: "600", display: "inline-flex", alignItems: "center", gap: "3px", marginTop: "2px" }}>
+                                    📎 {leave.attachment}
+                                  </span>
+                                )}
+                              </div>
+                            </td>
+                            <td>
+                              <span style={{ fontSize: "12px", color: "#475569", fontWeight: "500" }}>
+                                {leave.mentorName || "Assigned Mentor"}
+                              </span>
+                            </td>
+                            <td>
+                              <span style={{
+                                padding: "3px 10px",
+                                borderRadius: "12px",
+                                fontSize: "11.5px",
+                                fontWeight: "700",
+                                background: isApproved ? "#ecfdf5" : isRejected ? "#fef2f2" : "#fffbeb",
+                                color: isApproved ? "#059669" : isRejected ? "#dc2626" : "#d97706",
+                                border: `1px solid ${isApproved ? "#a7f3d0" : isRejected ? "#fecaca" : "#fde68a"}`
+                              }}>
+                                {leave.status}
+                              </span>
+                            </td>
+                            <td>
+                              <div style={{ display: "flex", gap: "6px" }}>
+                                <button
+                                  onClick={() => handleLeaveStatusUpdate(leave.id, "Approved")}
+                                  disabled={actionLoadingId === leave.id || isApproved}
+                                  style={{
+                                    padding: "4px 10px",
+                                    borderRadius: "6px",
+                                    fontSize: "11.5px",
+                                    fontWeight: "600",
+                                    background: isApproved ? "#f1f5f9" : "#16a34a",
+                                    color: isApproved ? "#94a3b8" : "#ffffff",
+                                    border: "none",
+                                    cursor: isApproved ? "default" : "pointer"
+                                  }}
+                                  title="Approve student leave & excuse attendance"
+                                >
+                                  Approve
+                                </button>
+                                <button
+                                  onClick={() => handleLeaveStatusUpdate(leave.id, "Rejected")}
+                                  disabled={actionLoadingId === leave.id || isRejected}
+                                  style={{
+                                    padding: "4px 10px",
+                                    borderRadius: "6px",
+                                    fontSize: "11.5px",
+                                    fontWeight: "600",
+                                    background: isRejected ? "#f1f5f9" : "#ef4444",
+                                    color: isRejected ? "#94a3b8" : "#ffffff",
+                                    border: "none",
+                                    cursor: isRejected ? "default" : "pointer"
+                                  }}
+                                  title="Reject student leave"
+                                >
+                                  Reject
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div className="admin-qr-modal-footer">
+              <span className="admin-qr-verified-text">
+                <ShieldCheck size={14} className="admin-qr-verified-icon" /> Mentor & Admin Verified
+              </span>
+              <button className="admin-qr-done-btn" onClick={() => setLeaveModalOpen(false)}>
+                Close
+              </button>
             </div>
           </div>
         </div>,
@@ -811,7 +1160,7 @@ export default function AdminAttendance() {
               <input
                 type="number"
                 min={1}
-                max={100}
+                max={50}
                 className="qr-config-input qr-config-input--times"
                 placeholder="Times"
                 value={maxRefreshCycles}
@@ -822,11 +1171,39 @@ export default function AdminAttendance() {
 
           <button className="admin-create-qr-btn" onClick={openQrModal}>
             <QrCode size={18} />
-            Create Session QR
+            Create QR
           </button>
           <button className="admin-history-btn" onClick={() => setHistoryModalOpen(true)}>
             <History size={17} />
             Previous Attendance
+          </button>
+          <button
+            className="admin-history-btn"
+            onClick={() => { setLeaveModalOpen(true); loadLeaveRequests(); }}
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "6px",
+              background: pendingLeavesCount > 0 ? "#fffbeb" : "#ffffff",
+              borderColor: pendingLeavesCount > 0 ? "#fde68a" : "#cbd5e1",
+              color: pendingLeavesCount > 0 ? "#b45309" : "#334155"
+            }}
+          >
+            <FileText size={17} color={pendingLeavesCount > 0 ? "#d97706" : "#4f46e5"} />
+            <span>Applied Leaves</span>
+            {pendingLeavesCount > 0 && (
+              <span style={{
+                background: "#f59e0b",
+                color: "#ffffff",
+                fontSize: "11px",
+                fontWeight: "700",
+                padding: "2px 7px",
+                borderRadius: "12px",
+                marginLeft: "2px"
+              }}>
+                {pendingLeavesCount}
+              </span>
+            )}
           </button>
         </div>
       </div>

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { CalendarCheck, Users, Save, CheckCircle2, AlertTriangle, RefreshCw, ShieldCheck, Lock, Info } from "lucide-react";
+import { createPortal } from 'react-dom';
+import { CalendarCheck, Users, Save, CheckCircle2, AlertTriangle, RefreshCw, ShieldCheck, Lock, Info, FileText, Check, X, Clock, Calendar, Paperclip, ExternalLink } from "lucide-react";
 import { apiFetch } from '../../../utils/api';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '../../../components/ui/Card';
 import { Button } from '../../../components/ui/Button';
@@ -18,6 +19,54 @@ export default function Attendance() {
   const [roster, setRoster] = useState([]);
   const [saving, setSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
+
+  // Student Leave Requests State
+  const [leaveModalOpen, setLeaveModalOpen] = useState(false);
+  const [mentorLeaves, setMentorLeaves] = useState([]);
+  const [loadingLeaves, setLoadingLeaves] = useState(false);
+  const [leaveFilter, setLeaveFilter] = useState('all'); // 'all' | 'pending' | 'approved' | 'rejected'
+  const [actionId, setActionId] = useState(null);
+
+  // Fetch leave requests for mentor's students
+  const loadMentorLeaves = useCallback(async () => {
+    setLoadingLeaves(true);
+    try {
+      const res = await apiFetch('/attendance/leave-requests');
+      if (res && res.data && Array.isArray(res.data)) {
+        setMentorLeaves(res.data);
+      }
+    } catch (err) {
+      console.warn("Failed to load mentor leave requests:", err);
+    } finally {
+      setLoadingLeaves(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadMentorLeaves();
+  }, [loadMentorLeaves]);
+
+  // Handle Mentor Accept / Reject
+  const handleLeaveAction = async (leaveId, newStatus) => {
+    setActionId(leaveId);
+    try {
+      const res = await apiFetch(`/attendance/leave-requests/${leaveId}/status`, {
+        method: 'PUT',
+        body: JSON.stringify({ status: newStatus })
+      });
+      if (res && res.success) {
+        setMentorLeaves(prev => prev.map(l => l.id === leaveId ? { ...l, status: newStatus } : l));
+        // Refresh batches/roster if current session date matches excused leave
+        loadBatchesForDate(sessionDate);
+      } else {
+        alert(res?.message || `Failed to update leave to ${newStatus}`);
+      }
+    } catch (err) {
+      alert(err.message || `Error updating leave to ${newStatus}`);
+    } finally {
+      setActionId(null);
+    }
+  };
 
   // Fetch batches and attendance status for the selected date
   const loadBatchesForDate = useCallback(async (targetDate) => {
@@ -123,9 +172,208 @@ export default function Attendance() {
 
   const presentCount = roster.filter(r => r.marked === 'Present').length;
   const absentCount = roster.filter(r => r.marked === 'Absent').length;
+  const pendingLeavesCount = mentorLeaves.filter(l => String(l.status || '').toLowerCase() === 'pending').length;
+
+  const filteredLeaves = mentorLeaves.filter(l => {
+    if (leaveFilter === 'pending') return String(l.status || '').toLowerCase() === 'pending';
+    if (leaveFilter === 'approved') return String(l.status || '').toLowerCase().includes('approved');
+    if (leaveFilter === 'rejected') return String(l.status || '').toLowerCase().includes('reject');
+    return true;
+  });
 
   return (
     <div className="mentor-attendance-container">
+      {/* Mentor Student Leave Requests Modal Portal */}
+      {leaveModalOpen && createPortal(
+        <div className="mentor-leave-modal-backdrop" onClick={() => setLeaveModalOpen(false)}>
+          <div className="mentor-leave-modal-box" onClick={e => e.stopPropagation()}>
+            <div className="mentor-leave-modal-header">
+              <div className="mentor-leave-modal-title-box">
+                <div className="mentor-leave-icon-badge">
+                  <FileText size={22} />
+                </div>
+                <div>
+                  <h3 className="mentor-leave-modal-title">Student Leave Applications</h3>
+                  <p className="mentor-leave-modal-subtitle">Review, accept or reject student absence requests & excuse attendance</p>
+                </div>
+              </div>
+              <button className="mentor-leave-close-btn" onClick={() => setLeaveModalOpen(false)}>
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="mentor-leave-modal-body">
+              {/* Filter Tabs */}
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', borderBottom: '1px solid #f1f5f9', paddingBottom: '12px' }}>
+                {[
+                  { id: 'all', label: 'All Requests', count: mentorLeaves.length },
+                  { id: 'pending', label: 'Pending Review', count: pendingLeavesCount },
+                  { id: 'approved', label: 'Approved / Accepted', count: mentorLeaves.filter(l => String(l.status || '').toLowerCase().includes('approved')).length },
+                  { id: 'rejected', label: 'Rejected', count: mentorLeaves.filter(l => String(l.status || '').toLowerCase().includes('reject')).length }
+                ].map(tab => (
+                  <button
+                    key={tab.id}
+                    onClick={() => setLeaveFilter(tab.id)}
+                    style={{
+                      padding: '6px 14px',
+                      borderRadius: '8px',
+                      fontSize: '12.5px',
+                      fontWeight: 600,
+                      border: 'none',
+                      cursor: 'pointer',
+                      transition: 'all 0.15s ease',
+                      backgroundColor: leaveFilter === tab.id ? '#4f46e5' : '#f1f5f9',
+                      color: leaveFilter === tab.id ? '#ffffff' : '#64748b'
+                    }}
+                  >
+                    {tab.label} ({tab.count})
+                  </button>
+                ))}
+              </div>
+
+              {/* Leave List Table */}
+              <div style={{ overflowX: 'auto', maxHeight: '52vh', overflowY: 'auto' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
+                  <thead style={{ backgroundColor: '#f8fafc', fontSize: '12px', textTransform: 'uppercase', color: '#64748b', position: 'sticky', top: 0, zIndex: 2 }}>
+                    <tr>
+                      <th style={{ padding: '12px 16px', fontWeight: 600 }}>Student</th>
+                      <th style={{ padding: '12px 16px', fontWeight: 600 }}>Duration & Category</th>
+                      <th style={{ padding: '12px 16px', fontWeight: 600 }}>Reason / Proof</th>
+                      <th style={{ padding: '12px 16px', fontWeight: 600 }}>Status</th>
+                      <th style={{ padding: '12px 16px', fontWeight: 600, textAlign: 'right' }}>Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredLeaves.length === 0 ? (
+                      <tr>
+                        <td colSpan="5" style={{ textAlign: 'center', padding: '40px 16px', color: '#94a3b8' }}>
+                          <FileText size={32} style={{ margin: '0 auto 8px', opacity: 0.6 }} />
+                          <p style={{ margin: 0, fontSize: '14px', fontWeight: 600, color: '#64748b' }}>
+                            {loadingLeaves ? "Loading leave applications..." : "No student leave requests found for this filter."}
+                          </p>
+                        </td>
+                      </tr>
+                    ) : (
+                      filteredLeaves.map((leave) => {
+                        const isPending = String(leave.status).toLowerCase() === 'pending';
+                        const isApproved = String(leave.status).toLowerCase().includes('approved');
+                        const isRejected = String(leave.status).toLowerCase().includes('reject');
+
+                        return (
+                          <tr key={leave.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                            <td style={{ padding: '12px 16px' }}>
+                              <div style={{ display: 'flex', flexDirection: 'column' }}>
+                                <span style={{ fontWeight: 700, color: '#0f172a', fontSize: '13.5px' }}>{leave.studentName}</span>
+                                <span style={{ fontSize: '11.5px', color: '#64748b' }}>{leave.rollNo} · {leave.batch}</span>
+                              </div>
+                            </td>
+                            <td style={{ padding: '12px 16px' }}>
+                              <div style={{ display: 'flex', flexDirection: 'column' }}>
+                                <span style={{ fontWeight: 600, color: '#334155', fontSize: '12.5px' }}>{leave.category}</span>
+                                <span style={{ fontSize: '11px', color: '#64748b', display: 'inline-flex', alignItems: 'center', gap: '4px', marginTop: '2px' }}>
+                                  <Calendar size={12} color="#6366f1" />
+                                  {leave.startDate} {leave.endDate && leave.endDate !== leave.startDate ? `to ${leave.endDate}` : ''} ({leave.days}d)
+                                </span>
+                              </div>
+                            </td>
+                            <td style={{ padding: '12px 16px' }}>
+                              <div style={{ display: 'flex', flexDirection: 'column', maxWidth: '240px' }}>
+                                <span style={{ fontSize: '12.5px', color: '#334155' }}>
+                                  {leave.reason || "No explanation provided"}
+                                </span>
+                                {leave.attachment && (
+                                  <span style={{ fontSize: '11px', color: '#2563eb', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '3px', marginTop: '3px' }}>
+                                    <Paperclip size={12} /> {leave.attachment}
+                                  </span>
+                                )}
+                              </div>
+                            </td>
+                            <td style={{ padding: '12px 16px' }}>
+                              <span style={{
+                                display: 'inline-block',
+                                padding: '3px 10px',
+                                borderRadius: '12px',
+                                fontSize: '11.5px',
+                                fontWeight: 700,
+                                background: isApproved ? '#ecfdf5' : isRejected ? '#fef2f2' : '#fffbeb',
+                                color: isApproved ? '#059669' : isRejected ? '#dc2626' : '#d97706',
+                                border: `1px solid ${isApproved ? '#a7f3d0' : isRejected ? '#fecaca' : '#fde68a'}`
+                              }}>
+                                {leave.status}
+                              </span>
+                            </td>
+                            <td style={{ padding: '12px 16px', textAlign: 'right' }}>
+                              <div style={{ display: 'inline-flex', gap: '6px' }}>
+                                <button
+                                  type="button"
+                                  onClick={() => handleLeaveAction(leave.id, "Approved")}
+                                  disabled={actionId === leave.id || isApproved}
+                                  style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '4px',
+                                    padding: '5px 12px',
+                                    borderRadius: '6px',
+                                    fontSize: '12px',
+                                    fontWeight: 600,
+                                    background: isApproved ? '#f1f5f9' : '#16a34a',
+                                    color: isApproved ? '#94a3b8' : '#ffffff',
+                                    border: 'none',
+                                    cursor: isApproved ? 'default' : 'pointer',
+                                    transition: 'all 0.15s ease'
+                                  }}
+                                  title="Accept & approve student leave (excuses attendance)"
+                                >
+                                  {actionId === leave.id ? <RefreshCw size={13} style={{ animation: 'spin 1s linear infinite' }} /> : <Check size={13} />}
+                                  {isApproved ? 'Accepted' : 'Accept'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleLeaveAction(leave.id, "Rejected")}
+                                  disabled={actionId === leave.id || isRejected}
+                                  style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '4px',
+                                    padding: '5px 12px',
+                                    borderRadius: '6px',
+                                    fontSize: '12px',
+                                    fontWeight: 600,
+                                    background: isRejected ? '#f1f5f9' : '#ef4444',
+                                    color: isRejected ? '#94a3b8' : '#ffffff',
+                                    border: 'none',
+                                    cursor: isRejected ? 'default' : 'pointer',
+                                    transition: 'all 0.15s ease'
+                                  }}
+                                  title="Reject student leave request"
+                                >
+                                  {actionId === leave.id ? <RefreshCw size={13} style={{ animation: 'spin 1s linear infinite' }} /> : <X size={13} />}
+                                  {isRejected ? 'Rejected' : 'Reject'}
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div className="mentor-leave-modal-footer">
+              <span style={{ fontSize: '12px', color: '#15803d', display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 600 }}>
+                <ShieldCheck size={15} color="#16a34a" /> Verified Mentor Portal · Approvals Automatically Excuse Attendance
+              </span>
+              <Button variant="outline" size="sm" onClick={() => setLeaveModalOpen(false)}>
+                Close
+              </Button>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
+
       {/* Inline Mentor Attendance Page Header */}
       <div className="mentor-attendance-page-header">
         <div>
@@ -136,6 +384,33 @@ export default function Attendance() {
           <p className="mentor-attendance-page-subtitle">
             Record daily live session attendance and monitor student presence
           </p>
+        </div>
+        <div className="mentor-header-actions">
+          <Button
+            variant="outline"
+            onClick={() => { setLeaveModalOpen(true); loadMentorLeaves(); }}
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "8px",
+              backgroundColor: pendingLeavesCount > 0 ? "#fffbeb" : "#ffffff",
+              borderColor: pendingLeavesCount > 0 ? "#fde68a" : "#cbd5e1",
+              color: pendingLeavesCount > 0 ? "#b45309" : "#334155",
+              fontWeight: 600,
+              fontSize: "13.5px",
+              padding: "8px 16px",
+              borderRadius: "8px",
+              boxShadow: "0 1px 2px rgba(0,0,0,0.05)"
+            }}
+          >
+            <FileText size={17} color={pendingLeavesCount > 0 ? "#d97706" : "#4f46e5"} />
+            <span>Student Leaves</span>
+            {pendingLeavesCount > 0 && (
+              <span className="mentor-leave-badge-count">
+                {pendingLeavesCount} Pending
+              </span>
+            )}
+          </Button>
         </div>
       </div>
 

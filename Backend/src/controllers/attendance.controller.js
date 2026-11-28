@@ -339,7 +339,14 @@ export const markSelfAttendanceByCode = async (req, res, next) => {
           await query(
             `INSERT INTO attendance (college_id, batch_id, user_id, session_id, session_date, status, marked_by, remarks)
              VALUES (?, ?, ?, ?, ?, ?, ?, 'Admin Roster Save')
-             ON DUPLICATE KEY UPDATE session_id = VALUES(session_id), status = VALUES(status), marked_by = VALUES(marked_by), remarks = VALUES(remarks)`,
+             ON DUPLICATE KEY UPDATE 
+               session_id = VALUES(session_id), 
+               status = VALUES(status), 
+               marked_by = VALUES(marked_by), 
+               remarks = CASE 
+                 WHEN attendance.remarks LIKE '%QR%' OR attendance.remarks LIKE '%Scan%' THEN attendance.remarks 
+                 ELSE VALUES(remarks) 
+               END`,
             [validCollegeId, tBatchId, targetUserId, sessionObj?.id || null, targetDate, statusVal, userId]
           );
           await getStudentAttendanceSummaryService(targetUserId);
@@ -612,14 +619,18 @@ export const getLeaveRequests = async (req, res, next) => {
                 COALESCE(s.roll_number, 'N/A') as roll_number, 
                 COALESCE(s.roll_number, 'N/A') as rollNo, 
                 s.department,
-                COALESCE(b.name, 'All Batches') as batch
+                COALESCE(b.name, 'All Batches') as batch,
+                COALESCE(m.name, 'Assigned Mentor') as mentor_name
          FROM leave_requests l
          LEFT JOIN users u ON l.user_id = u.id
          LEFT JOIN students s ON s.user_id = u.id
          LEFT JOIN batches b ON s.batch_id = b.id
-         WHERE ${isStudent ? 'l.user_id = ?' : '(l.college_id = ? OR l.college_id IS NULL)'}
+         LEFT JOIN mentor_student_assignments msa ON msa.student_id = l.user_id
+         LEFT JOIN users m ON msa.mentor_id = m.id
+         WHERE ${isStudent ? 'l.user_id = ?' : (req.user?.role === 'mentor' ? '(msa.mentor_id = ? OR l.college_id = ?)' : '(l.college_id = ? OR l.college_id IS NULL)')}
+         GROUP BY l.id
          ORDER BY l.id DESC`;
-      const params = isStudent ? [callerId] : [collegeId];
+      const params = isStudent ? [callerId] : (req.user?.role === 'mentor' ? [callerId, collegeId] : [collegeId]);
       leaves = await query(sql, params);
     } catch (e) {
       console.warn('[DB getLeaveRequests fallback]', e.message);
@@ -630,10 +641,15 @@ export const getLeaveRequests = async (req, res, next) => {
       studentName: r.studentName || r.student_name || 'Student',
       rollNo: r.rollNo || r.roll_number || 'N/A',
       batch: r.batch || 'All Batches',
+      mentorName: r.mentor_name || 'Assigned Mentor',
       requestType: r.category || r.title || 'General Leave',
       category: r.category || r.title || 'General Leave',
-      reason: r.reason || r.remarks || '',
+      reason: r.reason || '',
+      attachment: r.remarks && (r.remarks.includes('.') || r.remarks.length < 100) ? r.remarks : null,
+      startDate: r.start_date ? new Date(r.start_date).toISOString().split('T')[0] : (r.created_at ? new Date(r.created_at).toISOString().split('T')[0] : new Date().toISOString().split('T')[0]),
+      endDate: r.end_date ? new Date(r.end_date).toISOString().split('T')[0] : (r.start_date ? new Date(r.start_date).toISOString().split('T')[0] : new Date().toISOString().split('T')[0]),
       date: r.start_date ? new Date(r.start_date).toISOString().split('T')[0] : (r.created_at ? new Date(r.created_at).toISOString().split('T')[0] : new Date().toISOString().split('T')[0]),
+      days: Number(r.days) || 1,
       status: r.status || 'Pending',
     }));
 
@@ -712,15 +728,37 @@ export const updateLeaveRequestStatus = async (req, res, next) => {
   try {
     const { id } = req.params;
     const { status, remarks } = req.body;
+    const actionStatus = status || 'Approved';
+
     try {
       await query(
-        `UPDATE leave_requests SET status = ?, remarks = ? WHERE id = ?`,
-        [status || 'Approved', remarks || null, id]
+        `UPDATE leave_requests SET status = ?, remarks = COALESCE(?, remarks) WHERE id = ?`,
+        [actionStatus, remarks || null, id]
       );
+
+      // If approved, automatically excuse student attendance for the requested dates
+      if (actionStatus === 'Approved' || actionStatus === 'Approved by Mentor') {
+        const leaveRows = await query(`SELECT user_id, start_date, end_date, category FROM leave_requests WHERE id = ?`, [id]);
+        if (leaveRows && leaveRows.length > 0) {
+          const leaveRow = leaveRows[0];
+          const uId = leaveRow.user_id;
+          const sDate = leaveRow.start_date;
+          const eDate = leaveRow.end_date || sDate;
+          if (sDate) {
+            await query(
+              `UPDATE attendance 
+               SET status = 'excused', remarks = ? 
+               WHERE user_id = ? AND session_date >= DATE(?) AND session_date <= DATE(?)`,
+              [`Excused: ${leaveRow.category || 'Leave'}`, uId, sDate, eDate]
+            );
+            await getStudentAttendanceSummaryService(uId);
+          }
+        }
+      }
     } catch (e) {
       console.warn('[DB updateLeaveRequestStatus fallback]', e.message);
     }
-    return sendSuccess(res, 'Leave request status updated in database', { id, status });
+    return sendSuccess(res, 'Leave request status updated in database', { id, status: actionStatus });
   } catch (error) {
     next(error);
   }
@@ -841,7 +879,16 @@ export const getSessionRoster = async (req, res, next) => {
          COALESCE(s.roll_number, CONCAT('STU-', u.id)) as rollNo,
          a.status,
          a.remarks,
-         (CASE WHEN a.remarks LIKE '%QR%' THEN 'QR Scan' ELSE 'Manual' END) as mode
+         (CASE 
+           WHEN EXISTS (
+             SELECT 1 FROM attendance_scans sc 
+             WHERE sc.user_id = a.user_id 
+               AND (sc.batch_id = a.batch_id OR a.batch_id IS NULL) 
+               AND DATE(sc.session_date) = DATE(a.session_date)
+           ) OR a.remarks LIKE '%QR%' OR a.remarks LIKE '%Scan%' THEN 'QR Scan'
+           WHEN a.status = 'excused' THEN 'Excused'
+           ELSE 'Manual' 
+         END) as mode
        FROM attendance a
        JOIN users u ON a.user_id = u.id
        LEFT JOIN students s ON s.user_id = u.id

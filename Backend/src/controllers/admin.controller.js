@@ -1449,6 +1449,25 @@ export const createAdminPracticeProblem = async (req, res, next) => {
       language: language || lang || null,
     });
 
+    try {
+      await createNotification({
+        user_id: null,
+        college_id: collegeId,
+        title: `💻 New Coding Problem: ${title.trim()}`,
+        message: `A new coding practice problem "${title.trim()}" (${difficulty}) has been published for ${batch || 'All Students'}. Points: ${points || 100}.`,
+        type: 'practice',
+        category: 'Practice',
+        priority: 'Normal',
+        target: batch || 'All Batches',
+        created_by: req.user ? req.user.id : 1,
+        created_by_name: req.user?.name || 'Admin',
+        sender_role: req.user?.role || 'Admin',
+        action_url: '/student/practice',
+        action_label: 'Start Practice',
+        action_color: 'primary'
+      }).catch(() => {});
+    } catch (_) {}
+
     return sendSuccess(res, 'Coding problem created successfully', newProblem, 201);
   } catch (error) {
     next(error);

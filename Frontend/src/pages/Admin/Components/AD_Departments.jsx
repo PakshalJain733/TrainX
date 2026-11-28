@@ -233,7 +233,7 @@ export default function Departments() {
       code: deptForm.code,
       collegeId: selectedColId,
       college_id: selectedColId,
-      hodName: deptForm.hodName || "Dr. Department HOD",
+      hodName: deptForm.hodName,
       hodEmail: deptForm.hodEmail || `hod.${deptForm.code.toLowerCase()}@college.edu.in`,
     };
 

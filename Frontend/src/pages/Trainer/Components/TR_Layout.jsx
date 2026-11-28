@@ -22,6 +22,7 @@ import { apiFetch } from "../../../utils/api";
 import ChangePasswordModal from "../../../components/ui/ChangePasswordModal";
 import FullNotificationModal from "../../../components/ui/FullNotificationModal";
 import NotificationDetailModal from "../../../components/ui/NotificationDetailModal";
+import DesktopNotificationToggle from "../../../components/Common/DesktopNotificationToggle";
 import AppTooltip from "../../../components/ui/AppTooltip";
 import "../Styles/TR_Layout.css";
 
@@ -151,7 +152,8 @@ function NotificationDropdown({
             </div>
           </div>
         </div>
-        <div className="notif-header-actions-right">
+        <div className="notif-header-actions-right" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <DesktopNotificationToggle compact />
           <button
             className="notif-mark-read-btn"
             onClick={handleMarkAllRead}

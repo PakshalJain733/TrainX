@@ -6,7 +6,7 @@ import { uploadFileToS3, deleteFileFromStorage } from '../utils/s3Upload.js';
 import { ROLES } from '../utils/constants.js';
 import { createSharedContent, deleteSharedContent } from '../models/sharedContent.model.js';
 import { getBroadcastsModel } from '../models/broadcast.model.js';
-import { getUserNotifications } from '../services/notification.service.js';
+import { getUserNotifications, createNotification } from '../services/notification.service.js';
 import { generateRealGoogleMeetLink } from '../utils/googleMeet.js';
 import { filterContentByMentorAssignment, getStudentMentorIds } from '../utils/mentorStudentHelper.js';
 import { updateUserModel } from '../models/user.model.js';
@@ -1436,6 +1436,56 @@ export const createMentorAssignment = async (req, res, next) => {
 
     if (!item || item.id == null) {
       return sendError(res, 'Assignment could not be persisted', 500);
+    }
+
+    // Dispatch real-time notifications for students in this batch
+    try {
+      const assignmentTitle = `📋 New Assignment: ${String(title).trim()}`;
+      const assignmentMsg = `Mentor ${req.user?.name || 'Your Mentor'} published "${String(title).trim()}" for batch "${batchRow?.name || 'your batch'}". Due: ${dueDate || 'No due date'}.`;
+
+      // 1. College broadcast targeted to batch
+      await createNotification({
+        user_id: null,
+        college_id: getCollegeId(req) || 1,
+        title: assignmentTitle,
+        message: assignmentMsg,
+        type: 'assignment',
+        category: 'Assignment',
+        priority: 'High Priority',
+        target: batchRow?.name || 'Assigned Batch',
+        created_by: mentorId,
+        created_by_name: req.user?.name || 'Mentor',
+        sender_role: 'Mentor',
+        action_url: '/student/batches',
+        action_label: 'Open Assignment',
+        action_color: 'primary'
+      }).catch(() => {});
+
+      // 2. Direct notification to each student in this batch
+      if (Array.isArray(batchStudents)) {
+        for (const s of batchStudents) {
+          if (s.user_id) {
+            await createNotification({
+              user_id: s.user_id,
+              college_id: getCollegeId(req) || 1,
+              title: assignmentTitle,
+              message: assignmentMsg,
+              type: 'assignment',
+              category: 'Assignment',
+              priority: 'High Priority',
+              target: batchRow?.name || 'Assigned Batch',
+              created_by: mentorId,
+              created_by_name: req.user?.name || 'Mentor',
+              sender_role: 'Mentor',
+              action_url: '/student/batches',
+              action_label: 'Open Assignment',
+              action_color: 'primary'
+            }).catch(() => {});
+          }
+        }
+      }
+    } catch (notifErr) {
+      console.warn('[MentorController] createMentorAssignment notification notice:', notifErr.message);
     }
 
     return sendSuccess(

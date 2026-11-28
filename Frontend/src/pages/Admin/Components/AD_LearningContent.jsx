@@ -29,7 +29,13 @@ function AdminLcSelect({ value, options = [], onChange, placeholder = 'Select...
       } else if (direction === 'down') {
         setDropUp(false);
       } else {
-        setDropUp(spaceBelow < 240);
+        const container = ref.current.closest(".modal-body, .modal-dialog, .modal-content, dialog, form");
+        let effectiveSpaceBelow = spaceBelow;
+        if (container) {
+          const cRect = container.getBoundingClientRect();
+          effectiveSpaceBelow = Math.min(window.innerHeight, cRect.bottom) - rect.bottom;
+        }
+        setDropUp(effectiveSpaceBelow < 140 && rect.top > 140);
       }
     }
     setIsOpen(v => !v);

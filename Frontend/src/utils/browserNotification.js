@@ -75,11 +75,14 @@ export const sendBrowserNotification = (title, options = {}) => {
   }
 
   try {
+    const rawBody = options.body || options.desc || options.message || options.description || "";
+    const cleanBody = String(rawBody).replace(/<[^>]*>/g, "").trim().slice(0, 240);
+
     const notificationOptions = {
-      body: options.body || options.desc || options.message || "",
+      body: cleanBody,
       icon: options.icon || TrainXLogo,
       badge: options.badge || TrainXLogo,
-      tag: options.tag || `notif-${Date.now()}`,
+      tag: options.tag || `notif-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`,
       renotify: true,
       silent: false,
       ...options,
