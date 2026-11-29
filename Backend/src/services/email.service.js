@@ -528,13 +528,13 @@ export const sendOtpEmail = async ({ to, otp, name = 'Student' }) => {
           ${otp}
         </div>
         <div style="font-size: 13px; color: #64748b; margin-top: 10px;">
-          ⏱️ Valid for <strong style="color: #0f172a;">10 minutes</strong>
+          Valid for <strong style="color: #0f172a;">10 minutes</strong>
         </div>
       </div>
 
       <div style="background-color: #fef2f2; border-left: 4px solid #ef4444; border-radius: 8px; padding: 14px 16px; margin-top: 24px;">
         <div style="font-size: 13px; color: #991b1b; font-weight: 600; margin-bottom: 2px;">
-          🔒 Security Notice
+          Security Notice
         </div>
         <div style="font-size: 12.5px; color: #7f1d1d; line-height: 1.5;">
           Never share this code with anyone, including training portal staff. If you did not request this OTP, your account remains secure and you may safely disregard this email.
@@ -606,7 +606,7 @@ export const sendWelcomeEmail = async ({
 
     const contentHtml = `
       <div style="font-size: 20px; color: #0f172a; font-weight: 700; margin-bottom: 12px;">
-        Welcome ${name}! 🎉
+        Welcome ${name}!
       </div>
       <p style="margin: 0 0 20px 0; color: #475569; font-size: 15px; line-height: 1.6;">
         Your account on the <strong>Campus Training & Placement Portal</strong> has been created by your Administrator. Complete your registration below using your assigned Secure Access Code.
@@ -615,7 +615,7 @@ export const sendWelcomeEmail = async ({
       ${secure_code ? `
       <div style="background-color: #f1f5f9; border: 2px dashed #6366f1; border-radius: 12px; padding: 20px; text-align: center; margin: 24px 0;">
         <div style="font-size: 12px; font-weight: 700; color: #4338ca; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 6px;">
-          🔑 Your Secure Access Code
+          Your Secure Access Code
         </div>
         <div style="font-family: monospace; font-size: 28px; font-weight: 800; color: #1e1b4b; letter-spacing: 4px; margin: 8px 0;">
           ${secure_code}
@@ -628,7 +628,7 @@ export const sendWelcomeEmail = async ({
 
       <div class="cred-box">
         <div style="font-size: 12px; font-weight: 800; color: #4338ca; text-transform: uppercase; letter-spacing: 1.5px; margin-bottom: 14px;">
-          📋 PRE-CONFIGURED ACCOUNT DETAILS
+          PRE-CONFIGURED ACCOUNT DETAILS
         </div>
         <table class="cred-table" width="100%" cellpadding="0" cellspacing="0" border="0">
           <tr class="cred-row">
@@ -743,7 +743,7 @@ export const sendAccountApprovedEmail = async ({ to, name, role = 'User' }) => {
 
     const contentHtml = `
       <div style="font-size: 20px; color: #0f172a; font-weight: 700; margin-bottom: 12px;">
-        Account Approved! 🎉
+        Account Approved
       </div>
       <p style="margin: 0 0 20px 0; color: #475569; font-size: 15px; line-height: 1.6;">
         Hello <strong>${name}</strong>, your account registration for the role of <strong>${roleUpper}</strong> has been officially approved by the Administrator.
@@ -751,7 +751,7 @@ export const sendAccountApprovedEmail = async ({ to, name, role = 'User' }) => {
 
       <div style="background-color: #ecfdf5; border-left: 4px solid #10b981; padding: 16px; border-radius: 8px; margin: 24px 0;">
         <div style="font-weight: 700; color: #065f46; font-size: 14px; margin-bottom: 4px;">
-          ✅ Account Status: Active & Approved
+          Account Status: Active & Approved
         </div>
         <div style="color: #047857; font-size: 13.5px; line-height: 1.5;">
           You can now log in using your registered email and password.
@@ -775,7 +775,7 @@ export const sendAccountApprovedEmail = async ({ to, name, role = 'User' }) => {
     return await sendEmail({
       to,
       toName: name,
-      subject: `🎉 Account Approved: You can now log in to Campus Training Portal`,
+      subject: `Account Approved: You can now log in to Campus Training Portal`,
       htmlContent,
       textContent: `Hello ${name},\n\nYour account with role ${roleUpper} has been officially approved by the Administrator!\n\nYou can now log in at: ${loginUrl}\n\nBest regards,\nCampus Training Portal Team`,
     });
@@ -803,7 +803,7 @@ export const sendAdminCredentialsEmail = async ({
 
     const contentHtml = `
       <div style="font-size: 20px; color: #0f172a; font-weight: 700; margin-bottom: 12px;">
-        Welcome ${name}! 🎉
+        Welcome ${name}!
       </div>
       <p style="margin: 0 0 20px 0; color: #475569; font-size: 15px; line-height: 1.6;">
         Your <strong>${role}</strong> account on the <strong>Campus Training Portal</strong> has been created and approved by the <strong>Super Administrator</strong>.
@@ -813,7 +813,7 @@ export const sendAdminCredentialsEmail = async ({
       <!-- Credentials Box -->
       <div class="cred-box">
         <div style="font-size: 12px; font-weight: 800; color: #4338ca; text-transform: uppercase; letter-spacing: 1.5px; margin-bottom: 14px;">
-          🔐 YOUR LOGIN CREDENTIALS
+          YOUR LOGIN CREDENTIALS
         </div>
 
         <table class="cred-table" width="100%" cellpadding="0" cellspacing="0" border="0">
@@ -913,7 +913,7 @@ export const sendStudentCredentialsEmail = async ({
 
     const contentHtml = `
       <div style="font-size: 20px; color: #0f172a; font-weight: 700; margin-bottom: 12px;">
-        Welcome to Campus Training Portal, ${name}! 🎉
+        Welcome to Campus Training Portal, ${name}!
       </div>
       <p style="margin: 0 0 20px 0; color: #475569; font-size: 15px; line-height: 1.6;">
         Your student training account has been registered and activated. You can now log in directly to access your courses, practice problems, mock assessments, and campus training sessions.
@@ -922,7 +922,7 @@ export const sendStudentCredentialsEmail = async ({
       <!-- Credentials Box -->
       <div class="cred-box">
         <div style="font-size: 12px; font-weight: 800; color: #4338ca; text-transform: uppercase; letter-spacing: 1.5px; margin-bottom: 14px;">
-          🔑 YOUR LOGIN CREDENTIALS
+          YOUR LOGIN CREDENTIALS
         </div>
 
         <table class="cred-table" width="100%" cellpadding="0" cellspacing="0" border="0">
@@ -1038,7 +1038,7 @@ export const sendAdminRegistrationCodeEmail = async ({
 
     const contentHtml = `
       <div style="font-size: 20px; color: #0f172a; font-weight: 700; margin-bottom: 12px;">
-        Complete Your Registration 🔑
+        Complete Your Registration
       </div>
       <p style="margin: 0 0 20px 0; color: #475569; font-size: 15px; line-height: 1.6;">
         Hello <strong>${name}</strong>, your Super Administrator has generated a Secure Authorization Code for <strong>${college_name || 'your institution'}</strong> on the <strong>Campus Training Portal</strong>.
@@ -1051,7 +1051,7 @@ export const sendAdminRegistrationCodeEmail = async ({
       <!-- Secure Code Hero Box -->
       <div style="background-color: #f1f5f9; border: 2px dashed #4f46e5; border-radius: 14px; padding: 22px; text-align: center; margin: 24px 0;">
         <div style="font-size: 12px; font-weight: 700; color: #4338ca; text-transform: uppercase; letter-spacing: 1.5px; margin-bottom: 8px;">
-          🔑 Your Secure Access Code
+          Your Secure Access Code
         </div>
         <div style="font-family: monospace; font-size: 30px; font-weight: 800; color: #1e1b4b; letter-spacing: 4px; margin: 10px 0;">
           ${secure_code}
@@ -1154,7 +1154,7 @@ export const sendRegistrationPendingEmail = async ({ to, name, role = 'student',
     const roleUpper = String(role).toUpperCase();
     const contentHtml = `
       <div style="font-size: 20px; color: #0f172a; font-weight: 700; margin-bottom: 12px;">
-        Registration Submitted! ⏳
+        Registration Submitted
       </div>
       <p style="margin: 0 0 16px 0; color: #475569; font-size: 15px; line-height: 1.6;">
         Hello <strong>${name}</strong>, thank you for registering for the role of <strong>${roleUpper}</strong>${collegeName ? ` at <strong>${collegeName}</strong>` : ''}.
@@ -1162,7 +1162,7 @@ export const sendRegistrationPendingEmail = async ({ to, name, role = 'student',
 
       <div style="background-color: #fffbeb; border-left: 4px solid #f59e0b; padding: 16px; border-radius: 8px; margin: 20px 0;">
         <div style="font-weight: 700; color: #92400e; font-size: 14px; margin-bottom: 4px;">
-          ⏳ Account Status: Pending Administrator Approval
+          Account Status: Pending Administrator Approval
         </div>
         <div style="color: #78350f; font-size: 13.5px; line-height: 1.5;">
           Your registration has been forwarded to the College Administrator for verification. You will receive an official approval confirmation email once your account has been reviewed and activated.
@@ -1184,7 +1184,7 @@ export const sendRegistrationPendingEmail = async ({ to, name, role = 'student',
     return await sendEmail({
       to,
       toName: name,
-      subject: `⏳ Registration Received: Pending Administrator Approval`,
+      subject: `Registration Received: Pending Administrator Approval`,
       htmlContent,
       textContent: `Hello ${name},\n\nYour registration as ${roleUpper} has been received and is pending approval from your College Administrator.\n\nYou will receive an email as soon as your account is approved and activated.\n\nBest regards,\nCampus Training Portal Team`,
     });
@@ -1204,7 +1204,7 @@ export const sendAdminNewPendingUserEmail = async ({ adminEmail, adminName = 'Ad
 
     const contentHtml = `
       <div style="font-size: 20px; color: #0f172a; font-weight: 700; margin-bottom: 12px;">
-        New Registration Awaiting Your Approval 👤
+        New Registration Awaiting Your Approval
       </div>
       <p style="margin: 0 0 16px 0; color: #475569; font-size: 15px; line-height: 1.6;">
         Hello <strong>${adminName}</strong>, a new applicant has registered and is waiting for your review on the portal.
@@ -1239,7 +1239,7 @@ export const sendAdminNewPendingUserEmail = async ({ adminEmail, adminName = 'Ad
     return await sendEmail({
       to: adminEmail,
       toName: adminName,
-      subject: `🔔 Action Required: New ${roleUpper} Registration (${userName}) Pending Approval`,
+      subject: `Action Required: New ${roleUpper} Registration (${userName}) Pending Approval`,
       htmlContent,
       textContent: `Hello ${adminName},\n\nA new user (${userName}, ${userEmail}) has registered as ${roleUpper} and is awaiting your approval.\n\nReview them at: ${reviewUrl}\n\nBest regards,\nCampus Training Portal`,
     });
@@ -1261,7 +1261,7 @@ export const sendStaffActivationEmail = async ({ to, name, role = 'Staff', rawTo
 
     const contentHtml = `
       <div style="font-size: 20px; color: #0f172a; font-weight: 700; margin-bottom: 12px;">
-        Welcome to TrainX! 🎉
+        Welcome to TrainX!
       </div>
       <p style="margin: 0 0 16px 0; color: #475569; font-size: 15px; line-height: 1.6;">
         Hello <strong>${name}</strong>,
@@ -1276,7 +1276,7 @@ export const sendStaffActivationEmail = async ({ to, name, role = 'Staff', rawTo
       <!-- Account Details Box -->
       <div class="cred-box">
         <div style="font-size: 12px; font-weight: 800; color: #4338ca; text-transform: uppercase; letter-spacing: 1.5px; margin-bottom: 14px;">
-          📋 ACCOUNT DETAILS
+          ACCOUNT DETAILS
         </div>
         <table class="cred-table" width="100%" cellpadding="0" cellspacing="0" border="0">
           <tr class="cred-row">
@@ -1366,7 +1366,7 @@ export const sendAdminInvitationCodeEmail = async ({
 
     const contentHtml = `
       <div style="font-size: 20px; color: #0f172a; font-weight: 700; margin-bottom: 12px;">
-        Welcome to TrainX! 🎉
+        Welcome to TrainX!
       </div>
       <p style="margin: 0 0 16px 0; color: #475569; font-size: 15px; line-height: 1.6;">
         Hello <strong>${name}</strong>,
@@ -1390,7 +1390,7 @@ export const sendAdminInvitationCodeEmail = async ({
       <!-- Secure Activation Code Box -->
       <div style="background-color: #f1f5f9; border: 2px dashed #4f46e5; border-radius: 12px; padding: 20px; text-align: center; margin: 24px 0;">
         <div style="font-size: 12px; font-weight: 700; color: #4338ca; text-transform: uppercase; letter-spacing: 1.5px; margin-bottom: 6px;">
-          🔑 Your Secure Activation Code
+          Your Secure Activation Code
         </div>
         <div style="font-family: monospace; font-size: 28px; font-weight: 800; color: #1e1b4b; letter-spacing: 3px; margin: 8px 0;">
           ${code}
@@ -1464,7 +1464,7 @@ export const sendStaffInvitationCodeEmail = async ({
 
     const contentHtml = `
       <div style="font-size: 20px; color: #0f172a; font-weight: 700; margin-bottom: 12px;">
-        Welcome to TrainX! 🎉
+        Welcome to TrainX!
       </div>
       <p style="margin: 0 0 16px 0; color: #475569; font-size: 15px; line-height: 1.6;">
         Hello <strong>${name}</strong>,
@@ -1488,7 +1488,7 @@ export const sendStaffInvitationCodeEmail = async ({
       <!-- Secure Activation Code Box -->
       <div style="background-color: #f1f5f9; border: 2px dashed #4f46e5; border-radius: 12px; padding: 20px; text-align: center; margin: 24px 0;">
         <div style="font-size: 12px; font-weight: 700; color: #4338ca; text-transform: uppercase; letter-spacing: 1.5px; margin-bottom: 6px;">
-          🔑 Your Secure Activation Code
+          Your Secure Activation Code
         </div>
         <div style="font-family: monospace; font-size: 28px; font-weight: 800; color: #1e1b4b; letter-spacing: 3px; margin: 8px 0;">
           ${code}
@@ -1558,7 +1558,7 @@ export const sendAdminDirectCreatedEmail = async ({
 
     const contentHtml = `
       <div style="font-size: 20px; color: #0f172a; font-weight: 700; margin-bottom: 12px;">
-        Welcome ${name}! 🎉
+        Welcome ${name}!
       </div>
       <p style="margin: 0 0 16px 0; color: #475569; font-size: 15px; line-height: 1.6;">
         Hello <strong>${name}</strong>,
@@ -1576,7 +1576,7 @@ export const sendAdminDirectCreatedEmail = async ({
       <!-- Credentials Box -->
       <div class="cred-box">
         <div style="font-size: 12px; font-weight: 800; color: #4338ca; text-transform: uppercase; letter-spacing: 1.5px; margin-bottom: 14px;">
-          🔐 YOUR LOGIN CREDENTIALS
+          YOUR LOGIN CREDENTIALS
         </div>
 
         <table class="cred-table" width="100%" cellpadding="0" cellspacing="0" border="0">
@@ -1618,7 +1618,7 @@ export const sendAdminDirectCreatedEmail = async ({
 
       <div style="background-color: #fffbeb; border: 1px solid #fde68a; border-left: 4px solid #f59e0b; padding: 14px 18px; border-radius: 8px; margin: 20px 0;">
         <p style="margin: 0; color: #92400e; font-size: 13.5px; line-height: 1.5; font-weight: 600;">
-          ⚠️ For security reasons, you will be prompted to change your password immediately after your first login.
+          For security reasons, you will be prompted to change your password immediately after your first login.
         </p>
       </div>
 

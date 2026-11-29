@@ -1201,7 +1201,7 @@ export const createBatchTask = async (req, res, next) => {
         [cleanBatchId, cleanBatchId]
       );
 
-      const taskNoticeTitle = `📝 New Task Assigned: ${title.trim()}`;
+      const taskNoticeTitle = `New Task: ${title.trim()}`;
       const taskNoticeMsg = `A new task "${title.trim()}" (${taskTopic}) has been assigned to batch "${batchRow.name}". Points: ${taskPoints}. Due: ${taskDeadline || 'No deadline'}.`;
 
       // 1. College broadcast notice for this batch

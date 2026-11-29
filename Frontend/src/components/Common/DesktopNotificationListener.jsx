@@ -5,7 +5,8 @@ import {
   isNotificationSupported,
   requestNotificationPermission,
   getSeenNotifIds,
-  markNotifAsSeen
+  markNotifAsSeen,
+  getStableNotifId,
 } from "../../utils/browserNotification";
 
 export default function DesktopNotificationListener() {
@@ -63,26 +64,31 @@ export default function DesktopNotificationListener() {
           }
         }
 
-        // On first run when tab opens, seed existing notifications into seen set so we don't spam historical alerts
+        // On initial sync after login / page load, seed ALL existing server notifications as already seen
+        // so that existing historical notifications NEVER pop up repeatedly on every login
         if (isInitialSyncRef.current) {
           isInitialSyncRef.current = false;
-          const seen = getSeenNotifIds();
-          if (seen.size === 0) {
-            list.forEach(item => {
-              const id = item.id || `notif-${item.created_at || Math.random()}`;
-              markNotifAsSeen(id);
-            });
-            return;
-          }
+          list.forEach((item) => {
+            const stableId = getStableNotifId(item);
+            markNotifAsSeen(stableId);
+          });
+          return; // Strictly stop here on initial load / login!
         }
 
-        // Process incoming notifications for desktop notification popup
+        // On subsequent polls, only process genuinely new incoming unread notifications
+        const seenIds = getSeenNotifIds();
         list.forEach((item) => {
+          if (item.unread === false) return; // Ignore read items
+
+          const stableId = getStableNotifId(item);
+          if (seenIds.has(stableId)) return; // Strictly ignore already seen notifications
+
           const formatted = {
-            id: item.id || `notif-${item.created_at || Math.random()}`,
+            id: stableId,
             title: item.title || "New Portal Notification",
             desc: item.message || item.desc || item.description || "You have a new update.",
             time: item.time || (item.created_at ? new Date(item.created_at).toLocaleString() : "Recently"),
+            unread: item.unread !== false,
           };
           handleIncomingNotificationForDesktop(formatted);
         });

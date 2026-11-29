@@ -345,7 +345,7 @@ export const approveUserAdmin = async (req, res, next) => {
          VALUES (?, ?, ?, 'success', 1)`,
         [
           user.college_id || callerCollegeId || 1,
-          `✅ Account Approved: ${user.name} (${String(user.role || 'user').toUpperCase()})`,
+          `Account Approved: ${user.name} (${String(user.role || 'user').toUpperCase()})`,
           `Account for ${user.name} (${user.email || user.mobile_number || ''}) has been successfully approved and activated.`,
         ]
       );
@@ -1453,7 +1453,7 @@ export const createAdminPracticeProblem = async (req, res, next) => {
       await createNotification({
         user_id: null,
         college_id: collegeId,
-        title: `💻 New Coding Problem: ${title.trim()}`,
+        title: `New Coding Problem: ${title.trim()}`,
         message: `A new coding practice problem "${title.trim()}" (${difficulty}) has been published for ${batch || 'All Students'}. Points: ${points || 100}.`,
         type: 'practice',
         category: 'Practice',

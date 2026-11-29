@@ -635,7 +635,7 @@ export const registerUser = async (data) => {
            VALUES (?, ?, ?, 'alert', 1)`,
           [
             user.college_id || 1,
-            `👤 New ${String(user.role).toUpperCase()} Registration: ${user.name}`,
+            `New ${String(user.role).toUpperCase()} Registration: ${user.name}`,
             `${user.name} (${user.email || user.mobile_number || 'N/A'}) has registered as ${String(user.role).toUpperCase()} and is awaiting administrator approval in Approve Users.`,
           ]
         ).catch(() => {});

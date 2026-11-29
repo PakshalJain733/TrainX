@@ -5,8 +5,10 @@ import SuperAdminSidebar from "./SA_Sidebar";
 import GlobalHeaderSearch from '../../../components/Common/GlobalHeaderSearch';
 import RouteLoadingFallback from "../../../components/Common/RouteLoadingFallback";
 import FullNotificationModal from "../../../components/ui/FullNotificationModal";
+import NotificationDetailModal from "../../../components/ui/NotificationDetailModal";
 import ChangePasswordModal from '../../../components/ui/ChangePasswordModal';
 import DesktopNotificationToggle from '../../../components/Common/DesktopNotificationToggle';
+import { cleanSimpleTitle } from '../../../utils/browserNotification';
 import AppTooltip from "../../../components/ui/AppTooltip";
 import "../Styles/SA_Layout.css";
 import { apiFetch, getApiBaseUrl, getAuthToken } from "../../../utils/api";
@@ -31,7 +33,7 @@ export const fetchSuperAdminNotifications = async () => {
     pendingCodes.forEach(req => {
       notifItems.push({
         id: `secure-code-req-${req.id}`,
-        title: `🔑 Secure Code Request: ${req.name || req.email}`,
+        title: `Secure Code Request: ${req.name || req.email}`,
         desc: `College Administrator registration request: ${req.name || 'User'} (${req.email}) has requested a Secure Authorization Code for self-registration${req.college_name ? ` at ${req.college_name}` : ''}.`,
         message: `College Administrator registration request: ${req.name || 'User'} (${req.email}) has requested a Secure Authorization Code for self-registration${req.college_name ? ` at ${req.college_name}` : ''}. Please generate an Admin secure code and provide it to them.`,
         time: req.created_at ? new Date(req.created_at).toLocaleDateString() : 'Pending Request',
@@ -54,7 +56,7 @@ export const fetchSuperAdminNotifications = async () => {
     rawPending.forEach((u) => {
       notifItems.push({
         id: `pending-admin-user-${u.id}`,
-        title: `👤 Admin Approval Needed: ${u.name}`,
+        title: `Admin Approval Needed: ${u.name}`,
         desc: `${u.name} (${u.college_name || 'College Admin'}) has completed registration and awaits account approval.`,
         message: `${u.name} (${u.email || u.mobile_number || 'N/A'}) registered as ${String(u.role || '').toUpperCase()} at ${u.college_name || 'Institution'}. Action required: Review and approve or reject this administrator.`,
         time: u.created_at ? new Date(u.created_at).toLocaleString() : 'Action Required',
@@ -72,7 +74,7 @@ export const fetchSuperAdminNotifications = async () => {
     // 3. Broadcast announcements
     if (broadcastRes && broadcastRes.data && Array.isArray(broadcastRes.data) && broadcastRes.data.length > 0) {
       const serverItems = broadcastRes.data.map((b) => ({
-        id: b.id || `notif-${Math.random()}`,
+        id: b.id || b.db_id || `notif_${String(b.title || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '_')}_${String(b.created_at || '').trim().replace(/[^a-z0-9]/g, '_')}`,
         title: b.title || "Announcement",
         desc: b.message || b.desc || b.description || "",
         message: b.message || b.desc || "",
@@ -102,7 +104,7 @@ export const fetchSuperAdminNotifications = async () => {
   }
 };
 
-function NotificationDropdown({ onClose, onUnreadChange, onOpenViewAll, notifications, setNotifications }) {
+function NotificationDropdown({ onClose, onUnreadChange, onOpenViewAll, notifications, setNotifications, onSelectNotification }) {
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState("all");
   const [expandedId, setExpandedId] = useState(null);
@@ -206,27 +208,12 @@ function NotificationDropdown({ onClose, onUnreadChange, onOpenViewAll, notifica
   };
 
   const renderTitle = (n) => {
-    const title = n.title || "";
-    const titleLower = title.toLowerCase();
-    const isBroadcast = titleLower.includes("broadcast") || n.type === "broadcast";
-
-    if (isBroadcast) {
-      let cleanTitle = title
-        .replace(/📢/g, "")
-        .replace(/\[Broadcast\]/gi, "")
-        .replace(/\[Notice\]/gi, "")
-        .trim();
-
-      return (
-        <div className="notif-card-title-text">
-          <span className="notif-broadcast-badge">
-            📢 [Broadcast]
-          </span>{" "}
-          <span className="notif-title-main">{cleanTitle}</span>
-        </div>
-      );
-    }
-    return <div className="notif-card-title-text">{title}</div>;
+    const cleanTitle = cleanSimpleTitle(n.title || "");
+    return (
+      <div className="notif-card-title-text">
+        <span className="notif-title-main">{cleanTitle}</span>
+      </div>
+    );
   };
 
   return (
@@ -293,12 +280,8 @@ function NotificationDropdown({ onClose, onUnreadChange, onOpenViewAll, notifica
                 className={`notif-list-card ${n.unread ? "unread" : ""}`}
                 onClick={() => {
                   if (n.unread) toggleSingleRead(n.id);
-                  if (n.actionUrl) {
-                    if (onClose) onClose();
-                    navigate(n.actionUrl);
-                    return;
-                  }
-                  setExpandedId(isExpanded ? null : n.id);
+                  if (onClose) onClose();
+                  if (onSelectNotification) onSelectNotification(n);
                 }}
               >
                 {getIcon(n)}
@@ -312,49 +295,6 @@ function NotificationDropdown({ onClose, onUnreadChange, onOpenViewAll, notifica
                     <Clock size={11} className="notif-time-icon" />
                     <span>{n.time}</span>
                   </div>
-
-                  {n.actionUrl && (
-                    <div style={{ marginTop: '6px' }}>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          if (onClose) onClose();
-                          navigate(n.actionUrl);
-                        }}
-                        style={{
-                          background: n.actionColor || '#d97706',
-                          color: '#ffffff',
-                          border: 'none',
-                          borderRadius: '6px',
-                          padding: '4px 10px',
-                          fontSize: '11px',
-                          fontWeight: 700,
-                          cursor: 'pointer',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '4px'
-                        }}
-                      >
-                        {n.actionLabel || 'Review & Approve Users →'}
-                      </button>
-                    </div>
-                  )}
-
-                  {isExpanded && (
-                    <div className="notif-expanded-desc">
-                      {(n.target || n.created_by_name || n.priority) && (
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '6px', fontSize: '11px', fontWeight: '700' }}>
-                          {n.target && <span style={{ background: '#e0f2fe', color: '#0369a1', padding: '2px 8px', borderRadius: '6px' }}>🎯 For: {n.target}</span>}
-                          {n.created_by_name && <span style={{ background: '#f3e8ff', color: '#7e22ce', padding: '2px 8px', borderRadius: '6px' }}>👤 By: {n.created_by_name}</span>}
-                          {n.priority && <span style={{ background: '#fef3c7', color: '#b45309', padding: '2px 8px', borderRadius: '6px' }}>⚡ {n.priority}</span>}
-                        </div>
-                      )}
-                      <div>
-                        {n.message || n.desc || "No additional details available."}
-                      </div>
-                    </div>
-                  )}
                 </div>
 
                 <button
@@ -401,6 +341,7 @@ export default function SuperAdminLayout() {
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifications, setNotifications] = useState(defaultNotificationsList);
   const [fullNotifOpen, setFullNotifOpen] = useState(false);
+  const [selectedNotifModal, setSelectedNotifModal] = useState(null);
   const hasUnreadNotif = notifications.some((n) => n.unread);
 
   useEffect(() => {
@@ -576,9 +517,13 @@ export default function SuperAdminLayout() {
                     <NotificationDropdown
                       onClose={() => setNotifOpen(false)}
                       onUnreadChange={() => { }}
-                      onOpenViewAll={() => setFullNotifOpen(true)}
+                      onOpenViewAll={() => {
+                        setNotifOpen(false);
+                        navigate("/super-admin/notifications");
+                      }}
                       notifications={notifications}
                       setNotifications={setNotifications}
+                      onSelectNotification={(n) => setSelectedNotifModal(n)}
                     />
                   )}
                 </div>
@@ -656,6 +601,21 @@ export default function SuperAdminLayout() {
           </div>
         </main>
       </div>
+      <NotificationDetailModal
+        notification={selectedNotifModal}
+        onClose={() => setSelectedNotifModal(null)}
+        onMarkRead={async (id) => {
+          setNotifications((prev) =>
+            prev.map((n) => (n.id === id ? { ...n, unread: !n.unread } : n))
+          );
+          await apiFetch(`/notifications/${id}/read`, { method: "PUT" }).catch(() => {});
+        }}
+        onDelete={async (id) => {
+          setNotifications((prev) => prev.filter((n) => n.id !== id));
+          await apiFetch(`/notifications/${id}`, { method: "DELETE" }).catch(() => {});
+        }}
+        onNavigate={(path) => navigate(path)}
+      />
       <FullNotificationModal
         isOpen={fullNotifOpen}
         onClose={() => setFullNotifOpen(false)}

@@ -964,7 +964,7 @@ export const applyStudentLeave = async (req, res, next) => {
         const uRows = await query('SELECT name FROM users WHERE id = ?', [userId]);
         const studentName = uRows && uRows[0] ? uRows[0].name : 'Student';
 
-        const notifTitle = `📋 Student Leave Request: ${studentName}`;
+        const notifTitle = `Student Leave Request: ${studentName}`;
         const notifMsg = `Leave request submitted by ${studentName} (${category || 'General'}, ${days || 1} day(s): ${startDate} to ${endDate || startDate}) routed for your approval. Reason: ${reason || 'Personal'}`;
 
         await query(
@@ -1519,7 +1519,7 @@ export const createSupportTicket = async (req, res, next) => {
                VALUES (?, ?, ?, 'Admin Resolution Desk', 'High Priority', ?, 'Student Support Ticket')`,
               [
                 userCollegeId,
-                `🎫 Support Ticket: ${subject}`,
+                `Support Ticket: ${subject}`,
                 `New support ticket submitted by ${userName} (${category}, Priority: ${priority || 'Normal'}). Ticket ID: TICK-${insertId}. Details: "${description || subject}"`,
                 userName
               ]

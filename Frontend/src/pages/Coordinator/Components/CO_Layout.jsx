@@ -10,6 +10,7 @@ import BroadcastToast from "../../../components/ui/BroadcastToast";
 import FullNotificationModal from "../../../components/ui/FullNotificationModal";
 import NotificationDetailModal from "../../../components/ui/NotificationDetailModal";
 import DesktopNotificationToggle from "../../../components/Common/DesktopNotificationToggle";
+import { cleanSimpleTitle } from "../../../utils/browserNotification";
 import AppTooltip from "../../../components/ui/AppTooltip";
 import "../Styles/CO_Layout.css";
 
@@ -111,27 +112,12 @@ function NotificationDropdown({ onClose, onUnreadChange, onOpenViewAll, notifica
   };
 
   const renderTitle = (n) => {
-    const title = n.title || "";
-    const titleLower = title.toLowerCase();
-    const isBroadcast = titleLower.includes("broadcast") || n.type === "broadcast";
-
-    if (isBroadcast) {
-      let cleanTitle = title
-        .replace(/📢/g, "")
-        .replace(/\[Broadcast\]/gi, "")
-        .replace(/\[Notice\]/gi, "")
-        .trim();
-
-      return (
-        <div className="notif-card-title-text">
-          <span className="notif-broadcast-badge">
-            📢 [Broadcast]
-          </span>{" "}
-          <span className="notif-title-main">{cleanTitle}</span>
-        </div>
-      );
-    }
-    return <div className="notif-card-title-text">{title}</div>;
+    const cleanTitle = cleanSimpleTitle(n.title || "");
+    return (
+      <div className="notif-card-title-text">
+        <span className="notif-title-main">{cleanTitle}</span>
+      </div>
+    );
   };
 
   return (
@@ -197,11 +183,6 @@ function NotificationDropdown({ onClose, onUnreadChange, onOpenViewAll, notifica
                 className={`notif-list-card ${n.unread ? "unread" : ""}`}
                 onClick={() => {
                   if (n.unread) toggleSingleRead(n.id);
-                  if (n.actionUrl) {
-                    if (onClose) onClose();
-                    navigate(n.actionUrl);
-                    return;
-                  }
                   if (onClose) onClose();
                   if (onSelectNotification) onSelectNotification(n);
                 }}
@@ -217,50 +198,6 @@ function NotificationDropdown({ onClose, onUnreadChange, onOpenViewAll, notifica
                     <Clock size={11} className="notif-time-icon" />
                     <span>{n.time}</span>
                   </div>
-
-                  {n.actionUrl && (
-                    <div style={{ marginTop: '6px' }}>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          if (n.unread) toggleSingleRead(n.id);
-                          if (onClose) onClose();
-                          navigate(n.actionUrl);
-                        }}
-                        style={{
-                          background: n.actionColor || '#059669',
-                          color: '#ffffff',
-                          border: 'none',
-                          borderRadius: '6px',
-                          padding: '4px 10px',
-                          fontSize: '11px',
-                          fontWeight: 700,
-                          cursor: 'pointer',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '4px'
-                        }}
-                      >
-                        {n.actionLabel || 'Review Request →'}
-                      </button>
-                    </div>
-                  )}
-
-                  {isExpanded && (
-                    <div className="notif-expanded-desc">
-                      {(n.target || n.created_by_name || n.priority) && (
-                        <div className="coord-notif-tags-row">
-                          {n.target && <span className="coord-notif-tag-target">🎯 For: {n.target}</span>}
-                          {n.created_by_name && <span className="coord-notif-tag-by">👤 By: {n.created_by_name}</span>}
-                          {n.priority && <span className="coord-notif-tag-priority">⚡ {n.priority}</span>}
-                        </div>
-                      )}
-                      <div>
-                        {n.message || (n.desc ? n.desc.replace('...', ' regarding upcoming schedule.') : "No additional details available.")}
-                      </div>
-                    </div>
-                  )}
                 </div>
 
                 <button
@@ -351,7 +288,7 @@ export default function CoordinatorLayout() {
         // 2. Announcements & Broadcasts
         const rawItems = Array.isArray(notifRes?.data) ? notifRes.data : (Array.isArray(notifRes) ? notifRes : []);
         const serverItems = rawItems.map((b) => ({
-          id: b.id || `notif-${Math.random()}`,
+          id: b.id || b.db_id || `notif_${String(b.title || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '_')}_${String(b.created_at || '').trim().replace(/[^a-z0-9]/g, '_')}`,
           title: b.title || "Announcement",
           desc: b.message || b.desc || b.description || "",
           message: b.message || b.desc || "",
@@ -544,7 +481,10 @@ export default function CoordinatorLayout() {
                     <NotificationDropdown
                       onClose={() => setNotifOpen(false)}
                       onUnreadChange={() => { }}
-                      onOpenViewAll={() => setFullNotifOpen(true)}
+                      onOpenViewAll={() => {
+                        setNotifOpen(false);
+                        navigate("/coordinator/notifications");
+                      }}
                       notifications={notifications}
                       setNotifications={setNotifications}
                       onSelectNotification={(n) => setSelectedNotifModal(n)}

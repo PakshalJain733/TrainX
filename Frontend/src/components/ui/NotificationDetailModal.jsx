@@ -5,6 +5,7 @@ import {
   AlertTriangle, Trash2, Check, ExternalLink, Clock, User, Video, Copy
 } from "lucide-react";
 import "./NotificationDetailModal.css";
+import { cleanSimpleTitle } from "../../utils/browserNotification";
 
 export default function NotificationDetailModal({
   notification,
@@ -57,6 +58,8 @@ export default function NotificationDetailModal({
   const [copiedCode, setCopiedCode] = useState(false);
   const titleLower = (notification.title || "").toLowerCase();
   const isSupportTicket = titleLower.includes("ticket") || titleLower.includes("support");
+  const isTask = titleLower.includes("task") || (notification.actionLabel && notification.actionLabel.toLowerCase().includes("task"));
+  const taskUrl = notification.actionUrl || (isTask ? '/student/batches' : null);
 
   const fullText = `${notification.title || ''} ${notification.message || ''} ${notification.desc || ''}`;
   const meetUrlMatch = fullText.match(/https?:\/\/[^\s)]+/);
@@ -91,13 +94,13 @@ export default function NotificationDetailModal({
                   <span className="notif-modal-badge read">Read</span>
                 )}
                 {notification.priority && (
-                  <span className="notif-modal-pill priority">⚡ {notification.priority}</span>
+                  <span className="notif-modal-pill priority">{notification.priority}</span>
                 )}
                 {notification.target && (
-                  <span className="notif-modal-pill target">🎯 {notification.target}</span>
+                  <span className="notif-modal-pill target">{notification.target}</span>
                 )}
               </div>
-              <h3 id="notif-modal-heading" className="notif-modal-title">{notification.title}</h3>
+              <h3 id="notif-modal-heading" className="notif-modal-title">{cleanSimpleTitle(notification.title)}</h3>
             </div>
           </div>
           <button className="notif-modal-close-btn" onClick={onClose} title="Close" aria-label="Close notification dialog">
@@ -163,7 +166,7 @@ export default function NotificationDetailModal({
           <div className="notif-modal-message-box">
             <h4 className="notif-message-heading">Notification Message</h4>
             <p className="notif-message-text" style={{ whiteSpace: 'pre-line' }}>
-              {notification.message || notification.desc || "No additional detailed message provided for this alert."}
+              {notification.message || notification.desc || notification.desc_text || notification.body || notification.description || "No additional detailed message provided for this alert."}
             </p>
           </div>
         </div>
@@ -192,13 +195,13 @@ export default function NotificationDetailModal({
           </div>
 
           <div className="notif-modal-footer-right">
-            {notification.actionUrl && onNavigate && (
+            {(taskUrl || notification.actionUrl) && onNavigate && (
               <button
                 className="notif-modal-btn notif-modal-btn-primary"
                 onClick={() => {
                   if (notification.unread && onMarkRead) onMarkRead(notification.id);
                   onClose();
-                  onNavigate(notification.actionUrl);
+                  onNavigate(taskUrl || notification.actionUrl);
                 }}
                 style={{
                   background: notification.actionColor || '#2563eb',
@@ -206,7 +209,7 @@ export default function NotificationDetailModal({
                   color: '#ffffff'
                 }}
               >
-                <ExternalLink size={14} /> {notification.actionLabel || 'Review & Take Action'}
+                <ExternalLink size={14} /> {isTask ? "Solve Task" : (notification.actionLabel || 'Review & Take Action')}
               </button>
             )}
             {isSupportTicket && !notification.actionUrl && onNavigate && (

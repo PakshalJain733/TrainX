@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { Megaphone, X, Bell, ChevronRight, Video } from "lucide-react";
 import { useNavigate } from "react-router-dom";
+import { cleanSimpleTitle } from "../../utils/browserNotification";
 import "./BroadcastToast.css";
 
 export default function BroadcastToast() {
@@ -21,14 +22,8 @@ export default function BroadcastToast() {
         curUserId = curUser.id || curUser.userId;
       } catch (_) {}
 
-      // Do not display if the logged-in user sent this notification
+      // Do not display if the logged-in user themselves authored this notification
       if (curUserId && notif.created_by && String(curUserId) === String(notif.created_by)) {
-        return false;
-      }
-
-      const sender = String(notif.sender_role || notif.author || notif.created_by_name || "").toLowerCase();
-      // If current user is Admin and the sender is Admin, do not pop up toast to the sender
-      if (curRole.includes("admin") && sender.includes("admin")) {
         return false;
       }
 
@@ -140,9 +135,9 @@ export default function BroadcastToast() {
         </div>
 
         <div className="broadcast-toast-body" onClick={handleToastClick}>
-          <h4 className="broadcast-toast-title">{toast.title || "Announcement Alert"}</h4>
+          <h4 className="broadcast-toast-title">{cleanSimpleTitle(toast.title || "Announcement Alert")}</h4>
           <p className="broadcast-toast-desc">
-            {toast.desc || toast.body || toast.message}
+            {cleanSimpleTitle(toast.desc || toast.body || toast.message)}
           </p>
 
           <div className="broadcast-toast-footer">

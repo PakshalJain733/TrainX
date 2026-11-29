@@ -1440,7 +1440,7 @@ export const createMentorAssignment = async (req, res, next) => {
 
     // Dispatch real-time notifications for students in this batch
     try {
-      const assignmentTitle = `📋 New Assignment: ${String(title).trim()}`;
+      const assignmentTitle = `New Assignment: ${String(title).trim()}`;
       const assignmentMsg = `Mentor ${req.user?.name || 'Your Mentor'} published "${String(title).trim()}" for batch "${batchRow?.name || 'your batch'}". Due: ${dueDate || 'No due date'}.`;
 
       // 1. College broadcast targeted to batch
@@ -2063,7 +2063,7 @@ export const createLiveSession = async (req, res, next) => {
 
       const isScheduled = finalTime && !finalTime.toLowerCase().includes("immediate") && !finalTime.toLowerCase().includes("now");
       const notifTitle = isScheduled 
-        ? `📅 Meeting Scheduled: ${finalTitle} at ${finalTime}`
+        ? `Meeting Scheduled: ${finalTitle} at ${finalTime}`
         : `Meeting Call: ${finalTitle}`;
 
       let broadcastMsg = '';

@@ -39,35 +39,32 @@ export const requestNotificationPermission = async () => {
 };
 
 /**
- * Play a subtle audio chime when a desktop notification arrives.
+ * Notification chime disabled: Desktop notifications are strictly silent (no voice/audio).
  */
 export const playNotificationChime = () => {
-  try {
-    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-    if (!AudioContextClass) return;
-    const audioCtx = new AudioContextClass();
-    const osc = audioCtx.createOscillator();
-    const gain = audioCtx.createGain();
-
-    osc.type = "sine";
-    osc.frequency.setValueAtTime(587.33, audioCtx.currentTime); // D5
-    osc.frequency.exponentialRampToValueAtTime(880, audioCtx.currentTime + 0.15); // A5
-
-    gain.gain.setValueAtTime(0.15, audioCtx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.3);
-
-    osc.connect(gain);
-    gain.connect(audioCtx.destination);
-
-    osc.start();
-    osc.stop(audioCtx.currentTime + 0.3);
-  } catch (e) {
-    // Ignore audio context errors if blocked by browser policy
-  }
+  // Silent mode: No audio or voice played on notifications
 };
 
 /**
- * Trigger a native laptop browser desktop notification.
+ * Strips all robotic/AI emojis and ugly bracket tags (📢, 📝, [Broadcast], [Notice], etc.)
+ * Returns clean, simple, natural human text.
+ */
+export const cleanSimpleTitle = (rawText) => {
+  if (!rawText) return "";
+  return String(rawText)
+    // Strip all unicode emojis and symbols
+    .replace(/[\p{Extended_Pictographic}\u{1F300}-\u{1F9FF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]/gu, "")
+    // Strip artificial bracket tags like [Broadcast], [Notice], [Task], [Alert], etc.
+    .replace(/\[\s*(Broadcast|Notice|Alert|Task|Announcement|Update|Info|Warning)\s*\]/gi, "")
+    // Clean up multiple spaces
+    .replace(/\s{2,}/g, " ")
+    // Strip redundant leading or trailing colons, dashes, and spaces
+    .replace(/^[:\s\-–—]+|[:\s\-–—]+$/g, "")
+    .trim();
+};
+
+/**
+ * Trigger a native laptop browser desktop notification (completely silent & clean plain text).
  */
 export const sendBrowserNotification = (title, options = {}) => {
   if (!isNotificationSupported() || Notification.permission !== "granted") {
@@ -75,22 +72,21 @@ export const sendBrowserNotification = (title, options = {}) => {
   }
 
   try {
+    const cleanTitle = cleanSimpleTitle(title) || "Notification";
     const rawBody = options.body || options.desc || options.message || options.description || "";
-    const cleanBody = String(rawBody).replace(/<[^>]*>/g, "").trim().slice(0, 240);
+    const cleanBody = cleanSimpleTitle(rawBody).slice(0, 240);
 
     const notificationOptions = {
       body: cleanBody,
       icon: options.icon || TrainXLogo,
       badge: options.badge || TrainXLogo,
-      tag: options.tag || `notif-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`,
-      renotify: true,
-      silent: false,
+      tag: options.tag || `notif-${Date.now()}`,
+      renotify: false,
+      silent: true, // Strictly silent: no sound, no audio beep, no voice
       ...options,
     };
 
-    const notif = new Notification(title, notificationOptions);
-
-    playNotificationChime();
+    const notif = new Notification(cleanTitle, notificationOptions);
 
     notif.onclick = (event) => {
       event.preventDefault();
@@ -113,6 +109,19 @@ export const sendBrowserNotification = (title, options = {}) => {
  */
 const SEEN_NOTIFS_KEY = "trainx_seen_desktop_notif_ids";
 
+/**
+ * Generate a stable, deterministic identifier for any notification object.
+ * Avoids Math.random() or Date.now() so that the same notification never gets re-triggered across logins.
+ */
+export const getStableNotifId = (item) => {
+  if (!item) return "notif_empty";
+  if (item.id) return String(item.id);
+  if (item.db_id) return `db_${item.db_id}`;
+  const cleanTitle = String(item.title || "").trim().toLowerCase().replace(/[^a-z0-9]/g, "_");
+  const cleanTime = String(item.created_at || item.time || "").trim().replace(/[^a-z0-9]/g, "_");
+  return `notif_${cleanTitle}_${cleanTime}`;
+};
+
 export const getSeenNotifIds = () => {
   try {
     return new Set(JSON.parse(localStorage.getItem(SEEN_NOTIFS_KEY) || "[]"));
@@ -123,31 +132,42 @@ export const getSeenNotifIds = () => {
 
 export const markNotifAsSeen = (id) => {
   try {
+    if (!id) return;
     const seen = getSeenNotifIds();
     seen.add(String(id));
-    const arr = Array.from(seen).slice(-200);
+    const arr = Array.from(seen).slice(-500);
     localStorage.setItem(SEEN_NOTIFS_KEY, JSON.stringify(arr));
   } catch {}
 };
 
 /**
- * Handle incoming notification object and trigger browser desktop popup if not seen before
+ * Handle incoming notification object and trigger both desktop popup and website in-app toast.
+ * If already seen, already read, or previously popped up, it will never show again.
  */
-export const handleIncomingNotificationForDesktop = (notifItem) => {
+export const handleIncomingNotificationForDesktop = (notifItem, options = {}) => {
   if (!notifItem || !notifItem.title) return;
-  const id = notifItem.id || `${notifItem.title}_${notifItem.time || Date.now()}`;
+  
+  // If notification is explicitly marked as read, do not pop up
+  if (notifItem.unread === false) return;
+
+  const id = getStableNotifId(notifItem);
   const seenIds = getSeenNotifIds();
 
   if (!seenIds.has(String(id))) {
     markNotifAsSeen(id);
+
+    // 1. Trigger silent desktop OS notification
     sendBrowserNotification(notifItem.title, {
       body: notifItem.desc || notifItem.message || notifItem.description || "You have a new notice on TrainX Portal.",
       tag: String(id),
     });
     
-    // Also trigger the in-app Broadcast Toast popup
+    // 2. Trigger on-website popup toast and immediate bell refresh
     if (typeof window !== "undefined") {
-      window.dispatchEvent(new CustomEvent("new_broadcast_notification", { detail: notifItem }));
+      if (!options.fromInAppEvent) {
+        window.dispatchEvent(new CustomEvent("new_broadcast_notification", { detail: notifItem }));
+      }
+      window.dispatchEvent(new CustomEvent("trainx_notification_received", { detail: notifItem }));
     }
   }
 };

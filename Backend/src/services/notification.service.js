@@ -274,7 +274,7 @@ export const getUserNotifications = async (user = {}) => {
         resultItems.push({
           id: idKey,
           db_id: b.id,
-          title: `📢 [Notice] ${b.title}`,
+          title: b.title,
           desc: b.message || b.desc_text || '',
           message: b.message || b.desc_text || '',
           body: b.message || b.desc_text || '',
@@ -309,7 +309,7 @@ export const getUserNotifications = async (user = {}) => {
 
           resultItems.push({
             id: idKey,
-            title: `👤 Approval Needed: ${u.name} (${String(u.role || 'student').toUpperCase()})`,
+            title: `Approval Needed: ${u.name} (${String(u.role || 'student').toUpperCase()})`,
             desc: `${u.name} has completed registration and is awaiting account approval.`,
             message: `${u.name} (${u.email || 'N/A'}) registered as ${u.role}. Review and approve this account.`,
             type: 'alert',
@@ -345,7 +345,7 @@ export const getUserNotifications = async (user = {}) => {
             const isApproved = l.status === 'Approved';
             resultItems.push({
               id: idKey,
-              title: `${isApproved ? '✅' : '❌'} Leave Request ${l.status}: ${l.category || 'Leave'}`,
+              title: `Leave Request ${l.status}: ${l.category || 'Leave'}`,
               desc: `Your leave application for ${l.days || 1} day(s) was ${l.status.toLowerCase()}.${l.remarks ? ` Remarks: ${l.remarks}` : ''}`,
               message: `Your leave application was marked as ${l.status}.${l.remarks ? ` Remarks: ${l.remarks}` : ''}`,
               type: isApproved ? 'success' : 'alert',

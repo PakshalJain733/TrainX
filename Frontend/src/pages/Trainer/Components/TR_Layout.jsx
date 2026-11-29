@@ -23,6 +23,7 @@ import ChangePasswordModal from "../../../components/ui/ChangePasswordModal";
 import FullNotificationModal from "../../../components/ui/FullNotificationModal";
 import NotificationDetailModal from "../../../components/ui/NotificationDetailModal";
 import DesktopNotificationToggle from "../../../components/Common/DesktopNotificationToggle";
+import { cleanSimpleTitle } from "../../../utils/browserNotification";
 import AppTooltip from "../../../components/ui/AppTooltip";
 import "../Styles/TR_Layout.css";
 
@@ -120,17 +121,8 @@ function NotificationDropdown({
   };
 
   const renderTitle = (n) => {
-    if (n.type === "broadcast") {
-      return (
-        <span className="notif-card-title-text">
-          <span style={{ color: "#d946ef", fontWeight: 800, display: "inline-flex", alignItems: "center", gap: "4px" }}>
-            📢 [Broadcast]
-          </span>{" "}
-          <span>{n.title}</span>
-        </span>
-      );
-    }
-    return <span className="notif-card-title-text">{n.title}</span>;
+    const cleanTitle = cleanSimpleTitle(n.title || "");
+    return <span className="notif-card-title-text">{cleanTitle}</span>;
   };
 
   return (
@@ -192,11 +184,6 @@ function NotificationDropdown({
               className={`notif-list-card ${n.unread ? "unread" : ""}`}
               onClick={() => {
                 if (n.unread) toggleSingleRead(n.id);
-                if (n.actionUrl) {
-                  if (onClose) onClose();
-                  navigate(n.actionUrl);
-                  return;
-                }
                 if (onClose) onClose();
                 if (onSelectNotification) onSelectNotification(n);
               }}
@@ -310,7 +297,7 @@ export function TrainerLayout() {
         const rawItems = Array.isArray(res?.data) ? res.data : (Array.isArray(res) ? res : []);
         if (rawItems.length > 0) {
           const mapped = rawItems.map((b) => ({
-            id: b.id || `notif-${Math.random()}`,
+            id: b.id || b.db_id || `notif_${String(b.title || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '_')}_${String(b.created_at || '').trim().replace(/[^a-z0-9]/g, '_')}`,
             title: b.title || "Announcement",
             desc: b.message || b.desc || "",
             message: b.message || b.desc || "",

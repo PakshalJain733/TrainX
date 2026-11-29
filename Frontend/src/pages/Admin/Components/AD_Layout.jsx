@@ -10,6 +10,7 @@ import BroadcastToast from "../../../components/ui/BroadcastToast";
 import FullNotificationModal from "../../../components/ui/FullNotificationModal";
 import NotificationDetailModal from "../../../components/ui/NotificationDetailModal";
 import DesktopNotificationToggle from "../../../components/Common/DesktopNotificationToggle";
+import { cleanSimpleTitle } from "../../../utils/browserNotification";
 import AppTooltip from "../../../components/ui/AppTooltip";
 import { apiFetch, getApiBaseUrl, getAuthToken } from "../../../utils/api";
 
@@ -108,27 +109,12 @@ function NotificationDropdown({ onClose, onUnreadChange, onOpenViewAll, notifica
   };
 
   const renderTitle = (n) => {
-    const title = n.title || "";
-    const titleLower = title.toLowerCase();
-    const isBroadcast = titleLower.includes("broadcast") || n.type === "broadcast";
-
-    if (isBroadcast) {
-      let cleanTitle = title
-        .replace(/📢/g, "")
-        .replace(/\[Broadcast\]/gi, "")
-        .replace(/\[Notice\]/gi, "")
-        .trim();
-
-      return (
-        <div className="notif-card-title-text">
-          <span className="notif-broadcast-badge">
-            📢 [Broadcast]
-          </span>{" "}
-          <span className="notif-title-main">{cleanTitle}</span>
-        </div>
-      );
-    }
-    return <div className="notif-card-title-text">{title}</div>;
+    const cleanTitle = cleanSimpleTitle(n.title || "");
+    return (
+      <div className="notif-card-title-text">
+        <span className="notif-title-main">{cleanTitle}</span>
+      </div>
+    );
   };
 
   return (
@@ -194,11 +180,6 @@ function NotificationDropdown({ onClose, onUnreadChange, onOpenViewAll, notifica
                 className={`notif-list-card ${n.unread ? "unread" : ""}`}
                 onClick={() => {
                   if (n.unread) toggleSingleRead(n.id);
-                  if (n.actionUrl) {
-                    if (onClose) onClose();
-                    if (onNavigate) onNavigate(n.actionUrl);
-                    return;
-                  }
                   if (onClose) onClose();
                   if (onSelectNotification) {
                     onSelectNotification(n);
@@ -216,35 +197,6 @@ function NotificationDropdown({ onClose, onUnreadChange, onOpenViewAll, notifica
                     <Clock size={11} className="notif-time-icon" />
                     <span>{n.time}</span>
                   </div>
-
-                  {n.actionUrl && (
-                    <div style={{ marginTop: '6px' }}>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          if (n.unread) toggleSingleRead(n.id);
-                          if (onClose) onClose();
-                          if (onNavigate) onNavigate(n.actionUrl);
-                        }}
-                        style={{
-                          background: n.actionColor || '#2563eb',
-                          color: '#ffffff',
-                          border: 'none',
-                          borderRadius: '6px',
-                          padding: '4px 10px',
-                          fontSize: '11px',
-                          fontWeight: 700,
-                          cursor: 'pointer',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '4px'
-                        }}
-                      >
-                        {n.actionLabel || 'Review & Approve →'}
-                      </button>
-                    </div>
-                  )}
                 </div>
 
                 <button
@@ -301,7 +253,7 @@ export default function AdminLayout() {
     const loadNotifications = async () => {
       try {
         const dbNotifsRes = await apiFetch("/notifications").catch(() => null);
-        if (dbNotifsRes && Array.isArray(dbNotifsRes.data) && dbNotifsRes.data.length > 0) {
+        if (dbNotifsRes && Array.isArray(dbNotifsRes.data)) {
           setNotifications(dbNotifsRes.data);
           return;
         }
@@ -383,7 +335,7 @@ export default function AdminLayout() {
             return true;
           })
           .map((b) => ({
-            id: b.id || `notif-${Math.random()}`,
+            id: b.id || b.db_id || `notif_${String(b.title || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '_')}_${String(b.created_at || '').trim().replace(/[^a-z0-9]/g, '_')}`,
             title: b.title || "Announcement",
             desc: b.message || b.desc || b.description || "",
             message: b.message || b.desc || "",
@@ -418,11 +370,15 @@ export default function AdminLayout() {
     const interval = setInterval(loadNotifications, 8000);
     window.addEventListener("adminNotifPrefsUpdated", loadNotifications);
     window.addEventListener("userProfileUpdated", loadNotifications);
+    window.addEventListener("trainx_notification_received", loadNotifications);
+    window.addEventListener("new_broadcast_notification", loadNotifications);
 
     return () => {
       clearInterval(interval);
       window.removeEventListener("adminNotifPrefsUpdated", loadNotifications);
       window.removeEventListener("userProfileUpdated", loadNotifications);
+      window.removeEventListener("trainx_notification_received", loadNotifications);
+      window.removeEventListener("new_broadcast_notification", loadNotifications);
     };
   }, []);
 
@@ -641,7 +597,10 @@ export default function AdminLayout() {
                     <NotificationDropdown
                       onClose={() => setNotifOpen(false)}
                       onUnreadChange={() => { }}
-                      onOpenViewAll={() => setFullNotifOpen(true)}
+                      onOpenViewAll={() => {
+                        setNotifOpen(false);
+                        navigate("/admin/notifications");
+                      }}
                       notifications={notifications}
                       setNotifications={setNotifications}
                       onSelectNotification={(n) => setSelectedNotifModal(n)}
