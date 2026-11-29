@@ -456,17 +456,15 @@ function MN_ProfilePage() {
             </div>
 
             {/* Change Password Button */}
-            <div className="profile-change-pw-wrap">
+            <div className="profile-change-pw-wrap-prominent">
               <button
                 type="button"
                 onClick={() => setShowChangePassModal(true)}
-                className="profile-change-pw-btn"
+                className="profile-change-pw-btn-prominent"
               >
-                <Key size={13} />
+                <Key size={14} />
                 <span>Change Password</span>
               </button>
-
-              
             </div>
           </div>
         </div>

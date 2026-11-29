@@ -158,8 +158,6 @@ export default function MentorNotifications() {
         })}
       </div>
 
-      <DesktopNotificationToggle />
-
       {/* Notifications List Card */}
       <div className="mn-notif-list-container">
         {filteredNotifs.length === 0 ? (

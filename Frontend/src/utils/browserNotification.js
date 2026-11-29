@@ -25,7 +25,7 @@ export const requestNotificationPermission = async () => {
   try {
     const permission = await Notification.requestPermission();
     if (permission === "granted") {
-      sendBrowserNotification("TrainX Desktop Notifications Activated! 🚀", {
+      sendBrowserNotification("TrainX Desktop Notifications Activated", {
         body: "You will now receive instant alerts on your laptop for all new announcements, broadcasts, and updates.",
         icon: TrainXLogo,
         tag: "permission-welcome",

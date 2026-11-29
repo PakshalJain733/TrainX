@@ -159,8 +159,6 @@ export default function CoordinatorNotifications() {
         })}
       </div>
 
-      <DesktopNotificationToggle />
-
       {/* Notifications List Card */}
       <div className="notif-list-container">
         {filteredNotifs.length === 0 ? (

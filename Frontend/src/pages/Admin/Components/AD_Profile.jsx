@@ -249,13 +249,13 @@ export default function AdminProfile() {
               </div>
             </div>
 
-            <div className="profile-change-pw-wrap">
+            <div className="profile-change-pw-wrap-prominent">
               <button
                 type="button"
-                className="profile-change-pw-btn"
+                className="profile-change-pw-btn-prominent"
                 onClick={() => setIsChangePasswordOpen(true)}
               >
-                <Key size={15} />
+                <Key size={14} />
                 <span>Change Password</span>
               </button>
             </div>

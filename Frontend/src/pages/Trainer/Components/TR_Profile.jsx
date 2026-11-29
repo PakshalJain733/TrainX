@@ -317,13 +317,13 @@ export function TrainerProfile() {
             </div>
 
             {/* Change Password Button in Dossier */}
-            <div className="profile-actions-wrapper profile-actions-wrapper--single" style={{ marginTop: "16px" }}>
+            <div className="profile-change-pw-wrap-prominent">
               <button
                 type="button"
                 onClick={() => setShowPasswordModal(true)}
-                className="profile-change-pass-btn"
+                className="profile-change-pw-btn-prominent"
               >
-                <Key size={15} />
+                <Key size={14} />
                 <span>Change Password</span>
               </button>
             </div>
