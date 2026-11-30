@@ -4,26 +4,33 @@ import { Bell, CheckCheck, Sparkles, Award, Bot, Terminal, CalendarCheck, Clock,
 import { apiFetch } from "../../../utils/api";
 import { getSharedBroadcasts, EVENTS } from "../../../utils/sharedStore";
 import DesktopNotificationToggle from "../../../components/Common/DesktopNotificationToggle";
+import NotificationDetailModal from "../../../components/ui/NotificationDetailModal";
+import { cleanSimpleTitle } from "../../../utils/browserNotification";
 import "../Styles/MN_Notifications.css"
 const defaultNotifications = [];
 
 export default function MentorNotifications() {
   const [notifications, setNotifications] = useState([]);
   const [filter, setFilter] = useState("All");
+  const [selectedNotifModal, setSelectedNotifModal] = useState(null);
 
   useEffect(() => {
     const loadBroadcasts = async () => {
       const shared = await getSharedBroadcasts([]);
       const sharedMapped = shared.map((s) => ({
         id: `shared-${s.id}`,
-        title: `📢 [Notice] ${s.title}`,
+        title: s.title,
         body: s.data?.message || s.description || '',
+        desc: s.data?.message || s.description || '',
+        message: s.data?.message || s.description || '',
         time: s.created_at ? new Date(s.created_at).toLocaleString() : new Date().toLocaleString(),
         category: "Broadcast",
         icon: Bell,
         iconColor: "#7c3aed",
         iconBg: "#f5f3ff",
         unread: true,
+        actionUrl: s.data?.action_url || s.action_url || s.actionUrl,
+        actionLabel: s.data?.action_label || s.action_label || s.actionLabel,
       }));
 
       try {
@@ -31,15 +38,23 @@ export default function MentorNotifications() {
         let broadcastMapped = [];
         if (res && res.data && Array.isArray(res.data) && res.data.length > 0) {
           broadcastMapped = res.data.map((b) => ({
-            id: b.id || `broadcast-${b.db_id || Math.random()}`,
-            title: b.title?.startsWith("📢") ? b.title : `📢 [Notice] ${b.title || 'Announcement'}`,
+            id: b.id || `broadcast-${b.db_id || b.title}`,
+            title: b.title || 'Announcement',
             body: b.body || b.message || b.desc || '',
+            desc: b.body || b.message || b.desc || '',
+            message: b.body || b.message || b.desc || '',
+            target: b.target,
+            priority: b.priority,
+            created_by_name: b.created_by_name,
+            sender_role: b.sender_role,
             time: b.time || (b.created_at ? new Date(b.created_at).toLocaleString() : new Date().toLocaleString()),
             category: b.category || "Broadcast",
             icon: Bell,
             iconColor: "#7c3aed",
             iconBg: "#f5f3ff",
             unread: b.unread !== undefined ? Boolean(b.unread) : true,
+            actionUrl: b.action_url || b.actionUrl,
+            actionLabel: b.action_label || b.actionLabel,
           }));
         }
         setNotifications((prev) => {
@@ -143,8 +158,6 @@ export default function MentorNotifications() {
         })}
       </div>
 
-      <DesktopNotificationToggle />
-
       {/* Notifications List Card */}
       <div className="mn-notif-list-container">
         {filteredNotifs.length === 0 ? (
@@ -165,7 +178,10 @@ export default function MentorNotifications() {
                 <div
                   key={item.id}
                   className={`mn-notif-card-item ${item.unread ? "mn-notif-card-item--unread" : ""}`}
-                  onClick={() => item.unread && markSingleRead(item.id)}
+                  onClick={() => {
+                    if (item.unread) markSingleRead(item.id);
+                    setSelectedNotifModal(item);
+                  }}
                 >
                   <div
                     className="mn-notif-item-icon-box"
@@ -177,31 +193,32 @@ export default function MentorNotifications() {
                   <div className="mn-notif-item-content">
                     <div className="mn-notif-item-top-row">
                       <div className="mn-notif-item-title-group">
-                        <h4 className="mn-notif-item-title">{item.title}</h4>
+                        <h4 className="mn-notif-item-title">{cleanSimpleTitle(item.title)}</h4>
                         {item.unread && <span className="mn-notif-unread-dot" title="Unread" />}
                       </div>
                       <span className="mn-notif-item-time">{item.time}</span>
                     </div>
 
-                    <p className="mn-notif-item-body">{item.body}</p>
+                    <p className="mn-notif-item-body">{cleanSimpleTitle(item.body)}</p>
 
                     <div className="mn-notif-item-bottom-row">
-                      <span className="mn-notif-category-tag">
-                        {item.category}
-                      </span>
+                      <div className="notif-item-tags-group">
+                        <span className="mn-notif-category-tag">
+                          {item.category}
+                        </span>
+                        {item.target && (
+                          <span className="notif-meta-pill notif-meta-pill--target">
+                            For: {item.target}
+                          </span>
+                        )}
+                        {item.created_by_name && (
+                          <span className="notif-meta-pill notif-meta-pill--sender">
+                            By: {item.created_by_name}{item.sender_role ? ` • ${item.sender_role}` : ''}
+                          </span>
+                        )}
+                      </div>
 
                       <div className="mn-notif-item-actions-group">
-                        {item.actionLabel && item.actionUrl && (
-                          <Link
-                            to={item.actionUrl}
-                            className="mn-notif-action-link"
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            <span>{item.actionLabel}</span>
-                            <ExternalLink size={12} />
-                          </Link>
-                        )}
-
                         <button
                           type="button"
                           className="mn-notif-dismiss-btn"
@@ -211,7 +228,7 @@ export default function MentorNotifications() {
                             deleteNotif(item.id);
                           }}
                         >
-                          <Trash2 size={14} />
+                          <Trash2 size={15} />
                         </button>
                       </div>
                     </div>
@@ -222,6 +239,21 @@ export default function MentorNotifications() {
           </div>
         )}
       </div>
+
+      <NotificationDetailModal
+        notification={selectedNotifModal}
+        onClose={() => setSelectedNotifModal(null)}
+        onMarkRead={markSingleRead}
+        onDelete={deleteNotif}
+        onNavigate={(path) => {
+          setSelectedNotifModal(null);
+          if (path.startsWith("http")) {
+            window.open(path, "_blank");
+          } else {
+            window.location.assign(path);
+          }
+        }}
+      />
     </div>
   );
 }

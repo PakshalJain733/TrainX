@@ -4,6 +4,7 @@ import { ROLES } from '../utils/constants.js';
 import { getRelatedCollegeIds } from '../models/user.model.js';
 import { query } from '../config/db.js';
 import { getMentorAssignedBatchIds } from './mentor.controller.js';
+import { createNotification } from '../services/notification.service.js';
 
 export function generateAlphaNumericCode(length = 8) {
   const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
@@ -1188,6 +1189,65 @@ export const createBatchTask = async (req, res, next) => {
     );
 
     const [newTask] = await query('SELECT * FROM batch_tasks WHERE id = ?', [result.insertId]);
+
+    // Dispatch real-time notifications for students in this batch
+    try {
+      const studentRows = await query(
+        `SELECT DISTINCT u.id 
+         FROM users u
+         LEFT JOIN student_batches sb ON sb.user_id = u.id
+         LEFT JOIN students s ON s.user_id = u.id
+         WHERE (sb.batch_id = ? OR s.batch_id = ?) AND u.role = 'student'`,
+        [cleanBatchId, cleanBatchId]
+      );
+
+      const taskNoticeTitle = `New Task: ${title.trim()}`;
+      const taskNoticeMsg = `A new task "${title.trim()}" (${taskTopic}) has been assigned to batch "${batchRow.name}". Points: ${taskPoints}. Due: ${taskDeadline || 'No deadline'}.`;
+
+      // 1. College broadcast notice for this batch
+      await createNotification({
+        user_id: null,
+        college_id: batchRow.college_id || 1,
+        title: taskNoticeTitle,
+        message: taskNoticeMsg,
+        type: 'task',
+        category: 'Task',
+        priority: 'High Priority',
+        target: batchRow.name,
+        created_by: createdBy,
+        created_by_name: req.user?.name || 'Instructor',
+        sender_role: req.user?.role || 'Trainer',
+        action_url: '/student/batches',
+        action_label: 'Solve Task',
+        action_color: 'primary'
+      }).catch(() => {});
+
+      // 2. Direct notifications for each enrolled student
+      if (Array.isArray(studentRows) && studentRows.length > 0) {
+        for (const stu of studentRows) {
+          if (stu.id) {
+            await createNotification({
+              user_id: stu.id,
+              college_id: batchRow.college_id || 1,
+              title: taskNoticeTitle,
+              message: taskNoticeMsg,
+              type: 'task',
+              category: 'Task',
+              priority: 'High Priority',
+              target: batchRow.name,
+              created_by: createdBy,
+              created_by_name: req.user?.name || 'Instructor',
+              sender_role: req.user?.role || 'Trainer',
+              action_url: '/student/batches',
+              action_label: 'Solve Task',
+              action_color: 'primary'
+            }).catch(() => {});
+          }
+        }
+      }
+    } catch (notifErr) {
+      console.warn('[BatchController] createBatchTask notification dispatch notice:', notifErr.message);
+    }
 
     return sendSuccess(res, 'Task created and assigned to batch successfully', parseTaskRecord(newTask), 201);
   } catch (error) {

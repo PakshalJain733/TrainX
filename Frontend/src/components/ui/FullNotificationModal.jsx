@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { Bell, X, Search, Check, Trash2, Calendar, AlertTriangle, CheckCircle2, FileText, Filter } from "lucide-react";
 import { apiFetch } from "../../utils/api";
 import "./FullNotificationModal.css";
+import { cleanSimpleTitle } from "../../utils/browserNotification";
 
 export default function FullNotificationModal({ isOpen, onClose, notifications = [], setNotifications, onNavigate }) {
   const [searchTerm, setSearchTerm] = useState("");
@@ -161,7 +162,7 @@ export default function FullNotificationModal({ isOpen, onClose, notifications =
                 <div className="full-notif-card-content">
                   <div className="full-notif-card-header">
                     <div className="full-notif-card-title">
-                      {n.title}
+                      {cleanSimpleTitle(n.title)}
                       {n.unread && <span className="full-notif-unread-dot" />}
                     </div>
                     <span className="full-notif-card-time">{n.time}</span>

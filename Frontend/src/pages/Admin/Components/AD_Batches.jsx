@@ -22,8 +22,21 @@ function AdminBatchSelect({ value, options = [], onChange, placeholder = 'Select
   const updateCoords = () => {
     if (triggerRef.current) {
       const rect = triggerRef.current.getBoundingClientRect();
-      const spaceBelow = window.innerHeight - rect.bottom;
-      const isUp = direction === 'up' || (direction !== 'down' && spaceBelow < 240);
+      const viewportHeight = window.innerHeight;
+      const spaceBelowViewport = viewportHeight - rect.bottom;
+      
+      const container = triggerRef.current.closest(
+        ".modal-body, .modal-dialog, .modal-content, dialog, [role='dialog'], form"
+      );
+      let spaceBelow = spaceBelowViewport;
+      let spaceAbove = rect.top;
+      if (container) {
+        const cRect = container.getBoundingClientRect();
+        spaceBelow = Math.min(viewportHeight, cRect.bottom) - rect.bottom;
+        spaceAbove = rect.top - Math.max(0, cRect.top);
+      }
+
+      const isUp = direction === 'up' || (direction !== 'down' && (spaceBelow < 140 && spaceAbove > spaceBelow));
       setCoords({
         top: isUp ? rect.top - 4 : rect.bottom + 4,
         left: rect.left,
@@ -80,7 +93,7 @@ function AdminBatchSelect({ value, options = [], onChange, placeholder = 'Select
             bottom: coords.dropUp ? `${window.innerHeight - coords.top}px` : 'auto',
             left: `${coords.left}px`,
             width: `${coords.width}px`,
-            maxHeight: '240px',
+            maxHeight: '128px',
             overflowY: 'auto',
             zIndex: 99999,
           }}

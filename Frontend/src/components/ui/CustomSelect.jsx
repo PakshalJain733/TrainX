@@ -39,34 +39,59 @@ export default function CustomSelect({
     const viewportHeight = window.innerHeight;
     const viewportWidth = window.innerWidth;
 
-    // Show only first 3 items at once, then scroll
-    const maxVisibleItems = 6;
-    const itemHeight = 38;
+    // Show exactly 3 items at once, then smooth scroll
+    const isMobile = viewportWidth <= 640;
+    const itemHeight = isMobile ? 42 : 38;
     const verticalPadding = 12; // 6px top + 6px bottom
-    const maxDropdownHeight = maxVisibleItems * itemHeight + verticalPadding; // 126px
+    const maxVisibleItems = 3;
+    const maxDropdownHeight = maxVisibleItems * itemHeight + verticalPadding; // 126px desktop, 138px mobile
 
     const itemCount = normalizedOptions.length;
     const naturalHeight = Math.max(48, itemCount * itemHeight + verticalPadding);
     const estimatedHeight = Math.min(maxDropdownHeight, naturalHeight);
 
-    const spaceBelow = viewportHeight - rect.bottom;
-    const spaceAbove = rect.top;
+    // Viewport-relative measurements
+    const spaceBelowViewport = viewportHeight - rect.bottom;
+    const spaceAboveViewport = rect.top;
+
+    // Detect enclosing form or modal container (for first vs last entity detection)
+    const container = dropdownRef.current.closest(
+      ".modal-body, .modal-dialog, .modal-content, .admin-modal-box, .admin-qr-modal-box, .mentor-leave-modal-box, .ui-modal-box, .sa-modal-box, .ad-modal-box, dialog, [role='dialog'], form"
+    );
+
+    let spaceBelow = spaceBelowViewport;
+    let spaceAbove = spaceAboveViewport;
+
+    if (container) {
+      const containerRect = container.getBoundingClientRect();
+      const effectiveBottom = Math.min(viewportHeight, containerRect.bottom);
+      const effectiveTop = Math.max(0, containerRect.top);
+      spaceBelow = effectiveBottom - rect.bottom;
+      spaceAbove = rect.top - effectiveTop;
+    }
 
     let openUp = false;
     if (direction === "up") {
-      openUp = spaceAbove >= 100 || spaceAbove > spaceBelow;
+      openUp = spaceAbove >= 70 || spaceAboveViewport > spaceBelowViewport;
     } else if (direction === "down") {
       openUp = false;
     } else {
-      if (spaceBelow < estimatedHeight && spaceAbove > spaceBelow) {
+      // Smart Auto Positioning:
+      // If near bottom of container / modal (last dropdown in form) or bottom of screen,
+      // flip UPWARDS so it doesn't cover modal footer or overflow screen.
+      if (spaceBelow < estimatedHeight + 12 && (spaceAbove >= estimatedHeight || spaceAbove > spaceBelow)) {
         openUp = true;
-      } else if (spaceBelow < 110 && spaceAbove > 110) {
+      } else if (spaceBelowViewport < estimatedHeight + 20 && spaceAboveViewport > spaceBelowViewport) {
+        openUp = true;
+      } else if (spaceBelow < 80 && spaceAbove > 80) {
         openUp = true;
       }
     }
 
-    const availableSpace = openUp ? spaceAbove - 16 : spaceBelow - 16;
-    const maxHeight = Math.max(80, Math.min(maxDropdownHeight, availableSpace));
+    const availableSpace = openUp
+      ? Math.min(spaceAbove, spaceAboveViewport) - 10
+      : Math.min(spaceBelow, spaceBelowViewport) - 10;
+    const maxHeight = Math.max(76, Math.min(maxDropdownHeight, availableSpace));
     
     const maxAllowedWidth = Math.max(120, viewportWidth - 16);
     const targetWidth = Math.min(rect.width > 0 ? rect.width : 160, maxAllowedWidth);

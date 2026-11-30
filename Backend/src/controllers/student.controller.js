@@ -10,7 +10,7 @@ import {
   getCollegeForUser,
 } from '../models/user.model.js';
 import { getBroadcastsModel } from '../models/broadcast.model.js';
-import { getUserNotifications } from '../services/notification.service.js';
+import { getUserNotifications, createNotification } from '../services/notification.service.js';
 import { ROLES } from '../utils/constants.js';
 import { getOverallLeaderboard, formatStudentName } from '../services/leaderboard.service.js';
 import { filterContentByMentorAssignment } from '../utils/mentorStudentHelper.js';
@@ -913,11 +913,13 @@ export const applyStudentLeave = async (req, res, next) => {
   try {
     const { category, startDate, endDate, days, reason, attachment } = req.body;
     const userId = req.user?.userId || req.user?.id;
-    const collegeId = req.user?.college_id || req.user?.collegeId;
+    let collegeId = req.user?.college_id || req.user?.collegeId;
 
-    if (!collegeId) {
-      return sendError(res, 'Access denied: User is not associated with any college tenant', 403);
+    if (!collegeId && userId) {
+      const [uCol] = await query('SELECT college_id FROM users WHERE id = ?', [userId]);
+      collegeId = uCol?.college_id || 1;
     }
+    if (!collegeId) collegeId = 1;
 
     if (!startDate) {
       return sendError(res, 'Start date is required', 400);
@@ -925,6 +927,7 @@ export const applyStudentLeave = async (req, res, next) => {
 
     let insertId = Date.now();
     let assignedMentorName = "Assigned Mentor";
+    let assignedMentorId = null;
     try {
       // Find assigned mentor
       const mentorRows = await query(
@@ -935,11 +938,12 @@ export const applyStudentLeave = async (req, res, next) => {
       );
       if (mentorRows && mentorRows.length > 0) {
         assignedMentorName = mentorRows[0].name;
+        assignedMentorId = mentorRows[0].id;
       }
 
       const result = await query(
-        `INSERT INTO leave_requests (user_id, college_id, title, category, status, days, start_date, end_date, reason, remarks)
-         VALUES (?, ?, ?, ?, 'Pending', ?, ?, ?, ?, ?)`,
+        `INSERT INTO leave_requests (user_id, college_id, title, category, status, days, start_date, end_date, reason, remarks, attachment)
+         VALUES (?, ?, ?, ?, 'Pending', ?, ?, ?, ?, ?, ?)`,
         [
           userId,
           collegeId,
@@ -950,6 +954,7 @@ export const applyStudentLeave = async (req, res, next) => {
           endDate || startDate,
           reason || 'Personal Leave',
           attachment || null,
+          attachment || null,
         ]
       );
       if (result && result.insertId) insertId = result.insertId;
@@ -959,16 +964,33 @@ export const applyStudentLeave = async (req, res, next) => {
         const uRows = await query('SELECT name FROM users WHERE id = ?', [userId]);
         const studentName = uRows && uRows[0] ? uRows[0].name : 'Student';
 
+        const notifTitle = `Student Leave Request: ${studentName}`;
+        const notifMsg = `Leave request submitted by ${studentName} (${category || 'General'}, ${days || 1} day(s): ${startDate} to ${endDate || startDate}) routed for your approval. Reason: ${reason || 'Personal'}`;
+
         await query(
           `INSERT INTO broadcasts (college_id, title, message, target, priority, created_by_name, sender_role)
            VALUES (?, ?, ?, 'Mentor', 'Normal', ?, 'Leave Approval')`,
-          [
-            collegeId,
-            `📋 Student Leave Request: ${studentName}`,
-            `Leave request submitted by ${studentName} (${category || 'General'}, ${days || 1} day(s): ${startDate} to ${endDate || startDate}) routed for your approval. Reason: ${reason || 'Personal'}`,
-            studentName
-          ]
+          [collegeId, notifTitle, notifMsg, studentName]
         );
+
+        if (assignedMentorId) {
+          await createNotification({
+            user_id: assignedMentorId,
+            college_id: collegeId,
+            title: notifTitle,
+            message: notifMsg,
+            type: 'alert',
+            category: 'Leave Approval',
+            priority: 'High Priority',
+            target: 'Mentor',
+            created_by: userId,
+            created_by_name: studentName,
+            sender_role: 'Student',
+            action_url: '/mentor/attendance',
+            action_label: 'Review Leave',
+            action_color: 'primary'
+          }).catch(() => {});
+        }
       } catch (notifErr) {
         console.warn('[applyStudentLeave notify error]', notifErr.message);
       }
@@ -1497,7 +1519,7 @@ export const createSupportTicket = async (req, res, next) => {
                VALUES (?, ?, ?, 'Admin Resolution Desk', 'High Priority', ?, 'Student Support Ticket')`,
               [
                 userCollegeId,
-                `🎫 Support Ticket: ${subject}`,
+                `Support Ticket: ${subject}`,
                 `New support ticket submitted by ${userName} (${category}, Priority: ${priority || 'Normal'}). Ticket ID: TICK-${insertId}. Details: "${description || subject}"`,
                 userName
               ]

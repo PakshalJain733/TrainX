@@ -6,6 +6,7 @@ import TrainXLogo from "../../assets/TrainX.png";
 import { getApiBaseUrl, getAuthToken } from "../../utils/api";
 import { dashboardPathForRole, roleFromAccessToken } from "../../utils/authRole";
 import { useSystemMaintenance } from "../../context/SystemMaintenanceContext";
+import { requestNotificationPermission } from "../../utils/browserNotification";
 
 import "./login.css";
 
@@ -365,6 +366,10 @@ function Login() {
       }
       sessionStorage.setItem("showFirstLoginAlert", "true");
     }
+
+    try {
+      requestNotificationPermission();
+    } catch (_) {}
 
     navigate(dashboardPathForRole(mergedUser.role));
   };

@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from "react";
 import { createPortal } from "react-dom";
-import { Check, User, GraduationCap, Building, Users, ShieldCheck, CheckCircle2, Save, Sparkles, MapPin, Clock, KeyRound, QrCode, Copy, Loader2, X, Edit2 } from "lucide-react";
+import { Check, User, GraduationCap, Building, Users, ShieldCheck, CheckCircle2, Save, Sparkles, MapPin, Clock, Key, KeyRound, QrCode, Copy, Loader2, X, Edit2 } from "lucide-react";
 import { Badge } from "../../../components/ui/Badge";
 import { coordinatorProfile } from "../../../data/coordinatorMockData";
 import CustomSelect from "../../../components/ui/CustomSelect";
@@ -235,16 +235,15 @@ export default function CoordinatorProfilePage() {
             </div>
 
             {/* Change Password Button */}
-            <div className="profile-actions-wrapper">
+            <div className="profile-change-pw-wrap-prominent">
               <button
                 type="button"
                 onClick={() => setShowChangePassModal(true)}
-                className="profile-change-pass-btn"
+                className="profile-change-pw-btn-prominent"
               >
+                <Key size={14} />
                 <span>Change Password</span>
               </button>
-
-
             </div>
           </div>
         </div>

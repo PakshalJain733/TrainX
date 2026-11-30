@@ -1077,7 +1077,7 @@
     top: calc(100% + 4px) !important;
     left: 0 !important;
     width: 100% !important;
-    max-height: 220px !important;
+    max-height: 128px !important;
     overflow-y: auto !important;
     background: #ffffff !important;
     border: 1.5px solid #cbd5e1 !important;

@@ -38,7 +38,7 @@ export default function MentorBroadcast() {
         .filter((s) => !existingIds.has(String(s.id)))
         .map((s) => ({
           id: s.id,
-          title: `📢 [Broadcast] ${s.title}`,
+          title: s.title,
           desc: s.data?.message || s.description || '',
           body: s.data?.message || s.description || '',
           time: s.created_at ? new Date(s.created_at).toLocaleString() : "Today",
@@ -55,7 +55,7 @@ export default function MentorBroadcast() {
         setBroadcasts(
           shared.map((s) => ({
             id: s.id,
-            title: `📢 [Broadcast] ${s.title}`,
+            title: s.title,
             desc: s.data?.message || s.description || '',
             body: s.data?.message || s.description || '',
             time: s.created_at ? new Date(s.created_at).toLocaleString() : "Today",
@@ -124,7 +124,7 @@ export default function MentorBroadcast() {
         const newNotif = {
           id: res.data.id || Date.now(),
           type: "alert",
-          title: `📢 [Broadcast] ${title.trim()}`,
+          title: title.trim(),
           desc: message.trim(),
           body: message.trim(),
           time: "Just now",

@@ -193,8 +193,8 @@ export const createDepartment = async (req, res, next) => {
         return sendError(res, 'Unable to identify your college. Cannot create department.', 400);
       }
     }
-    const hName = hodName || hod_name || 'Dr. Department HOD';
-    const hEmail = hodEmail || hod_email || `hod.${code.toLowerCase()}@college.edu.in`;
+    const hName = (hodName || hod_name || '').trim() || null;
+    const hEmail = (hodEmail || hod_email || '').trim().toLowerCase() || null;
 
     const result = await query(
       `INSERT INTO departments (college_id, name, code, hod_name, hod_email, status)

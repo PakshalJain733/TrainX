@@ -93,15 +93,21 @@ export default function Attendance() {
 
   const [verifications, setVerifications] = useState(defaultAttendanceData.verifications);
 
-  // Fetch Attendance Data from Backend API
-  useEffect(() => {
-    apiFetch("/attendance/history")
-      .then((res) => {
-        if (res && res.data) {
-          const summary = res.data.summary || {};
-          const rawHistory = res.data.history || [];
+  // Fetch Attendance Data from Backend API (strictly scanned or manually marked records)
+  const fetchAttendance = useCallback(async (silent = false) => {
+    try {
+      const res = await apiFetch("/attendance/history");
+      if (res && res.data) {
+        const summary = res.data.summary || {};
+        const rawHistory = Array.isArray(res.data.history) ? res.data.history : [];
 
-          const formattedHistory = rawHistory.map((item) => {
+        // STRICT FILTER: Only show attendance that was actually scanned via QR or manually marked Present/Late
+        const formattedHistory = rawHistory
+          .filter((item) => {
+            const rawStatus = item.status ? String(item.status).toLowerCase().trim() : "";
+            return rawStatus === "present" || rawStatus === "late";
+          })
+          .map((item) => {
             const rawDate = item.session_date || item.created_at || item.date;
             const formattedDate = rawDate
               ? new Date(rawDate).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })
@@ -110,45 +116,81 @@ export default function Attendance() {
               ? new Date(rawDate).toLocaleDateString("en-IN", { month: "long" })
               : "October";
 
-            const rawStatus = item.status ? String(item.status).toLowerCase() : "present";
-            const statusDisplay = (rawStatus === "present" || rawStatus === "late") ? "Present" : "Absent";
-
             return {
               id: item.id || Math.random(),
               date: formattedDate,
               month: monthName,
               subject: item.batch_name || item.session_title || item.subject || "Training Session",
-              status: statusDisplay,
+              status: "Present",
               slot: item.session_code || item.slot || "Regular",
-              faculty: item.marked_by_name || item.faculty || "Course Instructor"
+              faculty: item.marked_by_name || item.faculty || "Course Instructor",
+              remarks: item.remarks || ""
             };
           });
 
-          const total = Number(summary.total_classes ?? summary.totalSessions ?? 0);
-          const present = Number(summary.present_count ?? summary.present ?? 0);
-          const missed = Number(summary.absent_count ?? summary.absent ?? Math.max(0, total - present));
-          const pct = Number(summary.attendance_percentage ?? summary.percentage ?? (total > 0 ? Math.round((present / total) * 100) : 0));
+        const total = Number(summary.total_classes ?? summary.totalSessions ?? 0);
+        const present = Number(summary.present_count ?? summary.present ?? 0);
+        const missed = Number(summary.absent_count ?? summary.absent ?? Math.max(0, total - present));
+        const pct = Number(summary.attendance_percentage ?? summary.percentage ?? (total > 0 ? Math.round((present / total) * 100) : 0));
 
-          setData({
-            overallPercentage: pct,
-            attendedClasses: present,
-            missedClasses: missed,
-            totalClasses: total,
-            requiredThreshold: 75,
-            status: pct >= 75 ? "Good" : "Low",
-            isLowAttendance: pct < 75 && total > 0,
-            warningMessage: "⚠ Attendance is below the required 75% threshold.",
-            subjects: (res.data.batches && Array.isArray(res.data.batches) && res.data.batches.length > 0) ? res.data.batches : (res.data.subjects && Array.isArray(res.data.subjects) && res.data.subjects.length > 0) ? res.data.subjects : [],
-            attendanceHistory: formattedHistory,
-            verifications: res.data.verifications || []
-          });
-          if (res.data.verifications && res.data.verifications.length > 0) {
-            setVerifications(res.data.verifications);
-          }
+        setData({
+          overallPercentage: pct,
+          attendedClasses: present,
+          missedClasses: missed,
+          totalClasses: total,
+          requiredThreshold: 75,
+          status: pct >= 75 ? "Good" : "Low",
+          isLowAttendance: pct < 75 && total > 0,
+          warningMessage: "⚠ Attendance is below the required 75% threshold.",
+          subjects: (res.data.batches && Array.isArray(res.data.batches) && res.data.batches.length > 0)
+            ? res.data.batches
+            : (res.data.subjects && Array.isArray(res.data.subjects) && res.data.subjects.length > 0)
+              ? res.data.subjects
+              : [],
+          attendanceHistory: formattedHistory,
+          verifications: res.data.verifications || []
+        });
+
+        if (res.data.verifications && res.data.verifications.length > 0) {
+          setVerifications(res.data.verifications);
         }
-      })
-      .catch((err) => console.log("Using default student attendance data", err));
+      }
+    } catch (err) {
+      if (!silent) console.warn("Failed to fetch student attendance:", err);
+    }
   }, []);
+
+  // Real-time synchronization: initial load + auto-sync every 3.5s + on focus / storage
+  useEffect(() => {
+    fetchAttendance();
+
+    // Fast sync interval so changes on mobile reflect instantly on desktop and vice-versa
+    const interval = setInterval(() => {
+      fetchAttendance(true);
+    }, 3500);
+
+    const handleSync = () => fetchAttendance(true);
+    const handleStorage = (e) => {
+      if (e.key === "student_attendance_last_sync" || e.key === "admin_live_qr_scans") {
+        fetchAttendance(true);
+      }
+    };
+
+    window.addEventListener("focus", handleSync);
+    document.addEventListener("visibilitychange", handleSync);
+    window.addEventListener("storage", handleStorage);
+    window.addEventListener("attendanceUpdated", handleSync);
+    window.addEventListener("portal_attendance_updated", handleSync);
+
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener("focus", handleSync);
+      document.removeEventListener("visibilitychange", handleSync);
+      window.removeEventListener("storage", handleStorage);
+      window.removeEventListener("attendanceUpdated", handleSync);
+      window.removeEventListener("portal_attendance_updated", handleSync);
+    };
+  }, [fetchAttendance]);
 
   const stopCamera = useCallback(() => {
     if (streamRef.current) {
@@ -170,17 +212,15 @@ export default function Attendance() {
       method: "POST",
       body: JSON.stringify({ code: codeVal })
     })
-      .then((res) => {
+      .then(async (res) => {
         if (res?.error || (res?.status && res.status >= 400) || res?.success === false) {
           const errMsg = res?.error || res?.message || "Failed to mark attendance. Please verify the QR code.";
           setCameraStatus("error");
           setCameraError(errMsg);
-          alert(`❌ ${errMsg}`);
           return;
         }
 
         setCameraStatus("success");
-        const message = res?.message || "Attendance marked Present successfully!";
 
         // Broadcast real-time scan event for Admin/Mentor live dashboards
         try {
@@ -189,104 +229,22 @@ export default function Attendance() {
           const studentId = studentSummary.studentId || studentSummary.student_id || studentSummary.userId || studentSummary.user_id;
           const scanEvent = { studentName, studentId, code: codeVal, timestamp: Date.now() };
           localStorage.setItem("admin_live_qr_scans", JSON.stringify([scanEvent]));
+          localStorage.setItem("student_attendance_last_sync", String(Date.now()));
           window.dispatchEvent(new CustomEvent("qr_scan_completed", { detail: scanEvent }));
         } catch (_) {}
 
-        // Refetch latest student attendance summary & history from backend database
-        apiFetch("/attendance/history").then((attRes) => {
-          if (attRes && attRes.data) {
-            const summary = attRes.data.summary || {};
-            const rawHistory = attRes.data.history || [];
-
-            const formattedHistory = rawHistory.map((item) => {
-              const rawDate = item.session_date || item.created_at || item.date;
-              const formattedDate = rawDate
-                ? new Date(rawDate).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })
-                : "Today";
-              const monthName = rawDate
-                ? new Date(rawDate).toLocaleDateString("en-IN", { month: "long" })
-                : "October";
-
-              const rawStatus = item.status ? String(item.status).toLowerCase() : "present";
-              const statusDisplay = (rawStatus === "present" || rawStatus === "late") ? "Present" : "Absent";
-
-              return {
-                id: item.id || Math.random(),
-                date: formattedDate,
-                month: monthName,
-                subject: item.session_title || item.batch_name || item.subject || "Training Session",
-                status: statusDisplay,
-                slot: item.session_code || item.slot || "Regular",
-                faculty: item.marked_by_name || item.faculty || "Course Instructor"
-              };
-            });
-
-            const total = Number(summary.total_classes ?? summary.totalSessions ?? 0);
-            const present = Number(summary.present_count ?? summary.present ?? 0);
-            const missed = Number(summary.absent_count ?? summary.absent ?? Math.max(0, total - present));
-            const pct = Number(summary.attendance_percentage ?? summary.percentage ?? (total > 0 ? Math.round((present / total) * 100) : 0));
-
-            const todayDate = new Date().toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
-            setData((prev) => {
-              const hasToday = formattedHistory.some(h => h.date === todayDate && h.status === "Present");
-              const mergedHistory = (!hasToday && prev?.attendanceHistory?.[0] && prev.attendanceHistory[0].date === todayDate)
-                ? [prev.attendanceHistory[0], ...formattedHistory]
-                : formattedHistory;
-
-              return {
-                overallPercentage: pct,
-                attendedClasses: Math.max(present, prev.attendedClasses || 0),
-                missedClasses: missed,
-                totalClasses: Math.max(total, prev.totalClasses || 0),
-                requiredThreshold: 75,
-                status: pct >= 75 ? "Good" : "Low",
-                isLowAttendance: pct < 75 && total > 0,
-                warningMessage: "⚠ Attendance is below the required 75% threshold.",
-                subjects: (attRes.data?.batches && Array.isArray(attRes.data.batches) && attRes.data.batches.length > 0) ? attRes.data.batches : prev.subjects,
-                attendanceHistory: mergedHistory,
-                verifications: attRes.data.verifications || []
-              };
-            });
-          }
-        }).catch(() => { });
-
-        // Optimistically increment attended counts & add today's log entry
-        setData((prev) => {
-          const newAttended = (prev.attendedClasses || 0) + 1;
-          const newTotal = Math.max(newAttended, (prev.totalClasses || 0));
-          const newPct = Math.round((newAttended / newTotal) * 100);
-          const todayDate = new Date().toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
-          const newLog = {
-            id: Date.now(),
-            date: todayDate,
-            month: new Date().toLocaleDateString("en-IN", { month: "long" }),
-            subject: "Training Lecture",
-            status: "Present",
-            slot: "Today Session",
-            faculty: "Course Instructor"
-          };
-          return {
-            ...prev,
-            attendedClasses: newAttended,
-            totalClasses: newTotal,
-            overallPercentage: newPct,
-            status: newPct >= 75 ? "Good" : "Low",
-            attendanceHistory: [newLog, ...(prev.attendanceHistory || [])]
-          };
-        });
+        // Immediate fast database sync (replaces dummy placeholders with actual DB records)
+        await fetchAttendance();
 
         window.dispatchEvent(new Event('attendanceUpdated'));
         window.dispatchEvent(new Event('portal_attendance_updated'));
-
-        alert(`✅ ${message}`);
       })
       .catch((err) => {
         console.error("MARK ATTENDANCE ERROR:", err);
         setCameraStatus("error");
         setCameraError(err.message || "Failed to mark attendance. Please verify the code.");
-        alert(`❌ ${err.message || "Invalid or expired QR code."}`);
       });
-  }, [stopCamera]);
+  }, [stopCamera, fetchAttendance]);
 
   const startCamera = useCallback(async () => {
     setCameraStatus("loading");
@@ -365,7 +323,8 @@ export default function Attendance() {
     setCameraError("");
     setManualCode("");
     setQrModalOpen(false);
-  }, [stopCamera]);
+    fetchAttendance(true);
+  }, [stopCamera, fetchAttendance]);
 
   useEffect(() => {
     if (qrModalOpen) startCamera();
@@ -381,27 +340,50 @@ export default function Attendance() {
   };
 
   const [leaveSuccessModal, setLeaveSuccessModal] = useState(null);
+  const [isSubmittingLeave, setIsSubmittingLeave] = useState(false);
+  const [leaveError, setLeaveError] = useState("");
 
   // Handle Leave Submission
   const handleLeaveSubmit = async (e) => {
     e.preventDefault();
-    if (!fromDate || !reason) {
-      alert("Please select dates and enter reason.");
+    setLeaveError("");
+
+    if (!fromDate) {
+      setLeaveError("Please select a start date (From Date).");
+      return;
+    }
+    if (!reason || !reason.trim()) {
+      setLeaveError("Please enter a valid reason for your leave request.");
+      return;
+    }
+    if (toDate && new Date(toDate) < new Date(fromDate)) {
+      setLeaveError("End date (To Date) cannot be earlier than start date (From Date).");
       return;
     }
 
-    const calcDays = fromDate && toDate ? Math.max(1, Math.round((new Date(toDate) - new Date(fromDate)) / (1000 * 60 * 60 * 24)) + 1) : 1;
+    const calcDays = fromDate && toDate
+      ? Math.max(1, Math.round((new Date(toDate) - new Date(fromDate)) / (1000 * 60 * 60 * 24)) + 1)
+      : 1;
+
+    setIsSubmittingLeave(true);
 
     try {
       const res = await apiFetch("/student/attendance/leave", {
         method: "POST",
-        body: JSON.stringify({ category: leaveCategory, startDate: fromDate, endDate: toDate || fromDate, days: calcDays, reason, attachment: attachedFileName || null })
+        body: JSON.stringify({
+          category: leaveCategory,
+          startDate: fromDate,
+          endDate: toDate || fromDate,
+          days: calcDays,
+          reason: reason.trim(),
+          attachment: attachedFileName || null
+        })
       });
 
       const mentorName = res.data?.mentor || "Assigned Mentor";
       const newLeave = {
         id: res.data?.id || `LV-2026-${Math.floor(100 + Math.random() * 900)}`,
-        title: `${leaveCategory} · ${reason.substring(0, 30)}`,
+        title: `${leaveCategory} · ${reason.trim().substring(0, 30)}`,
         category: leaveCategory,
         startDate: fromDate,
         endDate: toDate || fromDate,
@@ -427,7 +409,9 @@ export default function Attendance() {
       setReason("");
       setAttachedFileName("");
     } catch (err) {
-      alert("Failed to submit leave application: " + (err.message || "Network error"));
+      setLeaveError(err.message || "Failed to submit leave application. Please check your network and try again.");
+    } finally {
+      setIsSubmittingLeave(false);
     }
   };
 
@@ -818,35 +802,344 @@ export default function Attendance() {
         {/* Tab 2: Apply Leave / Absence */}
         <TabsContent value="leave" className="attendance-leave-container">
           <div className="attendance-leave-layout">
+            {/* Left Column: Form Card */}
             <Card className="attendance-leave-form-card">
               <CardHeader>
-                <CardTitle className="attendance-chart-title">
-                  <FileText size={18} color="#4f46e5" /> Apply for Absence / Leave
-                </CardTitle>
-                <CardDescription>Submit formal leave request for mentor verification</CardDescription>
+                <div className="attendance-row-between" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+                  <div>
+                    <CardTitle className="attendance-chart-title">
+                      <FileText size={18} color="#4f46e5" /> Apply for Absence / Leave
+                    </CardTitle>
+                    <CardDescription>Submit formal leave request for mentor verification & attendance credit</CardDescription>
+                  </div>
+                  {fromDate && (
+                    <Badge variant="outline" style={{ background: '#eef2ff', color: '#4f46e5', borderColor: '#c7d2fe', fontWeight: 600, padding: '4px 10px', fontSize: '12px' }}>
+                      {fromDate && toDate ? `${Math.max(1, Math.round((new Date(toDate) - new Date(fromDate)) / (1000 * 60 * 60 * 24)) + 1)} Day(s) Leave` : '1 Day Leave'}
+                    </Badge>
+                  )}
+                </div>
               </CardHeader>
               <CardContent>
                 <form onSubmit={handleLeaveSubmit} className="attendance-stack-4">
+                  {/* Category Selection */}
+                  <div className="attendance-stack-2">
+                    <Label className="attendance-label-bold">Select Leave Category *</Label>
+                    <div className="attendance-category-pills">
+                      {[
+                        { id: "Medical Leave", title: "Medical Leave", desc: "Illness, doctor checkup, recovery", icon: ShieldCheck },
+                        { id: "Academic / Duty", title: "Academics", desc: "Hackathons, symposium, sports", icon: Award },
+                        { id: "Casual / Personal", title: "Casual / Personal", desc: "Family emergency, urgent travel", icon: BookOpen },
+                      ].map((cat) => {
+                        const Icon = cat.icon;
+                        const isSelected = leaveCategory === cat.id;
+                        return (
+                          <div
+                            key={cat.id}
+                            className={`attendance-category-pill${isSelected ? " pill-active" : ""}`}
+                            onClick={() => setLeaveCategory(cat.id)}
+                            style={{ cursor: "pointer" }}
+                          >
+                            <Icon size={18} color={isSelected ? "#4f46e5" : "#64748b"} />
+                            <div>
+                              <div className="pill-title">{cat.title}</div>
+                              <div className="pill-desc">{cat.desc}</div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Date Grid */}
+                  {/* Category Selection */}
+                  <div className="attendance-stack-2">
+                    <Label className="attendance-label-bold">Select Leave Category *</Label>
+                    <div className="attendance-category-pills">
+                      {[
+                        { id: "Medical Leave", title: "Medical Leave", desc: "Illness, doctor checkup, recovery", icon: ShieldCheck },
+                        { id: "Academic / Duty", title: "Academic / On-Duty", desc: "Hackathons, symposium, sports", icon: Award },
+                        { id: "Casual / Personal", title: "Casual / Personal", desc: "Family emergency, urgent travel", icon: BookOpen },
+                      ].map((cat) => {
+                        const Icon = cat.icon;
+                        const isSelected = leaveCategory === cat.id;
+                        return (
+                          <div
+                            key={cat.id}
+                            className={`attendance-category-pill${isSelected ? " pill-active" : ""}`}
+                            onClick={() => setLeaveCategory(cat.id)}
+                            style={{ cursor: "pointer" }}
+                          >
+                            <Icon size={18} color={isSelected ? "#4f46e5" : "#64748b"} />
+                            <div>
+                              <div className="pill-title">{cat.title}</div>
+                              <div className="pill-desc">{cat.desc}</div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Date Grid */}
                   <div className="attendance-grid-2">
                     <div className="attendance-stack-2">
-                      <Label>From Date</Label>
-                      <Input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} required />
+                      <Label className="attendance-label-bold">From Date *</Label>
+                      <Input
+                        type="date"
+                        value={fromDate}
+                        onChange={(e) => setFromDate(e.target.value)}
+                        required
+                        className="attendance-date-input"
+                      />
                     </div>
                     <div className="attendance-stack-2">
-                      <Label>To Date</Label>
-                      <Input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} />
+                      <Label className="attendance-label-bold">To Date</Label>
+                      <Input
+                        type="date"
+                        value={toDate}
+                        min={fromDate || undefined}
+                        onChange={(e) => setToDate(e.target.value)}
+                        className="attendance-date-input"
+                      />
                     </div>
                   </div>
 
+                  {/* Reason Field */}
                   <div className="attendance-stack-2">
-                    <Label>Reason & Details</Label>
-                    <Textarea rows={3} placeholder="State reason..." value={reason} onChange={(e) => setReason(e.target.value)} required />
+                    <Label className="attendance-label-bold">Reason & Specific Details *</Label>
+                    <Textarea
+                      rows={3}
+                      placeholder="Please describe the reason for your absence (e.g. Doctor consultation, hackathon team representation, family emergency)..."
+                      value={reason}
+                      onChange={(e) => setReason(e.target.value)}
+                      required
+                    />
                   </div>
 
-                  <Button type="submit" className="attendance-submit-btn">
-                    <Send size={15} /> Submit Leave Request
+                  {/* Document Attachment Dropzone */}
+                  <div className="attendance-stack-2">
+                    <Label className="attendance-label-bold">Supporting Document / Proof (Optional)</Label>
+                    <div className="attendance-file-dropzone">
+                      <input
+                        type="file"
+                        id="leave-attachment-input"
+                        className="attendance-file-hidden"
+                        onChange={handleFileUpload}
+                        accept=".pdf,.png,.jpg,.jpeg,.doc,.docx"
+                      />
+                      <label htmlFor="leave-attachment-input" className="attendance-dropzone-label">
+                        {attachedFileName ? (
+                          <div className="attendance-file-attached" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                              <CheckCircle2 size={18} color="#10b981" />
+                              <span style={{ color: '#0f172a', fontWeight: 600 }}>{attachedFileName}</span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={(e) => { e.preventDefault(); e.stopPropagation(); setAttachedFileName(""); }}
+                              style={{ background: 'none', border: 'none', color: '#ef4444', fontSize: '12px', fontWeight: 600, cursor: 'pointer', padding: '4px 8px' }}
+                            >
+                              Remove
+                            </button>
+                          </div>
+                        ) : (
+                          <>
+                            <Upload className="attendance-dropzone-icon" size={20} />
+                            <div>
+                              <span className="attendance-upload-text">Click to upload document or certificate</span>
+                              <span className="attendance-upload-hint">Medical slip, duty letter or permission certificate (PDF, JPG, PNG up to 5MB)</span>
+                            </div>
+                          </>
+                        )}
+                      </label>
+                    </div>
+                  </div>
+
+                  {/* Mentor Routing Box */}
+                  <div className="attendance-mentor-info-box">
+                    <UserCheck size={18} color="#4f46e5" style={{ flexShrink: 0 }} />
+                    <span>Your leave application is forwarded directly to your assigned <strong>Course Mentor</strong> for formal review and attendance credit.</span>
+                  </div>
+
+                  {/* Error Banner */}
+                  {leaveError && (
+                    <div style={{ padding: '10px 14px', borderRadius: '8px', background: '#fef2f2', border: '1px solid #fecaca', color: '#b91c1c', fontSize: '12.5px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <AlertTriangle size={16} />
+                      <span>{leaveError}</span>
+                    </div>
+                  )}
+
+                  {/* Submit Button */}
+                  <Button
+                    type="submit"
+                    className="attendance-submit-btn"
+                    disabled={isSubmittingLeave}
+                    style={{ height: '42px', fontSize: '14px', fontWeight: 600, background: '#4f46e5', color: '#ffffff', borderRadius: '8px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', cursor: 'pointer' }}
+                  >
+                    {isSubmittingLeave ? (
+                      <>
+                        <RefreshCw size={15} className="animate-spin" /> Submitting Request...
+                      </>
+                    ) : (
+                      <>
+                        <Send size={15} /> Submit Leave Request
+                      </>
+                    )}
                   </Button>
                 </form>
+              </CardContent>
+            </Card>
+
+            {/* Right Column: Policies & Attendance Impact */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+              {/* Guidelines Card */}
+              <Card className="attendance-policy-card">
+                <CardHeader style={{ paddingBottom: '12px' }}>
+                  <CardTitle style={{ fontSize: '14.5px', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <ShieldCheck size={17} color="#4f46e5" /> Leave Guidelines & Policy
+                  </CardTitle>
+                </CardHeader>
+                <CardContent style={{ paddingTop: 0 }}>
+                  <ul className="attendance-policy-list" style={{ display: 'flex', flexDirection: 'column', gap: '10px', fontSize: '12.5px', lineHeight: 1.5 }}>
+                    <li>
+                      <strong>Medical Leave:</strong> Sickness exceeding 2 consecutive days requires a registered medical certificate.
+                    </li>
+                    <li>
+                      <strong>On-Duty (OD):</strong> For hackathons, sports, or academic competitions, attach approval letter.
+                    </li>
+                    <li>
+                      <strong>Review SLA:</strong> Mentors process and verify requests within 24 to 48 hours.
+                    </li>
+                    <li>
+                      <strong>Attendance Threshold:</strong> Verified excused leaves protect your minimum 75% semester criteria.
+                    </li>
+                  </ul>
+                </CardContent>
+              </Card>
+
+              {/* Attendance Buffer Card */}
+              <Card className="attendance-quota-card" style={{ background: '#f8fafc', border: '1px solid #e2e8f0' }}>
+                <CardHeader style={{ paddingBottom: '10px' }}>
+                  <CardTitle style={{ fontSize: '14.5px', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <TrendingUp size={17} color="#10b981" /> Attendance Status
+                  </CardTitle>
+                </CardHeader>
+                <CardContent style={{ paddingTop: 0 }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span style={{ fontSize: '13px', color: '#64748b' }}>Current Attendance:</span>
+                      <strong style={{ fontSize: '14px', color: displayPercentage >= 75 ? '#10b981' : '#ef4444' }}>{displayPercentage}%</strong>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span style={{ fontSize: '13px', color: '#64748b' }}>Required Minimum:</span>
+                      <span style={{ fontSize: '13px', fontWeight: 600, color: '#334155' }}>75%</span>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span style={{ fontSize: '13px', color: '#64748b' }}>Total Conducted:</span>
+                      <span style={{ fontSize: '13px', fontWeight: 600, color: '#334155' }}>{data.totalClasses} Sessions</span>
+                    </div>
+                    <div style={{ padding: '8px 10px', borderRadius: '6px', background: '#eff6ff', border: '1px solid #bfdbfe', fontSize: '11.5px', color: '#1e40af' }}>
+                      💡 Once approved by your mentor, excused leave dates will not count against your 75% threshold.
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
+          </div>
+
+          {/* Previous Leave Applications / Verification Tracker */}
+          <div style={{ marginTop: '24px' }}>
+            <Card style={{ borderRadius: '14px' }}>
+              <CardHeader>
+                <div className="attendance-row-between" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+                  <div>
+                    <CardTitle style={{ fontSize: '16px', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <Clock3 size={18} color="#4f46e5" /> Submitted Leave Requests
+                    </CardTitle>
+                    <CardDescription>Track verification status and mentor feedback</CardDescription>
+                  </div>
+                  <Badge variant="outline" style={{ fontSize: '12px', fontWeight: 600 }}>
+                    {verifications.length} Request{verifications.length === 1 ? '' : 's'}
+                  </Badge>
+                </div>
+              </CardHeader>
+              <CardContent>
+                {verifications.length === 0 ? (
+                  <div style={{ textAlign: 'center', padding: '32px 16px', color: '#94a3b8' }}>
+                    <CalendarDays size={36} style={{ margin: '0 auto 8px', opacity: 0.6 }} />
+                    <p style={{ fontSize: '14px', fontWeight: 600, color: '#64748b', margin: 0 }}>No leave applications submitted yet</p>
+                    <p style={{ fontSize: '12px', margin: '4px 0 0' }}>Your submitted requests and approval progress will appear here.</p>
+                  </div>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                    {verifications.map((v) => (
+                      <div
+                        key={v.id}
+                        style={{
+                          border: '1px solid #e2e8f0',
+                          borderRadius: '10px',
+                          padding: '14px 16px',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          flexWrap: 'wrap',
+                          gap: '12px',
+                          background: '#ffffff'
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                          <div style={{ width: 38, height: 38, borderRadius: '8px', background: '#f1f5f9', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#4f46e5' }}>
+                            <FileText size={18} />
+                          </div>
+                          <div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                              <span style={{ fontSize: '13.5px', fontWeight: 700, color: '#0f172a' }}>{v.title || v.category}</span>
+                              <Badge variant="outline" style={{ fontSize: '11px', color: '#4f46e5', borderColor: '#c7d2fe' }}>{v.id}</Badge>
+                            </div>
+                            <div style={{ fontSize: '12px', color: '#64748b', marginTop: '3px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                              <Calendar size={13} />
+                              <span>{v.startDate} {v.endDate && v.endDate !== v.startDate ? `to ${v.endDate}` : ''} ({v.days} day{v.days > 1 ? 's' : ''})</span>
+                              <span>•</span>
+                              <span>Mentor: <strong>{v.mentor}</strong></span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                          <Badge
+                            style={{
+                              padding: '5px 10px',
+                              fontSize: '12px',
+                              fontWeight: 600,
+                              background: String(v.status).toLowerCase().includes('approved')
+                                ? '#ecfdf5'
+                                : String(v.status).toLowerCase().includes('reject')
+                                  ? '#fef2f2'
+                                  : '#fffbeb',
+                              color: String(v.status).toLowerCase().includes('approved')
+                                ? '#059669'
+                                : String(v.status).toLowerCase().includes('reject')
+                                  ? '#dc2626'
+                                  : '#d97706',
+                              border: `1px solid ${
+                                String(v.status).toLowerCase().includes('approved')
+                                  ? '#a7f3d0'
+                                  : String(v.status).toLowerCase().includes('reject')
+                                    ? '#fecaca'
+                                    : '#fde68a'
+                              }`
+                            }}
+                          >
+                            {String(v.status).toLowerCase().includes('approved') && <CheckCircle2 size={13} style={{ marginRight: 4 }} />}
+                            {String(v.status).toLowerCase().includes('reject') && <XCircle size={13} style={{ marginRight: 4 }} />}
+                            {(!String(v.status).toLowerCase().includes('approved') && !String(v.status).toLowerCase().includes('reject')) && <Clock size={13} style={{ marginRight: 4 }} />}
+                            {v.status || 'Pending Verification'}
+                          </Badge>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </CardContent>
             </Card>
           </div>

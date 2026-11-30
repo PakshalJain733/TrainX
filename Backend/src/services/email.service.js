@@ -273,8 +273,14 @@ const renderBaseTemplate = ({ title, subtitle, contentHtml, footerNote = '' }) =
     <head>
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
+      <meta name="color-scheme" content="light dark">
+      <meta name="supported-color-schemes" content="light dark">
       <title>${title}</title>
       <style>
+        :root {
+          color-scheme: light dark;
+          supported-color-schemes: light dark;
+        }
         body {
           margin: 0;
           padding: 0;
@@ -284,39 +290,40 @@ const renderBaseTemplate = ({ title, subtitle, contentHtml, footerNote = '' }) =
           -webkit-font-smoothing: antialiased;
         }
         .container {
-          max-width: 600px;
-          margin: 40px auto;
+          max-width: 680px;
+          width: 100%;
+          margin: 32px auto;
           background-color: #ffffff;
-          border-radius: 20px;
+          border-radius: 16px;
           overflow: hidden;
           box-shadow: 0 20px 40px rgba(0, 0, 0, 0.2);
           border: 1px solid #e2e8f0;
         }
         .header {
-          background: linear-gradient(135deg, #4f46e5 0%, #06b6d4 50%, #10b981 100%);
-          padding: 40px 32px;
+          background: linear-gradient(135deg, #3b82f6 0%, #4f46e5 50%, #6366f1 100%);
+          padding: 36px 32px;
           text-align: center;
           color: #ffffff;
         }
         .header-badge {
           display: inline-block;
-          background: rgba(255, 255, 255, 0.2);
+          background: rgba(255, 255, 255, 0.22);
           backdrop-filter: blur(8px);
-          padding: 6px 16px;
+          padding: 5px 14px;
           border-radius: 50px;
           font-size: 11px;
-          font-weight: 700;
+          font-weight: 800;
           letter-spacing: 1.5px;
           text-transform: uppercase;
           margin-bottom: 12px;
-          border: 1px solid rgba(255, 255, 255, 0.3);
+          border: 1px solid rgba(255, 255, 255, 0.35);
         }
         .header h1 {
           margin: 0;
-          font-size: 28px;
+          font-size: 26px;
           font-weight: 800;
           letter-spacing: -0.5px;
-          line-height: 1.2;
+          line-height: 1.25;
         }
         .header p {
           margin: 8px 0 0 0;
@@ -325,7 +332,7 @@ const renderBaseTemplate = ({ title, subtitle, contentHtml, footerNote = '' }) =
           font-weight: 400;
         }
         .body-content {
-          padding: 36px 32px;
+          padding: 32px 32px;
           background-color: #ffffff;
         }
         .footer {
@@ -338,15 +345,151 @@ const renderBaseTemplate = ({ title, subtitle, contentHtml, footerNote = '' }) =
           line-height: 1.5;
         }
         .footer-brand {
-          font-weight: 600;
-          color: #64748b;
+          font-weight: 700;
+          color: #475569;
+          margin-bottom: 4px;
+        }
+
+        /* Desktop: Horizontal layout for credentials & details */
+        .cred-box {
+          background-color: #f8fafc;
+          border: 1.5px solid #cbd5e1;
+          border-radius: 14px;
+          padding: 22px 24px;
+          margin: 24px 0;
+          box-shadow: 0 4px 12px rgba(0,0,0,0.03);
+        }
+        .cred-table {
+          width: 100%;
+          border-collapse: separate;
+          border-spacing: 0 10px;
+        }
+        .cred-row {
+          width: 100%;
+        }
+        .cred-label {
+          width: 190px;
+          min-width: 170px;
+          max-width: 210px;
+          vertical-align: middle;
+          padding: 6px 14px 6px 0;
+          font-size: 13.5px;
+          font-weight: 700;
+          color: #475569;
+          white-space: nowrap;
+        }
+        .cred-val {
+          vertical-align: middle;
+          padding: 0;
+        }
+        .cred-badge {
+          display: block;
+          width: 100%;
+          box-sizing: border-box;
+          padding: 10px 14px;
+          border-radius: 8px;
+          font-size: 14px;
+          font-weight: 700;
+          word-break: break-all;
+          overflow-wrap: anywhere;
+        }
+
+        /* Mobile Responsive: Switch to Vertical Stacking (<= 600px) */
+        @media only screen and (max-width: 600px) {
+          body {
+            background-color: #f1f5f9 !important;
+          }
+          .container {
+            width: 100% !important;
+            max-width: 100% !important;
+            margin: 0 !important;
+            border-radius: 0 !important;
+            border: none !important;
+            box-shadow: none !important;
+          }
+          .header {
+            padding: 26px 18px !important;
+          }
+          .header h1 {
+            font-size: 22px !important;
+          }
+          .body-content {
+            padding: 22px 16px !important;
+          }
+          .footer {
+            padding: 20px 16px !important;
+          }
+          .cred-box {
+            padding: 16px 14px !important;
+            margin: 18px 0 !important;
+          }
+
+          /* Flip horizontal table rows into vertical stacked blocks on mobile */
+          .cred-table,
+          .cred-table tbody,
+          .cred-table tr,
+          .cred-row {
+            display: block !important;
+            width: 100% !important;
+            margin-bottom: 14px !important;
+            border-spacing: 0 !important;
+          }
+          .cred-table td,
+          .cred-label,
+          .cred-val {
+            display: block !important;
+            width: 100% !important;
+            box-sizing: border-box !important;
+            padding: 0 !important;
+            white-space: normal !important;
+          }
+          .cred-label {
+            font-size: 11px !important;
+            font-weight: 800 !important;
+            text-transform: uppercase !important;
+            letter-spacing: 0.8px !important;
+            color: #64748b !important;
+            margin-bottom: 5px !important;
+          }
+          .cred-val {
+            margin-bottom: 8px !important;
+          }
+          .cred-badge {
+            width: 100% !important;
+            font-size: 13.5px !important;
+            padding: 9px 12px !important;
+          }
+        }
+
+        /* Dark mode enhancements */
+        @media (prefers-color-scheme: dark) {
+          .container {
+            background-color: #1e293b !important;
+            border-color: #334155 !important;
+          }
+          .body-content {
+            background-color: #1e293b !important;
+            color: #f1f5f9 !important;
+          }
+          .cred-box {
+            background-color: #0f172a !important;
+            border-color: #334155 !important;
+          }
+          .cred-label {
+            color: #94a3b8 !important;
+          }
+          .footer {
+            background-color: #0f172a !important;
+            border-color: #334155 !important;
+            color: #64748b !important;
+          }
         }
       </style>
     </head>
     <body>
       <div class="container">
         <div class="header">
-          <div class="header-badge">CAMPUS TRAINING PORTAL</div>
+          <div class="header-badge">TRAINX &middot; PORTAL</div>
           <h1>${title}</h1>
           ${subtitle ? `<p>${subtitle}</p>` : ''}
         </div>
@@ -354,9 +497,9 @@ const renderBaseTemplate = ({ title, subtitle, contentHtml, footerNote = '' }) =
           ${contentHtml}
         </div>
         <div class="footer">
-          <p class="footer-brand">Campus Learning & Skill Assessment System</p>
-          ${footerNote ? `<p>${footerNote}</p>` : ''}
-          <p>&copy; ${currentYear} Campus Training Portal. All rights reserved.</p>
+          <p class="footer-brand">TrainX &middot; AI Learning & Assessment Platform</p>
+          ${footerNote ? `<p style="margin: 4px 0;">${footerNote}</p>` : ''}
+          <p style="margin: 6px 0 0 0;">&copy; ${currentYear} TrainX. All rights reserved.</p>
         </div>
       </div>
     </body>
@@ -385,13 +528,13 @@ export const sendOtpEmail = async ({ to, otp, name = 'Student' }) => {
           ${otp}
         </div>
         <div style="font-size: 13px; color: #64748b; margin-top: 10px;">
-          ⏱️ Valid for <strong style="color: #0f172a;">10 minutes</strong>
+          Valid for <strong style="color: #0f172a;">10 minutes</strong>
         </div>
       </div>
 
       <div style="background-color: #fef2f2; border-left: 4px solid #ef4444; border-radius: 8px; padding: 14px 16px; margin-top: 24px;">
         <div style="font-size: 13px; color: #991b1b; font-weight: 600; margin-bottom: 2px;">
-          🔒 Security Notice
+          Security Notice
         </div>
         <div style="font-size: 12.5px; color: #7f1d1d; line-height: 1.5;">
           Never share this code with anyone, including training portal staff. If you did not request this OTP, your account remains secure and you may safely disregard this email.
@@ -463,7 +606,7 @@ export const sendWelcomeEmail = async ({
 
     const contentHtml = `
       <div style="font-size: 20px; color: #0f172a; font-weight: 700; margin-bottom: 12px;">
-        Welcome ${name}! 🎉
+        Welcome ${name}!
       </div>
       <p style="margin: 0 0 20px 0; color: #475569; font-size: 15px; line-height: 1.6;">
         Your account on the <strong>Campus Training & Placement Portal</strong> has been created by your Administrator. Complete your registration below using your assigned Secure Access Code.
@@ -472,7 +615,7 @@ export const sendWelcomeEmail = async ({
       ${secure_code ? `
       <div style="background-color: #f1f5f9; border: 2px dashed #6366f1; border-radius: 12px; padding: 20px; text-align: center; margin: 24px 0;">
         <div style="font-size: 12px; font-weight: 700; color: #4338ca; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 6px;">
-          🔑 Your Secure Access Code
+          Your Secure Access Code
         </div>
         <div style="font-family: monospace; font-size: 28px; font-weight: 800; color: #1e1b4b; letter-spacing: 4px; margin: 8px 0;">
           ${secure_code}
@@ -483,26 +626,72 @@ export const sendWelcomeEmail = async ({
       </div>
       ` : ''}
 
-      <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 20px; margin: 24px 0;">
-        <div style="font-size: 12px; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px;">
-          Pre-Configured Account Details
+      <div class="cred-box">
+        <div style="font-size: 12px; font-weight: 800; color: #4338ca; text-transform: uppercase; letter-spacing: 1.5px; margin-bottom: 14px;">
+          PRE-CONFIGURED ACCOUNT DETAILS
         </div>
-        <div style="display: flex; align-items: center; font-size: 14px; color: #334155; margin-bottom: 6px;">
-          <strong style="width: 140px;">Full Name:</strong> ${name}
-        </div>
-        <div style="display: flex; align-items: center; font-size: 14px; color: #334155; margin-bottom: 6px;">
-          <strong style="width: 140px;">Registered Email:</strong> <span style="font-weight:700; color:#4f46e5;">${to}</span>
-        </div>
-        ${mobile_number ? `<div style="display: flex; align-items: center; font-size: 14px; color: #334155; margin-bottom: 6px;"><strong style="width: 140px;">Mobile Number:</strong> ${mobile_number}</div>` : ''}
-        ${roll_number ? `<div style="display: flex; align-items: center; font-size: 14px; color: #334155; margin-bottom: 6px;"><strong style="width: 140px;">College / Roll ID:</strong> ${roll_number}</div>` : ''}
-        ${department ? `<div style="display: flex; align-items: center; font-size: 14px; color: #334155; margin-bottom: 6px;"><strong style="width: 140px;">Department:</strong> ${department}</div>` : ''}
-        ${isStudent && year ? `<div style="display: flex; align-items: center; font-size: 14px; color: #334155; margin-bottom: 6px;"><strong style="width: 140px;">Academic Year:</strong> ${year} ${division ? `(Division ${division})` : ''}</div>` : ''}
-        <div style="display: flex; align-items: center; font-size: 14px; color: #334155;">
-          <strong style="width: 140px;">Assigned Role:</strong> 
-          <span style="background-color: ${badgeBg}; color: #ffffff; padding: 2px 10px; border-radius: 12px; font-size: 12px; font-weight: 700;">
-            ${roleUpper}
-          </span>
-        </div>
+        <table class="cred-table" width="100%" cellpadding="0" cellspacing="0" border="0">
+          <tr class="cred-row">
+            <td class="cred-label">Full Name</td>
+            <td class="cred-val">
+              <div class="cred-badge" style="background-color: #f1f5f9; border: 1px solid #e2e8f0; color: #1e293b;">
+                ${name}
+              </div>
+            </td>
+          </tr>
+          <tr class="cred-row">
+            <td class="cred-label">Registered Email</td>
+            <td class="cred-val">
+              <div class="cred-badge" style="background-color: #eef2ff; border: 1px solid #c7d2fe; color: #312e81;">
+                ${to}
+              </div>
+            </td>
+          </tr>
+          ${mobile_number ? `
+          <tr class="cred-row">
+            <td class="cred-label">Mobile Number</td>
+            <td class="cred-val">
+              <div class="cred-badge" style="background-color: #f1f5f9; border: 1px solid #e2e8f0; color: #1e293b;">
+                ${mobile_number}
+              </div>
+            </td>
+          </tr>` : ''}
+          ${roll_number ? `
+          <tr class="cred-row">
+            <td class="cred-label">College / Roll ID</td>
+            <td class="cred-val">
+              <div class="cred-badge" style="background-color: #f1f5f9; border: 1px solid #e2e8f0; color: #1e293b;">
+                ${roll_number}
+              </div>
+            </td>
+          </tr>` : ''}
+          ${department ? `
+          <tr class="cred-row">
+            <td class="cred-label">Department</td>
+            <td class="cred-val">
+              <div class="cred-badge" style="background-color: #f1f5f9; border: 1px solid #e2e8f0; color: #1e293b;">
+                ${department}
+              </div>
+            </td>
+          </tr>` : ''}
+          ${isStudent && year ? `
+          <tr class="cred-row">
+            <td class="cred-label">Academic Year</td>
+            <td class="cred-val">
+              <div class="cred-badge" style="background-color: #f1f5f9; border: 1px solid #e2e8f0; color: #1e293b;">
+                ${year} ${division ? `(Division ${division})` : ''}
+              </div>
+            </td>
+          </tr>` : ''}
+          <tr class="cred-row">
+            <td class="cred-label">Assigned Role</td>
+            <td class="cred-val">
+              <span style="background-color: ${badgeBg}; color: #ffffff; padding: 4px 14px; border-radius: 20px; font-size: 12px; font-weight: 700; display: inline-block;">
+                ${roleUpper}
+              </span>
+            </td>
+          </tr>
+        </table>
       </div>
 
       <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 16px 20px; margin: 20px 0;">
@@ -554,7 +743,7 @@ export const sendAccountApprovedEmail = async ({ to, name, role = 'User' }) => {
 
     const contentHtml = `
       <div style="font-size: 20px; color: #0f172a; font-weight: 700; margin-bottom: 12px;">
-        Account Approved! 🎉
+        Account Approved
       </div>
       <p style="margin: 0 0 20px 0; color: #475569; font-size: 15px; line-height: 1.6;">
         Hello <strong>${name}</strong>, your account registration for the role of <strong>${roleUpper}</strong> has been officially approved by the Administrator.
@@ -562,7 +751,7 @@ export const sendAccountApprovedEmail = async ({ to, name, role = 'User' }) => {
 
       <div style="background-color: #ecfdf5; border-left: 4px solid #10b981; padding: 16px; border-radius: 8px; margin: 24px 0;">
         <div style="font-weight: 700; color: #065f46; font-size: 14px; margin-bottom: 4px;">
-          ✅ Account Status: Active & Approved
+          Account Status: Active & Approved
         </div>
         <div style="color: #047857; font-size: 13.5px; line-height: 1.5;">
           You can now log in using your registered email and password.
@@ -586,7 +775,7 @@ export const sendAccountApprovedEmail = async ({ to, name, role = 'User' }) => {
     return await sendEmail({
       to,
       toName: name,
-      subject: `🎉 Account Approved: You can now log in to Campus Training Portal`,
+      subject: `Account Approved: You can now log in to Campus Training Portal`,
       htmlContent,
       textContent: `Hello ${name},\n\nYour account with role ${roleUpper} has been officially approved by the Administrator!\n\nYou can now log in at: ${loginUrl}\n\nBest regards,\nCampus Training Portal Team`,
     });
@@ -614,7 +803,7 @@ export const sendAdminCredentialsEmail = async ({
 
     const contentHtml = `
       <div style="font-size: 20px; color: #0f172a; font-weight: 700; margin-bottom: 12px;">
-        Welcome ${name}! 🎉
+        Welcome ${name}!
       </div>
       <p style="margin: 0 0 20px 0; color: #475569; font-size: 15px; line-height: 1.6;">
         Your <strong>${role}</strong> account on the <strong>Campus Training Portal</strong> has been created and approved by the <strong>Super Administrator</strong>.
@@ -622,41 +811,43 @@ export const sendAdminCredentialsEmail = async ({
       </p>
 
       <!-- Credentials Box -->
-      <div style="background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%); border: 1.5px solid #cbd5e1; border-radius: 12px; padding: 22px; margin: 24px 0; box-shadow: 0 4px 12px rgba(0,0,0,0.03);">
+      <div class="cred-box">
         <div style="font-size: 12px; font-weight: 800; color: #4338ca; text-transform: uppercase; letter-spacing: 1.5px; margin-bottom: 14px;">
-          🔐 YOUR LOGIN CREDENTIALS
+          YOUR LOGIN CREDENTIALS
         </div>
 
-        <table style="width: 100%; border-collapse: collapse; font-size: 14px; color: #334155;">
-          <tr style="border-bottom: 1px solid #e2e8f0;">
-            <td style="padding: 10px 0; font-weight: 600; color: #64748b; width: 140px;">Portal Link:</td>
-            <td style="padding: 10px 0; font-weight: 700; color: #0f172a;">
-              <a href="${loginUrl}" style="color: #4f46e5; text-decoration: none;">${loginUrl}</a>
+        <table class="cred-table" width="100%" cellpadding="0" cellspacing="0" border="0">
+          <tr class="cred-row">
+            <td class="cred-label">Login Email Address</td>
+            <td class="cred-val">
+              <div class="cred-badge" style="background-color: #eef2ff; border: 1px solid #c7d2fe; color: #312e81; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, monospace;">
+                ${to}
+              </div>
             </td>
           </tr>
-          <tr style="border-bottom: 1px solid #e2e8f0;">
-            <td style="padding: 10px 0; font-weight: 600; color: #64748b;">Login Email:</td>
-            <td style="padding: 10px 0; font-weight: 700; color: #0f172a;">
-              <span style="background: #e0e7ff; color: #3730a3; padding: 4px 10px; border-radius: 6px; font-family: monospace; font-size: 14px;">${to}</span>
-            </td>
-          </tr>
-          <tr style="border-bottom: 1px solid #e2e8f0;">
-            <td style="padding: 10px 0; font-weight: 600; color: #64748b;">Password:</td>
-            <td style="padding: 10px 0; font-weight: 700; color: #0f172a;">
-              <span style="background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; padding: 4px 10px; border-radius: 6px; font-family: monospace; font-size: 15px; letter-spacing: 0.5px;">${password}</span>
+          <tr class="cred-row">
+            <td class="cred-label">Account Password</td>
+            <td class="cred-val">
+              <div class="cred-badge" style="background-color: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; font-family: 'Courier New', Consolas, monospace; letter-spacing: 1.5px; font-size: 16px;">
+                ${password}
+              </div>
             </td>
           </tr>
           ${collegeName ? `
-          <tr style="border-bottom: 1px solid #e2e8f0;">
-            <td style="padding: 10px 0; font-weight: 600; color: #64748b;">College / Institution:</td>
-            <td style="padding: 10px 0; font-weight: 600; color: #1e293b;">${collegeName}</td>
+          <tr class="cred-row">
+            <td class="cred-label">College / Institution</td>
+            <td class="cred-val">
+              <div class="cred-badge" style="background-color: #f1f5f9; border: 1px solid #e2e8f0; color: #1e293b;">
+                ${collegeName}
+              </div>
+            </td>
           </tr>` : ''}
-          <tr>
-            <td style="padding: 10px 0; font-weight: 600; color: #64748b;">Assigned Role:</td>
-            <td style="padding: 10px 0;">
-              <span style="background-color: #6366f1; color: #ffffff; padding: 3px 12px; border-radius: 12px; font-size: 12px; font-weight: 700; text-transform: uppercase;">
+          <tr class="cred-row">
+            <td class="cred-label">Assigned Role</td>
+            <td class="cred-val">
+              <div style="display: inline-block; background: #6366f1; color: #ffffff; padding: 4px 14px; border-radius: 20px; font-size: 11.5px; font-weight: 800; letter-spacing: 0.8px; text-transform: uppercase;">
                 ${roleUpper}
-              </span>
+              </div>
             </td>
           </tr>
         </table>
@@ -722,58 +913,68 @@ export const sendStudentCredentialsEmail = async ({
 
     const contentHtml = `
       <div style="font-size: 20px; color: #0f172a; font-weight: 700; margin-bottom: 12px;">
-        Welcome to Campus Training Portal, ${name}! 🎉
+        Welcome to Campus Training Portal, ${name}!
       </div>
       <p style="margin: 0 0 20px 0; color: #475569; font-size: 15px; line-height: 1.6;">
         Your student training account has been registered and activated. You can now log in directly to access your courses, practice problems, mock assessments, and campus training sessions.
       </p>
 
       <!-- Credentials Box -->
-      <div style="background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%); border: 1.5px solid #cbd5e1; border-radius: 12px; padding: 22px; margin: 24px 0; box-shadow: 0 4px 12px rgba(0,0,0,0.03);">
+      <div class="cred-box">
         <div style="font-size: 12px; font-weight: 800; color: #4338ca; text-transform: uppercase; letter-spacing: 1.5px; margin-bottom: 14px;">
-          🔑 YOUR LOGIN CREDENTIALS
+          YOUR LOGIN CREDENTIALS
         </div>
 
-        <table style="width: 100%; border-collapse: collapse; font-size: 14px; color: #334155;">
-          <tr style="border-bottom: 1px solid #e2e8f0;">
-            <td style="padding: 10px 0; font-weight: 600; color: #64748b; width: 140px;">Portal Link:</td>
-            <td style="padding: 10px 0; font-weight: 700; color: #0f172a;">
-              <a href="${loginUrl}" style="color: #4f46e5; text-decoration: none;">${loginUrl}</a>
+        <table class="cred-table" width="100%" cellpadding="0" cellspacing="0" border="0">
+          <tr class="cred-row">
+            <td class="cred-label">Student Login Email</td>
+            <td class="cred-val">
+              <div class="cred-badge" style="background-color: #eef2ff; border: 1px solid #c7d2fe; color: #312e81; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, monospace;">
+                ${to}
+              </div>
             </td>
           </tr>
-          <tr style="border-bottom: 1px solid #e2e8f0;">
-            <td style="padding: 10px 0; font-weight: 600; color: #64748b;">Login Email:</td>
-            <td style="padding: 10px 0; font-weight: 700; color: #0f172a;">
-              <span style="background: #e0e7ff; color: #3730a3; padding: 4px 10px; border-radius: 6px; font-family: monospace; font-size: 14px;">${to}</span>
-            </td>
-          </tr>
-          <tr style="border-bottom: 1px solid #e2e8f0;">
-            <td style="padding: 10px 0; font-weight: 600; color: #64748b;">Default Password:</td>
-            <td style="padding: 10px 0; font-weight: 700; color: #0f172a;">
-              <span style="background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; padding: 4px 10px; border-radius: 6px; font-family: monospace; font-size: 15px; letter-spacing: 0.5px;">${password}</span>
+          <tr class="cred-row">
+            <td class="cred-label">Default Password</td>
+            <td class="cred-val">
+              <div class="cred-badge" style="background-color: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; font-family: 'Courier New', Consolas, monospace; letter-spacing: 1.5px; font-size: 16px;">
+                ${password}
+              </div>
             </td>
           </tr>
           ${roll_number ? `
-          <tr style="border-bottom: 1px solid #e2e8f0;">
-            <td style="padding: 10px 0; font-weight: 600; color: #64748b;">Roll / Student ID:</td>
-            <td style="padding: 10px 0; font-weight: 600; color: #1e293b;">${roll_number}</td>
+          <tr class="cred-row">
+            <td class="cred-label">Roll No / Student ID</td>
+            <td class="cred-val">
+              <div class="cred-badge" style="background-color: #f1f5f9; border: 1px solid #e2e8f0; color: #1e293b;">
+                ${roll_number}
+              </div>
+            </td>
           </tr>` : ''}
           ${department ? `
-          <tr style="border-bottom: 1px solid #e2e8f0;">
-            <td style="padding: 10px 0; font-weight: 600; color: #64748b;">Department:</td>
-            <td style="padding: 10px 0; font-weight: 600; color: #1e293b;">${department}</td>
+          <tr class="cred-row">
+            <td class="cred-label">Department</td>
+            <td class="cred-val">
+              <div class="cred-badge" style="background-color: #f1f5f9; border: 1px solid #e2e8f0; color: #1e293b;">
+                ${department}
+              </div>
+            </td>
           </tr>` : ''}
           ${collegeName ? `
-          <tr style="border-bottom: 1px solid #e2e8f0;">
-            <td style="padding: 10px 0; font-weight: 600; color: #64748b;">College:</td>
-            <td style="padding: 10px 0; font-weight: 600; color: #1e293b;">${collegeName}</td>
+          <tr class="cred-row">
+            <td class="cred-label">College / Institution</td>
+            <td class="cred-val">
+              <div class="cred-badge" style="background-color: #f1f5f9; border: 1px solid #e2e8f0; color: #1e293b;">
+                ${collegeName}
+              </div>
+            </td>
           </tr>` : ''}
-          <tr>
-            <td style="padding: 10px 0; font-weight: 600; color: #64748b;">Assigned Role:</td>
-            <td style="padding: 10px 0;">
-              <span style="background-color: #3b82f6; color: #ffffff; padding: 3px 12px; border-radius: 12px; font-size: 12px; font-weight: 700; text-transform: uppercase;">
+          <tr class="cred-row">
+            <td class="cred-label">Assigned Role</td>
+            <td class="cred-val">
+              <div style="display: inline-block; background: #3b82f6; color: #ffffff; padding: 4px 14px; border-radius: 20px; font-size: 11.5px; font-weight: 800; letter-spacing: 0.8px; text-transform: uppercase;">
                 STUDENT
-              </span>
+              </div>
             </td>
           </tr>
         </table>
@@ -837,7 +1038,7 @@ export const sendAdminRegistrationCodeEmail = async ({
 
     const contentHtml = `
       <div style="font-size: 20px; color: #0f172a; font-weight: 700; margin-bottom: 12px;">
-        Complete Your Registration 🔑
+        Complete Your Registration
       </div>
       <p style="margin: 0 0 20px 0; color: #475569; font-size: 15px; line-height: 1.6;">
         Hello <strong>${name}</strong>, your Super Administrator has generated a Secure Authorization Code for <strong>${college_name || 'your institution'}</strong> on the <strong>Campus Training Portal</strong>.
@@ -850,7 +1051,7 @@ export const sendAdminRegistrationCodeEmail = async ({
       <!-- Secure Code Hero Box -->
       <div style="background-color: #f1f5f9; border: 2px dashed #4f46e5; border-radius: 14px; padding: 22px; text-align: center; margin: 24px 0;">
         <div style="font-size: 12px; font-weight: 700; color: #4338ca; text-transform: uppercase; letter-spacing: 1.5px; margin-bottom: 8px;">
-          🔑 Your Secure Access Code
+          Your Secure Access Code
         </div>
         <div style="font-family: monospace; font-size: 30px; font-weight: 800; color: #1e1b4b; letter-spacing: 4px; margin: 10px 0;">
           ${secure_code}
@@ -953,7 +1154,7 @@ export const sendRegistrationPendingEmail = async ({ to, name, role = 'student',
     const roleUpper = String(role).toUpperCase();
     const contentHtml = `
       <div style="font-size: 20px; color: #0f172a; font-weight: 700; margin-bottom: 12px;">
-        Registration Submitted! ⏳
+        Registration Submitted
       </div>
       <p style="margin: 0 0 16px 0; color: #475569; font-size: 15px; line-height: 1.6;">
         Hello <strong>${name}</strong>, thank you for registering for the role of <strong>${roleUpper}</strong>${collegeName ? ` at <strong>${collegeName}</strong>` : ''}.
@@ -961,7 +1162,7 @@ export const sendRegistrationPendingEmail = async ({ to, name, role = 'student',
 
       <div style="background-color: #fffbeb; border-left: 4px solid #f59e0b; padding: 16px; border-radius: 8px; margin: 20px 0;">
         <div style="font-weight: 700; color: #92400e; font-size: 14px; margin-bottom: 4px;">
-          ⏳ Account Status: Pending Administrator Approval
+          Account Status: Pending Administrator Approval
         </div>
         <div style="color: #78350f; font-size: 13.5px; line-height: 1.5;">
           Your registration has been forwarded to the College Administrator for verification. You will receive an official approval confirmation email once your account has been reviewed and activated.
@@ -983,7 +1184,7 @@ export const sendRegistrationPendingEmail = async ({ to, name, role = 'student',
     return await sendEmail({
       to,
       toName: name,
-      subject: `⏳ Registration Received: Pending Administrator Approval`,
+      subject: `Registration Received: Pending Administrator Approval`,
       htmlContent,
       textContent: `Hello ${name},\n\nYour registration as ${roleUpper} has been received and is pending approval from your College Administrator.\n\nYou will receive an email as soon as your account is approved and activated.\n\nBest regards,\nCampus Training Portal Team`,
     });
@@ -1003,7 +1204,7 @@ export const sendAdminNewPendingUserEmail = async ({ adminEmail, adminName = 'Ad
 
     const contentHtml = `
       <div style="font-size: 20px; color: #0f172a; font-weight: 700; margin-bottom: 12px;">
-        New Registration Awaiting Your Approval 👤
+        New Registration Awaiting Your Approval
       </div>
       <p style="margin: 0 0 16px 0; color: #475569; font-size: 15px; line-height: 1.6;">
         Hello <strong>${adminName}</strong>, a new applicant has registered and is waiting for your review on the portal.
@@ -1038,7 +1239,7 @@ export const sendAdminNewPendingUserEmail = async ({ adminEmail, adminName = 'Ad
     return await sendEmail({
       to: adminEmail,
       toName: adminName,
-      subject: `🔔 Action Required: New ${roleUpper} Registration (${userName}) Pending Approval`,
+      subject: `Action Required: New ${roleUpper} Registration (${userName}) Pending Approval`,
       htmlContent,
       textContent: `Hello ${adminName},\n\nA new user (${userName}, ${userEmail}) has registered as ${roleUpper} and is awaiting your approval.\n\nReview them at: ${reviewUrl}\n\nBest regards,\nCampus Training Portal`,
     });
@@ -1060,7 +1261,7 @@ export const sendStaffActivationEmail = async ({ to, name, role = 'Staff', rawTo
 
     const contentHtml = `
       <div style="font-size: 20px; color: #0f172a; font-weight: 700; margin-bottom: 12px;">
-        Welcome to TrainX! 🎉
+        Welcome to TrainX!
       </div>
       <p style="margin: 0 0 16px 0; color: #475569; font-size: 15px; line-height: 1.6;">
         Hello <strong>${name}</strong>,
@@ -1071,6 +1272,32 @@ export const sendStaffActivationEmail = async ({ to, name, role = 'Staff', rawTo
       <p style="margin: 0 0 20px 0; color: #475569; font-size: 15px; line-height: 1.6;">
         Your account has been successfully created by the administrator.
       </p>
+
+      <!-- Account Details Box -->
+      <div class="cred-box">
+        <div style="font-size: 12px; font-weight: 800; color: #4338ca; text-transform: uppercase; letter-spacing: 1.5px; margin-bottom: 14px;">
+          ACCOUNT DETAILS
+        </div>
+        <table class="cred-table" width="100%" cellpadding="0" cellspacing="0" border="0">
+          <tr class="cred-row">
+            <td class="cred-label">Registered Email</td>
+            <td class="cred-val">
+              <div class="cred-badge" style="background-color: #eef2ff; border: 1px solid #c7d2fe; color: #312e81; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, monospace;">
+                ${to}
+              </div>
+            </td>
+          </tr>
+          <tr class="cred-row">
+            <td class="cred-label">Assigned Role</td>
+            <td class="cred-val">
+              <div style="display: inline-block; background: #6366f1; color: #ffffff; padding: 4px 14px; border-radius: 20px; font-size: 11.5px; font-weight: 800; letter-spacing: 0.8px; text-transform: uppercase;">
+                ${String(role).toUpperCase()}
+              </div>
+            </td>
+          </tr>
+        </table>
+      </div>
+
       <p style="margin: 0 0 24px 0; color: #475569; font-size: 15px; line-height: 1.6;">
         To get started, please activate your account and set your password by clicking the button below.
       </p>
@@ -1139,7 +1366,7 @@ export const sendAdminInvitationCodeEmail = async ({
 
     const contentHtml = `
       <div style="font-size: 20px; color: #0f172a; font-weight: 700; margin-bottom: 12px;">
-        Welcome to TrainX! 🎉
+        Welcome to TrainX!
       </div>
       <p style="margin: 0 0 16px 0; color: #475569; font-size: 15px; line-height: 1.6;">
         Hello <strong>${name}</strong>,
@@ -1163,7 +1390,7 @@ export const sendAdminInvitationCodeEmail = async ({
       <!-- Secure Activation Code Box -->
       <div style="background-color: #f1f5f9; border: 2px dashed #4f46e5; border-radius: 12px; padding: 20px; text-align: center; margin: 24px 0;">
         <div style="font-size: 12px; font-weight: 700; color: #4338ca; text-transform: uppercase; letter-spacing: 1.5px; margin-bottom: 6px;">
-          🔑 Your Secure Activation Code
+          Your Secure Activation Code
         </div>
         <div style="font-family: monospace; font-size: 28px; font-weight: 800; color: #1e1b4b; letter-spacing: 3px; margin: 8px 0;">
           ${code}
@@ -1237,7 +1464,7 @@ export const sendStaffInvitationCodeEmail = async ({
 
     const contentHtml = `
       <div style="font-size: 20px; color: #0f172a; font-weight: 700; margin-bottom: 12px;">
-        Welcome to TrainX! 🎉
+        Welcome to TrainX!
       </div>
       <p style="margin: 0 0 16px 0; color: #475569; font-size: 15px; line-height: 1.6;">
         Hello <strong>${name}</strong>,
@@ -1261,7 +1488,7 @@ export const sendStaffInvitationCodeEmail = async ({
       <!-- Secure Activation Code Box -->
       <div style="background-color: #f1f5f9; border: 2px dashed #4f46e5; border-radius: 12px; padding: 20px; text-align: center; margin: 24px 0;">
         <div style="font-size: 12px; font-weight: 700; color: #4338ca; text-transform: uppercase; letter-spacing: 1.5px; margin-bottom: 6px;">
-          🔑 Your Secure Activation Code
+          Your Secure Activation Code
         </div>
         <div style="font-family: monospace; font-size: 28px; font-weight: 800; color: #1e1b4b; letter-spacing: 3px; margin: 8px 0;">
           ${code}
@@ -1331,7 +1558,7 @@ export const sendAdminDirectCreatedEmail = async ({
 
     const contentHtml = `
       <div style="font-size: 20px; color: #0f172a; font-weight: 700; margin-bottom: 12px;">
-        Welcome ${name}! 🎉
+        Welcome ${name}!
       </div>
       <p style="margin: 0 0 16px 0; color: #475569; font-size: 15px; line-height: 1.6;">
         Hello <strong>${name}</strong>,
@@ -1347,39 +1574,56 @@ export const sendAdminDirectCreatedEmail = async ({
       </p>
 
       <!-- Credentials Box -->
-      <div style="background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%); border: 1.5px solid #cbd5e1; border-radius: 12px; padding: 22px; margin: 24px 0; box-shadow: 0 4px 12px rgba(0,0,0,0.03);">
+      <div class="cred-box">
         <div style="font-size: 12px; font-weight: 800; color: #4338ca; text-transform: uppercase; letter-spacing: 1.5px; margin-bottom: 14px;">
-          🔐 YOUR LOGIN CREDENTIALS
+          YOUR LOGIN CREDENTIALS
         </div>
-        <table style="width: 100%; border-collapse: collapse; font-size: 14px; color: #334155;">
-          <tr style="border-bottom: 1px solid #e2e8f0;">
-            <td style="padding: 10px 0; font-weight: 600; color: #64748b; width: 150px;">Email:</td>
-            <td style="padding: 10px 0; font-weight: 700; color: #0f172a;">
-              <span style="background: #e0e7ff; color: #3730a3; padding: 4px 10px; border-radius: 6px; font-family: monospace;">${to}</span>
+
+        <table class="cred-table" width="100%" cellpadding="0" cellspacing="0" border="0">
+          <tr class="cred-row">
+            <td class="cred-label">Email Address (Login ID)</td>
+            <td class="cred-val">
+              <div class="cred-badge" style="background-color: #eef2ff; border: 1px solid #c7d2fe; color: #312e81; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, monospace;">
+                ${to}
+              </div>
             </td>
           </tr>
-          <tr style="border-bottom: 1px solid #e2e8f0;">
-            <td style="padding: 10px 0; font-weight: 600; color: #64748b;">Temporary Password:</td>
-            <td style="padding: 10px 0; font-weight: 700; color: #0f172a;">
-              <span style="background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; padding: 4px 10px; border-radius: 6px; font-family: monospace;">${temporaryPassword}</span>
+          <tr class="cred-row">
+            <td class="cred-label">Temporary Password</td>
+            <td class="cred-val">
+              <div class="cred-badge" style="background-color: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; font-family: 'Courier New', Consolas, monospace; letter-spacing: 1.5px; font-size: 16px;">
+                ${temporaryPassword}
+              </div>
             </td>
           </tr>
           ${collegeName ? `
-          <tr>
-            <td style="padding: 10px 0; font-weight: 600; color: #64748b;">College:</td>
-            <td style="padding: 10px 0; font-weight: 600; color: #1e293b;">${collegeName}</td>
+          <tr class="cred-row">
+            <td class="cred-label">College / Institution</td>
+            <td class="cred-val">
+              <div class="cred-badge" style="background-color: #f1f5f9; border: 1px solid #e2e8f0; color: #1e293b;">
+                ${collegeName}
+              </div>
+            </td>
           </tr>` : ''}
+          <tr class="cred-row">
+            <td class="cred-label">Assigned Role</td>
+            <td class="cred-val">
+              <div style="display: inline-block; background: #6366f1; color: #ffffff; padding: 4px 14px; border-radius: 20px; font-size: 11.5px; font-weight: 800; letter-spacing: 0.8px; text-transform: uppercase;">
+                College Administrator
+              </div>
+            </td>
+          </tr>
         </table>
       </div>
 
-      <div style="background-color: #fffbeb; border-left: 4px solid #f59e0b; padding: 14px 18px; border-radius: 8px; margin: 20px 0;">
+      <div style="background-color: #fffbeb; border: 1px solid #fde68a; border-left: 4px solid #f59e0b; padding: 14px 18px; border-radius: 8px; margin: 20px 0;">
         <p style="margin: 0; color: #92400e; font-size: 13.5px; line-height: 1.5; font-weight: 600;">
-          ⚠️ For security reasons, you will be prompted to change your password immediately after your first login.
+          For security reasons, you will be prompted to change your password immediately after your first login.
         </p>
       </div>
 
       <div style="text-align: center; margin: 28px 0;">
-        <a href="${loginUrl}" style="background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%); color: #ffffff; padding: 14px 32px; font-size: 15px; font-weight: 700; text-decoration: none; border-radius: 8px; display: inline-block; box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3);">
+        <a href="${loginUrl}" style="background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%); color: #ffffff; padding: 14px 34px; font-size: 15px; font-weight: 700; text-decoration: none; border-radius: 8px; display: inline-block; box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3);">
           Login to TrainX &rarr;
         </a>
       </div>

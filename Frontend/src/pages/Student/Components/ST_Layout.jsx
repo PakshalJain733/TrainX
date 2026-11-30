@@ -13,6 +13,7 @@ import BroadcastToast from "../../../components/ui/BroadcastToast";
 import FullNotificationModal from "../../../components/ui/FullNotificationModal";
 import NotificationDetailModal from "../../../components/ui/NotificationDetailModal";
 import DesktopNotificationToggle from "../../../components/Common/DesktopNotificationToggle";
+import { cleanSimpleTitle } from "../../../utils/browserNotification";
 import AppTooltip from "../../../components/ui/AppTooltip";
 import { getShortDept } from "../../../utils/departmentHelper";
 
@@ -48,23 +49,31 @@ function NotificationDropdown({ onClose, onUnreadChange, onOpenViewAll, notifica
     }
   }, [unreadCount, onUnreadChange]);
 
-  const handleMarkAllRead = () => {
+  const handleMarkAllRead = async () => {
     setNotifications((prev) => prev.map((n) => ({ ...n, unread: false })));
+    await apiFetch("/notifications/read-all", { method: "PUT" }).catch(() => {});
   };
 
-  const handleDeleteItem = (e, id) => {
+  const handleDeleteItem = async (e, id) => {
     e.stopPropagation();
     setNotifications((prev) => prev.filter((n) => n.id !== id));
+    await apiFetch(`/notifications/${id}`, { method: "DELETE" }).catch(() => {});
   };
 
-  const handleClearAll = () => {
+  const handleClearAll = async () => {
+    const ids = notifications.map((n) => n.id);
     setNotifications([]);
+    await apiFetch("/notifications/clear-all", {
+      method: "DELETE",
+      body: JSON.stringify({ ids }),
+    }).catch(() => {});
   };
 
-  const toggleSingleRead = (id) => {
+  const toggleSingleRead = async (id) => {
     setNotifications((prev) =>
       prev.map((n) => (n.id === id ? { ...n, unread: false } : n))
     );
+    await apiFetch(`/notifications/${id}/read`, { method: "PUT" }).catch(() => {});
   };
 
   const visibleNotifications = notifications.filter((n) => {
@@ -112,27 +121,12 @@ function NotificationDropdown({ onClose, onUnreadChange, onOpenViewAll, notifica
   };
 
   const renderTitle = (n) => {
-    const title = n.title || "";
-    const titleLower = title.toLowerCase();
-    const isBroadcast = titleLower.includes("broadcast") || n.type === "broadcast";
-
-    if (isBroadcast) {
-      let cleanTitle = title
-        .replace(/📢/g, "")
-        .replace(/\[Broadcast\]/gi, "")
-        .replace(/\[Notice\]/gi, "")
-        .trim();
-
-      return (
-        <div className="notif-card-title-text">
-          <span className="notif-broadcast-badge">
-            📢 [Broadcast]
-          </span>{" "}
-          <span className="notif-title-main">{cleanTitle}</span>
-        </div>
-      );
-    }
-    return <div className="notif-card-title-text">{title}</div>;
+    const cleanTitle = cleanSimpleTitle(n.title || "");
+    return (
+      <div className="notif-card-title-text">
+        <span className="notif-title-main">{cleanTitle}</span>
+      </div>
+    );
   };
 
   return (
@@ -192,17 +186,16 @@ function NotificationDropdown({ onClose, onUnreadChange, onOpenViewAll, notifica
           </div>
         ) : (
           visibleNotifications.slice(0, 5).map((n) => {
+            const titleLower = String(n.title || '').toLowerCase();
+            const isTask = titleLower.includes('task') || String(n.category || '').toLowerCase() === 'task' || String(n.type || '').toLowerCase() === 'task' || (n.actionLabel && String(n.actionLabel).toLowerCase().includes('task'));
+            const taskUrl = n.actionUrl || '/student/batches';
+
             return (
               <div
                 key={n.id}
                 className={`notif-list-card ${n.unread ? "unread" : ""}`}
                 onClick={() => {
                   if (n.unread) toggleSingleRead(n.id);
-                  if (n.actionUrl) {
-                    if (onClose) onClose();
-                    navigate(n.actionUrl);
-                    return;
-                  }
                   if (onClose) onClose();
                   if (onSelectNotification) onSelectNotification(n);
                 }}
@@ -219,7 +212,7 @@ function NotificationDropdown({ onClose, onUnreadChange, onOpenViewAll, notifica
                     <span>{n.time}</span>
                   </div>
 
-                  {n.actionUrl && (
+                  {isTask && (
                     <div style={{ marginTop: '6px' }}>
                       <button
                         type="button"
@@ -227,23 +220,34 @@ function NotificationDropdown({ onClose, onUnreadChange, onOpenViewAll, notifica
                           e.stopPropagation();
                           if (n.unread) toggleSingleRead(n.id);
                           if (onClose) onClose();
-                          navigate(n.actionUrl);
+                          navigate(taskUrl);
                         }}
                         style={{
-                          background: n.actionColor || '#2563eb',
-                          color: '#ffffff',
-                          border: 'none',
+                          background: '#f1f5f9',
+                          color: '#1e293b',
+                          border: '1px solid #cbd5e1',
                           borderRadius: '6px',
-                          padding: '4px 10px',
+                          padding: '3px 10px',
                           fontSize: '11px',
                           fontWeight: 700,
                           cursor: 'pointer',
                           display: 'inline-flex',
                           alignItems: 'center',
-                          gap: '4px'
+                          gap: '4px',
+                          transition: 'all 0.15s ease'
+                        }}
+                        onMouseEnter={(e) => {
+                          e.currentTarget.style.background = '#2563eb';
+                          e.currentTarget.style.color = '#ffffff';
+                          e.currentTarget.style.borderColor = '#2563eb';
+                        }}
+                        onMouseLeave={(e) => {
+                          e.currentTarget.style.background = '#f1f5f9';
+                          e.currentTarget.style.color = '#1e293b';
+                          e.currentTarget.style.borderColor = '#cbd5e1';
                         }}
                       >
-                        {n.actionLabel || 'View →'}
+                        Solve Task
                       </button>
                     </div>
                   )}
@@ -268,7 +272,11 @@ function NotificationDropdown({ onClose, onUnreadChange, onOpenViewAll, notifica
           className="notif-view-all-btn"
           onClick={() => {
             if (onClose) onClose();
-            if (onOpenViewAll) onOpenViewAll();
+            if (onOpenViewAll) {
+              onOpenViewAll();
+            } else {
+              navigate("/student/notifications");
+            }
           }}
         >
           View all
@@ -355,6 +363,12 @@ export default function StudentLayout() {
   useEffect(() => {
     const loadStudentNotifs = async () => {
       try {
+        const dbNotifsRes = await apiFetch("/notifications").catch(() => null);
+        if (dbNotifsRes && Array.isArray(dbNotifsRes.data)) {
+          setNotifications(dbNotifsRes.data);
+          return;
+        }
+
         const [notifRes, leaveRes] = await Promise.all([
           apiFetch("/student/notifications").catch(() => null),
           apiFetch("/attendance/leave-requests").catch(() => null),
@@ -371,7 +385,7 @@ export default function StudentLayout() {
             const isApproved = l.status === 'Approved';
             notifItems.push({
               id: `student-leave-${l.id}`,
-              title: `${isApproved ? '✅' : '❌'} Leave Request ${l.status}: ${l.category || 'Leave'}`,
+              title: `Leave Request ${l.status}: ${l.category || 'Leave'}`,
               desc: `Your leave application for ${l.days || 1} day(s) (${l.start_date || ''}) was ${l.status.toLowerCase()}.${l.remarks ? ` Remarks: ${l.remarks}` : ''}`,
               message: `Your leave application for ${l.days || 1} day(s) (${l.start_date || ''} to ${l.end_date || l.start_date || ''}) was marked as ${l.status}.${l.remarks ? ` Remarks: ${l.remarks}` : ''}`,
               time: l.created_at ? new Date(l.created_at).toLocaleString() : 'Update',
@@ -390,12 +404,12 @@ export default function StudentLayout() {
         // 2. Broadcasts
         const rawItems = Array.isArray(notifRes?.data) ? notifRes.data : (Array.isArray(notifRes) ? notifRes : []);
         const serverItems = rawItems.map((b) => ({
-          id: b.id || `notif-${Math.random()}`,
+          id: b.id || b.db_id || `notif_${String(b.title || '').trim().toLowerCase()}`,
           title: b.title || "Announcement",
           desc: b.message || b.desc || b.description || "",
           message: b.message || b.desc || "",
           time: b.time || (b.created_at ? new Date(b.created_at).toLocaleString() : "Today"),
-          unread: b.unread !== undefined ? Boolean(b.unread) : true,
+          unread: b.unread !== undefined ? Boolean(b.unread) : false,
           type: b.type || (b.title?.toLowerCase().includes("broadcast") ? "broadcast" : "alert"),
           target: b.target || "All Batches",
           priority: b.priority || "General Notice",
@@ -566,7 +580,7 @@ export default function StudentLayout() {
         .then((res) => {
           if (res && res.data && Array.isArray(res.data) && res.data.length > 0) {
             const serverItems = res.data.map((b) => ({
-              id: b.id || `notif-${Math.random()}`,
+              id: b.id || b.db_id || `notif_${String(b.title || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '_')}_${String(b.created_at || '').trim().replace(/[^a-z0-9]/g, '_')}`,
               title: b.title || "Announcement",
               desc: b.message || b.desc || b.description || "",
               message: b.message || b.desc || "",
@@ -596,7 +610,11 @@ export default function StudentLayout() {
         .catch(() => { });
     };
     window.addEventListener("new_broadcast_notification", handleNewNotif);
-    return () => window.removeEventListener("new_broadcast_notification", handleNewNotif);
+    window.addEventListener("trainx_notification_received", handleNewNotif);
+    return () => {
+      window.removeEventListener("new_broadcast_notification", handleNewNotif);
+      window.removeEventListener("trainx_notification_received", handleNewNotif);
+    };
   }, []);
 
   const navigate = useNavigate();
@@ -678,7 +696,10 @@ export default function StudentLayout() {
                       <NotificationDropdown
                         onClose={() => setNotifOpen(false)}
                         onUnreadChange={() => { }}
-                        onOpenViewAll={() => setFullNotifOpen(true)}
+                        onOpenViewAll={() => {
+                          setNotifOpen(false);
+                          navigate("/student/notifications");
+                        }}
                         notifications={notifications}
                         setNotifications={setNotifications}
                         onSelectNotification={(n) => setSelectedNotifModal(n)}
