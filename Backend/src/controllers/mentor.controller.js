@@ -70,7 +70,7 @@ const normalizeStatus = (value) => {
  * Every student returned by the mentor API is resolved from
  * `mentor_student_assignments` for the authenticated mentor only.
  */
-const loadMentorStudents = async (mentorId) => {
+export const loadMentorStudents = async (mentorId) => {
   // 1. Direct mentor_student_assignments
   const directRows = (await query(
     `SELECT

@@ -39,6 +39,50 @@ export function disconnectUserSockets(userId, reason = 'User account has been de
   }
 }
 
+/**
+ * Real-time notification dispatch via Socket.IO with strict self-notification prevention.
+ * Never emits a notification to the actor who performed the action.
+ */
+export function emitNotificationToUser(targetUserId, notification, actorUserId = null) {
+  if (!targetUserId) return;
+  const numTarget = Number(targetUserId);
+  const numActor = actorUserId ? Number(actorUserId) : null;
+
+  // RULE 4: Self-Notification Prevention
+  // Never send a notification to the user who performed the action
+  if (numActor && numTarget === numActor) {
+    return;
+  }
+
+  const sockets = activeUserSockets.get(numTarget);
+  if (sockets && sockets.size > 0) {
+    for (const socket of sockets) {
+      try {
+        socket.emit('notification:new', notification);
+      } catch (_) {}
+    }
+  }
+}
+
+/**
+ * Broadcast notification dispatch via Socket.IO with strict self-notification prevention.
+ * Emits to all active connected sockets EXCEPT the actor who performed the action.
+ */
+export function emitBroadcastNotification(notification, actorUserId = null) {
+  const numActor = actorUserId ? Number(actorUserId) : null;
+  for (const [userId, sockets] of activeUserSockets.entries()) {
+    // Strictly skip actor
+    if (numActor && Number(userId) === numActor) continue;
+    if (sockets && sockets.size > 0) {
+      for (const socket of sockets) {
+        try {
+          socket.emit('notification:new', notification);
+        } catch (_) {}
+      }
+    }
+  }
+}
+
 function normalizeSessionId(id) {
   return String(id || '').trim();
 }
