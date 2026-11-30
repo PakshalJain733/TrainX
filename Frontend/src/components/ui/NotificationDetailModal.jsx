@@ -14,6 +14,8 @@ export default function NotificationDetailModal({
   onDelete,
   onNavigate
 }) {
+  const [copiedCode, setCopiedCode] = useState(false);
+
   if (!notification) return null;
 
   const getIcon = (type, title = "") => {
@@ -55,7 +57,6 @@ export default function NotificationDetailModal({
     );
   };
 
-  const [copiedCode, setCopiedCode] = useState(false);
   const titleLower = (notification.title || "").toLowerCase();
   const isSupportTicket = titleLower.includes("ticket") || titleLower.includes("support");
   const isTask = titleLower.includes("task") || (notification.actionLabel && notification.actionLabel.toLowerCase().includes("task"));

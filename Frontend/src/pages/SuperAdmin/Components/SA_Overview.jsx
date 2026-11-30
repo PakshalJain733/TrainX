@@ -119,19 +119,22 @@ function StatsCard({ label, value, change, trend = 'up', icon = 'Building2', the
 }
 
 function StatusBadge({ status }) {
+  const norm = String(status || '').trim().toLowerCase();
   let badgeClass = 'sa-status-badge--default';
-  if (status === 'Active' || status === 'Verified' || status === 'Available' || status === 'Protected') {
+  if (norm === 'active' || norm === 'verified' || norm === 'available' || norm === 'protected') {
     badgeClass = 'sa-status-badge--active';
-  } else if (status === 'Pending Verification' || status === 'Pending') {
+  } else if (norm === 'pending verification' || norm === 'pending') {
     badgeClass = 'sa-status-badge--warning';
-  } else if (status === 'High' || status === 'In Progress') {
+  } else if (norm === 'high' || norm === 'in progress') {
     badgeClass = 'sa-status-badge--info';
   }
+
+  const displayStatus = norm ? norm.charAt(0).toUpperCase() + norm.slice(1) : 'Active';
 
   return (
     <span className={`sa-status-badge ${badgeClass}`}>
       <span className="sa-status-dot"></span>
-      {status}
+      {displayStatus}
     </span>
   );
 }

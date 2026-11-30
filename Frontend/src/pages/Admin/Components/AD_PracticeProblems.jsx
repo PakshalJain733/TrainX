@@ -572,25 +572,6 @@ export default function AdminPracticeProblems({ role = "admin" }) {
     });
   };
 
-  const handleAssignSubmit = (e) => {
-    e.preventDefault();
-    if (!assignForm.title.trim()) return;
-
-    const newAssign = {
-      id: Date.now(),
-      title: assignForm.title,
-      batch: assignForm.batch,
-      problemCount: 1,
-      assignedDate: new Date().toISOString().split("T")[0],
-      dueDate: assignForm.dueDate || "2026-09-15",
-      submissionRate: 0,
-      status: "Active",
-    };
-
-    setAssignments([newAssign, ...assignments]);
-    setAssignForm({ problemId: "", batch: "All Batches", title: "", dueDate: "" });
-  };
-
   const filteredProblems = problems.filter((p) => {
     const matchesSearch =
       p.title.toLowerCase().includes(searchTerm.toLowerCase()) ||

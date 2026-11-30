@@ -219,6 +219,7 @@ export default function ProfilePage() {
   const fileInputRef = useRef(null);
   const trackWrapperRef = useRef(null);
   const redirectTimerRef = useRef(null);
+  const snapshotFormRef = useRef(null);
   const [saved, setSaved] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [avatarUrl, setAvatarUrl] = useState(null);
@@ -713,43 +714,17 @@ export default function ProfilePage() {
               </div>
 
               <div className="profile-heading-actions">
-                {!isEditing ? (
+                {!isEditing && (
                   <button
                     type="button"
-                    onClick={() => setIsEditing(true)}
+                    onClick={() => {
+                      snapshotFormRef.current = { ...form };
+                      setIsEditing(true);
+                    }}
                     className="profile-edit-trigger-btn"
                   >
                     <Edit2 size={15} /> Edit Profile
                   </button>
-                ) : (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => setIsEditing(false)}
-                      className="profile-cancel-btn"
-                    >
-                      <X size={15} /> Cancel
-                    </button>
-                    <button
-                      type="submit"
-                      className="profile-save-btn"
-                      disabled={isSaving}
-                    >
-                      {isSaving ? (
-                        <>
-                          <Loader2 size={15} style={{ animation: "spin 1s linear infinite" }} /> Saving...
-                        </>
-                      ) : saved ? (
-                        <>
-                          <Check size={15} /> Profile Updated
-                        </>
-                      ) : (
-                        <>
-                          <Save size={15} /> Save Profile
-                        </>
-                      )}
-                    </button>
-                  </>
                 )}
               </div>
             </div>
@@ -1086,6 +1061,41 @@ export default function ProfilePage() {
               </div>
             </div>
 
+            {isEditing && (
+              <div className="profile-form-footer">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (snapshotFormRef.current) {
+                      setForm(snapshotFormRef.current);
+                    }
+                    setIsEditing(false);
+                  }}
+                  className="profile-cancel-btn"
+                >
+                  <X size={15} /> Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="profile-save-btn"
+                  disabled={isSaving}
+                >
+                  {isSaving ? (
+                    <>
+                      <Loader2 size={15} style={{ animation: "spin 1s linear infinite" }} /> Saving...
+                    </>
+                  ) : saved ? (
+                    <>
+                      <Check size={15} /> Profile Updated
+                    </>
+                  ) : (
+                    <>
+                      <Save size={15} /> Save Profile
+                    </>
+                  )}
+                </button>
+              </div>
+            )}
 
         </div>
       </form>

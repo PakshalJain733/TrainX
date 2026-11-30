@@ -1,0 +1,23 @@
+[
+  {
+    "id": 1,
+    "email": "aarav.patil@pvppcoe.ac.in",
+    "password": "12345678",
+    "role": "student",
+    "name": "Aarav Patil"
+  },
+  {
+    "id": 2,
+    "email": "rahul12@kjs12.ac.in",
+    "password": "12345678",
+    "role": "college_admin",
+    "name": "Rahul Admin"
+  },
+  {
+    "id": 3,
+    "email": "admin@trainingportal.com",
+    "password": "12345678",
+    "role": "super_admin",
+    "name": "Super Admin"
+  }
+]

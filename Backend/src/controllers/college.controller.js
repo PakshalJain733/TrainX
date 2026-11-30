@@ -96,6 +96,10 @@ export const getColleges = async (req, res, next) => {
 
     const isPrivileged = req.user && ['super_admin', 'college_admin', 'coordinator', 'mentor'].includes(userRole);
     const formatted = (dbColleges || []).map((c) => {
+      const normalizedStatus = c.status
+        ? (c.status.charAt(0).toUpperCase() + c.status.slice(1).toLowerCase())
+        : 'Active';
+
       if (!isPrivileged) {
         return {
           id: c.id,
@@ -105,11 +109,12 @@ export const getColleges = async (req, res, next) => {
           location: c.location,
           city: c.city,
           type: c.type,
-          status: c.status,
+          status: normalizedStatus,
         };
       }
       return {
         ...c,
+        status: normalizedStatus,
         adminEmail: c.adminEmail || c.contact_email || '',
         adminName: c.adminName || c.admin_name || '',
       };
