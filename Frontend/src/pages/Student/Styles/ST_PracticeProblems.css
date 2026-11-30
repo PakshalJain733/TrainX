@@ -743,8 +743,6 @@
   font-weight: 500;
   padding: 0 2px;
 }
-  text-align: right;
-}
 
 /* ── Mobile Responsive Styles ── */
 .filter-pills::-webkit-scrollbar,

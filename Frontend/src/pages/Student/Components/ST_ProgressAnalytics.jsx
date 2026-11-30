@@ -876,7 +876,7 @@ function WeeklyTasksBarChart({ weeklyData, activeTasks }) {
       return weeklyData.map((d, i) => {
         const solved = Number(d.tasksSolved) || Number(d.breakdown?.batchTasks?.submitted) || 0;
         const total = Number(d.tasksTotal) || Number(d.breakdown?.batchTasks?.total) || (Number(activeTasks?.total) || 0);
-        const remaining = Number(d.tasksRemaining) !== undefined && d.tasksRemaining !== null
+        const remaining = d.tasksRemaining !== undefined && d.tasksRemaining !== null && !isNaN(Number(d.tasksRemaining))
           ? Number(d.tasksRemaining)
           : Math.max(0, total - solved);
         const dateLabel = d.dateLabel || (d.cutoffDate

@@ -16,21 +16,24 @@ function CollegeSelect(props) {
 }
 
 function StatusBadge({ status }) {
+  const norm = String(status || '').trim().toLowerCase();
   let modifier = '';
-  if (status === 'Active' || status === 'Verified' || status === 'Available') {
+  if (norm === 'active' || norm === 'verified' || norm === 'available') {
     modifier = 'badge-active';
-  } else if (status === 'High' || status === 'In Progress') {
+  } else if (norm === 'high' || norm === 'in progress') {
     modifier = 'badge-progress';
-  } else if (status === 'Busy' || status === 'Medium') {
+  } else if (norm === 'busy' || norm === 'medium') {
     modifier = 'badge-warning';
-  } else if (status === 'Near Completion') {
+  } else if (norm === 'near completion') {
     modifier = 'badge-purple';
   }
+
+  const displayStatus = norm ? norm.charAt(0).toUpperCase() + norm.slice(1) : 'Active';
 
   return (
     <span className={`sa-college-badge ${modifier}`}>
       <span className="sa-college-badge-dot"></span>
-      {status}
+      {displayStatus}
     </span>
   );
 }
