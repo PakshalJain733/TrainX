@@ -310,7 +310,7 @@ export const calculateStudentProgressAnalytics = async (userId) => {
         const weekCutoffMs = (w === totalWeeks) ? nowMs : Math.min(nowMs, startMs + w * oneWeekMs);
         const snap = computeSnapshot(weekCutoffMs);
         const weekDateObj = new Date(weekCutoffMs);
-        const dateLabel = weekDateObj.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+        const dateLabel = weekDateObj.toLocaleDateString('en-IN', { month: 'short', day: 'numeric', timeZone: 'Asia/Kolkata' });
 
         const bTasks = snap.breakdown.batchTasks;
         const tasksSolved = bTasks?.submitted ?? 0;
@@ -335,7 +335,7 @@ export const calculateStudentProgressAnalytics = async (userId) => {
         const weekCutoffMs = nowMs - (4 - w) * oneWeekMs;
         const snap = computeSnapshot(weekCutoffMs);
         const weekDateObj = new Date(weekCutoffMs);
-        const dateLabel = weekDateObj.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+        const dateLabel = weekDateObj.toLocaleDateString('en-IN', { month: 'short', day: 'numeric', timeZone: 'Asia/Kolkata' });
 
         const bTasks = snap.breakdown.batchTasks;
         const tasksSolved = bTasks?.submitted ?? 0;
@@ -366,7 +366,7 @@ export const calculateStudentProgressAnalytics = async (userId) => {
         const monthCutoffMs = (m === totalMonths) ? nowMs : Math.min(nowMs, startMs + m * oneMonthMs);
         const snap = computeSnapshot(monthCutoffMs);
         const monthDateObj = new Date(monthCutoffMs);
-        const dateLabel = monthDateObj.toLocaleDateString(undefined, { month: 'short', year: 'numeric' });
+        const dateLabel = monthDateObj.toLocaleDateString('en-IN', { month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
 
         monthlyProgress.push({
           month: `Month ${m}`,
@@ -383,7 +383,7 @@ export const calculateStudentProgressAnalytics = async (userId) => {
         const monthCutoffMs = nowMs - (3 - m) * oneMonthMs;
         const snap = computeSnapshot(monthCutoffMs);
         const monthDateObj = new Date(monthCutoffMs);
-        const dateLabel = monthDateObj.toLocaleDateString(undefined, { month: 'short', year: 'numeric' });
+        const dateLabel = monthDateObj.toLocaleDateString('en-IN', { month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
 
         monthlyProgress.push({
           month: `Month ${m}`,

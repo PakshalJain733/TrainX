@@ -4,6 +4,7 @@ import { Check, Code, Plus, Edit, Trash2, ListChecks, Send, Eye, CheckCircle2, X
 import { Card, CardContent } from "../../../components/ui/Card";
 import { Badge } from "../../../components/ui/Badge";
 import { apiFetch } from "../../../utils/api";
+import { toLocalDateISO, formatLocalDate } from "../../../utils/dateTime";
 import { getSharedCodingTasks, addSharedCodingTask, EVENTS } from "../../../utils/sharedStore";
 import CustomSelect from "../../../components/ui/CustomSelect";
 import GrantRetakeModal from "../../../components/Common/GrantRetakeModal";
@@ -300,7 +301,7 @@ export default function AdminPracticeProblems({ role = "admin" }) {
           language: p.language || "All",
           xp: normXp,
           companies: normCompanies,
-          dueDate: p.dueDate || (p.due_date ? new Date(p.due_date).toISOString().slice(0, 10) : ""),
+          dueDate: p.dueDate || (p.due_date ? toLocalDateISO(p.due_date, "") : ""),
           timeLimit: p.timeLimit || "1.0s",
           memoryLimit: p.memoryLimit || "128 MB",
           description: p.description || "Solve the algorithmic coding challenge according to problem constraints.",
@@ -741,7 +742,7 @@ export default function AdminPracticeProblems({ role = "admin" }) {
                     </td>
                     <td className="pp-table-td-center">
                       <span className="pp-table-date" style={{ color: p.dueDate ? "#ef4444" : "#94a3b8", fontWeight: p.dueDate ? 600 : 400 }}>
-                        {p.dueDate ? new Date(p.dueDate).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : "No Deadline"}
+                        {p.dueDate ? formatLocalDate(p.dueDate, "No Deadline") : "No Deadline"}
                       </span>
                     </td>
                     <td className="pp-table-td-center">

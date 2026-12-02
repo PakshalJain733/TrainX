@@ -5,7 +5,7 @@ import { Badge } from "../../../components/ui/Badge";
 import { apiFetch } from "../../../utils/api";
 import { getSharedBroadcasts, EVENTS } from "../../../utils/sharedStore";
 import NotificationDetailModal from "../../../components/ui/NotificationDetailModal";
-import { cleanSimpleTitle } from "../../../utils/browserNotification";
+import { cleanSimpleTitle, formatNotificationTime } from "../../../utils/browserNotification";
 import "../Styles/ST_Notifications.css";
 
 const defaultNotifications = [];
@@ -25,7 +25,8 @@ export default function Notifications() {
         body: s.data?.message || s.description || '',
         desc: s.data?.message || s.description || '',
         message: s.data?.message || s.description || '',
-        time: s.created_at ? new Date(s.created_at).toLocaleString() : "Today",
+        time: s.created_at || new Date().toISOString(),
+        created_at: s.created_at || new Date().toISOString(),
         category: "Broadcast",
         icon: Bell,
         iconColor: "#7c3aed",
@@ -48,7 +49,8 @@ export default function Notifications() {
             priority: b.priority || 'General Announcement',
             created_by_name: b.created_by_name || 'Admin',
             sender_role: b.sender_role || 'Admin',
-            time: b.time || (b.created_at ? new Date(b.created_at).toLocaleString() : "Recently"),
+            time: b.time || b.created_at || "Recently",
+            created_at: b.created_at || b.time,
             category: b.category || "Broadcast",
             icon: Bell,
             iconColor: "#7c3aed",
@@ -242,7 +244,7 @@ export default function Notifications() {
                         <h4 className="notif-item-title">{cleanSimpleTitle(item.title)}</h4>
                         {item.unread && <span className="notif-unread-dot" title="Unread" />}
                       </div>
-                      <span className="notif-item-time">{item.time}</span>
+                      <span className="notif-item-time">{formatNotificationTime(item.created_at || item.time)}</span>
                     </div>
 
                     <p className="notif-item-body">{cleanSimpleTitle(item.body)}</p>

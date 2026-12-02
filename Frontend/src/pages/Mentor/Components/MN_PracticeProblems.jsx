@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import { Badge } from "../../../components/ui/Badge";
 import { apiFetch } from "../../../utils/api";
+import { toLocalDateISO, formatLocalDate } from "../../../utils/dateTime";
 import CustomSelect from "../../../components/ui/CustomSelect";
 import "../Styles/MN_PracticeProblems.css";
 
@@ -338,7 +339,7 @@ export default function MentorPracticeProblems() {
             language: p.language || "All",
             xp: normXp,
             companies: normCompanies,
-            dueDate: p.dueDate || (p.due_date ? new Date(p.due_date).toISOString().slice(0, 10) : ""),
+            dueDate: p.dueDate || (p.due_date ? toLocalDateISO(p.due_date, "") : ""),
             timeLimit: p.timeLimit || "1.0s",
             memoryLimit: p.memoryLimit || "128 MB",
             description:
@@ -806,11 +807,7 @@ export default function MentorPracticeProblems() {
                         }}
                       >
                         {p.dueDate
-                          ? new Date(p.dueDate).toLocaleDateString(undefined, {
-                              year: "numeric",
-                              month: "short",
-                              day: "numeric",
-                            })
+                          ? formatLocalDate(p.dueDate, "No Deadline")
                           : "No Deadline"}
                       </span>
                     </td>

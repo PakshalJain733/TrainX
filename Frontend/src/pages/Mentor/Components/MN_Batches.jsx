@@ -26,6 +26,7 @@ import {
   FileSpreadsheet
 } from "lucide-react";
 import { downloadBatchTaskReport } from "../../../utils/batchReportExporter";
+import { formatLocalDateTime } from "../../../utils/dateTime";
 
 import "../Styles/MN_Batches.css";
 
@@ -792,7 +793,7 @@ export default function Batches() {
                                   )}
                                 </td>
                                 <td style={{ fontSize: "12.5px", color: "#64748b" }}>
-                                  {sub.submitted_at ? new Date(sub.submitted_at).toLocaleString() : "N/A"}
+                                  {sub.submitted_at ? formatLocalDateTime(sub.submitted_at, "N/A") : "N/A"}
                                 </td>
                                 <td style={{ textAlign: "center" }}>
                                   <button
@@ -1114,7 +1115,7 @@ export default function Batches() {
                   <p className="mentor-code-modal-meta">
                     Submitted on{" "}
                     {viewingCodeSubmission.submitted_at
-                      ? new Date(viewingCodeSubmission.submitted_at).toLocaleString()
+                      ? formatLocalDateTime(viewingCodeSubmission.submitted_at, "Recently")
                       : "Recently"}{" "}
                     • Language: <strong>{String(viewingCodeSubmission.language || "Java").toUpperCase()}</strong> •
                     Score: <strong>{viewingCodeSubmission.marks_obtained ?? viewingCodeSubmission.score ?? 0} pts</strong>

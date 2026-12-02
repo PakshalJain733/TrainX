@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { Users, TrendingUp, AlertTriangle, ChevronRight, Search, BarChart3, Code2, MessageSquare, CalendarCheck, Target, CheckCircle2, BookOpen, XCircle, RefreshCw, ArrowUpRight, ArrowDownRight, Filter, Eye, Sparkles, LineChart } from "lucide-react";
+import { Users, TrendingUp, AlertTriangle, ChevronRight, Search, BarChart3, Code2, MessageSquare, CalendarCheck, Target, CheckCircle2, BookOpen, XCircle, RefreshCw, ArrowUpRight, ArrowDownRight, Filter, Eye, Sparkles, LineChart, AlertCircle, RotateCcw } from "lucide-react";
 import { apiFetch } from "../../../utils/api";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "../../../components/ui/Card";
 import { Badge } from "../../../components/ui/Badge";
@@ -69,7 +69,7 @@ function StudentDetailPanel({ student, onClose }) {
         <h4 className="mentor-perf-section-title">
           <AlertTriangle size={16} color="#f59e0b" /> Weak Areas
         </h4>
-        {student.weakAreas.length === 0 ? (
+        {(!student.weakAreas || student.weakAreas.length === 0) ? (
           <div className="mentor-perf-no-weak">
             <CheckCircle2 size={16} /> No weak areas detected — student is on track!
           </div>
@@ -93,12 +93,16 @@ function StudentDetailPanel({ student, onClose }) {
           <BookOpen size={16} color="#4f46e5" /> Recommendations
         </h4>
         <div className="mentor-perf-recs-grid">
-          {student.recommendations.map((r, i) => (
-            <div key={i} className="mentor-perf-rec-item">
-              <ChevronRight size={14} className="mentor-perf-rec-icon" />
-              {r}
-            </div>
-          ))}
+          {(!student.recommendations || student.recommendations.length === 0) ? (
+            <div className="mentor-perf-rec-item">Maintain regular practice and attend upcoming milestone reviews.</div>
+          ) : (
+            student.recommendations.map((r, i) => (
+              <div key={i} className="mentor-perf-rec-item">
+                <ChevronRight size={14} className="mentor-perf-rec-icon" />
+                {r}
+              </div>
+            ))
+          )}
         </div>
       </div>
     </div>
@@ -109,51 +113,68 @@ function StudentDetailPanel({ student, onClose }) {
 export default function MentorPerformance() {
   const [students, setStudents] = useState(defaultStudents);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
   const [selectedStudent, setSelectedStudent] = useState(null);
   const [search, setSearch] = useState("");
   const [batchFilter, setBatchFilter] = useState("All");
   const [statusFilter, setStatusFilter] = useState("All");
   const [activeTab, setActiveTab] = useState("all");
 
-  useEffect(() => {
+  const loadPerformanceData = async () => {
     setLoading(true);
-    apiFetch("/mentor/students/performance")
-      .then(res => {
-        if (res && res.data && Array.isArray(res.data.students) && res.data.students.length > 0) {
-          setStudents(res.data.students);
-        }
-      })
-      .catch(() => {}) // graceful fallback
-      .finally(() => setLoading(false));
+    setError(null);
+    try {
+      const res = await apiFetch("/mentor/students/performance");
+      let list = [];
+      if (res && res.data && Array.isArray(res.data.students)) {
+        list = res.data.students;
+      } else if (res && Array.isArray(res.data)) {
+        list = res.data;
+      } else if (Array.isArray(res)) {
+        list = res;
+      } else if (res && res.students && Array.isArray(res.students)) {
+        list = res.students;
+      }
+      setStudents(list);
+    } catch (err) {
+      console.warn("[MentorPerformance] Failed to load student performance:", err);
+      setError("Unable to load performance metrics right now. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadPerformanceData();
   }, []);
 
   // Compute batch stats
   const totalStudents = students.length;
-  const avgOverall = totalStudents ? Math.round(students.reduce((a, s) => a + s.overallScore, 0) / totalStudents) : 0;
-  const needsImprovement = students.filter(s => s.overallScore < 60).length;
-  const excellent = students.filter(s => s.overallScore >= 85).length;
-  const batches = ["All", ...new Set(students.map(s => s.batch))];
+  const avgOverall = totalStudents ? Math.round(students.reduce((a, s) => a + (s.overallScore || 0), 0) / totalStudents) : 0;
+  const needsImprovement = students.filter(s => (s.overallScore || 0) < 60).length;
+  const excellent = students.filter(s => (s.overallScore || 0) >= 85).length;
+  const batches = ["All", ...new Set(students.map(s => s.batch).filter(Boolean))];
 
   // Filter students
   const filtered = students.filter(s => {
-    const matchSearch = s.name.toLowerCase().includes(search.toLowerCase()) ||
-      s.department.toLowerCase().includes(search.toLowerCase());
+    const sName = String(s.name || "").toLowerCase();
+    const sDept = String(s.department || "").toLowerCase();
+    const q = search.toLowerCase();
+    const matchSearch = sName.includes(q) || sDept.includes(q);
     const matchBatch = batchFilter === "All" || s.batch === batchFilter;
     const matchStatus = statusFilter === "All" || s.status === statusFilter;
-    const matchTab = activeTab === "all" || (activeTab === "weak" && s.overallScore < 65) || (activeTab === "excel" && s.overallScore >= 80);
+    const matchTab = activeTab === "all" || (activeTab === "weak" && (s.overallScore || 0) < 65) || (activeTab === "excel" && (s.overallScore || 0) >= 80);
     return matchSearch && matchBatch && matchStatus && matchTab;
   });
 
   const scoreColor = (v, target = 70) => v < target ? "#ef4444" : v >= 85 ? "#10b981" : "#3b82f6";
 
-  if (loading) {
-    return (
-      <div className="perf-loading">
-        <RefreshCw size={28} className="perf-spin" />
-        <p>Loading student performance data…</p>
-      </div>
-    );
-  }
+  const clearFilters = () => {
+    setSearch("");
+    setBatchFilter("All");
+    setStatusFilter("All");
+    setActiveTab("all");
+  };
 
   if (selectedStudent) {
     return (
@@ -168,41 +189,78 @@ export default function MentorPerformance() {
 
   return (
     <div className="student-page-inner stack-6">
-      {/* Inline Mentor Performance Page Header */}
+      {/* ── Page Header ── */}
       <div className="mentor-perf-page-header">
-        <div>
+        <div className="mentor-perf-header-left">
           <h2 className="mentor-perf-page-title">
-            <LineChart size={20} color="#4f46e5" />
+            <LineChart size={22} className="mentor-perf-title-icon" />
             <span>Student Performance</span>
           </h2>
           <p className="mentor-perf-page-subtitle">
             Monitor overall performance, identify students who need intervention, and view individual score breakdowns with recommendations.
           </p>
         </div>
+        <div className="mentor-perf-header-actions">
+          <button
+            type="button"
+            className="mentor-perf-refresh-btn"
+            onClick={loadPerformanceData}
+            disabled={loading}
+            title="Refresh student performance records"
+          >
+            <RefreshCw size={14} className={loading ? "mentor-perf-spin" : ""} />
+            <span>{loading ? "Refreshing..." : "Refresh"}</span>
+          </button>
+        </div>
       </div>
+
+      {/* ── Error Banner if any ── */}
+      {error && !loading && (
+        <div className="mentor-perf-error-banner">
+          <AlertCircle size={18} className="mentor-perf-error-icon" />
+          <div className="mentor-perf-error-text">
+            <strong>Error loading performance metrics:</strong> {error}
+          </div>
+          <button type="button" className="mentor-perf-retry-btn" onClick={loadPerformanceData}>
+            <RotateCcw size={13} /> Retry
+          </button>
+        </div>
+      )}
 
       {/* ── Overview Stats ── */}
       <div className="mentor-perf-stats-row">
-        <div className="mentor-perf-stat-card">
-          <span className="mentor-perf-stat-label">Total Students</span>
-          <span className="mentor-perf-stat-value">{totalStudents}</span>
-          <span className="mentor-perf-stat-sub">Assigned to you</span>
-        </div>
-        <div className="mentor-perf-stat-card">
-          <span className="mentor-perf-stat-label">Batch Average</span>
-          <span className="mentor-perf-stat-value" style={{ color: scoreColor(avgOverall, 70) }}>{avgOverall}%</span>
-          <span className="mentor-perf-stat-sub">Overall performance</span>
-        </div>
-        <div className="mentor-perf-stat-card">
-          <span className="mentor-perf-stat-label">Need Attention</span>
-          <span className="mentor-perf-stat-value" style={{ color: "#ef4444" }}>{needsImprovement}</span>
-          <span className="mentor-perf-stat-sub">Score below 60%</span>
-        </div>
-        <div className="mentor-perf-stat-card">
-          <span className="mentor-perf-stat-label">Top Performers</span>
-          <span className="mentor-perf-stat-value" style={{ color: "#10b981" }}>{excellent}</span>
-          <span className="mentor-perf-stat-sub">Score above 85%</span>
-        </div>
+        {loading ? (
+          [1, 2, 3, 4].map((i) => (
+            <div key={i} className="mentor-perf-stat-card mentor-perf-stat-skeleton">
+              <div className="mentor-perf-skeleton-line" style={{ width: "55%", height: "12px" }} />
+              <div className="mentor-perf-skeleton-line" style={{ width: "35%", height: "26px" }} />
+              <div className="mentor-perf-skeleton-line" style={{ width: "70%", height: "11px" }} />
+            </div>
+          ))
+        ) : (
+          <>
+            <div className="mentor-perf-stat-card">
+              <span className="mentor-perf-stat-label">Total Students</span>
+              <span className="mentor-perf-stat-value">{totalStudents}</span>
+              <span className="mentor-perf-stat-sub">Assigned to your batches</span>
+            </div>
+            <div className="mentor-perf-stat-card">
+              <span className="mentor-perf-stat-label">Batch Average</span>
+              <span className="mentor-perf-stat-value" style={{ color: scoreColor(avgOverall, 70) }}>{avgOverall}%</span>
+              <span className="mentor-perf-stat-sub">Consolidated performance</span>
+            </div>
+            <div className="mentor-perf-stat-card">
+              <span className="mentor-perf-stat-label">Need Attention</span>
+              <span className="mentor-perf-stat-value" style={{ color: "#ef4444" }}>{needsImprovement}</span>
+              <span className="mentor-perf-stat-sub">Score below 60%</span>
+            </div>
+            <div className="mentor-perf-stat-card">
+              <span className="mentor-perf-stat-label">Top Performers</span>
+              <span className="mentor-perf-stat-value" style={{ color: "#10b981" }}>{excellent}</span>
+              <span className="mentor-perf-stat-sub">Score above 85%</span>
+            </div>
+          </>
+        )}
       </div>
 
       {/* ── Filter Bar ── */}
@@ -215,6 +273,7 @@ export default function MentorPerformance() {
             value={search}
             onChange={e => setSearch(e.target.value)}
             className="mentor-perf-search-input"
+            disabled={loading}
           />
         </div>
         <div className="mentor-perf-filter-select-wrap">
@@ -224,6 +283,7 @@ export default function MentorPerformance() {
             onChange={val => setBatchFilter(val)}
             placeholder="All Batches"
             icon={Filter}
+            disabled={loading}
           />
         </div>
         <div className="mentor-perf-filter-select-wrap">
@@ -233,6 +293,7 @@ export default function MentorPerformance() {
             onChange={val => setStatusFilter(val)}
             placeholder="All Statuses"
             icon={Target}
+            disabled={loading}
           />
         </div>
       </div>
@@ -240,9 +301,9 @@ export default function MentorPerformance() {
       {/* ── Tabs ── */}
       <Tabs value={activeTab} onValueChange={setActiveTab}>
         <TabsList>
-          <TabsTrigger value="all">All Students ({students.length})</TabsTrigger>
-          <TabsTrigger value="weak">Needs Attention ({students.filter(s => s.overallScore < 65).length})</TabsTrigger>
-          <TabsTrigger value="excel">Top Performers ({students.filter(s => s.overallScore >= 80).length})</TabsTrigger>
+          <TabsTrigger value="all">All Students ({loading ? "..." : students.length})</TabsTrigger>
+          <TabsTrigger value="weak">Needs Attention ({loading ? "..." : students.filter(s => (s.overallScore || 0) < 65).length})</TabsTrigger>
+          <TabsTrigger value="excel">Top Performers ({loading ? "..." : students.filter(s => (s.overallScore || 0) >= 80).length})</TabsTrigger>
         </TabsList>
 
         <TabsContent value={activeTab} className="stack-4">
@@ -263,39 +324,83 @@ export default function MentorPerformance() {
                     </tr>
                   </thead>
                   <tbody>
-                    {filtered.length === 0 ? (
+                    {loading ? (
+                      [1, 2, 3, 4, 5].map((idx) => (
+                        <tr key={idx} className="mentor-perf-skeleton-tr">
+                          <td>
+                            <div className="mentor-perf-student-cell">
+                              <div className="mentor-perf-skeleton-avatar" />
+                              <div className="mentor-perf-skeleton-col">
+                                <div className="mentor-perf-skeleton-line" style={{ width: "130px", height: "13px" }} />
+                                <div className="mentor-perf-skeleton-line" style={{ width: "85px", height: "10px" }} />
+                              </div>
+                            </div>
+                          </td>
+                          <td><div className="mentor-perf-skeleton-line" style={{ width: "42px", height: "14px" }} /></td>
+                          <td><div className="mentor-perf-skeleton-line" style={{ width: "68px", height: "12px" }} /></td>
+                          <td><div className="mentor-perf-skeleton-line" style={{ width: "68px", height: "12px" }} /></td>
+                          <td><div className="mentor-perf-skeleton-line" style={{ width: "68px", height: "12px" }} /></td>
+                          <td><div className="mentor-perf-skeleton-line" style={{ width: "68px", height: "12px" }} /></td>
+                          <td><div className="mentor-perf-skeleton-line" style={{ width: "32px", height: "14px" }} /></td>
+                          <td><div className="mentor-perf-skeleton-line" style={{ width: "88px", height: "26px", borderRadius: "8px" }} /></td>
+                        </tr>
+                      ))
+                    ) : filtered.length === 0 ? (
                       <tr>
                         <td colSpan={8} className="mentor-perf-table-empty">
-                          No students found matching the current filters.
+                          <div className="mentor-perf-empty-state">
+                            <div className="mentor-perf-empty-icon-wrap">
+                              <Users size={32} />
+                            </div>
+                            <h4 className="mentor-perf-empty-title">
+                              {totalStudents === 0
+                                ? "No Student Records Assigned Yet"
+                                : "No students match your criteria"}
+                            </h4>
+                            <p className="mentor-perf-empty-sub">
+                              {totalStudents === 0
+                                ? "As students in your assigned batches complete quizzes, coding challenges, and mock interview drills, their consolidated scores will appear here automatically."
+                                : "Try clearing your search query or adjusting your batch and status filters."}
+                            </p>
+                            {totalStudents > 0 && (
+                              <button
+                                type="button"
+                                className="mentor-perf-empty-action-btn"
+                                onClick={clearFilters}
+                              >
+                                Clear All Filters
+                              </button>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     ) : (
                       filtered.map(s => {
-                        const { color: sc } = statusStyle(s.overallScore);
+                        const { color: sc } = statusStyle(s.overallScore || 0);
                         return (
                           <tr key={s.id}>
                             <td>
                               <div className="mentor-perf-student-cell">
                                 <div className="mentor-perf-avatar">
-                                  {s.name.split(" ").map(n => n[0]).join("").toUpperCase().slice(0, 2)}
+                                  {String(s.name || "S").split(" ").map(n => n[0]).join("").toUpperCase().slice(0, 2)}
                                 </div>
                                 <div>
                                   <div className="mentor-perf-student-name">{s.name}</div>
-                                  <div className="mentor-perf-student-sub">{s.department} · {s.batch}</div>
+                                  <div className="mentor-perf-student-sub">{s.department || "General"} · {s.batch || "No Batch"}</div>
                                 </div>
                               </div>
                             </td>
                             <td>
-                              <span className="mentor-perf-overall-score" style={{ color: sc }}>{s.overallScore}%</span>
+                              <span className="mentor-perf-overall-score" style={{ color: sc }}>{s.overallScore || 0}%</span>
                             </td>
-                            <td><MiniBar value={s.assessment} target={75} /></td>
-                            <td><MiniBar value={s.coding} target={70} /></td>
-                            <td><MiniBar value={s.interview} target={65} /></td>
-                            <td><MiniBar value={s.attendance} target={75} /></td>
+                            <td><MiniBar value={s.assessment || 0} target={75} /></td>
+                            <td><MiniBar value={s.coding || 0} target={70} /></td>
+                            <td><MiniBar value={s.interview || 0} target={65} /></td>
+                            <td><MiniBar value={s.attendance || 0} target={75} /></td>
                             <td>
                               <span className={`mentor-perf-trend-wrap ${s.trend === "up" ? "mentor-perf-trend--up" : s.trend === "down" ? "mentor-perf-trend--down" : "mentor-perf-trend--neutral"}`}>
                                 {s.trend === "up" ? <ArrowUpRight size={14} /> : s.trend === "down" ? <ArrowDownRight size={14} /> : "—"}
-                                {s.trendDelta}
+                                {s.trendDelta || ""}
                               </span>
                             </td>
                             <td>

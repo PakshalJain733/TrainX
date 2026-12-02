@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { query } from '../config/db.js';
+import { parseDurationMinutes, parseScheduleDateTime, PORTAL_TIMEZONE } from './dateTime.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -313,7 +314,7 @@ async function getClientForUser(userId = null) {
 /**
  * Generates a real Google Meet link using the specific mentor's Google Calendar
  */
-async function generateRealGoogleMeetLink(summary = 'Mentorship Meeting', startDateTime = null, durationMinutes = 60, userId = null) {
+async function generateRealGoogleMeetLink(summary = 'Mentorship Meeting', startDateTime = null, durationMinutes = 60, userId = null, timeStr = null) {
   const clientInfo = await getClientForUser(userId);
   const g = await getGoogleApi();
 
@@ -324,19 +325,31 @@ async function generateRealGoogleMeetLink(summary = 'Mentorship Meeting', startD
   const { client, userEmail } = clientInfo;
   const calendar = g.calendar({ version: 'v3', auth: client });
 
-  const start = startDateTime ? new Date(startDateTime) : new Date();
-  const end = new Date(start.getTime() + (durationMinutes || 60) * 60 * 1000);
+  let start;
+  if (startDateTime instanceof Date && !Number.isNaN(startDateTime.getTime())) {
+    start = startDateTime;
+  } else if (startDateTime && timeStr) {
+    start = parseScheduleDateTime(startDateTime, timeStr);
+  } else if (typeof startDateTime === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(startDateTime.trim())) {
+    start = parseScheduleDateTime(startDateTime, timeStr || '10:00 AM');
+  } else {
+    start = startDateTime ? new Date(startDateTime) : new Date();
+  }
+  if (Number.isNaN(start.getTime())) start = new Date();
+
+  const durMins = parseDurationMinutes(durationMinutes, 60);
+  const end = new Date(start.getTime() + durMins * 60 * 1000);
 
   const event = {
     summary: summary,
     description: `TrainX Live Mentorship Session: ${summary}`,
     start: {
       dateTime: start.toISOString(),
-      timeZone: 'Asia/Kolkata',
+      timeZone: PORTAL_TIMEZONE,
     },
     end: {
       dateTime: end.toISOString(),
-      timeZone: 'Asia/Kolkata',
+      timeZone: PORTAL_TIMEZONE,
     },
     conferenceData: {
       createRequest: {

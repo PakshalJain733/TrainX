@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { CheckCircle, XCircle, Inbox, Clock, Search, Plus, Filter, FileText, AlertCircle, X, User, ShieldCheck, Building2, Trash2 } from "lucide-react";
 import { apiFetch } from "../../../utils/api";
+import { getLocalTodayISO, toLocalDateISO } from "../../../utils/dateTime";
 import CustomSelect from "../../../components/ui/CustomSelect";
 import "../Styles/CO_Requests.css";
 
@@ -45,7 +46,7 @@ export default function CoordinatorRequests() {
               requestType: r.category || r.title || "Leave Request",
               category: r.category || "General Leave",
               reason: r.reason || "Personal Leave Application",
-              date: r.created_at ? r.created_at.split("T")[0] : new Date().toISOString().split("T")[0],
+              date: r.created_at ? toLocalDateISO(r.created_at, getLocalTodayISO()) : getLocalTodayISO(),
               status: r.status || "Pending",
             }))
           );
@@ -117,7 +118,7 @@ export default function CoordinatorRequests() {
       requestType: createForm.category,
       category: createForm.category,
       reason: createForm.reason,
-      date: new Date().toISOString().split("T")[0],
+      date: getLocalTodayISO(),
       status: "Pending",
     };
 

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { Clock, Video, X } from "lucide-react";
 import { apiFetch } from "../../utils/api";
+import { getLocalTodayISO, toLocalDateISO, parseTimeSlot } from "../../utils/dateTime";
 import "./MeetingReminderBanner.css";
 
 export default function MeetingReminderBanner() {
@@ -46,7 +47,7 @@ export default function MeetingReminderBanner() {
                 id: n.id,
                 title: n.title,
                 meeting_link: linkMatch ? linkMatch[0] : "https://meet.google.com/new",
-                date: dateMatch ? dateMatch[1] : new Date().toISOString().slice(0, 10),
+                date: dateMatch ? dateMatch[1] : getLocalTodayISO(),
                 time: timeMatch ? timeMatch[1] : "08:00 PM",
               };
             });
@@ -60,28 +61,23 @@ export default function MeetingReminderBanner() {
         return;
       }
 
-      // Check if any session is today and approaching (within 15 minutes before or 30 minutes after)
+      // Check if any session is today and approaching (within 15 minutes before or 45 minutes after)
       const now = new Date();
-      const todayStr = now.toISOString().slice(0, 10);
+      const todayStr = getLocalTodayISO(now);
 
       for (const s of sessions) {
         if (!s.time || s.time.toLowerCase().includes("immediate") || s.time.toLowerCase().includes("now")) {
           continue;
         }
 
-        const sessDate = s.date ? String(s.date).slice(0, 10) : todayStr;
+        const sessDate = s.date ? toLocalDateISO(s.date, todayStr) : todayStr;
         if (sessDate !== todayStr) continue;
 
         // Parse session time (e.g. 08:00 PM)
         const match = s.time.match(/(\d+):(\d+)\s*(AM|PM)?/i);
         if (!match) continue;
 
-        let h = parseInt(match[1], 10);
-        const m = parseInt(match[2], 10);
-        const ampm = match[3] ? match[3].toUpperCase() : null;
-        if (ampm === "PM" && h < 12) h += 12;
-        if (ampm === "AM" && h === 12) h = 0;
-
+        const { hours: h, minutes: m } = parseTimeSlot(s.time, 20, 0);
         const scheduledTime = new Date();
         scheduledTime.setHours(h, m, 0, 0);
 

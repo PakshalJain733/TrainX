@@ -2,6 +2,8 @@ import { sendSuccess, sendError } from '../utils/response.js';
 import { query } from '../config/db.js';
 import { generateQuizQuestionsAI, verifyQuizQuestions, buildFallbackQuestions } from '../ai/quiz.ai.js';
 import { filterContentByMentorAssignment, canStudentAccessMentorItem } from '../utils/mentorStudentHelper.js';
+import { createNotification } from '../services/notification.service.js';
+import { loadMentorStudents } from './mentor.controller.js';
 
 let mockAssessments = [];
 
@@ -266,6 +268,123 @@ export const createAssessment = async (req, res, next) => {
     };
 
     mockAssessments = [newAssessment, ...mockAssessments];
+
+    // Dispatch quiz notifications according to strict role permissions & assignment workflows
+    try {
+      const actorUserId = req.user?.userId || req.user?.id || null;
+      const creatorRole = (req.user?.role || req.user?.role_name || '').toLowerCase();
+      const creatorName = req.user?.name || 'Instructor';
+      const cleanBatchId = batch_id ? parseInt(String(batch_id).replace(/[^0-9]/g, ''), 10) : null;
+      const marksDisplay = total_marks || (savedQuestions.length * 10) || 100;
+      const durationDisplay = duration_minutes || 30;
+      const quizNoticeTitle = `New Quiz: ${title.trim()}`;
+      const targetLabel = batch_name || 'All Batches';
+
+      let eligibleStudentUserIds = new Set();
+
+      if (creatorRole === 'mentor') {
+        // 2. Mentor creates a Quiz
+        // Reuses existing quiz assignment and Mentor-to-Batch relationships (loadMentorStudents).
+        // Only notifies students belonging to the batches associated with that Mentor.
+        // Never notifies unrelated batches or students outside this mentor's scope.
+        const mentorStudents = await loadMentorStudents(actorUserId);
+        const mentorStudentMap = new Map();
+        (mentorStudents || []).forEach(s => {
+          if (s.user_id) mentorStudentMap.set(Number(s.user_id), s);
+        });
+
+        if (cleanBatchId) {
+          // Specific batch selected by mentor: only students in this batch who are associated with this mentor
+          const batchStudents = await query(
+            `SELECT DISTINCT u.id 
+             FROM users u
+             LEFT JOIN student_batches sb ON sb.user_id = u.id
+             LEFT JOIN students s ON s.user_id = u.id
+             WHERE (sb.batch_id = ? OR s.batch_id = ?) 
+               AND u.role = 'student'
+               AND COALESCE(u.is_active, 1) = 1`,
+            [cleanBatchId, cleanBatchId]
+          );
+          (batchStudents || []).forEach(st => {
+            const numId = Number(st.id);
+            if (mentorStudentMap.has(numId)) {
+              eligibleStudentUserIds.add(numId);
+            }
+          });
+        } else {
+          // All batches associated with this mentor
+          mentorStudentMap.forEach((_, id) => eligibleStudentUserIds.add(id));
+        }
+      } else {
+        // 3. Admin creates a Quiz
+        // Notifies all students assigned to the quiz (batch or college-wide)
+        if (cleanBatchId) {
+          const batchStudents = await query(
+            `SELECT DISTINCT u.id 
+             FROM users u
+             LEFT JOIN student_batches sb ON sb.user_id = u.id
+             LEFT JOIN students s ON s.user_id = u.id
+             WHERE (sb.batch_id = ? OR s.batch_id = ?) 
+               AND u.role = 'student'
+               AND COALESCE(u.is_active, 1) = 1`,
+            [cleanBatchId, cleanBatchId]
+          );
+          (batchStudents || []).forEach(st => {
+            eligibleStudentUserIds.add(Number(st.id));
+          });
+        } else {
+          // College-wide students
+          const collegeId = req.user?.collegeId || req.user?.college_id || null;
+          let allStudents = [];
+          if (collegeId && creatorRole !== 'super_admin') {
+            allStudents = await query(
+              `SELECT id FROM users 
+               WHERE role = 'student' 
+                 AND (college_id = ? OR college_id IS NULL)
+                 AND COALESCE(is_active, 1) = 1`,
+              [collegeId]
+            );
+          } else {
+            allStudents = await query(
+              `SELECT id FROM users WHERE role = 'student' AND COALESCE(is_active, 1) = 1`
+            );
+          }
+          (allStudents || []).forEach(st => {
+            eligibleStudentUserIds.add(Number(st.id));
+          });
+        }
+      }
+
+      // 4. Self-Notification Prevention: Strictly exclude the actor
+      if (actorUserId) {
+        eligibleStudentUserIds.delete(Number(actorUserId));
+      }
+
+      const quizNoticeMsg = `A new quiz "${title.trim()}" has been published. Total Marks: ${marksDisplay}, Duration: ${durationDisplay} mins.`;
+
+      for (const studentId of eligibleStudentUserIds) {
+        await createNotification({
+          user_id: studentId,
+          actor_user_id: actorUserId,
+          college_id: req.user?.collegeId || req.user?.college_id || 1,
+          title: quizNoticeTitle,
+          message: quizNoticeMsg,
+          type: 'quiz',
+          category: 'Quiz',
+          priority: 'High Priority',
+          target: targetLabel,
+          created_by: actorUserId,
+          created_by_name: creatorName,
+          sender_role: req.user?.role || 'Instructor',
+          action_url: '/student/quiz',
+          action_label: 'Start Quiz',
+          action_color: 'primary',
+        }).catch(() => {});
+      }
+    } catch (notifErr) {
+      console.warn('[AssessmentController] createAssessment notification dispatch notice:', notifErr.message);
+    }
+
     return sendSuccess(res, 'Assessment created successfully', newAssessment, 201);
   } catch (error) {
     next(error);

@@ -1,4 +1,5 @@
 import { query } from '../config/db.js';
+import { getISTDateString } from '../utils/dateTime.js';
 
 // In-memory fallback store for defaulters and intervention records
 const mockDefaulters = new Map();
@@ -91,7 +92,7 @@ export const addInterventionLogModel = async (logData) => {
     user_id,
     mentor_id,
     mentor_name = 'Assigned Mentor',
-    interaction_date = new Date().toISOString().split('T')[0],
+    interaction_date = getISTDateString(),
     notes = '',
     action_taken = '',
     recommendations = '',

@@ -8,7 +8,7 @@ import FullNotificationModal from "../../../components/ui/FullNotificationModal"
 import NotificationDetailModal from "../../../components/ui/NotificationDetailModal";
 import ChangePasswordModal from '../../../components/ui/ChangePasswordModal';
 import DesktopNotificationToggle from '../../../components/Common/DesktopNotificationToggle';
-import { cleanSimpleTitle } from '../../../utils/browserNotification';
+import { cleanSimpleTitle, formatNotificationTime } from '../../../utils/browserNotification';
 import AppTooltip from "../../../components/ui/AppTooltip";
 import "../Styles/SA_Layout.css";
 import { apiFetch, getApiBaseUrl, getAuthToken } from "../../../utils/api";
@@ -36,7 +36,8 @@ export const fetchSuperAdminNotifications = async () => {
         title: `Secure Code Request: ${req.name || req.email}`,
         desc: `College Administrator registration request: ${req.name || 'User'} (${req.email}) has requested a Secure Authorization Code for self-registration${req.college_name ? ` at ${req.college_name}` : ''}.`,
         message: `College Administrator registration request: ${req.name || 'User'} (${req.email}) has requested a Secure Authorization Code for self-registration${req.college_name ? ` at ${req.college_name}` : ''}. Please generate an Admin secure code and provide it to them.`,
-        time: req.created_at ? new Date(req.created_at).toLocaleDateString() : 'Pending Request',
+        time: req.created_at || 'Pending Request',
+        created_at: req.created_at,
         unread: true,
         type: 'key',
         target: 'Super Admin',
@@ -48,10 +49,13 @@ export const fetchSuperAdminNotifications = async () => {
       });
     });
 
-    // 2. Pending Admin user registrations alert
-    const rawPending = pendingRes && pendingRes.data && Array.isArray(pendingRes.data)
+    // 2. Pending Admin user registrations alert (only verified/activated accounts)
+    const rawPendingList = pendingRes && pendingRes.data && Array.isArray(pendingRes.data)
       ? pendingRes.data
       : (Array.isArray(pendingRes) ? pendingRes : []);
+    const rawPending = rawPendingList.filter(
+      (u) => u.is_verified === 1 || u.is_verified === true || String(u.is_verified) === '1'
+    );
 
     rawPending.forEach((u) => {
       notifItems.push({
@@ -59,7 +63,8 @@ export const fetchSuperAdminNotifications = async () => {
         title: `Admin Approval Needed: ${u.name}`,
         desc: `${u.name} (${u.college_name || 'College Admin'}) has completed registration and awaits account approval.`,
         message: `${u.name} (${u.email || u.mobile_number || 'N/A'}) registered as ${String(u.role || '').toUpperCase()} at ${u.college_name || 'Institution'}. Action required: Review and approve or reject this administrator.`,
-        time: u.created_at ? new Date(u.created_at).toLocaleString() : 'Action Required',
+        time: u.created_at || 'Action Required',
+        created_at: u.created_at,
         unread: true,
         type: 'alert',
         target: 'Super Admin',
@@ -78,12 +83,17 @@ export const fetchSuperAdminNotifications = async () => {
         title: b.title || "Announcement",
         desc: b.message || b.desc || b.description || "",
         message: b.message || b.desc || "",
-        time: b.time || (b.created_at ? new Date(b.created_at).toLocaleString() : "Today"),
+        time: b.time || b.created_at || "Today",
+        created_at: b.created_at || b.time,
         unread: b.unread !== undefined ? Boolean(b.unread) : true,
         type: b.type || (b.title?.toLowerCase().includes("broadcast") ? "broadcast" : "alert"),
         target: b.target || "All Batches",
         priority: b.priority || "General Notice",
         created_by_name: b.created_by_name || "Admin",
+        sender_role: b.sender_role || "Admin",
+        actionUrl: b.actionUrl || b.action_url || undefined,
+        actionLabel: b.actionLabel || b.action_label || undefined,
+        actionColor: b.actionColor || b.action_color || undefined,
       }));
       notifItems.push(...serverItems);
     }
@@ -293,7 +303,7 @@ function NotificationDropdown({ onClose, onUnreadChange, onOpenViewAll, notifica
 
                   <div className="notif-card-time-row">
                     <Clock size={11} className="notif-time-icon" />
-                    <span>{n.time}</span>
+                    <span>{formatNotificationTime(n.created_at || n.time)}</span>
                   </div>
                 </div>
 

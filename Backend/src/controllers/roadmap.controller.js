@@ -219,22 +219,24 @@ export const saveRoadmapProgressController = async (req, res, next) => {
  */
 export const generateTopicQuiz = async (req, res, next) => {
   try {
-    const { topicTitle, targetRole } = req.body || {};
+    const { topicTitle, targetRole, forceRefresh } = req.body || {};
     if (!topicTitle || !String(topicTitle).trim()) {
       return sendError(res, 'topicTitle is required', 400);
     }
 
     const cleanTopic = String(topicTitle).trim();
 
-    // 1. Check if DB/Memory cache already has this topic's AI quiz (re-use for all users)
-    const cachedQuiz = await getCachedTopicQuiz(cleanTopic);
-    if (cachedQuiz && Array.isArray(cachedQuiz.questions) && cachedQuiz.questions.length >= 5) {
-      console.log(`[Quiz Controller] DB Cache Hit for topic "${cleanTopic}". Returning stored AI quiz without calling API.`);
-      return sendSuccess(res, 'Topic quiz retrieved from DB cache', cachedQuiz);
+    // 1. Check if DB/Memory cache already has this topic's AI quiz (re-use for all users unless forceRefresh is true)
+    if (!forceRefresh) {
+      const cachedQuiz = await getCachedTopicQuiz(cleanTopic);
+      if (cachedQuiz && Array.isArray(cachedQuiz.questions) && cachedQuiz.questions.length >= 5) {
+        console.log(`[Quiz Controller] DB Cache Hit for topic "${cleanTopic}". Returning stored AI quiz without calling API.`);
+        return sendSuccess(res, 'Topic quiz retrieved from DB cache', cachedQuiz);
+      }
     }
 
-    // 2. Generate via AI for the first time
-    console.log(`[Quiz Controller] Generating NEW AI quiz for topic "${cleanTopic}"...`);
+    // 2. Generate via AI for the first time or retake
+    console.log(`[Quiz Controller] Generating NEW AI quiz for topic "${cleanTopic}" (forceRefresh=${Boolean(forceRefresh)})...`);
     const quiz = await generateTopicQuizAI(cleanTopic, targetRole);
 
     // 3. Save to DB for future requests by any user

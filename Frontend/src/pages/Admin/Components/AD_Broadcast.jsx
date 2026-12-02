@@ -5,6 +5,7 @@ import { Badge } from "../../../components/ui/Badge";
 import { SectionHeader } from "../../../components/ui/SectionHeader";
 import { apiFetch } from "../../../utils/api";
 import { addSharedBroadcast, getSharedBroadcasts, EVENTS } from "../../../utils/sharedStore";
+import { formatLocalDateTime } from "../../../utils/dateTime";
 import CustomSelect from "../../../components/ui/CustomSelect";
 import "../Styles/AD_Broadcast.css";
 
@@ -43,7 +44,8 @@ export default function AdminBroadcast() {
           title: s.title,
           desc: s.data?.message || s.description || '',
           body: s.data?.message || s.description || '',
-          time: s.created_at ? new Date(s.created_at).toLocaleString() : "Today",
+          time: s.created_at ? formatLocalDateTime(s.created_at) : "Today",
+          created_at: s.created_at,
           unread: true,
           category: "Broadcast",
           priority: s.data?.priority || "High",
@@ -60,7 +62,8 @@ export default function AdminBroadcast() {
             title: s.title,
             desc: s.data?.message || s.description || '',
             body: s.data?.message || s.description || '',
-            time: s.created_at ? new Date(s.created_at).toLocaleString() : "Today",
+            time: s.created_at ? formatLocalDateTime(s.created_at) : "Today",
+          created_at: s.created_at,
             unread: true,
             category: "Broadcast",
             priority: s.data?.priority || "High",
@@ -287,7 +290,7 @@ export default function AdminBroadcast() {
                         <Users size={12} /> Target: <strong>{b.target}</strong>
                       </span>
                       <span className="broadcast-meta-time">
-                        <Calendar size={12} /> {b.created_at ? new Date(b.created_at).toLocaleString() : "Just now"}
+                        <Calendar size={12} /> {b.created_at ? formatLocalDateTime(b.created_at) : "Just now"}
                       </span>
                     </div>
                   </div>

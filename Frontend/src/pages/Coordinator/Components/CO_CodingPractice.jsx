@@ -9,6 +9,7 @@ import {
 import { coordinatorBatches } from "../../../data/coordinatorMockData";
 import { CodingPerformance } from "./CO_Performances";
 import { apiFetch } from "../../../utils/api";
+import { getLocalTodayISO, toLocalDateISO } from "../../../utils/dateTime";
 import "../Styles/CO_CodingPractice.css";
 
 export default function CodingPractice() {
@@ -128,7 +129,7 @@ export default function CodingPractice() {
           memoryLimit: p.memoryLimit || "256 MB",
           description: p.description || "",
           status: "Active",
-          createdDate: p.created_at ? new Date(p.created_at).toISOString().split("T")[0] : new Date().toISOString().split("T")[0],
+          createdDate: p.created_at ? toLocalDateISO(p.created_at, getLocalTodayISO()) : getLocalTodayISO(),
           createdBy: "Coordinator Workspace",
           college: "College Campus",
           acceptanceRate: "100%",
@@ -380,7 +381,7 @@ export default function CodingPractice() {
       difficulty: prob.difficulty,
       department: assignForm.department,
       batch: assignForm.batch,
-      assignedDate: new Date().toISOString().split("T")[0],
+      assignedDate: getLocalTodayISO(),
       dueDate: assignForm.dueDate || "2026-09-20",
       totalStudents: 120,
       submittedCount: 0,

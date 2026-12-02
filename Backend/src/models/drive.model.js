@@ -1,4 +1,5 @@
 import { query } from '../config/db.js';
+import { getISTDateString } from '../utils/dateTime.js';
 
 // Pre-seeded placement drives for fallback / testing
 const mockDrivesStore = [
@@ -129,7 +130,7 @@ export const createDriveModel = async (driveData) => {
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW())`,
       [
         name,
-        scheduled_date || new Date().toISOString().split('T')[0],
+        scheduled_date || getISTDateString(),
         college_id,
         JSON.stringify(eligible_batches),
         status,
@@ -150,8 +151,8 @@ export const createDriveModel = async (driveData) => {
     id: mockDrivesStore.length + 1,
     name,
     title: name,
-    scheduled_date: scheduled_date || new Date().toISOString().split('T')[0],
-    date: scheduled_date || new Date().toISOString().split('T')[0],
+    scheduled_date: scheduled_date || getISTDateString(),
+    date: scheduled_date || getISTDateString(),
     college_id,
     eligible_batches,
     status,

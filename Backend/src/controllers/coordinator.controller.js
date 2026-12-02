@@ -3,6 +3,7 @@ import { sendSuccess, sendError } from '../utils/response.js';
 import { getBroadcastsModel } from '../models/broadcast.model.js';
 import { createNotification, getUserNotifications } from '../services/notification.service.js';
 import { getShortDept, isSameDepartment } from '../utils/departmentHelper.js';
+import { getISTDateString } from '../utils/dateTime.js';
 
 /**
  * Resolve the coordinator's scoped department(s) and college.
@@ -866,7 +867,7 @@ export const getCoordinatorWeeklyReports = async (req, res, next) => {
         id: r.id,
         title: r.title || `Week ${r.week_number} ${r.year} Report`,
         batch: r.batch_name || 'All Batches',
-        date: r.created_at ? new Date(r.created_at).toISOString().split('T')[0] : '—',
+        date: r.created_at ? getISTDateString(r.created_at) : '—',
         status: 'Generated',
         attendance: Math.round(parseFloat(r.attendance_rate) || 0),
         quiz: Math.round(parseFloat(r.avg_quiz_score) || 0),
@@ -1011,6 +1012,30 @@ export const createCoordinatorSupportTicket = async (req, res, next) => {
         [coordId || null, subject.trim(), category, priority, description ? description.trim() : '']
       );
       if (result && result.insertId) insertId = result.insertId;
+
+      const coordRow = (await query(`SELECT name, college_id FROM users WHERE id = ? LIMIT 1`, [coordId]).catch(() => []))?.[0];
+      const collegeId = coordRow?.college_id || req.user?.college_id || 1;
+      const coordName = coordRow?.name || req.user?.name || 'Coordinator';
+      const admins = await query(`SELECT id FROM users WHERE college_id = ? AND LOWER(role) IN ('admin', 'college_admin')`, [collegeId]).catch(() => []);
+      for (const adm of (admins || [])) {
+        await createNotification({
+          user_id: adm.id,
+          college_id: collegeId,
+          title: `Support Ticket: ${subject.trim()}`,
+          message: `New support ticket TICK-${insertId} submitted by Coordinator ${coordName} (${category}, Priority: ${priority}).`,
+          type: 'alert',
+          category: 'Support Ticket',
+          priority: priority === 'High' || priority === 'Urgent' ? 'High Priority' : 'Normal',
+          target: 'Admin Resolution Desk',
+          created_by: coordId,
+          actor_user_id: coordId,
+          created_by_name: coordName,
+          sender_role: 'Coordinator',
+          action_url: '/admin/help',
+          action_label: 'View Tickets',
+          action_color: '#2563eb',
+        }).catch(() => {});
+      }
     } catch (e) {
       console.warn('[DB createCoordinatorSupportTicket fallback]', e.message);
     }

@@ -16,6 +16,7 @@ import {
   GraduationCap,
 } from 'lucide-react';
 import { apiFetch } from '../../utils/api';
+import { formatLocalDate } from '../../utils/dateTime';
 
 /**
  * GrantRetakeModal
@@ -839,7 +840,7 @@ export default function GrantRetakeModal({
                             <td style={{ padding: '12px 16px', color: '#334155' }}>
                               <div style={{ fontWeight: 600 }}>{r.granted_by_name || 'Admin'}</div>
                               <div style={{ fontSize: '11px', color: '#64748b' }}>
-                                {r.granted_at ? new Date(r.granted_at).toLocaleDateString() : '—'}
+                                {r.granted_at ? formatLocalDate(r.granted_at) : '—'}
                               </div>
                             </td>
                             <td style={{ padding: '12px 16px' }}>

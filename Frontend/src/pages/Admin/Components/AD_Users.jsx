@@ -6,6 +6,7 @@ import * as XLSX from "xlsx";
 import { Card, CardContent } from "../../../components/ui/Card";
 import { Badge } from "../../../components/ui/Badge";
 import { apiFetch } from "../../../utils/api";
+import { getLocalTodayISO } from "../../../utils/dateTime";
 import CustomSelect from "../../../components/ui/CustomSelect";
 import { useSystemMaintenance } from "../../../context/SystemMaintenanceContext";
 import "../Styles/AD_Users.css";
@@ -23,7 +24,7 @@ function AssignTrainerModal({ isOpen, onClose, users = [] }) {
   const [isEditingTrainer, setIsEditingTrainer] = useState(false);
   const [topicTitle, setTopicTitle] = useState("");
   const [topicDesc, setTopicDesc] = useState("");
-  const [topicDate, setTopicDate] = useState(() => new Date().toISOString().split("T")[0]);
+  const [topicDate, setTopicDate] = useState(() => getLocalTodayISO());
   const [topicStatus, setTopicStatus] = useState("Scheduled");
   const [successMsg, setSuccessMsg] = useState("");
   const [dailyTopicsList, setDailyTopicsList] = useState([]);
@@ -78,7 +79,7 @@ function AssignTrainerModal({ isOpen, onClose, users = [] }) {
             isTrainerRegistered: Boolean(b.isTrainerRegistered || b.registeredTrainerName),
             topic: b.dailyTopic || b.topic || "Daily Training Session",
             description: b.dailyDescription || b.description || "Curriculum topic",
-            date: b.date || new Date().toISOString().split("T")[0],
+            date: b.date || getLocalTodayISO(),
             status: b.dailyStatus || b.topicStatus || "Scheduled",
             batchStatus: b.batchStatus || b.status || "Active",
           }));
@@ -115,7 +116,7 @@ function AssignTrainerModal({ isOpen, onClose, users = [] }) {
         const topicsArr = Array.isArray(topics) ? topics : [];
         setDailyTopicsList(topicsArr);
 
-        const currentDate = topicDate || selected?.date || new Date().toISOString().split("T")[0];
+        const currentDate = topicDate || selected?.date || getLocalTodayISO();
         const existing = topicsArr.find(t => t.topic_date === currentDate || t.date === currentDate);
         if (existing) {
           setTopicTitle(existing.topic || "");
@@ -125,7 +126,7 @@ function AssignTrainerModal({ isOpen, onClose, users = [] }) {
         } else if (selected) {
           setTopicTitle(selected.topic || "");
           setTopicDesc(selected.description || "");
-          setTopicDate(selected.date || new Date().toISOString().split("T")[0]);
+          setTopicDate(selected.date || getLocalTodayISO());
           setTopicStatus(normalizeTopicStatus(selected.status, selected.date));
         }
       })
@@ -145,7 +146,7 @@ function AssignTrainerModal({ isOpen, onClose, users = [] }) {
 
   const computeAutoStatus = (dateStr, fallbackStatus) => {
     if (!dateStr) return fallbackStatus || "Scheduled";
-    const today = new Date().toISOString().split("T")[0];
+    const today = getLocalTodayISO();
     if (dateStr > today) return "Scheduled";
     if (dateStr === today) return fallbackStatus === "Completed" ? "Completed" : "In Progress";
     if (dateStr < today) return "Completed";
@@ -205,7 +206,7 @@ function AssignTrainerModal({ isOpen, onClose, users = [] }) {
     e.preventDefault();
     if (!selectedBatchId || !topicTitle) return;
 
-    const today = new Date().toISOString().split("T")[0];
+    const today = getLocalTodayISO();
     let updatedStatus = topicStatus;
 
     if (topicDate === today && topicStatus === "Scheduled") {
@@ -287,7 +288,7 @@ function AssignTrainerModal({ isOpen, onClose, users = [] }) {
     setCurrentTrainer(batchItem.trainer);
     setTopicTitle(batchItem.topic || "");
     setTopicDesc(batchItem.description || "");
-    const itemDate = batchItem.date || new Date().toISOString().split("T")[0];
+    const itemDate = batchItem.date || getLocalTodayISO();
     setTopicDate(itemDate);
     setTopicStatus(batchItem.status || computeAutoStatus(itemDate));
     setIsEditingTrainer(false);
@@ -630,6 +631,7 @@ function AssignMentorModal({ isOpen, onClose, onSuccess, users = [] }) {
         method: "POST",
         body: JSON.stringify({
           studentId: student.id,
+          rollNumber: student.roll_number || student.rollNo || null,
         }),
       });
 
@@ -805,6 +807,15 @@ function AssignMentorModal({ isOpen, onClose, onSuccess, users = [] }) {
     const activeMentor = mentors.find((m) => m.name === selectedMentor);
     setIsSubmitting(true);
 
+    const selectedStudentsPayload = selectedStudentIds.map((sid) => {
+      const st = allStudents.find((s) => s.id === sid);
+      return {
+        id: sid,
+        userId: st?.user_id || sid,
+        rollNumber: st?.roll_number || st?.rollNo || null,
+      };
+    });
+
     try {
       const res = await apiFetch("/admin/assign-mentor", {
         method: "POST",
@@ -813,6 +824,7 @@ function AssignMentorModal({ isOpen, onClose, onSuccess, users = [] }) {
           mentorName: selectedMentor,
           mentorEmail: activeMentor?.email || null,
           studentIds: selectedStudentIds,
+          students: selectedStudentsPayload,
           isReassignment: false,
         }),
       });
@@ -873,6 +885,11 @@ function AssignMentorModal({ isOpen, onClose, onSuccess, users = [] }) {
           mentorName: reassignNewMentor,
           mentorEmail: activeMentor?.email || null,
           studentIds: [reassignStudent.id],
+          students: [{
+            id: reassignStudent.id,
+            userId: reassignStudent.user_id || reassignStudent.id,
+            rollNumber: reassignStudent.roll_number || reassignStudent.rollNo || null,
+          }],
           isReassignment: true,
         }),
       });

@@ -1,7 +1,9 @@
 import React, { useState, useEffect, useRef } from "react";
+import { useLocation } from "react-router-dom";
 import { createPortal } from "react-dom";
 import { Check, HelpCircle, MessageCircle, Phone, Search, Plus, ChevronDown, Sparkles, Ticket, FileText, Download, ThumbsUp, ThumbsDown, X, Send, ShieldAlert, Clock, CheckCircle2, AlertCircle } from "lucide-react";
 import { apiFetch } from "../../../utils/api";
+import { formatLocalDate } from "../../../utils/dateTime";
 import { downloadPdfGuide } from "../../../utils/downloadPdfGuide";
 import "../Styles/ST_Help.css";
 
@@ -121,8 +123,22 @@ const kbGuides = [
 ];
 
 export default function Help() {
+  const location = useLocation();
   const [searchQuery, setSearchQuery] = useState("");
-  const [activeTab, setActiveTab] = useState("faq"); // 'faq' | 'tickets' | 'guides'
+  const [activeTab, setActiveTab] = useState(() => {
+    const params = new URLSearchParams(location.search);
+    const tab = params.get("tab");
+    return (tab === "tickets" || tab === "guides" || tab === "faq") ? tab : "faq";
+  });
+
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const tab = params.get("tab");
+    if (tab === "tickets" || tab === "guides" || tab === "faq") {
+      setActiveTab(tab);
+      if (tab === "tickets") fetchTickets();
+    }
+  }, [location.search]);
   const [selectedCat, setSelectedCat] = useState("All");
   const [openFaqId, setOpenFaqId] = useState(1);
   const [helpfulFeedback, setHelpfulFeedback] = useState({});
@@ -187,7 +203,7 @@ export default function Help() {
           category: newTicket.category,
           priority: newTicket.priority,
           status: 'Open',
-          created: new Date().toLocaleDateString(),
+          created: formatLocalDate(new Date()),
           description: newTicket.description
         };
         setTickets(prev => [optimisticTicket, ...(Array.isArray(prev) ? prev.filter(t => t.id !== ticketId) : [])]);
@@ -395,7 +411,14 @@ export default function Help() {
                   tickets.map((t) => (
                     <tr key={t.id}>
                       <td><span className="help-ticket-id">{t.id}</span></td>
-                      <td className="help-table-subject">{t.subject}</td>
+                      <td className="help-table-subject">
+                        <div style={{ fontWeight: 600, color: '#0f172a' }}>{t.subject}</div>
+                        {t.resolutionNote && (
+                          <div style={{ fontSize: '12px', color: '#059669', marginTop: '4px', background: '#ecfdf5', padding: '4px 8px', borderRadius: '6px', border: '1px solid #a7f3d0', display: 'inline-block' }}>
+                            <strong>Resolution:</strong> {t.resolutionNote}
+                          </div>
+                        )}
+                      </td>
                       <td><span className="help-faq-category-tag">{t.category}</span></td>
                       <td>
                         <span className={`help-priority-pill ${t.priority === "High" ? "help-priority-high" : "help-priority-normal"}`}>

@@ -1,5 +1,7 @@
 import { query } from '../config/db.js';
 import { getCollegeForUser } from '../models/user.model.js';
+import { emitNotificationToUser, emitBroadcastNotification } from '../socket/interview.socket.js';
+import { toIsoUtc } from '../utils/dateTime.js';
 
 let tablesEnsured = false;
 
@@ -22,6 +24,7 @@ export const ensureNotificationTables = async () => {
         priority VARCHAR(50) DEFAULT 'General Announcement',
         target VARCHAR(100) DEFAULT 'All Batches',
         created_by INT DEFAULT NULL,
+        actor_user_id INT DEFAULT NULL,
         created_by_name VARCHAR(100) DEFAULT NULL,
         sender_role VARCHAR(50) DEFAULT NULL,
         action_url VARCHAR(255) DEFAULT NULL,
@@ -29,9 +32,13 @@ export const ensureNotificationTables = async () => {
         action_color VARCHAR(50) DEFAULT NULL,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         INDEX idx_notif_user (user_id),
-        INDEX idx_notif_college (college_id)
+        INDEX idx_notif_college (college_id),
+        INDEX idx_notif_actor (actor_user_id)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
     `);
+
+    try { await query('ALTER TABLE notifications ADD COLUMN actor_user_id INT DEFAULT NULL'); } catch (_) {}
+    try { await query('ALTER TABLE broadcasts ADD COLUMN actor_user_id INT DEFAULT NULL'); } catch (_) {}
 
     await query(`
       CREATE TABLE IF NOT EXISTS notification_user_states (
@@ -54,6 +61,7 @@ export const ensureNotificationTables = async () => {
 /**
  * Persists a new notification into the MySQL database.
  * Supports both direct personal notifications and college-wide broadcast notices.
+ * Strictly enforces self-notification prevention via actor_user_id.
  */
 export const createNotification = async ({
   user_id = null,
@@ -65,6 +73,7 @@ export const createNotification = async ({
   priority = 'General Announcement',
   target = 'All Batches',
   created_by = null,
+  actor_user_id = null,
   created_by_name = 'Admin',
   sender_role = 'Admin',
   action_url = null,
@@ -76,6 +85,18 @@ export const createNotification = async ({
     throw new Error('Title and message are required to create a notification');
   }
 
+  const effectiveActorId = actor_user_id || created_by || null;
+
+  // RULE 4: Self-Notification Prevention
+  // Never send a database or real-time notification to the user who performed the action
+  if (user_id && effectiveActorId && Number(user_id) === Number(effectiveActorId)) {
+    return {
+      id: null,
+      skipped: true,
+      reason: 'Self-notification prevented: recipient is the actor',
+    };
+  }
+
   const cleanTitle = String(title).trim();
   const cleanMessage = String(message).trim();
   const colId = college_id || 1;
@@ -85,8 +106,8 @@ export const createNotification = async ({
   try {
     const res = await query(
       `INSERT INTO notifications 
-        (user_id, college_id, title, message, type, category, priority, target, created_by, created_by_name, sender_role, action_url, action_label, action_color)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        (user_id, college_id, title, message, type, category, priority, target, created_by, actor_user_id, created_by_name, sender_role, action_url, action_label, action_color)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         user_id || null,
         colId,
@@ -97,6 +118,7 @@ export const createNotification = async ({
         priority || 'General Announcement',
         target || 'All Batches',
         created_by || null,
+        effectiveActorId,
         created_by_name || 'Admin',
         sender_role || 'Admin',
         action_url || null,
@@ -114,8 +136,8 @@ export const createNotification = async ({
   if (!user_id) {
     try {
       const bRes = await query(
-        `INSERT INTO broadcasts (college_id, title, message, target, priority, created_by, created_by_name, sender_role)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO broadcasts (college_id, title, message, target, priority, created_by, actor_user_id, created_by_name, sender_role)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           colId,
           cleanTitle,
@@ -123,6 +145,7 @@ export const createNotification = async ({
           target || 'All Batches',
           priority || 'General Announcement',
           created_by || null,
+          effectiveActorId,
           created_by_name || 'Admin',
           sender_role || 'Admin',
         ]
@@ -133,7 +156,7 @@ export const createNotification = async ({
     }
   }
 
-  return {
+  const notifPayload = {
     id: notifId || broadcastId || Date.now(),
     user_id,
     college_id: colId,
@@ -144,6 +167,7 @@ export const createNotification = async ({
     priority,
     target,
     created_by,
+    actor_user_id: effectiveActorId,
     created_by_name,
     sender_role,
     action_url,
@@ -151,6 +175,17 @@ export const createNotification = async ({
     action_color,
     created_at: new Date().toISOString(),
   };
+
+  // Rule 4: Dispatch real-time Socket.IO notification with self-notification prevention
+  try {
+    if (user_id) {
+      emitNotificationToUser(user_id, notifPayload, effectiveActorId);
+    } else {
+      emitBroadcastNotification(notifPayload, effectiveActorId);
+    }
+  } catch (_) {}
+
+  return notifPayload;
 };
 
 /**
@@ -188,6 +223,8 @@ export const getUserNotifications = async (user = {}) => {
     console.warn('[Notification Service] user states query notice:', err.message);
   }
 
+  const toIso = (val) => toIsoUtc(val);
+
   const resultItems = [];
 
   // 2. Fetch direct personal notifications from `notifications` table
@@ -198,10 +235,15 @@ export const getUserNotifications = async (user = {}) => {
     );
     if (Array.isArray(directNotifs)) {
       for (const d of directNotifs) {
+        // RULE 4: Self-Notification Prevention - never show to the actor
+        const actorId = d.actor_user_id || d.created_by;
+        if (actorId && Number(actorId) === Number(userId)) continue;
+
         const idKey = `notif-${d.id}`;
         const state = userStates.get(idKey) || userStates.get(String(d.id));
         if (state?.is_deleted) continue;
 
+        const isoTime = toIso(d.created_at);
         resultItems.push({
           id: idKey,
           db_id: d.id,
@@ -219,8 +261,8 @@ export const getUserNotifications = async (user = {}) => {
           actionLabel: d.action_label,
           actionColor: d.action_color,
           unread: state ? !state.is_read : true,
-          time: d.created_at ? new Date(d.created_at).toLocaleString() : 'Recently',
-          created_at: d.created_at,
+          time: isoTime || 'Recently',
+          created_at: isoTime,
         });
       }
     }
@@ -239,17 +281,32 @@ export const getUserNotifications = async (user = {}) => {
 
     if (Array.isArray(rawBroadcasts)) {
       for (const b of rawBroadcasts) {
+        // RULE 4: Self-Notification Prevention - never show broadcasts to the actor
+        const actorId = b.actor_user_id || b.created_by;
+        if (actorId && Number(actorId) === Number(userId)) continue;
+
         const idKey = `broadcast-${b.id}`;
         const state = userStates.get(idKey) || userStates.get(String(b.id));
         if (state?.is_deleted) continue;
 
         const senderRole = String(b.sender_role || b.creator_role || 'Admin').toLowerCase();
         const createdByName = b.created_by_name || b.creator_name || 'Admin';
+        const targetLower = String(b.target || '').toLowerCase();
+
+        // Admin Resolution Desk / Support Ticket broadcasts are strictly for Admins only
+        if (
+          senderRole.includes('support ticket') ||
+          targetLower.includes('admin resolution desk')
+        ) {
+          if (role !== 'admin' && role !== 'college_admin' && role !== 'super_admin' && role !== 'superadmin') {
+            continue;
+          }
+        }
 
         // Role-specific broadcast filtering
         if (role === 'admin' || role === 'college_admin') {
           // Do not show broadcasts the admin himself sent
-          if (b.created_by === userId) continue;
+          if (b.created_by === userId || (b.actor_user_id && Number(b.actor_user_id) === Number(userId))) continue;
         } else if (role === 'student') {
           // Enforce: Student only receives notifications from Admin, Mentor, Coordinator, Trainer
           const isValidSender =
@@ -261,7 +318,6 @@ export const getUserNotifications = async (user = {}) => {
           if (!isValidSender) continue;
 
           // Check if target is exclusively for staff
-          const targetLower = String(b.target || '').toLowerCase();
           if (
             targetLower.includes('mentor only') ||
             targetLower.includes('coordinator only') ||
@@ -271,6 +327,7 @@ export const getUserNotifications = async (user = {}) => {
           }
         }
 
+        const bIsoTime = toIso(b.created_at);
         resultItems.push({
           id: idKey,
           db_id: b.id,
@@ -285,8 +342,8 @@ export const getUserNotifications = async (user = {}) => {
           created_by_name: createdByName,
           sender_role: b.sender_role || 'Admin',
           unread: state ? !state.is_read : true,
-          time: b.created_at ? new Date(b.created_at).toLocaleString() : 'Recently',
-          created_at: b.created_at,
+          time: bIsoTime || 'Recently',
+          created_at: bIsoTime,
         });
       }
     }
@@ -298,7 +355,13 @@ export const getUserNotifications = async (user = {}) => {
     try {
       const pendingUsers = await query(
         `SELECT id, name, email, role, department, created_at FROM users 
-         WHERE (college_id = ? OR college_id IS NULL) AND is_approved = 0 ORDER BY id DESC`,
+         WHERE (college_id = ? OR college_id IS NULL)
+           AND is_approved = 0
+           AND COALESCE(is_verified, 0) = 1
+           AND (password_hash IS NOT NULL AND password_hash != '')
+           AND LOWER(COALESCE(role, 'student')) NOT IN ('super_admin', 'college_admin', 'admin', 'hod')
+           AND LOWER(COALESCE(role, 'student')) NOT LIKE '%admin%'
+         ORDER BY id DESC`,
         [collegeId]
       );
       if (Array.isArray(pendingUsers)) {
@@ -307,6 +370,7 @@ export const getUserNotifications = async (user = {}) => {
           const state = userStates.get(idKey);
           if (state?.is_deleted) continue;
 
+          const uIsoTime = toIso(u.created_at);
           resultItems.push({
             id: idKey,
             title: `Approval Needed: ${u.name} (${String(u.role || 'student').toUpperCase()})`,
@@ -321,8 +385,8 @@ export const getUserNotifications = async (user = {}) => {
             actionLabel: 'Review & Approve →',
             actionColor: '#2563eb',
             unread: state ? !state.is_read : true,
-            time: u.created_at ? new Date(u.created_at).toLocaleString() : 'Action Required',
-            created_at: u.created_at,
+            time: uIsoTime || 'Action Required',
+            created_at: uIsoTime,
           });
         }
       }
@@ -343,6 +407,7 @@ export const getUserNotifications = async (user = {}) => {
             if (state?.is_deleted) continue;
 
             const isApproved = l.status === 'Approved';
+            const lIsoTime = toIso(l.created_at);
             resultItems.push({
               id: idKey,
               title: `Leave Request ${l.status}: ${l.category || 'Leave'}`,
@@ -357,8 +422,8 @@ export const getUserNotifications = async (user = {}) => {
               actionLabel: 'View Attendance →',
               actionColor: isApproved ? '#10b981' : '#ef4444',
               unread: state ? !state.is_read : false,
-              time: l.created_at ? new Date(l.created_at).toLocaleString() : 'Update',
-              created_at: l.created_at,
+              time: lIsoTime || 'Update',
+              created_at: lIsoTime,
             });
           }
         }

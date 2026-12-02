@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { apiFetch, getApiBaseUrl } from '../../../utils/api';
 import { Video, Plus, Clock, ExternalLink, X, CheckCircle2, AlertCircle } from "lucide-react";
+import { getLocalTodayISO, formatLocalDate } from '../../../utils/dateTime';
 import "../Styles/MN_LiveSessions.css";
 
 export default function LiveSessions() {
@@ -16,7 +17,7 @@ export default function LiveSessions() {
     title: '',
     subject: 'General',
     batch: 'All Batches',
-    date: new Date().toISOString().split('T')[0],
+    date: getLocalTodayISO(),
     time: '04:00 PM - 05:00 PM',
     duration: '60 mins',
     meetingLink: '',
@@ -106,7 +107,7 @@ export default function LiveSessions() {
         title: '',
         subject: 'General',
         batch: 'All Batches',
-        date: new Date().toISOString().split('T')[0],
+        date: getLocalTodayISO(),
         time: '04:00 PM - 05:00 PM',
         duration: '60 mins',
         meetingLink: '',
@@ -215,7 +216,7 @@ export default function LiveSessions() {
                 </div>
                 <h4 className="mentor-session-title">{s.title}</h4>
                 <p className="mentor-session-time">
-                  <Clock size={14} color="#4f46e5" /> {s.date ? `${s.date} · ${s.time}` : s.time}
+                  <Clock size={14} color="#4f46e5" /> {s.date ? `${formatLocalDate(s.date, s.date)} · ${s.time}` : s.time}
                 </p>
                 {s.meeting_link || s.link ? (
                   <a

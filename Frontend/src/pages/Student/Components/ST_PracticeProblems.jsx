@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { apiFetch } from "../../../utils/api";
+import { formatLocalDate, parsePortalDate } from "../../../utils/dateTime";
 import { getSharedCodingTasks, EVENTS } from "../../../utils/sharedStore";
 import { Code2, Search, Filter, CheckCircle2, Circle, Flame, Trophy, BookOpen, Sparkles, ChevronRight, Play, Award, ArrowUpRight, Bookmark, Sliders, ExternalLink, Cpu, Terminal, X, Lock, AlertCircle, RotateCcw, ShieldAlert } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
@@ -10,8 +11,8 @@ import "../Styles/ST_PracticeProblems.css";
 
 const isDeadlinePassed = (dueDate) => {
   if (!dueDate || dueDate === "No Deadline" || dueDate === "N/A" || dueDate === "Flexible Deadline") return false;
-  const d = new Date(dueDate);
-  if (isNaN(d.getTime())) return false;
+  const d = parsePortalDate(dueDate);
+  if (!d) return false;
   d.setHours(23, 59, 59, 999);
   return d.getTime() < Date.now();
 };
@@ -44,7 +45,7 @@ export default function PracticeProblems() {
           solutionAvailable: true,
           description: p.description || "No problem description provided.",
           language: p.language || "",
-          dueDate: (p.due_date || p.dueDate) ? new Date(p.due_date || p.dueDate).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : "No Deadline",
+          dueDate: (p.due_date || p.dueDate) ? formatLocalDate(p.due_date || p.dueDate, "No Deadline") : "No Deadline",
           rawDueDate: p.due_date || p.dueDate || null,
           isExpired: Boolean(p.isExpired || p.is_expired || (p.due_date && isDeadlinePassed(p.due_date))),
           attemptsCount: p.attempts_count ?? p.attemptsCount ?? 0,

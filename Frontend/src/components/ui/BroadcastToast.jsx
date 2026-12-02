@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { Megaphone, X, Bell, ChevronRight, Video } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { cleanSimpleTitle } from "../../utils/browserNotification";
+import { parsePortalDate } from "../../utils/dateTime";
 import "./BroadcastToast.css";
 
 export default function BroadcastToast() {
@@ -23,8 +24,21 @@ export default function BroadcastToast() {
       } catch (_) {}
 
       // Do not display if the logged-in user themselves authored this notification
-      if (curUserId && notif.created_by && String(curUserId) === String(notif.created_by)) {
+      const actorId = notif.actor_user_id || notif.created_by;
+      if (curUserId && actorId && String(curUserId) === String(actorId)) {
         return false;
+      }
+
+      // 5-Hour Rule: Do not pop up if late by 5+ hours
+      const rawDate = notif.created_at || notif.createdAt || notif.time;
+      if (rawDate) {
+        const parsedDate = parsePortalDate(rawDate);
+        if (parsedDate) {
+          const age = Date.now() - parsedDate.getTime();
+          if (age > 5 * 60 * 60 * 1000) {
+            return false;
+          }
+        }
       }
 
       return true;
@@ -69,13 +83,33 @@ export default function BroadcastToast() {
 
   const handleToastClick = () => {
     setToast(null);
-    const userRole = sessionStorage.getItem("role") || "student";
+    const userRole = (sessionStorage.getItem("role") || localStorage.getItem("role") || "student").toLowerCase();
+    let target = toast.actionUrl || toast.action_url;
+    if (target) {
+      if (target.includes('/academic-quiz') || target.includes('/academic-quizzes') || target === '/student/quizzes') {
+        target = '/student/quiz';
+      } else if (target.endsWith('/help') || target === '/super-admin/tickets') {
+        const roleTicketRoute =
+          userRole === "super_admin" || userRole === "superadmin" ? "/super-admin/tickets" :
+          userRole === "admin" || userRole === "college_admin" ? "/admin/help" :
+          userRole === "mentor" || userRole === "faculty" ? "/mentor/help" :
+          userRole === "coordinator" ? "/coordinator/help" :
+          userRole === "trainer" ? "/trainer/help" :
+          "/student/help?tab=tickets";
+        const rolePrefix = roleTicketRoute.split('/').slice(0, 2).join('/');
+        if (!target.startsWith(rolePrefix)) target = roleTicketRoute;
+      }
+      navigate(target);
+      return;
+    }
     if (userRole === "student") {
       navigate("/student/notifications");
     } else if (userRole === "coordinator") {
       navigate("/coordinator/notifications");
-    } else if (userRole === "admin") {
-      navigate("/admin/broadcast");
+    } else if (userRole === "admin" || userRole === "college_admin") {
+      navigate("/admin/notifications");
+    } else if (userRole === "mentor") {
+      navigate("/mentor/notifications");
     }
   };
 
@@ -119,7 +153,11 @@ export default function BroadcastToast() {
             <span>
               {isScheduledMeeting 
                 ? "Scheduled Meeting Alert" 
-                : (isMeetingCall ? "Incoming Mentor Call" : "New Broadcast Notice")}
+                : (isMeetingCall 
+                    ? "Incoming Mentor Call" 
+                    : (toast.category 
+                        ? `${toast.category} Notice` 
+                        : (toast.type === "quiz" ? "Quiz Notice" : (toast.type === "task" ? "Task Notice" : "New Notice"))))}
             </span>
           </div>
           <button 
@@ -156,7 +194,7 @@ export default function BroadcastToast() {
                   <span className="broadcast-priority-tag">{toast.priority}</span>
                 )}
                 <span className="broadcast-view-link">
-                  View Notice <ChevronRight size={14} />
+                  {toast.actionLabel || toast.action_label || "View Details"} <ChevronRight size={14} />
                 </span>
               </>
             )}

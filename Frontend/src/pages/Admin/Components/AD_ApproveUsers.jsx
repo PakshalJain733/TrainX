@@ -3,6 +3,7 @@ import { useLocation } from "react-router-dom";
 import { createPortal } from "react-dom";
 import { UserCheck, Check, Search, CheckCircle2, XCircle, Clock, GraduationCap, Briefcase, Users, RefreshCw, AlertCircle, Mail, Phone, LayoutGrid, List, Eye, X, Sparkles, Copy, Building2, Calendar, UserCog, ShieldCheck, BookOpen, Layers, Hash } from "lucide-react";
 import { apiFetch } from "../../../utils/api";
+import { formatLocalDate, formatLocalDateTime } from "../../../utils/dateTime";
 import "../Styles/AD_ApproveUsers.css";
 
 export default function AD_ApproveUsers() {
@@ -780,11 +781,7 @@ export default function AD_ApproveUsers() {
                       {/* Registered Date */}
                       <td style={{ fontSize: "13px", color: "#64748b" }}>
                         {u.created_at
-                          ? new Date(u.created_at).toLocaleDateString("en-IN", {
-                              day: "numeric",
-                              month: "short",
-                              year: "numeric",
-                            })
+                          ? formatLocalDate(u.created_at, "Recently")
                           : "Recently"}
                       </td>
 
@@ -944,7 +941,7 @@ export default function AD_ApproveUsers() {
                     </span>
                     {selectedUserModal.created_at && (
                       <span className="approve-registered-time">
-                        Registered on {new Date(selectedUserModal.created_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}
+                        Registered on {formatLocalDate(selectedUserModal.created_at, "Recently")}
                       </span>
                     )}
                   </div>
@@ -1044,7 +1041,7 @@ export default function AD_ApproveUsers() {
                   </span>
                   <span className="sa-modal-detail-value">
                     {selectedUserModal.created_at
-                      ? new Date(selectedUserModal.created_at).toLocaleString("en-IN")
+                      ? formatLocalDateTime(selectedUserModal.created_at, "Recently")
                       : "Recently"}
                   </span>
                 </div>

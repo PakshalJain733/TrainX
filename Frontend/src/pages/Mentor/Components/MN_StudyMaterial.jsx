@@ -1,10 +1,29 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { createPortal } from "react-dom";
-import { BookOpen, BookOpenCheck, Plus, Download, CheckCircle2, X } from "lucide-react";
+import {
+  BookOpen,
+  BookOpenCheck,
+  Plus,
+  Download,
+  CheckCircle2,
+  X,
+  Search,
+  Filter,
+  Trash2,
+  Calendar,
+  FileText,
+  Video,
+  ExternalLink,
+  Users,
+  DownloadCloud,
+  Layers,
+  RotateCcw
+} from "lucide-react";
 import { apiFetch, getApiBaseUrl } from "../../../utils/api";
 import { batchAPI } from "../../../services/api";
 import { EVENTS, addSharedLearningContent, getSharedLearningContent } from "../../../utils/sharedStore";
 import CustomSelect from "../../../components/ui/CustomSelect";
+import { formatLocalDate } from "../../../utils/dateTime";
 import "../Styles/MN_StudyMaterial.css";
 
 const defaultMaterials = [];
@@ -15,6 +34,11 @@ export default function StudyMaterial() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [uploadSuccess, setUploadSuccess] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Filters & Search
+  const [searchQuery, setSearchQuery] = useState("");
+  const [selectedBatchFilter, setSelectedBatchFilter] = useState("all");
+  const [selectedTypeFilter, setSelectedTypeFilter] = useState("all");
 
   // Form states
   const [title, setTitle] = useState("");
@@ -66,9 +90,6 @@ export default function StudyMaterial() {
       console.warn("[StudyMaterial] load error:", err);
     }
   };
-
-  const [fileName, setFileName] = useState("");
-
 
   useEffect(() => {
     fetchMaterials();
@@ -170,6 +191,84 @@ export default function StudyMaterial() {
     return `${backendHost}${normalizedPath}`;
   };
 
+  const handleDeleteMaterial = async (id, title) => {
+    if (!window.confirm(`Are you sure you want to remove "${title || "this resource"}"?`)) return;
+    try {
+      await apiFetch(`/mentor/materials/${id}`, { method: "DELETE" });
+      window.dispatchEvent(new CustomEvent(EVENTS.LEARNING_UPDATED));
+      fetchMaterials();
+    } catch (err) {
+      console.warn("Delete error:", err);
+      setMaterials(prev => prev.filter(m => String(m.id) !== String(id)));
+    }
+  };
+
+  const getResourceMeta = (m) => {
+    const rawType = (m.type || m.category || "Document").toLowerCase();
+    if (rawType.includes("pdf")) {
+      return { icon: <FileText size={18} />, boxClass: "pdf", tagClass: "tag-pdf", label: "PDF Guide" };
+    }
+    if (rawType.includes("video") || rawType.includes("lecture") || rawType.includes("yt") || rawType.includes("youtube")) {
+      return { icon: <Video size={18} />, boxClass: "video", tagClass: "tag-video", label: "Video Lecture" };
+    }
+    if (rawType.includes("link") || rawType.includes("url") || rawType.includes("web")) {
+      return { icon: <ExternalLink size={18} />, boxClass: "link", tagClass: "tag-link", label: "Web Link" };
+    }
+    return { icon: <BookOpen size={18} />, boxClass: "doc", tagClass: "tag-doc", label: m.type || m.category || "Document" };
+  };
+
+  const formatDisplayDate = (m) => {
+    if (m.created_at) {
+      return formatLocalDate(m.created_at, m.date || "Today");
+    }
+    return m.date || "Today";
+  };
+
+  const uniqueBatches = useMemo(() => {
+    const set = new Set();
+    materials.forEach(m => {
+      if (m.batch && m.batch !== "All Batches") set.add(m.batch);
+    });
+    batchesList.forEach(b => {
+      const name = b.name || b.batch_name;
+      if (name && name !== "All Batches") set.add(name);
+    });
+    return Array.from(set);
+  }, [materials, batchesList]);
+
+  const stats = useMemo(() => {
+    const totalMaterials = materials.length;
+    const totalDownloads = materials.reduce((acc, m) => acc + (Number(m.downloads) || 0), 0);
+    const batchesCovered = uniqueBatches.length || (materials.some(m => m.batch === "All Batches") ? 1 : 0);
+    return { totalMaterials, totalDownloads, batchesCovered };
+  }, [materials, uniqueBatches]);
+
+  const filteredMaterials = useMemo(() => {
+    return materials.filter(m => {
+      const q = searchQuery.trim().toLowerCase();
+      const matchesSearch = !q ||
+        (m.title && m.title.toLowerCase().includes(q)) ||
+        (m.description && m.description.toLowerCase().includes(q));
+
+      const matchesBatch = selectedBatchFilter === "all" ||
+        m.batch === selectedBatchFilter ||
+        (selectedBatchFilter === "All Batches" && (!m.batch || m.batch === "All Batches"));
+
+      const rawType = (m.type || m.category || "Document").toLowerCase();
+      const matchesType = selectedTypeFilter === "all" || rawType.includes(selectedTypeFilter.toLowerCase());
+
+      return matchesSearch && matchesBatch && matchesType;
+    });
+  }, [materials, searchQuery, selectedBatchFilter, selectedTypeFilter]);
+
+  const hasActiveFilters = searchQuery.trim() !== "" || selectedBatchFilter !== "all" || selectedTypeFilter !== "all";
+
+  const resetFilters = () => {
+    setSearchQuery("");
+    setSelectedBatchFilter("all");
+    setSelectedTypeFilter("all");
+  };
+
   return (
     <div className="mentor-studymaterial-container">
       {/* Header */}
@@ -187,74 +286,210 @@ export default function StudyMaterial() {
         </button>
       </div>
 
-      {/* Materials List */}
+      {/* Metric Summary Cards */}
+      <div className="mentor-sm-stats-grid">
+        <div className="mentor-sm-stat-card">
+          <div className="mentor-sm-stat-icon-wrap mentor-sm-stat-icon-indigo">
+            <BookOpen size={22} />
+          </div>
+          <div className="mentor-sm-stat-info">
+            <span className="mentor-sm-stat-value">{stats.totalMaterials}</span>
+            <span className="mentor-sm-stat-label">Total Resources</span>
+          </div>
+        </div>
+
+        <div className="mentor-sm-stat-card">
+          <div className="mentor-sm-stat-icon-wrap mentor-sm-stat-icon-emerald">
+            <Layers size={22} />
+          </div>
+          <div className="mentor-sm-stat-info">
+            <span className="mentor-sm-stat-value">{stats.batchesCovered}</span>
+            <span className="mentor-sm-stat-label">Batches Covered</span>
+          </div>
+        </div>
+
+        <div className="mentor-sm-stat-card">
+          <div className="mentor-sm-stat-icon-wrap mentor-sm-stat-icon-violet">
+            <DownloadCloud size={22} />
+          </div>
+          <div className="mentor-sm-stat-info">
+            <span className="mentor-sm-stat-value">{stats.totalDownloads}</span>
+            <span className="mentor-sm-stat-label">Total Downloads</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Materials Table Card */}
       <div className="mentor-table-card">
+        {/* Filter & Search Toolbar */}
+        <div className="mentor-table-toolbar">
+          <div className="mentor-toolbar-left">
+            <div className="mentor-search-wrap">
+              <Search size={16} className="mentor-search-icon" />
+              <input
+                type="text"
+                placeholder="Search by title or description..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="mentor-search-input"
+              />
+            </div>
+
+            <select
+              value={selectedBatchFilter}
+              onChange={(e) => setSelectedBatchFilter(e.target.value)}
+              className="mentor-filter-select"
+            >
+              <option value="all">All Batches</option>
+              {uniqueBatches.map(b => (
+                <option key={b} value={b}>{b}</option>
+              ))}
+            </select>
+
+            <select
+              value={selectedTypeFilter}
+              onChange={(e) => setSelectedTypeFilter(e.target.value)}
+              className="mentor-filter-select"
+            >
+              <option value="all">All Resource Types</option>
+              <option value="pdf">PDF Guide</option>
+              <option value="doc">Document</option>
+              <option value="video">Video Lecture</option>
+              <option value="link">Web Link</option>
+              <option value="cheat">Cheat Sheet</option>
+            </select>
+
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={resetFilters}
+                className="mentor-btn-reset-filters"
+                title="Reset filters"
+              >
+                <RotateCcw size={12} />
+                <span>Reset</span>
+              </button>
+            )}
+          </div>
+
+          <div className="mentor-toolbar-right">
+            <span className="mentor-showing-count">
+              Showing <strong>{filteredMaterials.length}</strong> of {materials.length} resources
+            </span>
+          </div>
+        </div>
+
         <div className="mentor-table-responsive">
           <table className="mentor-table">
             <thead>
               <tr>
-                <th>Title</th>
+                <th>Resource Title</th>
                 <th>Target Batch</th>
                 <th>Type</th>
                 <th>Uploaded Date</th>
                 <th>Downloads</th>
-                <th>Action</th>
+                <th style={{ textAlign: "right" }}>Actions</th>
               </tr>
             </thead>
             <tbody>
-              {materials.length === 0 ? (
+              {filteredMaterials.length === 0 ? (
                 <tr>
                   <td colSpan="6" className="mentor-empty-materials-cell">
-                    <BookOpen size={28} className="mentor-empty-icon" />
-                    <p className="mentor-empty-title">No study materials uploaded yet.</p>
-                    <p className="mentor-empty-subtitle">Click "Upload New Study Material" above to publish resources.</p>
+                    <BookOpen size={36} className="mentor-empty-icon" />
+                    <p className="mentor-empty-title">
+                      {hasActiveFilters ? "No matching study materials found" : "No study materials uploaded yet."}
+                    </p>
+                    <p className="mentor-empty-subtitle">
+                      {hasActiveFilters
+                        ? "Try adjusting your search query or clear your active filters."
+                        : "Click 'Upload New Study Material' above to publish resources for your students."}
+                    </p>
+                    {hasActiveFilters && (
+                      <button
+                        type="button"
+                        onClick={resetFilters}
+                        className="mentor-btn-reset-filters"
+                        style={{ marginTop: "12px", display: "inline-flex" }}
+                      >
+                        <RotateCcw size={13} />
+                        <span>Clear All Filters</span>
+                      </button>
+                    )}
                   </td>
                 </tr>
               ) : (
-                materials.map((m) => {
+                filteredMaterials.map((m) => {
                   const targetUrl = resolveUrl(m.file_url || m.link) || m.file_url || m.link || "#";
+                  const meta = getResourceMeta(m);
+                  const isLinkOnly = targetUrl.startsWith("http") && !targetUrl.match(/\.(pdf|doc|docx|ppt|pptx|zip|rar)$/i);
+
                   return (
                     <tr key={m.id}>
                       <td className="mentor-material-title">
-                        <div style={{ fontWeight: 700 }}>{m.title}</div>
-                        {m.description && <div style={{ fontSize: "12px", color: "#64748b" }}>{m.description}</div>}
+                        <div className="mentor-material-info-cell">
+                          <div className={`mentor-material-icon-box ${meta.boxClass}`}>
+                            {meta.icon}
+                          </div>
+                          <div className="mentor-material-text-wrap">
+                            <span className="mentor-material-title-text">{m.title}</span>
+                            {m.description ? (
+                              <span className="mentor-material-desc-text" title={m.description}>
+                                {m.description}
+                              </span>
+                            ) : (
+                              <span style={{ fontSize: "11px", color: "#94a3b8" }}>No description provided</span>
+                            )}
+                          </div>
+                        </div>
                       </td>
-                      <td className="mentor-material-batch">{m.batch || "All Batches"}</td>
-                      <td>
-                        <span className="mentor-material-tag">
-                          {m.type || m.category || "Document"}
+                      <td className="mentor-material-batch">
+                        <span className={`mentor-batch-pill ${(!m.batch || m.batch === "All Batches") ? "all-batches" : ""}`}>
+                          <Users size={12} />
+                          <span>{m.batch || "All Batches"}</span>
                         </span>
                       </td>
-                      <td className="mentor-material-date">{m.created_at ? new Date(m.created_at).toLocaleDateString("en-IN") : (m.date || "Today")}</td>
-                      <td className="mentor-material-downloads">{m.downloads || 0} downloads</td>
-                      <td className="mentor-actions-cell" style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                        {targetUrl !== "#" ? (
-                          <a
-                            href={targetUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            download
-                            className="mentor-btn-download"
-                            style={{ textDecoration: "none" }}
+                      <td>
+                        <span className={`mentor-type-pill ${meta.tagClass}`}>
+                          {meta.label}
+                        </span>
+                      </td>
+                      <td className="mentor-material-date">
+                        <span className="mentor-date-text">
+                          <Calendar size={13} color="#94a3b8" />
+                          <span>{formatDisplayDate(m)}</span>
+                        </span>
+                      </td>
+                      <td className="mentor-material-downloads">
+                        <span className="mentor-downloads-chip">
+                          <DownloadCloud size={13} color="#64748b" />
+                          <span>{m.downloads || 0}</span>
+                        </span>
+                      </td>
+                      <td className="mentor-actions-cell">
+                        <div className="mentor-actions-row">
+                          {targetUrl !== "#" ? (
+                            <a
+                              href={targetUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              download={!isLinkOnly}
+                              className="mentor-btn-action-primary"
+                            >
+                              {isLinkOnly ? <ExternalLink size={13} /> : <Download size={13} />}
+                              <span>{isLinkOnly ? "Open" : "Download"}</span>
+                            </a>
+                          ) : (
+                            <span style={{ color: "#94a3b8", fontSize: "12px", padding: "6px 10px" }}>N/A</span>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteMaterial(m.id, m.title)}
+                            className="mentor-btn-delete-row"
+                            title="Remove study material"
                           >
-                            <Download size={14} /> Download
-                          </a>
-                        ) : (
-                          <span style={{ color: "#94a3b8", fontSize: "12px" }}>N/A</span>
-                        )}
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            try {
-                              await apiFetch(`/mentor/materials/${m.id}`, { method: "DELETE" });
-                              window.dispatchEvent(new CustomEvent(EVENTS.LEARNING_UPDATED));
-                              fetchMaterials();
-                            } catch {}
-                          }}
-                          style={{ background: "none", border: "none", color: "#ef4444", cursor: "pointer", fontSize: "12px", fontWeight: 600 }}
-                        >
-                          Remove
-                        </button>
+                            <Trash2 size={15} />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );

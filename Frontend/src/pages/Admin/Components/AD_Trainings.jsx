@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import CustomSelect from "../../../components/ui/CustomSelect";
 import { apiFetch } from "../../../utils/api";
+import { formatLocalDate } from "../../../utils/dateTime";
 import "../Styles/AD_Trainings.css";
 import "../Styles/AD_C2CEnrollments.css";
 
@@ -698,8 +699,8 @@ export default function AdminTrainings() {
                       const approvedCount = t.approved_count || 0;
                       const pendingCount = t.pending_approval_count || 0;
 
-                      const startDate = t.start_date ? new Date(t.start_date).toLocaleDateString("en-IN") : "—";
-                      const endDate = t.end_date ? new Date(t.end_date).toLocaleDateString("en-IN") : "—";
+                      const startDate = t.start_date ? formatLocalDate(t.start_date) : "—";
+                      const endDate = t.end_date ? formatLocalDate(t.end_date) : "—";
 
                       return (
                         <tr key={t.id}>
@@ -734,7 +735,7 @@ export default function AdminTrainings() {
                             </div>
                             {t.registration_close_date && (
                               <div style={{ fontSize: "11px", color: "#94a3b8" }}>
-                                Closes: {new Date(t.registration_close_date).toLocaleDateString("en-IN")}
+                                Closes: {formatLocalDate(t.registration_close_date)}
                               </div>
                             )}
                           </td>
@@ -1002,7 +1003,7 @@ export default function AdminTrainings() {
                       const utr = textValue(row.utr_number) || "—";
                       const proofUrl = row.payment_proof_url;
                       const dateStr = row.created_at || row.payment_date;
-                      const formattedDate = dateStr ? new Date(dateStr).toLocaleDateString("en-IN") : "—";
+                      const formattedDate = dateStr ? formatLocalDate(dateStr) : "—";
 
                       const isBusy = actionInProgressId === row.id;
 

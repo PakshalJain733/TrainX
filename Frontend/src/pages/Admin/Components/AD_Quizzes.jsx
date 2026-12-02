@@ -15,6 +15,7 @@ function AdminQuizSelect(props) {
 }
 
 import { getApiBaseUrl, getAuthToken } from "../../../utils/api.js";
+import { formatLocalDateTime } from "../../../utils/dateTime";
 
 const API_BASE = getApiBaseUrl();
 
@@ -1746,12 +1747,7 @@ export default function AdminQuizzes() {
                           const pct = parseFloat(s.percentage || 0);
                           const isPass = pct >= 50 || s.status === 'passed';
                           const dateStr = s.submitted_at
-                            ? new Date(s.submitted_at).toLocaleString('en-US', {
-                                month: 'short',
-                                day: 'numeric',
-                                hour: '2-digit',
-                                minute: '2-digit',
-                              })
+                            ? formatLocalDateTime(s.submitted_at, "Just now")
                             : 'Just now';
 
                           return (

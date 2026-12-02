@@ -18,6 +18,7 @@ import {
 import { getDepartmentByIdModel } from '../models/department.model.js';
 import { getBatchByIdModel } from '../models/batch.model.js';
 import { ROLES } from '../utils/constants.js';
+import { getISTDateString, formatISTDate } from '../utils/dateTime.js';
 import {
   sendWelcomeEmail,
   sendAccountApprovedEmail,
@@ -583,7 +584,22 @@ export const createUserAdmin = async (req, res, next) => {
     // College Admins can ONLY create users within their own college.
     let targetCollegeId = req.user.collegeId;
     if (isSuperAdminRole(req.user?.role)) {
-      targetCollegeId = requestedCollegeId ? parseInt(requestedCollegeId, 10) : (targetCollegeId || 1);
+      if (requestedCollegeId) {
+        targetCollegeId = parseInt(requestedCollegeId, 10);
+      } else if (req.body.college_name) {
+        try {
+          const nameRows = await query(
+            'SELECT id FROM colleges WHERE LOWER(TRIM(name)) = LOWER(TRIM(?)) OR LOWER(TRIM(code)) = LOWER(TRIM(?)) LIMIT 1',
+            [req.body.college_name, req.body.college_name]
+          );
+          if (nameRows && nameRows.length > 0) {
+            targetCollegeId = nameRows[0].id;
+          }
+        } catch (_) {}
+      }
+      if (!targetCollegeId) {
+        targetCollegeId = req.user.collegeId || 1;
+      }
     }
 
     // Hierarchy validation: verify department & batch belong to the target college if specified
@@ -618,18 +634,68 @@ export const createUserAdmin = async (req, res, next) => {
       }
     }
 
-    // Resolve target college name for notification emails & code generation
+    // Resolve target college details for registered email enforcement, notification emails & code generation
     let targetCollegeName = (req.body.college_name || '').trim();
-    if (!targetCollegeName && targetCollegeId) {
-      try {
-        const colRows = await query('SELECT name FROM colleges WHERE id = ?', [targetCollegeId]);
+    let targetCollegeRecord = null;
+    try {
+      if (targetCollegeId) {
+        const colRows = await query(
+          'SELECT id, name, contact_email, admin_name FROM colleges WHERE id = ? LIMIT 1',
+          [targetCollegeId]
+        );
         if (colRows && colRows.length > 0) {
+          targetCollegeRecord = colRows[0];
+          if (!targetCollegeName) targetCollegeName = colRows[0].name;
+        }
+      } else if (targetCollegeName) {
+        const colRows = await query(
+          'SELECT id, name, contact_email, admin_name FROM colleges WHERE LOWER(TRIM(name)) = LOWER(TRIM(?)) OR LOWER(TRIM(code)) = LOWER(TRIM(?)) LIMIT 1',
+          [targetCollegeName, targetCollegeName]
+        );
+        if (colRows && colRows.length > 0) {
+          targetCollegeRecord = colRows[0];
+          targetCollegeId = colRows[0].id;
           targetCollegeName = colRows[0].name;
         }
-      } catch (_) {}
-    }
+      }
+    } catch (_) {}
     if (!targetCollegeName && req.user?.collegeName) {
       targetCollegeName = req.user.collegeName;
+    }
+
+    const cleanEmail = email ? String(email).trim().toLowerCase() : null;
+    const cleanMobile = mobile_number ? String(mobile_number).trim() : null;
+
+    // Strictly enforce that a College Admin uses the exact email registered on that college
+    if (canonicalRole === ROLES.COLLEGE_ADMIN) {
+      const registeredCollegeEmail = (targetCollegeRecord?.contact_email || '').trim().toLowerCase();
+      if (registeredCollegeEmail) {
+        if (!cleanEmail || cleanEmail !== registeredCollegeEmail) {
+          return sendError(
+            res,
+            `College Admin for "${targetCollegeRecord.name}" must use the registered college email (${registeredCollegeEmail}).`,
+            400
+          );
+        }
+      }
+      if (targetCollegeId) {
+        try {
+          const existingAdmins = await query(
+            `SELECT id, email FROM users WHERE college_id = ? AND role = 'college_admin' LIMIT 1`,
+            [targetCollegeId]
+          );
+          if (existingAdmins && existingAdmins.length > 0) {
+            const existingAdminEmail = (existingAdmins[0].email || '').trim().toLowerCase();
+            if (existingAdminEmail && existingAdminEmail !== cleanEmail) {
+              return sendError(
+                res,
+                `"${targetCollegeRecord?.name || targetCollegeName || 'This college'}" already has a College Admin (${existingAdminEmail}). Only the registered college email can be used.`,
+                409
+              );
+            }
+          }
+        } catch (_) {}
+      }
     }
 
     // Check if Super Admin is directly provisioning an Admin account
@@ -650,9 +716,6 @@ export const createUserAdmin = async (req, res, next) => {
                         canonicalRole === ROLES.COLLEGE_ADMIN || 
                         canonicalRole === ROLES.SUPER_ADMIN || 
                         String(canonicalRole).includes('admin');
-
-    const cleanEmail = email ? String(email).trim().toLowerCase() : null;
-    const cleanMobile = mobile_number ? String(mobile_number).trim() : null;
 
     let targetSecureCode = (secure_code || code || '').trim().toUpperCase();
     const suppliedCode = targetSecureCode;
@@ -1421,14 +1484,7 @@ export const createAdminPracticeProblem = async (req, res, next) => {
     const rawDueDate = dueDate || due_date;
     let normalizedDueDate = null;
     if (rawDueDate && String(rawDueDate).trim()) {
-      try {
-        const d = new Date(rawDueDate);
-        if (!isNaN(d.getTime())) {
-          normalizedDueDate = d.toISOString().slice(0, 10);
-        }
-      } catch {
-        normalizedDueDate = null;
-      }
+      normalizedDueDate = getISTDateString(String(rawDueDate).trim()) || null;
     }
 
     const newProblem = await createPracticeProblemModel({
@@ -1499,14 +1555,7 @@ export const updateAdminPracticeProblem = async (req, res, next) => {
     const rawDueDate = dueDate || due_date;
     let normalizedDueDate = null;
     if (rawDueDate && String(rawDueDate).trim()) {
-      try {
-        const d = new Date(rawDueDate);
-        if (!isNaN(d.getTime())) {
-          normalizedDueDate = d.toISOString().slice(0, 10);
-        }
-      } catch {
-        normalizedDueDate = null;
-      }
+      normalizedDueDate = getISTDateString(String(rawDueDate).trim()) || null;
     }
 
     const tagsStr = Array.isArray(tags) ? tags.join(', ') : (Array.isArray(companies) ? companies.join(', ') : (tags || companies || ''));
@@ -1913,24 +1962,90 @@ export const getAdminPerformance = async (req, res, next) => {
   }
 };
 
+const parseNumericStudentId = (val) => {
+  if (val === null || val === undefined || val === '') return null;
+  const str = String(val).trim();
+  if (!/^(?:[us]-)?\d+$/i.test(str)) return null;
+  const n = parseInt(str.replace(/^[us]-/i, ''), 10);
+  return Number.isFinite(n) ? n : null;
+};
+
+const resolveStudentForMentor = async (entry, targetCollegeId = null, isSuperAdmin = false) => {
+  const isObj = entry && typeof entry === 'object' && !Array.isArray(entry);
+  const rawId = isObj ? (entry.userId ?? entry.user_id ?? entry.id ?? entry.studentId ?? '') : entry;
+  const rawRoll = isObj ? (entry.rollNumber ?? entry.roll_number ?? entry.rollNo ?? '') : '';
+
+  const parsedSid = parseNumericStudentId(rawId);
+  const cleanRoll = String(rawRoll || (parsedSid === null ? rawId : '') || '').trim();
+  const hasUsableRoll = Boolean(cleanRoll && !['n/a', 'na', '-', 'null', 'undefined'].includes(cleanRoll.toLowerCase()));
+
+  const baseSelect = `
+    SELECT u.id AS user_id, u.name AS student_name, u.email AS student_email, u.college_id,
+           s.id AS student_table_id, s.roll_number,
+           COALESCE(s.batch_id, (SELECT sb.batch_id FROM student_batches sb WHERE sb.user_id = u.id ORDER BY sb.id DESC LIMIT 1)) AS batch_id,
+           COALESCE(m_u.name, s.mentor_name, u.mentor_name) AS current_mentor_name,
+           COALESCE(m_u.id, msa.mentor_id, s.mentor_id, u.mentor_id) AS current_mentor_id
+    FROM users u
+    LEFT JOIN students s ON s.user_id = u.id
+    LEFT JOIN mentor_student_assignments msa ON msa.student_id = u.id
+    LEFT JOIN users m_u ON msa.mentor_id = m_u.id
+  `;
+
+  if (hasUsableRoll) {
+    const rollParams = [cleanRoll];
+    let collegeOrder = '';
+    if (targetCollegeId && !isSuperAdmin) {
+      collegeOrder = 'CASE WHEN u.college_id = ? THEN 0 ELSE 1 END, ';
+      rollParams.push(targetCollegeId);
+    }
+    const orderBy = parsedSid !== null
+      ? `ORDER BY ${collegeOrder}(CASE WHEN u.id = ? THEN 0 WHEN s.user_id = ? THEN 1 ELSE 2 END) ASC`
+      : `ORDER BY ${collegeOrder}u.id ASC`;
+    if (parsedSid !== null) rollParams.push(parsedSid, parsedSid);
+
+    const rollRows = await query(
+      `${baseSelect} WHERE LOWER(TRIM(s.roll_number)) = LOWER(TRIM(?)) ${orderBy} LIMIT 1`,
+      rollParams
+    );
+    if (rollRows && rollRows.length > 0) {
+      return rollRows[0];
+    }
+  }
+
+  if (parsedSid !== null) {
+    const idRows = await query(
+      `${baseSelect}
+       WHERE u.id = ? OR s.user_id = ? OR s.id = ?
+       ORDER BY (CASE WHEN u.id = ? THEN 0 WHEN s.user_id = ? THEN 1 ELSE 2 END) ASC
+       LIMIT 1`,
+      [parsedSid, parsedSid, parsedSid, parsedSid, parsedSid]
+    );
+    if (idRows && idRows.length > 0) {
+      return idRows[0];
+    }
+  }
+
+  return null;
+};
+
 /**
  * Assign Faculty Mentor to Students - Database Persistence
  */
 export const assignMentorToStudents = async (req, res, next) => {
   try {
-    const { mentorId, mentorName, mentorEmail, studentIds, isReassignment } = req.body;
+    const { mentorId, mentorName, mentorEmail, studentIds, students: studentEntries, isReassignment } = req.body;
+    const rawTargets = Array.isArray(studentEntries) && studentEntries.length > 0
+      ? studentEntries
+      : (Array.isArray(studentIds) ? studentIds : []);
+
     if (!mentorName && !mentorId) {
       return sendError(res, 'Mentor Name or ID is required', 400);
     }
-    if (!Array.isArray(studentIds) || studentIds.length === 0) {
+    if (rawTargets.length === 0) {
       return sendError(res, 'At least one student must be selected', 400);
     }
 
-    const parseId = (val) => {
-      if (val === null || val === undefined || val === '') return null;
-      const n = parseInt(String(val).replace(/^u-/i, '').replace(/^s-/i, ''), 10);
-      return Number.isFinite(n) ? n : null;
-    };
+    const parseId = parseNumericStudentId;
 
     // Multi-college isolation: identify caller's college
     let targetCollegeId = req.user?.collegeId || req.user?.college_id;
@@ -2000,33 +2115,23 @@ export const assignMentorToStudents = async (req, res, next) => {
 
     // 3. Pre-fetch and Validate All Target Students Before Modifying Any State
     const resolvedStudents = [];
-    for (const sid of studentIds) {
-      if (sid === null || sid === undefined || sid === '') continue;
+    const seenTargetUserIds = new Set();
+    const isSuperAdmin = isSuperAdminRole(req.user?.role);
 
-      const parsedSid = parseId(sid);
-      const sRows = await query(
-        `SELECT u.id AS user_id, u.name AS student_name, u.email AS student_email, u.college_id,
-                s.id AS student_table_id,
-                COALESCE(s.batch_id, (SELECT sb.batch_id FROM student_batches sb WHERE sb.user_id = u.id ORDER BY sb.id DESC LIMIT 1)) AS batch_id,
-                COALESCE(m_u.name, s.mentor_name, u.mentor_name) AS current_mentor_name,
-                COALESCE(m_u.id, msa.mentor_id, s.mentor_id, u.mentor_id) AS current_mentor_id
-         FROM users u
-         LEFT JOIN students s ON s.user_id = u.id
-         LEFT JOIN mentor_student_assignments msa ON msa.student_id = u.id
-         LEFT JOIN users m_u ON msa.mentor_id = m_u.id
-         WHERE u.id = ? OR s.id = ? OR s.user_id = ?
-         LIMIT 1`,
-        [sid, sid, sid]
-      );
+    for (const entry of rawTargets) {
+      if (entry === null || entry === undefined || entry === '') continue;
 
-      if (!sRows || sRows.length === 0) continue;
+      const row = await resolveStudentForMentor(entry, targetCollegeId, isSuperAdmin);
+      if (!row || !row.user_id) continue;
 
-      const row = sRows[0];
-      const targetStudentUserId = parseId(row.user_id) || parsedSid;
+      const targetStudentUserId = parseId(row.user_id);
+      if (!targetStudentUserId || seenTargetUserIds.has(targetStudentUserId)) continue;
+      seenTargetUserIds.add(targetStudentUserId);
+
       const studentBatchId = parseId(row.batch_id);
 
       // Enforce college-level isolation
-      if (targetCollegeId && row.college_id && row.college_id !== targetCollegeId && !isSuperAdminRole(req.user?.role)) {
+      if (targetCollegeId && row.college_id && row.college_id !== targetCollegeId && !isSuperAdmin) {
         return sendError(res, `Access denied: Student "${row.student_name}" belongs to another college`, 403);
       }
 
@@ -2058,7 +2163,6 @@ export const assignMentorToStudents = async (req, res, next) => {
       }
 
       resolvedStudents.push({
-        sid,
         targetStudentUserId,
         studentBatchId,
         studentName: row.student_name,
@@ -2077,7 +2181,7 @@ export const assignMentorToStudents = async (req, res, next) => {
     const reassignedStudents = [];
 
     for (const student of resolvedStudents) {
-      const { sid, targetStudentUserId, studentBatchId, studentName, existingMentorName, wasReassigned } = student;
+      const { targetStudentUserId, studentBatchId, studentName, existingMentorName, wasReassigned } = student;
 
       // In case of reassignment, clean previous records from mentor_student_assignments
       if (wasReassigned || isReassignment) {
@@ -2117,13 +2221,13 @@ export const assignMentorToStudents = async (req, res, next) => {
         );
       }
 
-      // 4c. Synchronize students & users tables
+      // 4c. Synchronize students & users tables strictly by resolved users.id (never collide with students.id)
       try {
         await query(
           `UPDATE students
            SET mentor_name = ?, mentor_id = ?
-           WHERE user_id = ? OR id = ?`,
-          [resolvedMentorName, resolvedMentorId || null, targetStudentUserId, sid]
+           WHERE user_id = ?`,
+          [resolvedMentorName, resolvedMentorId || null, targetStudentUserId]
         );
       } catch (e) {}
 
@@ -2168,40 +2272,44 @@ export const assignMentorToStudents = async (req, res, next) => {
  */
 export const unassignMentorFromStudents = async (req, res, next) => {
   try {
-    const { studentId, studentIds } = req.body;
-    const targetIds = Array.isArray(studentIds) ? studentIds : (studentId ? [studentId] : []);
-    const validIds = targetIds.filter((id) => id !== null && id !== undefined && id !== '');
+    const { studentId, studentIds, rollNumber, rollNo, students: studentEntries } = req.body;
+    const rawTargets = Array.isArray(studentEntries) && studentEntries.length > 0
+      ? studentEntries
+      : (Array.isArray(studentIds) ? studentIds : (studentId ? [{ id: studentId, rollNumber: rollNumber || rollNo || null }] : (rollNumber || rollNo ? [{ rollNumber: rollNumber || rollNo }] : [])));
+    const validTargets = rawTargets.filter((entry) => entry !== null && entry !== undefined && entry !== '');
 
-    if (validIds.length === 0) {
-      return sendError(res, 'At least one student ID is required to remove mentor assignment', 400);
+    if (validTargets.length === 0) {
+      return sendError(res, 'At least one student ID or roll number is required to remove mentor assignment', 400);
     }
 
-    const parseId = (val) => {
-      if (val === null || val === undefined || val === '') return null;
-      const n = parseInt(String(val).replace(/^u-/i, '').replace(/^s-/i, ''), 10);
-      return Number.isFinite(n) ? n : null;
-    };
+    const callerCollegeId = req.user?.collegeId || req.user?.college_id || null;
+    const isSuperAdmin = isSuperAdminRole(req.user?.role);
 
     let removedCount = 0;
-    for (const sid of validIds) {
-      const parsedSid = parseId(sid);
-      const strSid = String(parsedSid || sid);
+    const removedStudentIds = [];
+    for (const entry of validTargets) {
+      const resolved = await resolveStudentForMentor(entry, callerCollegeId, isSuperAdmin);
+      const fallbackId = parseNumericStudentId(typeof entry === 'object' ? (entry.userId ?? entry.id) : entry);
+      const targetUserId = resolved?.user_id ? Number(resolved.user_id) : fallbackId;
+      if (!targetUserId) continue;
+
+      const strUserId = String(targetUserId);
 
       // Clean from mentor_student_assignments
       try {
         await query(
           'DELETE FROM mentor_student_assignments WHERE student_id = ? OR student_id = ?',
-          [parsedSid || sid, strSid]
+          [targetUserId, strUserId]
         );
       } catch (e) {
         console.warn('[unassignMentorFromStudents msa]', e.message);
       }
 
-      // Clear from students table
+      // Clear from students table strictly by resolved user_id (never collide with students.id)
       try {
         await query(
-          'UPDATE students SET mentor_name = NULL, mentor_id = NULL WHERE user_id = ? OR id = ?',
-          [parsedSid || sid, sid]
+          'UPDATE students SET mentor_name = NULL, mentor_id = NULL WHERE user_id = ?',
+          [targetUserId]
         );
       } catch (e) {}
 
@@ -2209,16 +2317,17 @@ export const unassignMentorFromStudents = async (req, res, next) => {
       try {
         await query(
           'UPDATE users SET mentor_name = NULL, mentor_id = NULL WHERE id = ?',
-          [parsedSid || sid]
+          [targetUserId]
         );
       } catch (e) {}
 
+      removedStudentIds.push(targetUserId);
       removedCount++;
     }
 
     return sendSuccess(res, `Successfully removed ${removedCount} student(s) from mentor group`, {
       removedCount,
-      studentIds: validIds,
+      studentIds: removedStudentIds,
     });
   } catch (error) {
     next(error);
@@ -2421,7 +2530,7 @@ export const getAdminSupportTickets = async (req, res, next) => {
       requesterEmail: t.requesterEmail || '',
       role: t.requesterRole || 'STUDENT',
       batch: t.requesterBatch || 'General',
-      time: t.created_at ? new Date(t.created_at).toLocaleDateString() : 'Just now',
+      time: t.created_at ? formatISTDate(t.created_at) : 'Just now',
       resolutionNote: t.resolution_note || '',
       isEscalated: Boolean(t.is_escalated),
       escalationReason: t.escalation_reason || '',
@@ -2443,22 +2552,74 @@ export const updateAdminSupportTicket = async (req, res, next) => {
     const { id } = req.params;
     const { status, resolutionNote } = req.body;
     const cleanId = String(id).replace('TICK-', '');
+    const finalStatus = status || 'Resolved';
+    const finalNote = resolutionNote ? String(resolutionNote).trim() : '';
+    const adminId = req.user?.userId || req.user?.id || null;
+    const adminName = req.user?.name || 'College Admin';
 
+    let ticketRow = null;
     try {
+      const existingRows = await query(
+        `SELECT st.id, st.user_id, st.subject, st.category, u.college_id, u.role AS requester_role
+         FROM support_tickets st
+         LEFT JOIN users u ON st.user_id = u.id
+         WHERE st.id = ? LIMIT 1`,
+        [cleanId]
+      );
+      ticketRow = (existingRows || [])[0] || null;
+
       await query(
         `UPDATE support_tickets 
          SET status = ?, resolution_note = ? 
          WHERE id = ?`,
-        [status || 'Resolved', resolutionNote || '', cleanId]
+        [finalStatus, finalNote, cleanId]
       );
     } catch (e) {
       console.warn('[DB updateAdminSupportTicket fallback]', e.message);
     }
 
+    // Notify the ticket creator (student/mentor/coordinator/etc.) on status update / resolution
+    if (ticketRow && ticketRow.user_id) {
+      try {
+        const reqRole = String(ticketRow.requester_role || 'student').toLowerCase();
+        const helpUrl = reqRole === 'mentor' || reqRole === 'faculty'
+          ? '/mentor/help'
+          : reqRole === 'coordinator'
+            ? '/coordinator/help'
+            : reqRole === 'trainer'
+              ? '/trainer/help'
+              : (reqRole === 'admin' || reqRole === 'college_admin')
+                ? '/admin/help'
+                : '/student/help?tab=tickets';
+
+        const subj = ticketRow.subject || `TICK-${cleanId}`;
+        const noteText = finalNote ? ` Resolution Note: "${finalNote}"` : '';
+        await createNotification({
+          user_id: ticketRow.user_id,
+          college_id: ticketRow.college_id || req.user?.college_id || req.user?.collegeId || 1,
+          title: `Ticket ${finalStatus}: ${subj}`,
+          message: `Your support ticket TICK-${cleanId} ("${subj}") has been updated to ${finalStatus} by ${adminName}.${noteText}`,
+          type: finalStatus === 'Resolved' ? 'success' : 'alert',
+          category: 'Support Ticket',
+          priority: finalStatus === 'Resolved' ? 'Normal' : 'High Priority',
+          target: `TICK-${cleanId}`,
+          created_by: adminId,
+          actor_user_id: adminId,
+          created_by_name: adminName,
+          sender_role: 'Admin',
+          action_url: helpUrl,
+          action_label: 'View Ticket Status',
+          action_color: finalStatus === 'Resolved' ? '#10b981' : '#2563eb',
+        });
+      } catch (notifErr) {
+        console.warn('[updateAdminSupportTicket notify warning]', notifErr.message);
+      }
+    }
+
     return sendSuccess(res, 'Support ticket updated successfully', {
       id: `TICK-${cleanId}`,
-      status,
-      resolutionNote
+      status: finalStatus,
+      resolutionNote: finalNote
     });
   } catch (error) {
     next(error);
@@ -2473,18 +2634,77 @@ export const escalateSupportTicketToSuperAdmin = async (req, res, next) => {
     const { id } = req.params;
     const { escalationReason } = req.body;
     const adminId = req.user?.userId || req.user?.id || 1;
+    const adminName = req.user?.name || 'College Admin';
     const cleanId = String(id).replace('TICK-', '');
+    const reasonText = escalationReason || 'College Admin escalated issue to Super Admin for assistance.';
 
+    let ticketRow = null;
     try {
+      const existingRows = await query(
+        `SELECT st.id, st.user_id, st.subject, u.college_id, u.role AS requester_role
+         FROM support_tickets st
+         LEFT JOIN users u ON st.user_id = u.id
+         WHERE st.id = ? LIMIT 1`,
+        [cleanId]
+      );
+      ticketRow = (existingRows || [])[0] || null;
+
       await query(
         `UPDATE support_tickets 
          SET is_escalated = 1, status = 'Escalated', escalation_reason = ?, escalated_by = ?, escalated_at = NOW() 
          WHERE id = ?`,
-        [escalationReason || 'College Admin escalated issue to Super Admin for assistance.', adminId, cleanId]
+        [reasonText, adminId, cleanId]
       );
     } catch (e) {
       console.warn('[DB escalateSupportTicketToSuperAdmin fallback]', e.message);
     }
+
+    // Notify Super Admins + Requester about escalation
+    try {
+      const superAdmins = await query(`SELECT id FROM users WHERE LOWER(role) IN ('super_admin', 'superadmin') AND is_active = 1`).catch(() => []);
+      const subj = ticketRow?.subject || `TICK-${cleanId}`;
+      for (const sa of (superAdmins || [])) {
+        await createNotification({
+          user_id: sa.id,
+          college_id: ticketRow?.college_id || 1,
+          title: `Escalated Support Ticket: ${subj}`,
+          message: `${adminName} escalated ticket TICK-${cleanId} ("${subj}") to Super Admin. Reason: ${reasonText}`,
+          type: 'alert',
+          category: 'Support Ticket',
+          priority: 'High Priority',
+          target: 'Super Admin Desk',
+          created_by: adminId,
+          actor_user_id: adminId,
+          created_by_name: adminName,
+          sender_role: 'Admin',
+          action_url: '/super-admin/tickets',
+          action_label: 'View Tickets',
+          action_color: '#d97706',
+        }).catch(() => {});
+      }
+
+      if (ticketRow?.user_id) {
+        const reqRole = String(ticketRow.requester_role || 'student').toLowerCase();
+        const helpUrl = reqRole === 'student' ? '/student/help?tab=tickets' : (reqRole === 'mentor' ? '/mentor/help' : '/admin/help');
+        await createNotification({
+          user_id: ticketRow.user_id,
+          college_id: ticketRow.college_id || 1,
+          title: `Ticket Escalated: ${subj}`,
+          message: `Your support ticket TICK-${cleanId} ("${subj}") has been escalated to Super Admin for priority resolution.`,
+          type: 'alert',
+          category: 'Support Ticket',
+          priority: 'High Priority',
+          target: `TICK-${cleanId}`,
+          created_by: adminId,
+          actor_user_id: adminId,
+          created_by_name: adminName,
+          sender_role: 'Admin',
+          action_url: helpUrl,
+          action_label: 'View Ticket Status',
+          action_color: '#d97706',
+        }).catch(() => {});
+      }
+    } catch (_) {}
 
     return sendSuccess(res, 'Support ticket escalated to Super Admin successfully', {
       id: `TICK-${cleanId}`,
@@ -2516,6 +2736,28 @@ export const createAdminSupportTicket = async (req, res, next) => {
         [adminId, subject.trim(), category, priority, description ? description.trim() : '']
       );
       if (result && result.insertId) insertId = result.insertId;
+
+      const superAdmins = await query(`SELECT id FROM users WHERE LOWER(role) IN ('super_admin', 'superadmin') AND is_active = 1`).catch(() => []);
+      const adminName = req.user?.name || 'College Admin';
+      for (const sa of (superAdmins || [])) {
+        await createNotification({
+          user_id: sa.id,
+          college_id: req.user?.college_id || req.user?.collegeId || 1,
+          title: `Support Ticket: ${subject.trim()}`,
+          message: `New support ticket TICK-${insertId} raised by ${adminName} (${category}, Priority: ${priority}).`,
+          type: 'alert',
+          category: 'Support Ticket',
+          priority: priority === 'High' || priority === 'Urgent' ? 'High Priority' : 'Normal',
+          target: 'Super Admin Desk',
+          created_by: adminId,
+          actor_user_id: adminId,
+          created_by_name: adminName,
+          sender_role: 'Admin',
+          action_url: '/super-admin/tickets',
+          action_label: 'View Tickets',
+          action_color: '#2563eb',
+        }).catch(() => {});
+      }
     } catch (e) {
       console.warn('[DB createAdminSupportTicket fallback]', e.message);
     }

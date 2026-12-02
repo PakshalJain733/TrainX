@@ -6,6 +6,7 @@ import * as XLSX from 'xlsx';
 import EmptyState from '../../../components/ui/EmptyState';
 import CustomSelect from '../../../components/ui/CustomSelect';
 import { apiFetch } from '../../../utils/api';
+import { getLocalTodayISO, toLocalDateISO, formatLocalDate } from '../../../utils/dateTime';
 import { collegeAPI, departmentAPI } from '../../../services/api';
 import "../Styles/SA_ManageUsers.css";
 
@@ -89,10 +90,10 @@ function RiskBadge({ risk }) {
 /* ── Assign Trainer Modal Component ── */
 function AssignTrainerModal({ isOpen, onClose, users = [] }) {
   const [batches, setBatches] = useState([
-    { id: "batch-1", name: "BE-CS-2026-A", label: "BE-CS-2026-A (Computer Science)", trainer: "Rahul Verma", topic: "DSA Marathon: Trees & Graphs", description: "BST insertion, Graph traversals (BFS/DFS), shortest paths", date: new Date().toISOString().split("T")[0], status: "Completed" },
-    { id: "batch-2", name: "TE-IT-2025-B", label: "TE-IT-2025-B (Information Tech)", trainer: "Dr. Priya Sharma", topic: "React Architecture & Custom Hooks", description: "State management, Context API, Redux Toolkit & performance", date: new Date().toISOString().split("T")[0], status: "In Progress" },
-    { id: "batch-3", name: "SE-ECS-2027-C", label: "SE-ECS-2027-C (Electronics & CS)", trainer: "Prof. Anish Deshmukh", topic: "Embedded Systems & Microcontrollers", description: "8051 Architecture, Timers, Interrupts & Assembly language", date: new Date().toISOString().split("T")[0], status: "Scheduled" },
-    { id: "batch-4", name: "BE-AI-2026-X", label: "BE-AI-2026-X (AI & Data Science)", trainer: "Er. Amit Kulkarni", topic: "Machine Learning: Supervised Algorithms", description: "Linear Regression, Logistic Regression, Decision Trees", date: new Date().toISOString().split("T")[0], status: "Scheduled" },
+    { id: "batch-1", name: "BE-CS-2026-A", label: "BE-CS-2026-A (Computer Science)", trainer: "Rahul Verma", topic: "DSA Marathon: Trees & Graphs", description: "BST insertion, Graph traversals (BFS/DFS), shortest paths", date: getLocalTodayISO(), status: "Completed" },
+    { id: "batch-2", name: "TE-IT-2025-B", label: "TE-IT-2025-B (Information Tech)", trainer: "Dr. Priya Sharma", topic: "React Architecture & Custom Hooks", description: "State management, Context API, Redux Toolkit & performance", date: getLocalTodayISO(), status: "In Progress" },
+    { id: "batch-3", name: "SE-ECS-2027-C", label: "SE-ECS-2027-C (Electronics & CS)", trainer: "Prof. Anish Deshmukh", topic: "Embedded Systems & Microcontrollers", description: "8051 Architecture, Timers, Interrupts & Assembly language", date: getLocalTodayISO(), status: "Scheduled" },
+    { id: "batch-4", name: "BE-AI-2026-X", label: "BE-AI-2026-X (AI & Data Science)", trainer: "Er. Amit Kulkarni", topic: "Machine Learning: Supervised Algorithms", description: "Linear Regression, Logistic Regression, Decision Trees", date: getLocalTodayISO(), status: "Scheduled" },
   ]);
 
   const [selectedBatchId, setSelectedBatchId] = useState("batch-1");
@@ -100,7 +101,7 @@ function AssignTrainerModal({ isOpen, onClose, users = [] }) {
   const [isEditingTrainer, setIsEditingTrainer] = useState(false);
   const [topicTitle, setTopicTitle] = useState("DSA Marathon: Trees & Graphs");
   const [topicDesc, setTopicDesc] = useState("BST insertion, Graph traversals (BFS/DFS), shortest paths");
-  const [topicDate, setTopicDate] = useState(() => new Date().toISOString().split("T")[0]);
+  const [topicDate, setTopicDate] = useState(() => getLocalTodayISO());
   const [topicStatus, setTopicStatus] = useState("Completed");
   const [successMsg, setSuccessMsg] = useState("");
   const [dailyTopicsList, setDailyTopicsList] = useState([]);
@@ -144,7 +145,7 @@ function AssignTrainerModal({ isOpen, onClose, users = [] }) {
             trainer: b.trainer || b.mentor_name || "Unassigned",
             topic: b.topic || "Daily Training Session",
             description: b.description || "Curriculum topic",
-            date: b.date || new Date().toISOString().split("T")[0],
+            date: b.date || getLocalTodayISO(),
             status: b.status || "Active",
           }));
           setBatches(formatted);
@@ -180,7 +181,7 @@ function AssignTrainerModal({ isOpen, onClose, users = [] }) {
         const topicsArr = Array.isArray(topics) ? topics : [];
         setDailyTopicsList(topicsArr);
 
-        const currentDate = topicDate || selected?.date || new Date().toISOString().split("T")[0];
+        const currentDate = topicDate || selected?.date || getLocalTodayISO();
         const existing = topicsArr.find(t => t.topic_date === currentDate || t.date === currentDate);
         if (existing) {
           setTopicTitle(existing.topic || "");
@@ -190,7 +191,7 @@ function AssignTrainerModal({ isOpen, onClose, users = [] }) {
         } else if (selected) {
           setTopicTitle(selected.topic || "");
           setTopicDesc(selected.description || "");
-          setTopicDate(selected.date || new Date().toISOString().split("T")[0]);
+          setTopicDate(selected.date || getLocalTodayISO());
           setTopicStatus(selected.status || "Scheduled");
         }
       })
@@ -222,7 +223,7 @@ function AssignTrainerModal({ isOpen, onClose, users = [] }) {
 
   const computeAutoStatus = (dateStr, fallbackStatus) => {
     if (!dateStr) return fallbackStatus || "Scheduled";
-    const today = new Date().toISOString().split("T")[0];
+    const today = getLocalTodayISO();
     if (dateStr > today) return "Scheduled";
     if (dateStr === today) return fallbackStatus === "Completed" ? "Completed" : "In Progress";
     if (dateStr < today) return "Completed";
@@ -267,7 +268,7 @@ function AssignTrainerModal({ isOpen, onClose, users = [] }) {
     e.preventDefault();
     if (!selectedBatchId || !topicTitle) return;
 
-    const today = new Date().toISOString().split("T")[0];
+    const today = getLocalTodayISO();
     let updatedStatus = topicStatus;
 
     if (topicDate === today && topicStatus === "Scheduled") {
@@ -345,7 +346,7 @@ function AssignTrainerModal({ isOpen, onClose, users = [] }) {
     setCurrentTrainer(batchItem.trainer);
     setTopicTitle(batchItem.topic || "");
     setTopicDesc(batchItem.description || "");
-    const itemDate = batchItem.date || new Date().toISOString().split("T")[0];
+    const itemDate = batchItem.date || getLocalTodayISO();
     setTopicDate(itemDate);
     setTopicStatus(batchItem.status || computeAutoStatus(itemDate));
     setIsEditingTrainer(false);
@@ -1398,7 +1399,7 @@ export default function ManageUsers() {
               phone: u.mobile_number || u.phone || '',
               college: u.college_name || u.college || 'Direct / Institutional',
               designation: u.designation || (u.role === 'hod' ? 'Head of Department' : u.role === 'college_admin' ? 'College Admin' : 'Institutional Admin'),
-              date: u.created_at ? (typeof u.created_at === 'string' ? u.created_at.split('T')[0] : new Date(u.created_at).toISOString().split('T')[0]) : new Date().toISOString().split('T')[0],
+              date: u.created_at ? toLocalDateISO(u.created_at, getLocalTodayISO()) : getLocalTodayISO(),
               status: (u.is_approved === 1 || u.is_approved === true || String(u.is_approved) === '1') ? 'Approved' : 'Pending'
             })));
           }
@@ -1568,10 +1569,18 @@ export default function ManageUsers() {
 
   const handleCollegeChange = async (colId) => {
     const selectedCol = collegesList.find((c) => String(c.id) === String(colId));
+    const registeredEmail = (selectedCol?.adminEmail || selectedCol?.contact_email || '').trim();
+    const registeredAdminName = (selectedCol?.adminName || selectedCol?.admin_name || '').trim();
     setNewUserForm((prev) => ({
       ...prev,
       collegeId: colId,
       college: selectedCol ? selectedCol.name : '',
+      ...(prev.role === 'admins'
+        ? {
+            email: registeredEmail || '',
+            name: registeredAdminName || prev.name,
+          }
+        : {}),
       departmentId: '',
       department: '',
     }));
@@ -1607,7 +1616,7 @@ export default function ManageUsers() {
   useEffect(() => {
     if (codeCollege && collegesList.length > 0) {
       const selectedCol = collegesList.find(
-        (c) => c.name === codeCollege || c.id === codeCollege || (c.code && c.code === codeCollege)
+        (c) => c.name === codeCollege || String(c.id) === String(codeCollege) || (c.code && c.code === codeCollege)
       );
       if (selectedCol) {
         const foundEmail = selectedCol.adminEmail || selectedCol.contact_email || '';
@@ -1617,6 +1626,18 @@ export default function ManageUsers() {
       }
     }
   }, [codeCollege, collegesList]);
+
+  const selectedCodeCollege = collegesList.find(
+    (c) => c.name === codeCollege || String(c.id) === String(codeCollege) || (c.code && c.code === codeCollege)
+  );
+  const lockedCodeCollegeEmail = (selectedCodeCollege?.adminEmail || selectedCodeCollege?.contact_email || '').trim();
+
+  const selectedNewUserCollege = collegesList.find(
+    (c) => String(c.id) === String(newUserForm.collegeId)
+  );
+  const lockedNewUserAdminEmail = newUserForm.role === 'admins'
+    ? (selectedNewUserCollege?.adminEmail || selectedNewUserCollege?.contact_email || '').trim()
+    : '';
 
   const loadSecureCodes = async () => {
     try {
@@ -1630,7 +1651,7 @@ export default function ManageUsers() {
           maxUses: c.max_uses,
           usesCount: c.uses_count || 0,
           status: c.status,
-          date: c.created_at ? new Date(c.created_at).toLocaleDateString() : 'Active'
+          date: c.created_at ? formatLocalDate(c.created_at, 'Active') : 'Active'
         })));
       }
     } catch (err) {
@@ -1712,10 +1733,10 @@ export default function ManageUsers() {
     const colCode = codeCollege ? String(codeCollege).split(' ')[0].substring(0, 4).toUpperCase() : 'PVPP';
     const generatedFallback = `${prefix}-${randomHex}-${colCode}`;
 
-    const selectedCollegeObj = collegesList.find((c) => c.name === codeCollege || c.id === codeCollege || (c.code && c.code === codeCollege));
+    const selectedCollegeObj = collegesList.find((c) => c.name === codeCollege || String(c.id) === String(codeCollege) || (c.code && c.code === codeCollege));
 
     try {
-      const targetAdminEmail = codeAdminEmail || selectedCollegeObj?.adminEmail || selectedCollegeObj?.contact_email || null;
+      const targetAdminEmail = (lockedCodeCollegeEmail || codeAdminEmail || selectedCollegeObj?.adminEmail || selectedCollegeObj?.contact_email || '').trim() || null;
       const targetAdminName = codeAdminName || selectedCollegeObj?.adminName || selectedCollegeObj?.admin_name || null;
 
       const res = await apiFetch('/secure-codes/generate', {
@@ -1732,7 +1753,12 @@ export default function ManageUsers() {
         }),
       });
 
-      if (res && res.data && res.data.code) {
+      if (!res || res.error || res.success === false) {
+        alert(res?.error || res?.message || 'Failed to generate secure code.');
+        return;
+      }
+
+      if (res.data && res.data.code) {
         setGeneratedCode(res.data.code);
       } else {
         setGeneratedCode(generatedFallback);
@@ -1748,7 +1774,7 @@ export default function ManageUsers() {
       }
     } catch (err) {
       console.error("Error generating secure code:", err);
-      setGeneratedCode(generatedFallback);
+      alert(err?.message || 'Failed to generate secure code.');
     } finally {
       setIsGeneratingCode(false);
     }
@@ -1809,7 +1835,8 @@ export default function ManageUsers() {
 
   const handleAddUserSubmit = async (e) => {
     e.preventDefault();
-    if (!newUserForm.name || !newUserForm.email) return;
+    const effectiveEmail = (lockedNewUserAdminEmail || newUserForm.email || '').trim();
+    if (!newUserForm.name || !effectiveEmail) return;
 
     const roleMapping = {
       admins: 'college_admin',
@@ -1822,7 +1849,7 @@ export default function ManageUsers() {
     const payload = {
       name: newUserForm.name,
       password: newUserForm.password,
-      email: newUserForm.email,
+      email: effectiveEmail,
       mobile_number: newUserForm.phone,
       role: targetRole,
       college_id: newUserForm.collegeId,
@@ -1834,31 +1861,39 @@ export default function ManageUsers() {
       division: newUserForm.division
     };
 
+    let createdUser = {};
     try {
-      await apiFetch('/admin/users', {
+      const res = await apiFetch('/admin/users', {
         method: 'POST',
         body: JSON.stringify(payload)
       });
+      if (!res || res.error || res.success === false) {
+        alert(res?.error || res?.message || 'Failed to create user.');
+        return;
+      }
+      createdUser = res?.data?.user || res?.data || {};
     } catch (err) {
-      console.warn("User created in local state:", err);
+      console.error("Failed to create user:", err);
+      alert(err?.message || 'Failed to create user.');
+      return;
     }
 
     if (newUserForm.role === 'admins') {
       const newAdmin = {
-        id: Date.now(),
-        name: newUserForm.name,
-        email: newUserForm.email,
+        id: createdUser.id || Date.now(),
+        name: createdUser.name || newUserForm.name,
+        email: createdUser.email || effectiveEmail,
         college: newUserForm.college || 'College',
-        designation: 'Institutional Admin',
-        date: new Date().toISOString().split('T')[0],
-        status: 'Pending Activation',
+        designation: 'College Admin',
+        date: getLocalTodayISO(),
+        status: (createdUser.is_approved === 1 || createdUser.is_approved === true) ? 'Approved' : 'Pending Activation',
       };
       setAdminRequests([newAdmin, ...adminRequests]);
     } else if (newUserForm.role === 'coordinators') {
       const newCoord = {
-        id: Date.now(),
-        name: newUserForm.name,
-        email: newUserForm.email,
+        id: createdUser.id || Date.now(),
+        name: createdUser.name || newUserForm.name,
+        email: createdUser.email || effectiveEmail,
         phone: newUserForm.phone || '',
         college: newUserForm.college || 'College',
         department: newUserForm.department || 'Department',
@@ -1867,9 +1902,9 @@ export default function ManageUsers() {
       setCoordinators([newCoord, ...coordinators]);
     } else if (newUserForm.role === 'mentors') {
       const newMentor = {
-        id: Date.now(),
-        name: newUserForm.name,
-        email: newUserForm.email,
+        id: createdUser.id || Date.now(),
+        name: createdUser.name || newUserForm.name,
+        email: createdUser.email || effectiveEmail,
         phone: newUserForm.phone || '',
         college: newUserForm.college || 'College',
         track: newUserForm.department ? `${newUserForm.department} Faculty` : 'Full Stack Web Engineering',
@@ -1879,8 +1914,8 @@ export default function ManageUsers() {
       setMentors([newMentor, ...mentors]);
     } else {
       const newStudent = {
-        id: Date.now(),
-        name: newUserForm.name,
+        id: createdUser.id || Date.now(),
+        name: createdUser.name || newUserForm.name,
         rollNo: newUserForm.rollNo || `STD-${Math.floor(100 + Math.random() * 900)}`,
         college: newUserForm.college || 'College',
         batch: `${newUserForm.department || 'Dept'} ${newUserForm.year || 'FE'} ${newUserForm.division || 'A'}`,
@@ -1894,6 +1929,7 @@ export default function ManageUsers() {
     setIsAddUserModalOpen(false);
     setNewUserForm({
       name: '',
+      password: '',
       email: '',
       role: 'admins',
       collegeId: '',
@@ -2493,11 +2529,15 @@ export default function ManageUsers() {
                 </div>
               </div>
 
-              {/* College Admin Email (Populated from college registration) */}
+              {/* College Admin Email (Populated & locked from college registration) */}
               <div className="form-group-admin" style={{ marginBottom: '14px' }}>
                 <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '5px' }}>
                   <span>College Admin Email (Registered with College) *</span>
-                  {codeAdminEmail ? (
+                  {lockedCodeCollegeEmail ? (
+                    <span style={{ fontSize: '11px', color: '#16a34a', fontWeight: 600 }}>
+                      ✓ Locked to college registration email
+                    </span>
+                  ) : codeAdminEmail ? (
                     <span style={{ fontSize: '11px', color: '#16a34a', fontWeight: 600 }}>
                       ✓ Retrieved from college registration
                     </span>
@@ -2510,13 +2550,19 @@ export default function ManageUsers() {
                 <input
                   type="email"
                   required
+                  readOnly={Boolean(lockedCodeCollegeEmail)}
                   className="form-input-admin"
+                  style={lockedCodeCollegeEmail ? { background: '#f8fafc', color: '#475569', cursor: 'not-allowed' } : undefined}
                   placeholder="e.g. admin@college.edu (registered when college was added)"
-                  value={codeAdminEmail}
-                  onChange={(e) => setCodeAdminEmail(e.target.value)}
+                  value={lockedCodeCollegeEmail || codeAdminEmail}
+                  onChange={(e) => {
+                    if (!lockedCodeCollegeEmail) setCodeAdminEmail(e.target.value);
+                  }}
                 />
                 <span style={{ fontSize: '11.5px', color: '#64748b', marginTop: '4px', display: 'block' }}>
-                  The activation link and secure authorization code will be delivered to this email.
+                  {lockedCodeCollegeEmail
+                    ? 'Only the email registered when adding this college can be used for College Admin creation.'
+                    : 'The activation link and secure authorization code will be delivered to this email.'}
                 </span>
               </div>
 
@@ -2720,15 +2766,33 @@ export default function ManageUsers() {
                 ) : (
                   <div className="form-row-2 sa-form-row-2">
                     <div className="form-group-admin">
-                      <label>College Email *</label>
+                      <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
+                        <span>College Email *</span>
+                        {lockedNewUserAdminEmail && (
+                          <span style={{ fontSize: '11px', color: '#16a34a', fontWeight: 600 }}>
+                            ✓ Registered college email
+                          </span>
+                        )}
+                      </label>
                       <input
                         type="email"
                         required
+                        readOnly={Boolean(lockedNewUserAdminEmail)}
                         className="form-input-admin"
+                        style={lockedNewUserAdminEmail ? { background: '#f8fafc', color: '#475569', cursor: 'not-allowed' } : undefined}
                         placeholder="user@pvppcoe.ac.in"
-                        value={newUserForm.email}
-                        onChange={(e) => setNewUserForm({ ...newUserForm, email: e.target.value })}
+                        value={lockedNewUserAdminEmail || newUserForm.email}
+                        onChange={(e) => {
+                          if (!lockedNewUserAdminEmail) {
+                            setNewUserForm({ ...newUserForm, email: e.target.value });
+                          }
+                        }}
                       />
+                      {lockedNewUserAdminEmail && (
+                        <span style={{ fontSize: '11px', color: '#64748b', marginTop: '4px', display: 'block' }}>
+                          Locked to the email registered when adding this college.
+                        </span>
+                      )}
                     </div>
                     <div className="form-group-admin">
                       <label>Mobile Number</label>

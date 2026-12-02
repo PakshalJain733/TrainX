@@ -8,8 +8,51 @@
 
 .mentor-perf-page-header {
   display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.mentor-perf-header-left {
+  display: flex;
   flex-direction: column;
   gap: 4px;
+}
+
+.mentor-perf-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.mentor-perf-refresh-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  background: #ffffff;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 10px;
+  color: #334155;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+.mentor-perf-refresh-btn:hover:not(:disabled) {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+  color: #0f172a;
+  transform: translateY(-1px);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.06);
+}
+
+.mentor-perf-refresh-btn:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
 }
 
 .mentor-perf-page-title {
@@ -551,4 +594,185 @@
     width: 100%;
     flex: 1 1 100%;
   }
+}
+
+/* ── Modern Spinner & Animations ── */
+.mentor-perf-spin,
+.perf-spin {
+  animation: mentorPerfSpin 1s linear infinite !important;
+  color: #4f46e5;
+  flex-shrink: 0;
+}
+
+@keyframes mentorPerfSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes mentorPerfShimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+/* ── Skeleton Shimmer Loaders ── */
+.mentor-perf-skeleton-line {
+  background: linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%);
+  background-size: 200% 100%;
+  animation: mentorPerfShimmer 1.5s infinite;
+  border-radius: 6px;
+}
+
+.mentor-perf-stat-skeleton {
+  pointer-events: none;
+  background: #ffffff;
+}
+
+.mentor-perf-skeleton-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%);
+  background-size: 200% 100%;
+  animation: mentorPerfShimmer 1.5s infinite;
+  flex-shrink: 0;
+}
+
+.mentor-perf-skeleton-col {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mentor-perf-skeleton-tr td {
+  padding: 16px 14px;
+}
+
+/* ── Fallback Full Loading Centered ── */
+.perf-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 360px;
+  gap: 16px;
+  color: #64748b;
+  font-size: 14.5px;
+  font-weight: 500;
+  background: #ffffff;
+  border-radius: 14px;
+  border: 1px solid #e2e8f0;
+  padding: 48px 24px;
+  margin-top: 16px;
+}
+
+/* ── Error Banner ── */
+.mentor-perf-error-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 12px;
+  padding: 12px 18px;
+  color: #991b1b;
+  font-size: 13.5px;
+  box-sizing: border-box;
+}
+
+.mentor-perf-error-icon {
+  color: #ef4444;
+  flex-shrink: 0;
+}
+
+.mentor-perf-error-text {
+  flex: 1;
+}
+
+.mentor-perf-retry-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: 8px;
+  background: #ef4444;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  border: none;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  white-space: nowrap;
+}
+
+.mentor-perf-retry-btn:hover {
+  background: #dc2626;
+  transform: translateY(-1px);
+}
+
+/* ── Modern Empty State ── */
+.mentor-perf-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 56px 24px;
+  text-align: center;
+}
+
+.mentor-perf-empty-icon-wrap {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: #f1f5f9;
+  color: #64748b;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 16px;
+}
+
+.mentor-perf-empty-title {
+  font-size: 16.5px;
+  font-weight: 700;
+  color: #0f172a;
+  margin: 0 0 6px 0;
+}
+
+.mentor-perf-empty-sub {
+  font-size: 13.5px;
+  color: #64748b;
+  max-width: 460px;
+  line-height: 1.55;
+  margin: 0 0 20px 0;
+}
+
+.mentor-perf-empty-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 20px;
+  border-radius: 10px;
+  background: #4f46e5;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  border: none;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  box-shadow: 0 4px 12px rgba(79, 70, 229, 0.2);
+}
+
+.mentor-perf-empty-action-btn:hover {
+  background: #4338ca;
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(79, 70, 229, 0.3);
 }

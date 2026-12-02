@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { CalendarCheck, Users, Save, CheckCircle2, AlertTriangle, RefreshCw, ShieldCheck, Lock, Info, FileText, Check, X, Clock, Calendar, Paperclip, ExternalLink } from "lucide-react";
 import { apiFetch } from '../../../utils/api';
+import { getLocalTodayISO } from '../../../utils/dateTime';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '../../../components/ui/Card';
 import { Button } from '../../../components/ui/Button';
 import { Badge } from '../../../components/ui/Badge';
@@ -14,7 +15,7 @@ export default function Attendance() {
   
   const [selectedBatchId, setSelectedBatchId] = useState('');
   const [sessionName, setSessionName] = useState('Daily Training Session');
-  const [sessionDate, setSessionDate] = useState(new Date().toISOString().split('T')[0]);
+  const [sessionDate, setSessionDate] = useState(getLocalTodayISO());
   
   const [roster, setRoster] = useState([]);
   const [saving, setSaving] = useState(false);

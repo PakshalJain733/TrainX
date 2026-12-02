@@ -10,6 +10,7 @@ import {
   ArrowRight,
   ShieldCheck,
 } from "lucide-react";
+import { formatLocalDate } from "../../../utils/dateTime";
 import { apiFetch } from "../../../utils/api";
 import "../Styles/TrainingRegistration.css";
 
@@ -207,8 +208,8 @@ export default function TrainingRegistrationPage() {
     );
   }
 
-  const startDate = training.start_date ? new Date(training.start_date).toLocaleDateString("en-IN") : "TBA";
-  const endDate = training.end_date ? new Date(training.end_date).toLocaleDateString("en-IN") : "TBA";
+  const startDate = training.start_date ? formatLocalDate(training.start_date, "TBA") : "TBA";
+  const endDate = training.end_date ? formatLocalDate(training.end_date, "TBA") : "TBA";
 
   return (
     <div className="reg-page-container">

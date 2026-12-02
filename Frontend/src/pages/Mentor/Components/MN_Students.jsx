@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { apiFetch } from '../../../utils/api';
-import { Users, Search, Mail, Video, Plus, Calendar, Clock, ExternalLink, X, CheckCircle, Sparkles, Send } from "lucide-react";
+import { Users, Search, Mail, Video, Plus, Calendar, Clock, ExternalLink, X, CheckCircle, Sparkles, Send, Phone, PhoneCall } from "lucide-react";
 import CustomSelect from '../../../components/ui/CustomSelect';
+import { getLocalTodayISO, parsePortalDate, parseTimeSlot, formatLocalTime, formatLocalDate } from '../../../utils/dateTime';
 
 import "../Styles/MN_Students.css";
 
@@ -46,6 +47,7 @@ export default function Students() {
 
   // Meeting State
   const [showMeetModal, setShowMeetModal] = useState(false);
+  const [contactStudent, setContactStudent] = useState(null);
   const [selectedStudentForMeet, setSelectedStudentForMeet] = useState(null);
   const [meetingSuccess, setMeetingSuccess] = useState(null);
   const [activeCallSession, setActiveCallSession] = useState(null);
@@ -59,7 +61,7 @@ export default function Students() {
     studentId: "all",
     studentName: "All Assigned Students",
     batch: "All Batches",
-    date: new Date().toISOString().split("T")[0],
+    date: getLocalTodayISO(),
     time: "",
     duration: "30 mins",
     meetingLink: "",
@@ -116,44 +118,34 @@ export default function Students() {
   };
 
   // Helper to build a Google Calendar Event creation link prefilled with Meet details
-  const buildGoogleCalendarInviteLink = (title, dateStr, timeStr, durationStr, notesStr) => {
+  const buildGoogleCalendarInviteLink = (title, dateStr, timeStr, durationStr, notesStr, meetUrlStr) => {
     try {
       const summary = encodeURIComponent(title || "1-on-1 Mentorship Meeting");
+      const roomLink = meetUrlStr && meetUrlStr !== "https://meet.google.com/new" ? meetUrlStr : "https://meet.google.com/new";
       const details = encodeURIComponent(
-        `${notesStr ? `${notesStr}\n\n` : ""}Video Room: https://meet.google.com/new\nOrganized via Campus Training Portal`
+        `${notesStr ? `${notesStr}\n\n` : ""}Video Room: ${roomLink}\nOrganized via Campus Training Portal`
       );
-      
-      // Calculate start and end in YYYYMMDDTHHmmSS format
-      let startH = 20, startM = 0;
-      if (timeStr) {
-        const clean = timeStr.trim().toUpperCase();
-        const match = clean.match(/(\d+):?(\d+)?\s*(AM|PM)?/);
-        if (match) {
-          let h = parseInt(match[1], 10);
-          const m = match[2] ? parseInt(match[2], 10) : 0;
-          const ampm = match[3];
-          if (ampm === "PM" && h < 12) h += 12;
-          if (ampm === "AM" && h === 12) h = 0;
-          startH = h;
-          startM = m;
-        }
-      }
-      
-      const pad = (n) => String(n).padStart(2, "0");
-      const baseDate = dateStr ? dateStr.replace(/-/g, "") : new Date().toISOString().slice(0, 10).replace(/-/g, "");
-      const startIso = `${baseDate}T${pad(startH)}${pad(startM)}00`;
-      
-      let durMinutes = 30;
-      if (durationStr && durationStr.includes("15")) durMinutes = 15;
-      else if (durationStr && durationStr.includes("45")) durMinutes = 45;
-      else if (durationStr && durationStr.includes("60")) durMinutes = 60;
-      
-      let endM = startM + durMinutes;
-      let endH = startH + Math.floor(endM / 60);
-      endM = endM % 60;
-      const endIso = `${baseDate}T${pad(endH)}${pad(endM)}00`;
 
-      return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${summary}&dates=${startIso}/${endIso}&details=${details}&location=Google%20Meet&add=meet`;
+      const { hours: startH, minutes: startM } = parseTimeSlot(timeStr, 20, 0);
+      const localDateIso = dateStr || getLocalTodayISO();
+      const baseStart = parsePortalDate(localDateIso) || new Date();
+      baseStart.setHours(startH, startM, 0, 0);
+
+      let durMinutes = 30;
+      const durMatch = String(durationStr || "").match(/(\d+)/);
+      if (durMatch) durMinutes = Math.max(5, parseInt(durMatch[1], 10));
+
+      const baseEnd = new Date(baseStart.getTime() + durMinutes * 60 * 1000);
+
+      const pad = (n) => String(n).padStart(2, "0");
+      const toGCalLocal = (d) =>
+        `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}T${pad(d.getHours())}${pad(d.getMinutes())}00`;
+
+      const startIso = toGCalLocal(baseStart);
+      const endIso = toGCalLocal(baseEnd);
+      const ctz = encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Kolkata");
+
+      return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${summary}&dates=${startIso}/${endIso}&ctz=${ctz}&details=${details}&location=${encodeURIComponent(roomLink)}&add=meet`;
     } catch (_) {
       return "https://calendar.google.com/calendar/render?action=TEMPLATE&text=Mentorship%20Meeting";
     }
@@ -170,7 +162,7 @@ export default function Students() {
       studentId: student ? String(student.id || student.rollNo) : "all",
       studentName: student ? student.name : "All Assigned Students",
       batch: student ? (student.batch || student.department || "All Batches") : "All Batches",
-      date: new Date().toISOString().split("T")[0],
+      date: getLocalTodayISO(),
       time: "",
       duration: "30 mins",
       meetingLink: generatedLink,
@@ -230,7 +222,7 @@ export default function Students() {
         batch: meetForm.batch || "All Batches",
         studentId: meetForm.studentId || "all",
         studentName: meetForm.studentName || "All Assigned Students",
-        date: meetForm.date || new Date().toISOString().split("T")[0],
+        date: meetForm.date || getLocalTodayISO(),
         time: timeToSend,
         duration: meetForm.duration || "30 mins",
         meetingLink: targetMeetLink,
@@ -238,38 +230,42 @@ export default function Students() {
         isScheduled: isScheduledTime,
       };
 
-      await apiFetch("/mentor/live-sessions", {
+      const res = await apiFetch("/mentor/live-sessions", {
         method: "POST",
         body: JSON.stringify(payload),
       });
+
+      const resolvedMeetLink = res?.data?.meeting_link || targetMeetLink;
 
       // If scheduled: generate a Google Calendar invite with Meet link pre-configured!
       if (isScheduledTime) {
         const calLink = buildGoogleCalendarInviteLink(
           titleToSend,
-          meetForm.date,
+          payload.date,
           timeToSend,
           meetForm.duration,
-          meetForm.notes
+          meetForm.notes,
+          resolvedMeetLink
         );
         // Prompt/open Google Calendar invite
         window.open(calLink, "_blank", "noopener,noreferrer");
       } else {
         // Immediate call: open live Google Meet room right now
-        window.open(targetMeetLink, "_blank", "noopener,noreferrer");
+        window.open(resolvedMeetLink, "_blank", "noopener,noreferrer");
       }
 
       const callDetails = {
         ...meetForm,
+        date: payload.date,
         title: titleToSend,
         time: timeToSend,
-        meetingLink: targetMeetLink,
-        createdTime: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        meetingLink: resolvedMeetLink,
+        createdTime: formatLocalTime(new Date()),
       };
 
       setActiveCallSession(callDetails);
       const successMsg = isScheduledTime
-        ? `Meeting scheduled for ${meetForm.date} at ${timeToSend}! Google Calendar invite created and student notified.`
+        ? `Meeting scheduled for ${formatLocalDate(payload.date, payload.date)} at ${timeToSend}! Google Calendar invite created and student notified.`
         : `Immediate meeting successfully created and launched! Invitation sent to ${meetForm.studentName}.`;
       setMeetingSuccess(successMsg);
       setShowMeetModal(false);
@@ -407,8 +403,10 @@ export default function Students() {
                           <span>Call to Meet</span>
                         </button>
                         <button
+                          type="button"
                           className="mentor-action-btn"
-                          onClick={() => alert(`Email contact request sent to ${s.name} (${s.email || 'Student Email'})`)}
+                          onClick={() => setContactStudent(s)}
+                          title={`View contact details for ${s.name}`}
                         >
                           <Mail size={13} />
                           <span>Contact</span>
@@ -618,6 +616,156 @@ export default function Students() {
         </div>,
         document.body
       )}
+
+      {/* ─── STUDENT CONTACT DETAILS MODAL ─────────────────────────────────── */}
+      {contactStudent && createPortal((() => {
+        const studentPhone = String(
+          contactStudent.mobile || contactStudent.mobile_number || contactStudent.phone || ''
+        ).trim();
+        const parentPhone = String(
+          contactStudent.parentPhone ||
+          contactStudent.parentMobile ||
+          contactStudent.emergency_contact ||
+          contactStudent.guardianContact ||
+          ''
+        ).trim();
+        const studentEmail = String(contactStudent.email || '').trim();
+        const toTelHref = (raw) => `tel:${String(raw || '').replace(/[^+\d]/g, '')}`;
+        const toMailHref = (email) =>
+          `mailto:${email}?subject=${encodeURIComponent(`Mentorship Follow-up: ${contactStudent.name || 'Student'}`)}`;
+
+        return (
+          <div className="mentor-modal-overlay" onClick={() => setContactStudent(null)}>
+            <div className="mentor-meet-modal mentor-contact-modal modal-flash-in" onClick={(e) => e.stopPropagation()}>
+              <div className="mentor-meet-modal-header">
+                <div className="mentor-meet-modal-title">
+                  <PhoneCall size={20} className="mentor-meet-title-icon" />
+                  <div>
+                    <h3>Contact {contactStudent.name || 'Student'}</h3>
+                    <p>
+                      {contactStudent.rollNo || contactStudent.roll_number || 'N/A'}
+                      {(contactStudent.batch || contactStudent.batch_name) ? ` • ${contactStudent.batch || contactStudent.batch_name}` : ''}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="mentor-meet-modal-close"
+                  onClick={() => setContactStudent(null)}
+                  aria-label="Close contact details"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              <div className="mentor-contact-body">
+                {/* Student Mobile Number */}
+                {studentPhone ? (
+                  <a
+                    href={toTelHref(studentPhone)}
+                    className="mentor-contact-item mentor-contact-item--clickable"
+                    title={`Call ${contactStudent.name || 'student'} at ${studentPhone}`}
+                  >
+                    <div className="mentor-contact-icon mentor-contact-icon--phone">
+                      <Phone size={18} />
+                    </div>
+                    <div className="mentor-contact-meta">
+                      <span className="mentor-contact-label">Student Mobile Number</span>
+                      <span className="mentor-contact-value">{studentPhone}</span>
+                    </div>
+                    <span className="mentor-contact-action-pill mentor-contact-action-pill--call">
+                      <Phone size={13} />
+                      <span>Call</span>
+                    </span>
+                  </a>
+                ) : (
+                  <div className="mentor-contact-item">
+                    <div className="mentor-contact-icon mentor-contact-icon--muted">
+                      <Phone size={18} />
+                    </div>
+                    <div className="mentor-contact-meta">
+                      <span className="mentor-contact-label">Student Mobile Number</span>
+                      <span className="mentor-contact-empty">Not provided</span>
+                    </div>
+                  </div>
+                )}
+
+                {/* Parent's Mobile Number */}
+                {parentPhone ? (
+                  <a
+                    href={toTelHref(parentPhone)}
+                    className="mentor-contact-item mentor-contact-item--clickable"
+                    title={`Call parent / guardian at ${parentPhone}`}
+                  >
+                    <div className="mentor-contact-icon mentor-contact-icon--parent">
+                      <PhoneCall size={18} />
+                    </div>
+                    <div className="mentor-contact-meta">
+                      <span className="mentor-contact-label">Parent / Guardian Number</span>
+                      <span className="mentor-contact-value">{parentPhone}</span>
+                    </div>
+                    <span className="mentor-contact-action-pill mentor-contact-action-pill--call">
+                      <PhoneCall size={13} />
+                      <span>Call Parent</span>
+                    </span>
+                  </a>
+                ) : (
+                  <div className="mentor-contact-item">
+                    <div className="mentor-contact-icon mentor-contact-icon--muted">
+                      <PhoneCall size={18} />
+                    </div>
+                    <div className="mentor-contact-meta">
+                      <span className="mentor-contact-label">Parent / Guardian Number</span>
+                      <span className="mentor-contact-empty">Not provided</span>
+                    </div>
+                  </div>
+                )}
+
+                {/* Student Email ID */}
+                {studentEmail ? (
+                  <a
+                    href={toMailHref(studentEmail)}
+                    className="mentor-contact-item mentor-contact-item--clickable"
+                    title={`Write email to ${studentEmail}`}
+                  >
+                    <div className="mentor-contact-icon mentor-contact-icon--mail">
+                      <Mail size={18} />
+                    </div>
+                    <div className="mentor-contact-meta">
+                      <span className="mentor-contact-label">Email ID</span>
+                      <span className="mentor-contact-value">{studentEmail}</span>
+                    </div>
+                    <span className="mentor-contact-action-pill mentor-contact-action-pill--mail">
+                      <Mail size={13} />
+                      <span>Write Email</span>
+                    </span>
+                  </a>
+                ) : (
+                  <div className="mentor-contact-item">
+                    <div className="mentor-contact-icon mentor-contact-icon--muted">
+                      <Mail size={18} />
+                    </div>
+                    <div className="mentor-contact-meta">
+                      <span className="mentor-contact-label">Email ID</span>
+                      <span className="mentor-contact-empty">Not provided</span>
+                    </div>
+                  </div>
+                )}
+
+                <div className="mentor-meet-footer">
+                  <button
+                    type="button"
+                    className="mentor-btn-secondary"
+                    onClick={() => setContactStudent(null)}
+                  >
+                    Close
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })(), document.body)}
     </div>
   );
 }

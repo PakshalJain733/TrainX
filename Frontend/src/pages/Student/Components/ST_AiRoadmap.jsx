@@ -50,6 +50,7 @@ import CustomSelect from "../../../components/ui/CustomSelect";
 import MonacoCodeEditor from "../../../components/ui/MonacoCodeEditor";
 import { useSystemMaintenance } from "../../../context/SystemMaintenanceContext";
 import apiFetch, { getApiBaseUrl, getAuthToken } from "../../../utils/api";
+import { formatLocalDate } from "../../../utils/dateTime";
 import "../Styles/ST_AiRoadmap.css";
 
 const COMPILER_LANGUAGE_OPTIONS = [
@@ -1868,6 +1869,7 @@ export default function AIRoadmap() {
         body: JSON.stringify({
           topicTitle: cleanTitle,
           targetRole: cleanRole || currentRoadmap?.targetRole || goalInput,
+          forceRefresh: Boolean(forceRefresh),
         }),
       });
 
@@ -2183,8 +2185,11 @@ export default function AIRoadmap() {
     setQuizScore(0);
   };
 
-  const handleRetakeQuiz = () => {
+  const handleRetakeQuiz = async () => {
     resetQuizState();
+    if (activeMilestone) {
+      await loadAIQuizForMilestone(activeMilestone.title, currentRoadmap?.targetRole, true);
+    }
   };
 
   const recordPracticeScore = async (score) => {
@@ -2794,7 +2799,7 @@ export default function AIRoadmap() {
               🔓 Next Roadmap Generation Available:{" "}
               <strong style={{ color: "#065f46" }}>
                 {roadmapRateLimit.lockedUntil
-                  ? new Date(roadmapRateLimit.lockedUntil).toLocaleDateString(undefined, {
+                  ? formatLocalDate(roadmapRateLimit.lockedUntil, "In 7 days", {
                       weekday: "short",
                       month: "short",
                       day: "numeric",
@@ -2966,7 +2971,7 @@ export default function AIRoadmap() {
 
                         <div className="roadmap-card-footer">
                           <span className="roadmap-card-date">
-                            {rm.updatedAt ? new Date(rm.updatedAt).toLocaleDateString() : "Saved"}
+                            {rm.updatedAt ? formatLocalDate(rm.updatedAt, "Saved") : "Saved"}
                           </span>
                           <span className="roadmap-card-open-link">
                             Open Roadmap <ChevronRight size={14} />
@@ -3801,9 +3806,10 @@ export default function AIRoadmap() {
                           <CheckCircle2 size={13} />
                           <span>{isDynamicQuiz ? "AI Topic Assessment Quiz" : "Milestone Assessment Quiz"}</span>
                         </span>
-                        {isQuizLoading && !isDynamicQuiz && (
-                          <span className="roadmap-meta-text" style={{ fontSize: "11px", color: "#818cf8" }}>
-                            Generating AI quiz questions for "{cleanTitle}"...
+                        {isQuizLoading && (
+                          <span className="roadmap-meta-text" style={{ fontSize: "11px", color: "#818cf8", display: "inline-flex", alignItems: "center", gap: "5px" }}>
+                            <RotateCcw size={12} className="perf-spin" />
+                            Generating fresh AI quiz questions for "{cleanTitle}"...
                           </span>
                         )}
                       </div>
@@ -3848,50 +3854,58 @@ export default function AIRoadmap() {
                     </div>
 
                     {/* Quiz Questions */}
-                    <div className="roadmap-quiz-container">
-                      {questions.map((q, qIdx) => (
-                        <div key={q.id} className="roadmap-quiz-qcard">
-                          <h4 className="roadmap-quiz-q-title">
-                            Q{qIdx + 1}. {q.question}
-                          </h4>
+                    {isQuizLoading ? (
+                      <div style={{ padding: "40px 20px", textAlign: "center", background: "#f8fafc", borderRadius: "12px", border: "1px dashed #cbd5e1", margin: "16px 0" }}>
+                        <RotateCcw className="perf-spin" size={26} style={{ margin: "0 auto 12px", color: "#6366f1" }} />
+                        <h4 style={{ margin: "0 0 6px", color: "#1e293b", fontWeight: 600, fontSize: "15px" }}>Generating Fresh AI Quiz Questions...</h4>
+                        <p style={{ margin: 0, color: "#64748b", fontSize: "13px" }}>Crafting 5 brand new technical questions for {cleanTitle}. Please wait a moment.</p>
+                      </div>
+                    ) : (
+                      <div className="roadmap-quiz-container">
+                        {questions.map((q, qIdx) => (
+                          <div key={q.id} className="roadmap-quiz-qcard">
+                            <h4 className="roadmap-quiz-q-title">
+                              Q{qIdx + 1}. {q.question}
+                            </h4>
 
-                          <div className="roadmap-quiz-options-grid">
-                            {q.options.map((opt, oIdx) => {
-                              const isSelected = quizAnswers[qIdx] === oIdx;
-                              const isCorrect = oIdx === q.correctAnswer;
-                              let optionStateClass = "option-default";
-                              if (quizSubmitted) {
-                                if (isCorrect) {
-                                  optionStateClass = "option-correct";
+                            <div className="roadmap-quiz-options-grid">
+                              {q.options.map((opt, oIdx) => {
+                                const isSelected = quizAnswers[qIdx] === oIdx;
+                                const isCorrect = oIdx === q.correctAnswer;
+                                let optionStateClass = "option-default";
+                                if (quizSubmitted) {
+                                  if (isCorrect) {
+                                    optionStateClass = "option-correct";
+                                  } else if (isSelected) {
+                                    optionStateClass = "option-incorrect";
+                                  }
                                 } else if (isSelected) {
-                                  optionStateClass = "option-incorrect";
+                                  optionStateClass = "option-selected";
                                 }
-                              } else if (isSelected) {
-                                optionStateClass = "option-selected";
-                              }
 
-                              return (
-                                <button
-                                  key={oIdx}
-                                  type="button"
-                                  onClick={() => handleQuizAnswer(qIdx, oIdx)}
-                                  disabled={quizSubmitted}
-                                  className={`roadmap-quiz-option-btn ${optionStateClass}`}
-                                >
-                                  {opt}
-                                </button>
-                              );
-                            })}
+                                return (
+                                  <button
+                                    key={oIdx}
+                                    type="button"
+                                    onClick={() => handleQuizAnswer(qIdx, oIdx)}
+                                    disabled={quizSubmitted}
+                                    className={`roadmap-quiz-option-btn ${optionStateClass}`}
+                                  >
+                                    {opt}
+                                  </button>
+                                );
+                              })}
+                            </div>
+
+                            {quizSubmitted && (
+                              <p className="roadmap-quiz-explanation">
+                                💡 Explanation: {q.explanation}
+                              </p>
+                            )}
                           </div>
-
-                          {quizSubmitted && (
-                            <p className="roadmap-quiz-explanation">
-                              💡 Explanation: {q.explanation}
-                            </p>
-                          )}
-                        </div>
-                      ))}
-                    </div>
+                        ))}
+                      </div>
+                    )}
 
                     {/* Quiz Controls & Results */}
                     {!quizSubmitted ? (
@@ -3995,10 +4009,11 @@ export default function AIRoadmap() {
                             <button
                               type="button"
                               onClick={handleRetakeQuiz}
+                              disabled={isQuizLoading}
                               className="roadmap-btn-secondary"
                             >
-                              <RotateCcw size={15} />
-                              <span>Retake Assessment Quiz</span>
+                              <RotateCcw size={15} className={isQuizLoading ? "perf-spin" : ""} />
+                              <span>{isQuizLoading ? "Generating New Questions..." : "Retake Assessment Quiz"}</span>
                             </button>
                           </div>
                         </div>

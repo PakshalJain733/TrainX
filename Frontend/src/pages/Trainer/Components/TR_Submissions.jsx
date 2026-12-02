@@ -15,6 +15,7 @@ import {
   Layers
 } from "lucide-react";
 import { apiFetch } from "../../../utils/api";
+import { formatLocalDate } from "../../../utils/dateTime";
 import CustomSelect from "../../../components/ui/CustomSelect";
 import "../Styles/TR_Submissions.css";
 
@@ -306,7 +307,7 @@ export function TrainerSubmissions() {
 
                       <td>
                         <span style={{ fontSize: "12px", color: "#64748b" }}>
-                          {sub.submitted_at ? new Date(sub.submitted_at).toLocaleDateString() : "Recent"}
+                          {sub.submitted_at ? formatLocalDate(sub.submitted_at, "Recent") : "Recent"}
                         </span>
                       </td>
 

@@ -5,7 +5,7 @@ import { apiFetch } from "../../../utils/api";
 import { getSharedBroadcasts, EVENTS } from "../../../utils/sharedStore";
 import DesktopNotificationToggle from "../../../components/Common/DesktopNotificationToggle";
 import NotificationDetailModal from "../../../components/ui/NotificationDetailModal";
-import { cleanSimpleTitle } from "../../../utils/browserNotification";
+import { cleanSimpleTitle, formatNotificationTime } from "../../../utils/browserNotification";
 import "../Styles/CO_Notifications.css";
 
 const defaultNotifications = [];
@@ -24,7 +24,8 @@ export default function CoordinatorNotifications() {
         body: s.data?.message || s.description || '',
         desc: s.data?.message || s.description || '',
         message: s.data?.message || s.description || '',
-        time: s.created_at ? new Date(s.created_at).toLocaleString() : new Date().toLocaleString(),
+        time: s.created_at || new Date().toISOString(),
+        created_at: s.created_at || new Date().toISOString(),
         category: "Broadcast",
         icon: Bell,
         iconColor: "#7c3aed",
@@ -48,7 +49,8 @@ export default function CoordinatorNotifications() {
             priority: b.priority,
             created_by_name: b.created_by_name,
             sender_role: b.sender_role,
-            time: b.time || (b.created_at ? new Date(b.created_at).toLocaleString() : new Date().toLocaleString()),
+            time: b.time || b.created_at || new Date().toISOString(),
+            created_at: b.created_at || b.time,
             category: b.category || "Broadcast",
             icon: Bell,
             iconColor: "#7c3aed",
@@ -197,7 +199,7 @@ export default function CoordinatorNotifications() {
                         <h4 className="notif-item-title">{cleanSimpleTitle(item.title)}</h4>
                         {item.unread && <span className="notif-unread-dot" title="Unread" />}
                       </div>
-                      <span className="notif-item-time">{item.time}</span>
+                      <span className="notif-item-time">{formatNotificationTime(item.created_at || item.time)}</span>
                     </div>
 
                     <p className="notif-item-body">{cleanSimpleTitle(item.body)}</p>

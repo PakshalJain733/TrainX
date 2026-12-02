@@ -8,6 +8,7 @@ import "../Styles/ST_AcademicQuiz.css";
 import { getSharedQuizzes, EVENTS } from "../../../utils/sharedStore";
 
 import { getApiBaseUrl, getAuthToken } from "../../../utils/api.js";
+import { formatLocalDate } from "../../../utils/dateTime";
 
 /* ─── Fetch quizzes from Database ─────────────────────────────── */
 const API_BASE = getApiBaseUrl();
@@ -135,7 +136,7 @@ async function fetchApiQuizzes() {
         title: q.title,
         subject: q.category === "AI Generated" ? "AI Generated" : q.category || "Custom Quiz",
         topic: q.batch_name || "General",
-        date: q.created_at ? new Date(q.created_at).toLocaleDateString("en-IN", { year: "numeric", month: "long", day: "numeric" }) : "Today",
+        date: q.created_at ? formatLocalDate(q.created_at, "Today", { year: "numeric", month: "long", day: "numeric" }) : "Today",
         duration: `${parseInt(q.duration_minutes || q.duration || 15, 10) || 15} mins`,
         durationSecs: (parseInt(q.duration_minutes || q.duration || 15, 10) || 15) * 60,
         marks: `${q.total_marks || (q.total_questions || 0) * 10} Marks`,

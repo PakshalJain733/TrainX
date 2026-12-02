@@ -1,6 +1,8 @@
 import { sendSuccess, sendError } from '../utils/response.js';
 import { query } from '../config/db.js';
 import { getAvailableTables, tableExists } from '../utils/tableAvailability.js';
+import { formatISTDate } from '../utils/dateTime.js';
+import { createNotification } from '../services/notification.service.js';
 
 const round1 = (v) => {
   const n = parseFloat(v);
@@ -654,7 +656,7 @@ export const getSuperAdminSupportTickets = async (req, res, next) => {
       requesterEmail: t.requesterEmail || '',
       role: t.requesterRole || 'STUDENT',
       batch: t.requesterBatch || t.requesterDept || 'General',
-      time: t.created_at ? new Date(t.created_at).toLocaleDateString() : 'Just now',
+      time: t.created_at ? formatISTDate(t.created_at) : 'Just now',
       resolutionNote: t.resolution_note || '',
       isEscalated: Boolean(t.is_escalated),
       escalationReason: t.escalation_reason || '',
@@ -676,22 +678,74 @@ export const updateSuperAdminSupportTicket = async (req, res, next) => {
     const { id } = req.params;
     const { status, resolutionNote } = req.body;
     const cleanId = String(id).replace('TICK-', '');
+    const finalStatus = status || 'Resolved';
+    const finalNote = resolutionNote ? String(resolutionNote).trim() : '';
+    const actorId = req.user?.userId || req.user?.id || null;
+    const actorName = req.user?.name || 'Super Admin';
 
+    let ticketRow = null;
     try {
+      const existingRows = await query(
+        `SELECT st.id, st.user_id, st.subject, u.college_id, u.role AS requester_role
+         FROM support_tickets st
+         LEFT JOIN users u ON st.user_id = u.id
+         WHERE st.id = ? LIMIT 1`,
+        [cleanId]
+      );
+      ticketRow = (existingRows || [])[0] || null;
+
       await query(
         `UPDATE support_tickets 
          SET status = ?, resolution_note = ? 
          WHERE id = ?`,
-        [status || 'Resolved', resolutionNote || '', cleanId]
+        [finalStatus, finalNote, cleanId]
       );
     } catch (e) {
       console.warn('[DB updateSuperAdminSupportTicket fallback]', e.message);
     }
 
+    // Notify requester that Super Admin updated/resolved their ticket
+    if (ticketRow && ticketRow.user_id) {
+      try {
+        const reqRole = String(ticketRow.requester_role || 'student').toLowerCase();
+        const helpUrl = reqRole === 'mentor' || reqRole === 'faculty'
+          ? '/mentor/help'
+          : reqRole === 'coordinator'
+            ? '/coordinator/help'
+            : reqRole === 'trainer'
+              ? '/trainer/help'
+              : (reqRole === 'admin' || reqRole === 'college_admin')
+                ? '/admin/help'
+                : '/student/help?tab=tickets';
+
+        const subj = ticketRow.subject || `TICK-${cleanId}`;
+        const noteText = finalNote ? ` Resolution Note: "${finalNote}"` : '';
+        await createNotification({
+          user_id: ticketRow.user_id,
+          college_id: ticketRow.college_id || 1,
+          title: `Ticket ${finalStatus}: ${subj}`,
+          message: `Your support ticket TICK-${cleanId} ("${subj}") was updated to ${finalStatus} by ${actorName}.${noteText}`,
+          type: finalStatus === 'Resolved' ? 'success' : 'alert',
+          category: 'Support Ticket',
+          priority: finalStatus === 'Resolved' ? 'Normal' : 'High Priority',
+          target: `TICK-${cleanId}`,
+          created_by: actorId,
+          actor_user_id: actorId,
+          created_by_name: actorName,
+          sender_role: 'Super Admin',
+          action_url: helpUrl,
+          action_label: 'View Ticket Status',
+          action_color: finalStatus === 'Resolved' ? '#10b981' : '#2563eb',
+        });
+      } catch (notifErr) {
+        console.warn('[updateSuperAdminSupportTicket notify warning]', notifErr.message);
+      }
+    }
+
     return sendSuccess(res, 'Support ticket updated by Super Admin successfully', {
       id: `TICK-${cleanId}`,
-      status,
-      resolutionNote
+      status: finalStatus,
+      resolutionNote: finalNote
     });
   } catch (error) {
     next(error);

@@ -1,4 +1,5 @@
 import { query } from '../config/db.js';
+import { getISTDateString } from '../utils/dateTime.js';
 
 /**
  * 1. Attendance Sessions Table helper
@@ -9,7 +10,7 @@ export const findOrCreateAttendanceSession = async ({
   batchId = null,
   sessionCode = 'JAVA-QRVL',
   title = 'Training Lecture',
-  sessionDate = new Date().toISOString().split('T')[0],
+  sessionDate = getISTDateString(),
   facultyId = null,
 } = {}) => {
   if (sessionCode) {
@@ -321,7 +322,7 @@ export const logAttendanceScan = async ({
   batchId = null,
   sessionId = null,
   scannedCode,
-  sessionDate = new Date().toISOString().split('T')[0],
+  sessionDate = getISTDateString(),
   status = 'present',
   ipAddress = null,
   deviceInfo = null,

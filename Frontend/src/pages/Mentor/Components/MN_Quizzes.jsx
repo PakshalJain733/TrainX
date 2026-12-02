@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { Plus, Trash2, GraduationCap, Sparkles, ListPlus, CheckCircle2, X, Eye, HelpCircle, BookOpen, RefreshCw, Users, Trophy, BarChart2, FileCheck2, ChevronLeft, Zap, ChevronDown, Check, UploadCloud, FileSpreadsheet, FileText, Copy, Download, FileCheck, Search, Filter, Layers, Award } from "lucide-react";
 import * as XLSX from "xlsx";
 import { addSharedQuiz, getSharedQuizzes, EVENTS } from "../../../utils/sharedStore";
+import { formatLocalDateTime } from "../../../utils/dateTime";
 import "../Styles/MN_Quizzes.css";
 import "../../Admin/Styles/AD_Quizzes.css";
 
@@ -257,7 +258,7 @@ function QuizResultsPanel({ quiz, onBack }) {
                       </span>
                     </td>
                     <td style={{ padding: '12px 16px', color: '#64748b', fontSize: '12px' }}>
-                      {r.submitted_at ? new Date(r.submitted_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—'}
+                      {r.submitted_at ? formatLocalDateTime(r.submitted_at) : '—'}
                     </td>
                   </tr>
                 );

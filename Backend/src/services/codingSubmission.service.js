@@ -13,6 +13,7 @@ import {
   getCanonicalLanguage,
 } from './code.executor.service.js';
 import { query } from '../config/db.js';
+import { formatISTDateTime } from '../utils/dateTime.js';
 
 /**
  * Safe Evaluation Sandbox Layer:
@@ -1120,14 +1121,8 @@ export const getAllCodingSubmissionsService = async (filters = {}) => {
       displayStatus = r.status || 'Failed';
     }
 
-    const submittedDate = r.submitted_at ? new Date(r.submitted_at) : new Date(r.created_at || Date.now());
-    const formattedTime = submittedDate.toLocaleString('en-US', {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
+    const submittedDate = r.submitted_at || r.created_at || Date.now();
+    const formattedTime = formatISTDateTime(submittedDate);
 
     return {
       id: r.id,
@@ -1152,13 +1147,7 @@ export const getAllCodingSubmissionsService = async (filters = {}) => {
       submittedCode: r.submitted_code,
       feedback: r.feedback || null,
       feedbackBy: r.feedback_by || null,
-      feedbackAt: r.feedback_at ? new Date(r.feedback_at).toLocaleString('en-US', {
-        month: 'short',
-        day: 'numeric',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-      }) : null,
+      feedbackAt: r.feedback_at ? formatISTDateTime(r.feedback_at) : null,
     };
   });
 };

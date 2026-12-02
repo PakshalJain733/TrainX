@@ -1,4 +1,5 @@
 import { query } from '../config/db.js';
+import { getISTDateString } from './dateTime.js';
 
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -68,6 +69,7 @@ export const checkInterviewLock = async (userId, userRole = 'student') => {
         month: 'short',
         day: 'numeric',
         year: 'numeric',
+        timeZone: 'Asia/Kolkata',
       });
 
       return {
@@ -77,7 +79,7 @@ export const checkInterviewLock = async (userId, userRole = 'student') => {
         remainingDays,
         remainingHours,
         interviewType: lastSession.interview_type,
-        message: `AI Interview Locked: You attended an interview on ${lastDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}. Mock interviews are locked for 7 days to give you time to revise and prepare. Next interview available on ${formattedDate} (${remainingDays} day${remainingDays > 1 ? 's' : ''} remaining).`,
+        message: `AI Interview Locked: You attended an interview on ${lastDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'Asia/Kolkata' })}. Mock interviews are locked for 7 days to give you time to revise and prepare. Next interview available on ${formattedDate} (${remainingDays} day${remainingDays > 1 ? 's' : ''} remaining).`,
       };
     }
 
@@ -108,7 +110,7 @@ export const recordInterviewStart = async (userId, role = '', topic = '') => {
 
   try {
     const interviewType = topic || role || 'Technical Mock';
-    const date = new Date().toISOString().slice(0, 10);
+    const date = getISTDateString();
     const details = JSON.stringify({
       role,
       topic,
@@ -190,6 +192,7 @@ export const checkRoadmapLock = async (studentId, userRole = 'student') => {
         month: 'short',
         day: 'numeric',
         year: 'numeric',
+        timeZone: 'Asia/Kolkata',
       });
 
       return {
@@ -199,7 +202,7 @@ export const checkRoadmapLock = async (studentId, userRole = 'student') => {
         remainingDays,
         remainingHours,
         currentRole: lastRoadmap.target_role,
-        message: `AI Roadmap Locked: You generated an AI roadmap for "${lastRoadmap.target_role || 'General'}" on ${lastDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}. AI Roadmap generation is locked for 7 days so you can focus on mastering your current milestones. Next generation unlocks on ${formattedDate} (${remainingDays} day${remainingDays > 1 ? 's' : ''} remaining).`,
+        message: `AI Roadmap Locked: You generated an AI roadmap for "${lastRoadmap.target_role || 'General'}" on ${lastDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'Asia/Kolkata' })}. AI Roadmap generation is locked for 7 days so you can focus on mastering your current milestones. Next generation unlocks on ${formattedDate} (${remainingDays} day${remainingDays > 1 ? 's' : ''} remaining).`,
       };
     }
 

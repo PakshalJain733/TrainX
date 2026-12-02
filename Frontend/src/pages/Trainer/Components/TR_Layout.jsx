@@ -23,7 +23,7 @@ import ChangePasswordModal from "../../../components/ui/ChangePasswordModal";
 import FullNotificationModal from "../../../components/ui/FullNotificationModal";
 import NotificationDetailModal from "../../../components/ui/NotificationDetailModal";
 import DesktopNotificationToggle from "../../../components/Common/DesktopNotificationToggle";
-import { cleanSimpleTitle } from "../../../utils/browserNotification";
+import { cleanSimpleTitle, formatNotificationTime } from "../../../utils/browserNotification";
 import AppTooltip from "../../../components/ui/AppTooltip";
 import "../Styles/TR_Layout.css";
 
@@ -195,7 +195,7 @@ function NotificationDropdown({
                 </div>
                 <div className="notif-card-time-row">
                   <Clock size={11} className="notif-time-icon" />
-                  <span>{n.time}</span>
+                  <span>{formatNotificationTime(n.created_at || n.time)}</span>
                 </div>
               </div>
               <button
@@ -301,9 +301,18 @@ export function TrainerLayout() {
             title: b.title || "Announcement",
             desc: b.message || b.desc || "",
             message: b.message || b.desc || "",
-            time: b.time || (b.created_at ? new Date(b.created_at).toLocaleDateString() : "Recent"),
+            time: b.time || b.created_at || "Recent",
+            created_at: b.created_at || b.time,
             unread: b.unread !== undefined ? Boolean(b.unread) : true,
-            type: "broadcast"
+            type: b.type || "broadcast",
+            category: b.category || "Broadcast",
+            target: b.target || "All Batches",
+            priority: b.priority || "General Notice",
+            created_by_name: b.created_by_name || "Admin",
+            sender_role: b.sender_role || "Admin",
+            actionUrl: b.actionUrl || b.action_url || undefined,
+            actionLabel: b.actionLabel || b.action_label || undefined,
+            actionColor: b.actionColor || b.action_color || undefined,
           }));
           setNotifications((prev) => {
             const combined = [...mapped, ...prev];

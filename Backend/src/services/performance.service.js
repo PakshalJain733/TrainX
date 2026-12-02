@@ -162,7 +162,7 @@ export const getStudentPerformanceService = async (userId) => {
     status,
     trend,
     trendDelta,
-    lastUpdated: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }),
+    lastUpdated: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }),
     totalClasses,
     presentCount,
     absentCount,

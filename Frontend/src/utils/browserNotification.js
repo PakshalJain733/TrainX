@@ -1,4 +1,5 @@
 import TrainXLogo from "../assets/TrainX.png";
+import { parsePortalDate } from "./dateTime";
 
 /**
  * Check if the browser supports Desktop Notifications API.
@@ -142,13 +143,29 @@ export const markNotifAsSeen = (id) => {
 
 /**
  * Handle incoming notification object and trigger both desktop popup and website in-app toast.
- * If already seen, already read, or previously popped up, it will never show again.
+ * Strictly enforces:
+ *  - Must be unread (unread !== false)
+ *  - 5-Hour Rule: Must be created within the last 5 hours (if older than 5 hours, no popup)
+ *  - If already seen in this client, it will never show again.
  */
 export const handleIncomingNotificationForDesktop = (notifItem, options = {}) => {
   if (!notifItem || !notifItem.title) return;
   
   // If notification is explicitly marked as read, do not pop up
   if (notifItem.unread === false) return;
+
+  // 5-Hour Rule: Do not pop up if notification is older than 5 hours (5 * 60 * 60 * 1000 ms)
+  const rawDate = notifItem.created_at || notifItem.createdAt || notifItem.time || notifItem.timestamp;
+  if (rawDate) {
+    const parsedDate = parsePortalDate(rawDate);
+    if (parsedDate) {
+      const age = Date.now() - parsedDate.getTime();
+      if (age > 5 * 60 * 60 * 1000) {
+        // Late by 5+ hours -> do not pop up
+        return;
+      }
+    }
+  }
 
   const id = getStableNotifId(notifItem);
   const seenIds = getSeenNotifIds();
@@ -160,6 +177,7 @@ export const handleIncomingNotificationForDesktop = (notifItem, options = {}) =>
     sendBrowserNotification(notifItem.title, {
       body: notifItem.desc || notifItem.message || notifItem.description || "You have a new notice on TrainX Portal.",
       tag: String(id),
+      onClickUrl: notifItem.actionUrl || notifItem.action_url || undefined,
     });
     
     // 2. Trigger on-website popup toast and immediate bell refresh
@@ -170,4 +188,64 @@ export const handleIncomingNotificationForDesktop = (notifItem, options = {}) =>
       window.dispatchEvent(new CustomEvent("trainx_notification_received", { detail: notifItem }));
     }
   }
+};
+
+/**
+ * Human-friendly local time formatter for notifications.
+ * Automatically converts UTC dates to user's local timezone (e.g. IST) and displays:
+ *  - "Just now" (if < 60 seconds)
+ *  - "5m ago" / "45m ago" (if < 60 minutes)
+ *  - "Today, 12:57 AM" (if today)
+ *  - "Yesterday, 7:59 PM" (if yesterday)
+ *  - "Nov 30, 7:27 PM" (if older)
+ */
+export const formatNotificationTime = (dateVal, fallbackStr = "") => {
+  if (!dateVal && !fallbackStr) return "Just now";
+
+  const date = parsePortalDate(dateVal) || parsePortalDate(fallbackStr);
+  if (!date) return fallbackStr || "Recently";
+
+  const now = new Date();
+  const diffMs = now.getTime() - date.getTime();
+  const diffSec = Math.floor(diffMs / 1000);
+  const diffMin = Math.floor(diffSec / 60);
+
+  if (diffSec < 60 && diffSec >= -60) {
+    return "Just now";
+  }
+
+  if (diffMin < 60 && diffMin >= 1) {
+    return `${diffMin}m ago`;
+  }
+
+  const timeStr = date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true });
+
+  const isToday =
+    date.getDate() === now.getDate() &&
+    date.getMonth() === now.getMonth() &&
+    date.getFullYear() === now.getFullYear();
+
+  if (isToday) {
+    return `Today, ${timeStr}`;
+  }
+
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  const isYesterday =
+    date.getDate() === yesterday.getDate() &&
+    date.getMonth() === yesterday.getMonth() &&
+    date.getFullYear() === yesterday.getFullYear();
+
+  if (isYesterday) {
+    return `Yesterday, ${timeStr}`;
+  }
+
+  const isThisYear = date.getFullYear() === now.getFullYear();
+  const dateStr = date.toLocaleDateString([], {
+    month: 'short',
+    day: 'numeric',
+    ...(isThisYear ? {} : { year: 'numeric' })
+  });
+
+  return `${dateStr}, ${timeStr}`;
 };

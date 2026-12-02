@@ -846,7 +846,7 @@ export const getAllUsersModel = async (collegeId = null, department = null) => {
       SELECT student_id, MAX(mentor_id) as mentor_id, MAX(mentor_name) as mentor_name, MAX(mentor_email) as mentor_email
       FROM mentor_assignments
       GROUP BY student_id
-    ) ma ON (ma.student_id COLLATE utf8mb4_unicode_ci = CAST(u.id AS CHAR) COLLATE utf8mb4_unicode_ci OR ma.student_id COLLATE utf8mb4_unicode_ci = CAST(s.id AS CHAR) COLLATE utf8mb4_unicode_ci)
+    ) ma ON (ma.student_id COLLATE utf8mb4_unicode_ci = CAST(u.id AS CHAR) COLLATE utf8mb4_unicode_ci)
     WHERE 1=1
   `;
   const params = [];
@@ -893,6 +893,7 @@ export const getPendingUsersModel = async (collegeId = null) => {
     LEFT JOIN students s ON u.id = s.user_id
     LEFT JOIN departments d ON (u.department_id = d.id OR s.department_id = d.id)
     WHERE (u.is_active = 0 OR u.is_active IS NULL OR u.is_active = false OR u.is_approved = 0)
+      AND COALESCE(u.is_verified, 0) = 1
       AND u.role != 'super_admin'
       AND (u.password_hash IS NOT NULL AND u.password_hash != '')
   `;

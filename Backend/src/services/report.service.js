@@ -8,6 +8,7 @@ import {
   getWeeklyReportsByCollegeModel,
 } from '../models/report.model.js';
 import { ROLES } from '../utils/constants.js';
+import { getISTDateString, PORTAL_TIMEZONE } from '../utils/dateTime.js';
 
 /**
  * Helper to compute date range for a given week offset
@@ -25,9 +26,9 @@ export const getWeekDateRange = (weeksAgo = 0) => {
   sunday.setDate(monday.getDate() + 6);
   sunday.setHours(23, 59, 59, 999);
 
-  const formatDate = (d) => d.toISOString().split('T')[0];
+  const formatDate = (d) => getISTDateString(d);
   const formatShort = (d) =>
-    d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
+    d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', timeZone: PORTAL_TIMEZONE });
 
   const weekNum = Math.ceil(
     ((monday - new Date(monday.getFullYear(), 0, 1)) / 86400000 + 1) / 7

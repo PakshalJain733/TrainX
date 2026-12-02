@@ -5,7 +5,7 @@ import { apiFetch } from "../../../utils/api";
 import { getSharedBroadcasts, EVENTS } from "../../../utils/sharedStore";
 import DesktopNotificationToggle from "../../../components/Common/DesktopNotificationToggle";
 import NotificationDetailModal from "../../../components/ui/NotificationDetailModal";
-import { cleanSimpleTitle } from "../../../utils/browserNotification";
+import { cleanSimpleTitle, formatNotificationTime } from "../../../utils/browserNotification";
 import "../Styles/MN_Notifications.css"
 const defaultNotifications = [];
 
@@ -23,7 +23,8 @@ export default function MentorNotifications() {
         body: s.data?.message || s.description || '',
         desc: s.data?.message || s.description || '',
         message: s.data?.message || s.description || '',
-        time: s.created_at ? new Date(s.created_at).toLocaleString() : new Date().toLocaleString(),
+        time: s.created_at || new Date().toISOString(),
+        created_at: s.created_at || new Date().toISOString(),
         category: "Broadcast",
         icon: Bell,
         iconColor: "#7c3aed",
@@ -47,7 +48,8 @@ export default function MentorNotifications() {
             priority: b.priority,
             created_by_name: b.created_by_name,
             sender_role: b.sender_role,
-            time: b.time || (b.created_at ? new Date(b.created_at).toLocaleString() : new Date().toLocaleString()),
+            time: b.time || b.created_at || new Date().toISOString(),
+            created_at: b.created_at || b.time,
             category: b.category || "Broadcast",
             icon: Bell,
             iconColor: "#7c3aed",
@@ -196,7 +198,7 @@ export default function MentorNotifications() {
                         <h4 className="mn-notif-item-title">{cleanSimpleTitle(item.title)}</h4>
                         {item.unread && <span className="mn-notif-unread-dot" title="Unread" />}
                       </div>
-                      <span className="mn-notif-item-time">{item.time}</span>
+                      <span className="mn-notif-item-time">{formatNotificationTime(item.created_at || item.time)}</span>
                     </div>
 
                     <p className="mn-notif-item-body">{cleanSimpleTitle(item.body)}</p>

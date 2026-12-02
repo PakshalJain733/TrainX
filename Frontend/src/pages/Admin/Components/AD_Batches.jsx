@@ -8,6 +8,7 @@ import { Button } from "../../../components/ui/Button";
 import { Badge } from "../../../components/ui/Badge";
 import { SectionHeader } from "../../../components/ui/SectionHeader";
 import { EVENTS } from "../../../utils/sharedStore";
+import { getLocalTodayISO, formatLocalDateTime } from "../../../utils/dateTime";
 import "../Styles/AD_Batches.css";
 
 /* ── Inline dropdown for Admin Batches (CSS: AdminBatches.css .admin-batch-select-*) ── */
@@ -191,7 +192,7 @@ export default function AdminBatches() {
     topic: "",
     difficulty: "Medium",
     points: 100,
-    taskDate: new Date().toISOString().split("T")[0],
+    taskDate: getLocalTodayISO(),
     deadline: "",
     desc: "",
     language: "Java",
@@ -593,8 +594,8 @@ export default function AdminBatches() {
       topic: taskForm.topic || "General Assignment",
       difficulty: taskForm.difficulty || "Medium",
       points: taskForm.points || 100,
-      task_date: taskForm.taskDate || new Date().toISOString().split("T")[0],
-      taskDate: taskForm.taskDate || new Date().toISOString().split("T")[0],
+      task_date: taskForm.taskDate || getLocalTodayISO(),
+      taskDate: taskForm.taskDate || getLocalTodayISO(),
       deadline: taskForm.deadline || "",
       description: taskForm.desc || "",
       language: taskForm.language || "Java",
@@ -608,7 +609,7 @@ export default function AdminBatches() {
       topic: "",
       difficulty: "Medium",
       points: 100,
-      taskDate: new Date().toISOString().split("T")[0],
+      taskDate: getLocalTodayISO(),
       deadline: "",
       desc: "",
       language: "Java",
@@ -623,7 +624,7 @@ export default function AdminBatches() {
         method: "POST",
         body: JSON.stringify({
           batch_id: selectedBatch.id,
-          task_date: taskForm.taskDate || new Date().toISOString().split("T")[0],
+          task_date: taskForm.taskDate || getLocalTodayISO(),
           ...taskForm,
         }),
       });
@@ -1801,7 +1802,7 @@ export default function AdminBatches() {
 
                                   {/* Submitted At */}
                                   <td style={{ padding: "16px 18px", fontSize: "12.5px", color: "#64748b" }}>
-                                    {sub.submitted_at ? new Date(sub.submitted_at).toLocaleString() : "N/A"}
+                                    {sub.submitted_at ? formatLocalDateTime(sub.submitted_at, "N/A") : "N/A"}
                                   </td>
 
                                   {/* Action: View Code */}
@@ -2338,7 +2339,7 @@ export default function AdminBatches() {
                   }}>
                     <div style={{ display: "flex", alignItems: "center", gap: "6px", color: "#64748b", fontSize: "12px" }}>
                       <Clock size={14} />
-                      <span>Submitted: {viewingCodeSubmission.submitted_at ? new Date(viewingCodeSubmission.submitted_at).toLocaleString() : "N/A"}</span>
+                      <span>Submitted: {viewingCodeSubmission.submitted_at ? formatLocalDateTime(viewingCodeSubmission.submitted_at, "N/A") : "N/A"}</span>
                     </div>
                     <button
                       type="button"
