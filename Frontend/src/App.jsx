@@ -156,6 +156,9 @@ function App() {
               <Route path="progress" element={<MaintenanceGuard moduleKey="skillGapAnalysis"><ProgressAnalytics /></MaintenanceGuard>} />
               <Route path="leaderboard" element={<MaintenanceGuard moduleKey="studentLeaderboard"><Leaderboard /></MaintenanceGuard>} />
               <Route path="quiz" element={<MaintenanceGuard moduleKey="academicQuizzes"><AcademicQuiz /></MaintenanceGuard>} />
+              <Route path="quizzes" element={<Navigate to="/student/quiz" replace />} />
+              <Route path="academic-quiz" element={<Navigate to="/student/quiz" replace />} />
+              <Route path="academic-quizzes" element={<Navigate to="/student/quiz" replace />} />
               <Route path="attendance" element={<MaintenanceGuard moduleKey="attendance"><Attendance /></MaintenanceGuard>} />
               <Route path="skill-gaps" element={<MaintenanceGuard moduleKey="studentSkillGaps"><StudentSkillGaps /></MaintenanceGuard>} />
               <Route path="weekly-reports" element={<MaintenanceGuard moduleKey="weeklyReports"><WeeklyReports /></MaintenanceGuard>} />

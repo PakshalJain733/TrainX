@@ -376,7 +376,7 @@ export const createAssessment = async (req, res, next) => {
           created_by: actorUserId,
           created_by_name: creatorName,
           sender_role: req.user?.role || 'Instructor',
-          action_url: '/student/academic-quizzes',
+          action_url: '/student/quiz',
           action_label: 'Start Quiz',
           action_color: 'primary',
         }).catch(() => {});

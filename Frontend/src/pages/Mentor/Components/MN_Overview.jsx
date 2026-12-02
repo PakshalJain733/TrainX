@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "../..
 import { Badge } from "../../../components/ui/Badge";
 import { Button } from "../../../components/ui/Button";
 import { apiFetch } from "../../../utils/api";
+import { formatLocalDate } from "../../../utils/dateTime";
 import "../Styles/MN_Overview.css";
 
 const unwrap = (response) => {
@@ -47,8 +48,7 @@ const getList = (source, keys) => {
 
 const formatDate = (value) => {
   if (!value) return "N/A";
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleDateString();
+  return formatLocalDate(value, String(value));
 };
 
 const getInitials = (name) => {

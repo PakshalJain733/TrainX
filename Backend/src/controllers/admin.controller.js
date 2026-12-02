@@ -18,6 +18,7 @@ import {
 import { getDepartmentByIdModel } from '../models/department.model.js';
 import { getBatchByIdModel } from '../models/batch.model.js';
 import { ROLES } from '../utils/constants.js';
+import { getISTDateString, formatISTDate } from '../utils/dateTime.js';
 import {
   sendWelcomeEmail,
   sendAccountApprovedEmail,
@@ -1421,14 +1422,7 @@ export const createAdminPracticeProblem = async (req, res, next) => {
     const rawDueDate = dueDate || due_date;
     let normalizedDueDate = null;
     if (rawDueDate && String(rawDueDate).trim()) {
-      try {
-        const d = new Date(rawDueDate);
-        if (!isNaN(d.getTime())) {
-          normalizedDueDate = d.toISOString().slice(0, 10);
-        }
-      } catch {
-        normalizedDueDate = null;
-      }
+      normalizedDueDate = getISTDateString(String(rawDueDate).trim()) || null;
     }
 
     const newProblem = await createPracticeProblemModel({
@@ -1499,14 +1493,7 @@ export const updateAdminPracticeProblem = async (req, res, next) => {
     const rawDueDate = dueDate || due_date;
     let normalizedDueDate = null;
     if (rawDueDate && String(rawDueDate).trim()) {
-      try {
-        const d = new Date(rawDueDate);
-        if (!isNaN(d.getTime())) {
-          normalizedDueDate = d.toISOString().slice(0, 10);
-        }
-      } catch {
-        normalizedDueDate = null;
-      }
+      normalizedDueDate = getISTDateString(String(rawDueDate).trim()) || null;
     }
 
     const tagsStr = Array.isArray(tags) ? tags.join(', ') : (Array.isArray(companies) ? companies.join(', ') : (tags || companies || ''));
@@ -2421,7 +2408,7 @@ export const getAdminSupportTickets = async (req, res, next) => {
       requesterEmail: t.requesterEmail || '',
       role: t.requesterRole || 'STUDENT',
       batch: t.requesterBatch || 'General',
-      time: t.created_at ? new Date(t.created_at).toLocaleDateString() : 'Just now',
+      time: t.created_at ? formatISTDate(t.created_at) : 'Just now',
       resolutionNote: t.resolution_note || '',
       isEscalated: Boolean(t.is_escalated),
       escalationReason: t.escalation_reason || '',
@@ -2443,22 +2430,74 @@ export const updateAdminSupportTicket = async (req, res, next) => {
     const { id } = req.params;
     const { status, resolutionNote } = req.body;
     const cleanId = String(id).replace('TICK-', '');
+    const finalStatus = status || 'Resolved';
+    const finalNote = resolutionNote ? String(resolutionNote).trim() : '';
+    const adminId = req.user?.userId || req.user?.id || null;
+    const adminName = req.user?.name || 'College Admin';
 
+    let ticketRow = null;
     try {
+      const existingRows = await query(
+        `SELECT st.id, st.user_id, st.subject, st.category, u.college_id, u.role AS requester_role
+         FROM support_tickets st
+         LEFT JOIN users u ON st.user_id = u.id
+         WHERE st.id = ? LIMIT 1`,
+        [cleanId]
+      );
+      ticketRow = (existingRows || [])[0] || null;
+
       await query(
         `UPDATE support_tickets 
          SET status = ?, resolution_note = ? 
          WHERE id = ?`,
-        [status || 'Resolved', resolutionNote || '', cleanId]
+        [finalStatus, finalNote, cleanId]
       );
     } catch (e) {
       console.warn('[DB updateAdminSupportTicket fallback]', e.message);
     }
 
+    // Notify the ticket creator (student/mentor/coordinator/etc.) on status update / resolution
+    if (ticketRow && ticketRow.user_id) {
+      try {
+        const reqRole = String(ticketRow.requester_role || 'student').toLowerCase();
+        const helpUrl = reqRole === 'mentor' || reqRole === 'faculty'
+          ? '/mentor/help'
+          : reqRole === 'coordinator'
+            ? '/coordinator/help'
+            : reqRole === 'trainer'
+              ? '/trainer/help'
+              : (reqRole === 'admin' || reqRole === 'college_admin')
+                ? '/admin/help'
+                : '/student/help?tab=tickets';
+
+        const subj = ticketRow.subject || `TICK-${cleanId}`;
+        const noteText = finalNote ? ` Resolution Note: "${finalNote}"` : '';
+        await createNotification({
+          user_id: ticketRow.user_id,
+          college_id: ticketRow.college_id || req.user?.college_id || req.user?.collegeId || 1,
+          title: `Ticket ${finalStatus}: ${subj}`,
+          message: `Your support ticket TICK-${cleanId} ("${subj}") has been updated to ${finalStatus} by ${adminName}.${noteText}`,
+          type: finalStatus === 'Resolved' ? 'success' : 'alert',
+          category: 'Support Ticket',
+          priority: finalStatus === 'Resolved' ? 'Normal' : 'High Priority',
+          target: `TICK-${cleanId}`,
+          created_by: adminId,
+          actor_user_id: adminId,
+          created_by_name: adminName,
+          sender_role: 'Admin',
+          action_url: helpUrl,
+          action_label: 'View Ticket Status',
+          action_color: finalStatus === 'Resolved' ? '#10b981' : '#2563eb',
+        });
+      } catch (notifErr) {
+        console.warn('[updateAdminSupportTicket notify warning]', notifErr.message);
+      }
+    }
+
     return sendSuccess(res, 'Support ticket updated successfully', {
       id: `TICK-${cleanId}`,
-      status,
-      resolutionNote
+      status: finalStatus,
+      resolutionNote: finalNote
     });
   } catch (error) {
     next(error);
@@ -2473,18 +2512,77 @@ export const escalateSupportTicketToSuperAdmin = async (req, res, next) => {
     const { id } = req.params;
     const { escalationReason } = req.body;
     const adminId = req.user?.userId || req.user?.id || 1;
+    const adminName = req.user?.name || 'College Admin';
     const cleanId = String(id).replace('TICK-', '');
+    const reasonText = escalationReason || 'College Admin escalated issue to Super Admin for assistance.';
 
+    let ticketRow = null;
     try {
+      const existingRows = await query(
+        `SELECT st.id, st.user_id, st.subject, u.college_id, u.role AS requester_role
+         FROM support_tickets st
+         LEFT JOIN users u ON st.user_id = u.id
+         WHERE st.id = ? LIMIT 1`,
+        [cleanId]
+      );
+      ticketRow = (existingRows || [])[0] || null;
+
       await query(
         `UPDATE support_tickets 
          SET is_escalated = 1, status = 'Escalated', escalation_reason = ?, escalated_by = ?, escalated_at = NOW() 
          WHERE id = ?`,
-        [escalationReason || 'College Admin escalated issue to Super Admin for assistance.', adminId, cleanId]
+        [reasonText, adminId, cleanId]
       );
     } catch (e) {
       console.warn('[DB escalateSupportTicketToSuperAdmin fallback]', e.message);
     }
+
+    // Notify Super Admins + Requester about escalation
+    try {
+      const superAdmins = await query(`SELECT id FROM users WHERE LOWER(role) IN ('super_admin', 'superadmin') AND is_active = 1`).catch(() => []);
+      const subj = ticketRow?.subject || `TICK-${cleanId}`;
+      for (const sa of (superAdmins || [])) {
+        await createNotification({
+          user_id: sa.id,
+          college_id: ticketRow?.college_id || 1,
+          title: `Escalated Support Ticket: ${subj}`,
+          message: `${adminName} escalated ticket TICK-${cleanId} ("${subj}") to Super Admin. Reason: ${reasonText}`,
+          type: 'alert',
+          category: 'Support Ticket',
+          priority: 'High Priority',
+          target: 'Super Admin Desk',
+          created_by: adminId,
+          actor_user_id: adminId,
+          created_by_name: adminName,
+          sender_role: 'Admin',
+          action_url: '/super-admin/tickets',
+          action_label: 'View Tickets',
+          action_color: '#d97706',
+        }).catch(() => {});
+      }
+
+      if (ticketRow?.user_id) {
+        const reqRole = String(ticketRow.requester_role || 'student').toLowerCase();
+        const helpUrl = reqRole === 'student' ? '/student/help?tab=tickets' : (reqRole === 'mentor' ? '/mentor/help' : '/admin/help');
+        await createNotification({
+          user_id: ticketRow.user_id,
+          college_id: ticketRow.college_id || 1,
+          title: `Ticket Escalated: ${subj}`,
+          message: `Your support ticket TICK-${cleanId} ("${subj}") has been escalated to Super Admin for priority resolution.`,
+          type: 'alert',
+          category: 'Support Ticket',
+          priority: 'High Priority',
+          target: `TICK-${cleanId}`,
+          created_by: adminId,
+          actor_user_id: adminId,
+          created_by_name: adminName,
+          sender_role: 'Admin',
+          action_url: helpUrl,
+          action_label: 'View Ticket Status',
+          action_color: '#d97706',
+        }).catch(() => {});
+      }
+    } catch (_) {}
 
     return sendSuccess(res, 'Support ticket escalated to Super Admin successfully', {
       id: `TICK-${cleanId}`,
@@ -2516,6 +2614,28 @@ export const createAdminSupportTicket = async (req, res, next) => {
         [adminId, subject.trim(), category, priority, description ? description.trim() : '']
       );
       if (result && result.insertId) insertId = result.insertId;
+
+      const superAdmins = await query(`SELECT id FROM users WHERE LOWER(role) IN ('super_admin', 'superadmin') AND is_active = 1`).catch(() => []);
+      const adminName = req.user?.name || 'College Admin';
+      for (const sa of (superAdmins || [])) {
+        await createNotification({
+          user_id: sa.id,
+          college_id: req.user?.college_id || req.user?.collegeId || 1,
+          title: `Support Ticket: ${subject.trim()}`,
+          message: `New support ticket TICK-${insertId} raised by ${adminName} (${category}, Priority: ${priority}).`,
+          type: 'alert',
+          category: 'Support Ticket',
+          priority: priority === 'High' || priority === 'Urgent' ? 'High Priority' : 'Normal',
+          target: 'Super Admin Desk',
+          created_by: adminId,
+          actor_user_id: adminId,
+          created_by_name: adminName,
+          sender_role: 'Admin',
+          action_url: '/super-admin/tickets',
+          action_label: 'View Tickets',
+          action_color: '#2563eb',
+        }).catch(() => {});
+      }
     } catch (e) {
       console.warn('[DB createAdminSupportTicket fallback]', e.message);
     }

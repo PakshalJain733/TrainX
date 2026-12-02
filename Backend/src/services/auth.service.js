@@ -1198,7 +1198,15 @@ export const activateWithSecureCode = async ({ email, code, password, confirmPas
 
   // In-App Notification (Part 2 & Part 4)
   const roleDisplay = targetRole === 'college_admin' ? 'Admin' : targetRole.charAt(0).toUpperCase() + targetRole.slice(1).replace(/_/g, ' ');
-  const formattedDateTime = new Date().toLocaleString();
+  const formattedDateTime = new Date().toLocaleString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+    timeZone: 'Asia/Kolkata',
+  });
 
   if (targetRole === 'college_admin') {
     // Notify Super Admins

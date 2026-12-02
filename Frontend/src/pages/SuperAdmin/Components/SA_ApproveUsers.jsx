@@ -5,6 +5,7 @@ import {
   X, Sparkles, Copy, Building2, ShieldCheck, GraduationCap
 } from "lucide-react";
 import { apiFetch } from "../../../utils/api";
+import { formatLocalDate, formatLocalDateTime } from "../../../utils/dateTime";
 import "../Styles/SA_ApproveUsers.css";
 
 export default function SuperAdminApproveUsers() {
@@ -330,7 +331,7 @@ export default function SuperAdminApproveUsers() {
                     <div className="sa-approve-detail-row">
                       <Clock size={15} className="sa-approve-detail-icon" />
                       <span>
-                        Registered {u.created_at ? new Date(u.created_at).toLocaleDateString() : "Recently"}
+                        Registered {u.created_at ? formatLocalDate(u.created_at, "Recently") : "Recently"}
                       </span>
                     </div>
                   </div>
@@ -422,7 +423,7 @@ export default function SuperAdminApproveUsers() {
                       </td>
                       <td>
                         <div className="sa-approve-table-date">
-                          {u.created_at ? new Date(u.created_at).toLocaleDateString() : "Recently"}
+                          {u.created_at ? formatLocalDate(u.created_at, "Recently") : "Recently"}
                         </div>
                       </td>
                       <td className="sa-approve-td-actions">
@@ -534,7 +535,7 @@ export default function SuperAdminApproveUsers() {
                   <div className="sa-approve-modal-field-lbl">Registered On</div>
                   <div className="sa-approve-modal-field-val">
                     {selectedUserModal.created_at
-                      ? new Date(selectedUserModal.created_at).toLocaleString()
+                      ? formatLocalDateTime(selectedUserModal.created_at, "Recently")
                       : "Recently"}
                   </div>
                 </div>

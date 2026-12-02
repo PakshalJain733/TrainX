@@ -4,6 +4,7 @@ import { Card, CardContent } from "../../../components/ui/Card";
 import { Badge } from "../../../components/ui/Badge";
 import { apiFetch } from "../../../utils/api";
 import { addSharedBroadcast, getSharedBroadcasts, deleteSharedItem, EVENTS } from "../../../utils/sharedStore";
+import { formatLocalDateTime } from "../../../utils/dateTime";
 import "../Styles/CO_Broadcast.css";
 
 function CoordinatorBcastSelect({ value, options = [], onChange, placeholder = 'Select...', icon: Icon }) {
@@ -71,7 +72,8 @@ export default function CoordinatorBroadcast() {
           title: s.title,
           desc: s.data?.message || s.description || '',
           body: s.data?.message || s.description || '',
-          time: s.created_at ? new Date(s.created_at).toLocaleString() : "Today",
+          time: s.created_at ? formatLocalDateTime(s.created_at) : "Today",
+          created_at: s.created_at,
           unread: true,
           category: "Broadcast",
           priority: s.data?.priority || "High",
@@ -88,7 +90,8 @@ export default function CoordinatorBroadcast() {
             title: s.title,
             desc: s.data?.message || s.description || '',
             body: s.data?.message || s.description || '',
-            time: s.created_at ? new Date(s.created_at).toLocaleString() : "Today",
+            time: s.created_at ? formatLocalDateTime(s.created_at) : "Today",
+          created_at: s.created_at,
             unread: true,
             category: "Broadcast",
             priority: s.data?.priority || "High",
@@ -335,7 +338,7 @@ export default function CoordinatorBroadcast() {
                         <Users size={12} /> Target: <strong>{b.target}</strong>
                       </span>
                       <span className="coordinator-broadcast-meta-time">
-                        <Calendar size={12} /> {b.created_at ? new Date(b.created_at).toLocaleString() : b.time || "Just now"}
+                        <Calendar size={12} /> {b.created_at ? formatLocalDateTime(b.created_at) : b.time || "Just now"}
                       </span>
                     </div>
                   </div>

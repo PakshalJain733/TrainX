@@ -5,6 +5,7 @@ import { getRelatedCollegeIds } from '../models/user.model.js';
 import { query } from '../config/db.js';
 import { getMentorAssignedBatchIds } from './mentor.controller.js';
 import { createNotification } from '../services/notification.service.js';
+import { getISTDateString } from '../utils/dateTime.js';
 
 export function generateAlphaNumericCode(length = 8) {
   const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
@@ -154,7 +155,7 @@ export const getBatches = async (req, res, next) => {
   try {
     await ensureTables();
     const { collegeId, departmentId, date: filterDate, status: filterStatus } = req.query;
-    const queryDate = (filterDate || new Date().toISOString().split('T')[0]).trim();
+    const queryDate = (filterDate || getISTDateString()).trim();
 
     let sql = `
       SELECT 
@@ -369,7 +370,7 @@ export const createBatch = async (req, res, next) => {
         batchSchedule,
         topic || null,
         description || null,
-        date || new Date().toISOString().split("T")[0],
+        date || getISTDateString(),
         year || 'TE',
         division || 'A'
       ]
@@ -1176,7 +1177,7 @@ export const createBatchTask = async (req, res, next) => {
     const taskDiff = difficulty || 'Medium';
     const taskPoints = points ? Number(points) : 100;
     const taskDeadline = deadline || '';
-    const scheduledDate = String(task_date || taskDate || date || new Date().toISOString().split('T')[0]).trim();
+    const scheduledDate = String(task_date || taskDate || date || getISTDateString()).trim();
     const taskLang = language || 'Java';
     const tcList = testCases || test_cases || [];
     const testCasesJson = typeof tcList === 'string' ? tcList : JSON.stringify(tcList);
@@ -1336,7 +1337,7 @@ export const updateBatchTask = async (req, res, next) => {
     const taskDiff = difficulty !== undefined ? difficulty : taskRow.difficulty;
     const taskPoints = points !== undefined ? Number(points) : taskRow.points;
     const taskDeadline = deadline !== undefined ? deadline : taskRow.deadline;
-    const scheduledDate = task_date !== undefined ? String(task_date).trim() : (taskDate !== undefined ? String(taskDate).trim() : (date !== undefined ? String(date).trim() : (taskRow.task_date || new Date().toISOString().split('T')[0])));
+    const scheduledDate = task_date !== undefined ? String(task_date).trim() : (taskDate !== undefined ? String(taskDate).trim() : (date !== undefined ? String(date).trim() : (taskRow.task_date || getISTDateString())));
     const taskLang = language !== undefined ? language : taskRow.language;
     let testCasesJson = taskRow.test_cases;
     if (testCases !== undefined || test_cases !== undefined) {
@@ -1545,7 +1546,7 @@ export const getBatchDailyTopics = async (req, res, next) => {
     if (!dbTopics || dbTopics.length === 0) {
       const [batchRow] = await query(`SELECT * FROM batches WHERE id = ? OR id = ? OR code = ? LIMIT 1`, [id, cleanId, id]);
       if (batchRow && batchRow.topic) {
-        const defaultDate = batchRow.date || new Date().toISOString().split("T")[0];
+        const defaultDate = batchRow.date ? getISTDateString(batchRow.date) : getISTDateString();
         try {
           await query(
             `INSERT INTO batch_daily_topics (batch_id, topic_date, topic, description, status, trainer)

@@ -4,6 +4,7 @@ import { ArrowLeft, Play, CheckCircle2, Terminal, Code2, FileText, Check, Settin
 import MonacoCodeEditor from "../../../components/ui/MonacoCodeEditor";
 import { useSystemMaintenance } from "../../../context/SystemMaintenanceContext";
 import { EVENTS } from "../../../utils/sharedStore";
+import { formatLocalDate, formatLocalDateTime } from "../../../utils/dateTime";
 import "../Styles/ST_CodingPlatform.css";
 
 /* ── Inline dropdown for Coding Platform (CSS: CodingPlatform.css .student-cp-select-*) ── */
@@ -785,7 +786,7 @@ export default function CodingPlatform() {
                 topic: p.category || p.topic || "General DSA",
                 difficulty: p.difficulty || "Medium",
                 points: p.points || 100,
-                deadline: p.due_date ? new Date(p.due_date).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : (p.dueDate || ""),
+                deadline: p.due_date ? formatLocalDate(p.due_date, "") : (p.dueDate || ""),
                 description: getDynamicProblemDescription(p.title, p.category || p.topic, p.description),
                 testCases: getDynamicSampleTestCases(p.title, rawCases),
                 source: "practice_problem",
@@ -1681,13 +1682,13 @@ export default function CodingPlatform() {
                           <div style={{ fontSize: "12px", color: "#475569" }}>
                             Marks: <strong>{marksVal}</strong> / {taskData?.points || 100} pts &nbsp;|&nbsp;
                             {s.percentage ?? 0}% &nbsp;|&nbsp;
-                            {s.submitted_at ? new Date(s.submitted_at).toLocaleString() : ""}
+                            {s.submitted_at ? formatLocalDateTime(s.submitted_at, "") : ""}
                           </div>
                           {s.feedback && (
                             <div style={{ marginTop: "10px", padding: "8px 12px", background: "#f8fafc", borderLeft: "3px solid #6366f1", borderRadius: "6px" }}>
                               <div style={{ fontSize: "11px", fontWeight: 700, color: "#4f46e5", marginBottom: "3px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
                                 <span>💬 Feedback {s.feedback_by ? `(by ${s.feedback_by})` : ""}:</span>
-                                {s.feedback_at && <span style={{ fontWeight: 400, color: "#94a3b8" }}>{new Date(s.feedback_at).toLocaleDateString()}</span>}
+                                {s.feedback_at && <span style={{ fontWeight: 400, color: "#94a3b8" }}>{formatLocalDate(s.feedback_at, "")}</span>}
                               </div>
                               <div style={{ fontSize: "12px", color: "#334155", whiteSpace: "pre-wrap" }}>
                                 {s.feedback}

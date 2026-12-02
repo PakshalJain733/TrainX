@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { apiFetch } from '../../../utils/api';
+import { formatLocalDate } from '../../../utils/dateTime';
 import {
   FileCheck2,
   Plus,
@@ -444,7 +445,7 @@ export default function WeeklyReports() {
                       {r.studentName || r.student_name || (r.student_id ? `Student #${r.student_id}` : "Assigned Mentees")}
                     </td>
                     <td className="mentor-report-batch">{r.batch || r.batch_name || "All Batches"}</td>
-                    <td className="mentor-report-date">{r.created_at ? new Date(r.created_at).toLocaleDateString() : r.submittedAt || "Recent"}</td>
+                    <td className="mentor-report-date">{r.created_at ? formatLocalDate(r.created_at, "Recent") : r.submittedAt || "Recent"}</td>
                     <td>
                       <span className="mentor-report-status">
                         {r.trend_status || r.status || "Submitted"}
@@ -965,7 +966,7 @@ export default function WeeklyReports() {
                 <div>
                   <div style={{ fontSize: "11.5px", color: "#64748b", fontWeight: 600 }}>Submitted Date</div>
                   <div style={{ fontSize: "14px", fontWeight: 700, color: "#0f172a", marginTop: "2px" }}>
-                    {selectedReport.created_at ? new Date(selectedReport.created_at).toLocaleDateString() : selectedReport.submittedAt || "Recent"}
+                    {selectedReport.created_at ? formatLocalDate(selectedReport.created_at, "Recent") : selectedReport.submittedAt || "Recent"}
                   </div>
                 </div>
               </div>

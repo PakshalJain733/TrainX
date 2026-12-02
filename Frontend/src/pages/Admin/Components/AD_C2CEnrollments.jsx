@@ -3,6 +3,7 @@ import { Briefcase, Search, Users, CheckCircle2, AlertCircle, RefreshCw, Externa
 import { SectionHeader } from "../../../components/ui/SectionHeader";
 import CustomSelect from "../../../components/ui/CustomSelect";
 import { apiFetch } from "../../../utils/api";
+import { formatLocalDate } from "../../../utils/dateTime";
 import "../Styles/AD_C2CEnrollments.css";
 
 const statusMeta = {
@@ -318,7 +319,7 @@ export default function AdminC2CEnrollments() {
                   const utr = textValue(row.utr_number || row.utrNumber) || "—";
                   const proofUrl = row.payment_proof_url || row.paymentProofUrl;
                   const dateStr = row.created_at || row.createdAt || row.payment_date || row.paymentDate;
-                  const formattedDate = dateStr ? new Date(dateStr).toLocaleDateString("en-IN") : "—";
+                  const formattedDate = dateStr ? formatLocalDate(dateStr) : "—";
 
                   const totalFee = row.total_fee || row.totalFee || 3500;
                   const amountPaid = row.amount_paid !== undefined ? row.amount_paid : row.amountPaid || 0;

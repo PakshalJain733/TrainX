@@ -8,6 +8,7 @@ import { createSharedContent, deleteSharedContent } from '../models/sharedConten
 import { getBroadcastsModel } from '../models/broadcast.model.js';
 import { getUserNotifications, createNotification } from '../services/notification.service.js';
 import { generateRealGoogleMeetLink } from '../utils/googleMeet.js';
+import { getISTDateString, parseDurationMinutes, formatISTDate } from '../utils/dateTime.js';
 import { filterContentByMentorAssignment, getStudentMentorIds } from '../utils/mentorStudentHelper.js';
 import { updateUserModel } from '../models/user.model.js';
 
@@ -1587,7 +1588,7 @@ export const getMentorAttendanceBatches = async (req, res, next) => {
     const mentorId = requireMentor(req, res);
     if (!mentorId) return;
 
-    const sessionDate = req.query?.date || new Date().toISOString().slice(0, 10);
+    const sessionDate = req.query?.date || getISTDateString();
     const students = await loadMentorStudents(mentorId);
     const batchIds = [...new Set(students.map((s) => (s.batch_id != null ? toInt(s.batch_id) : null)).filter((v) => v != null))];
 
@@ -1660,7 +1661,7 @@ export const saveMentorAttendance = async (req, res, next) => {
       return sendError(res, 'attendance records are required', 400);
     }
 
-    const sessionDate = date || new Date().toISOString().slice(0, 10);
+    const sessionDate = date || getISTDateString();
 
     // Check if attendance for this date and batch was already marked by Admin
     const adminMarked = await isBatchAttendanceMarkedByAdmin(batchId, sessionDate);
@@ -2001,7 +2002,7 @@ export const createLiveSession = async (req, res, next) => {
 
     const { title, subject, batch, batchId, studentId, studentName, date, time, duration, meetingLink, notes } = req.body || {};
     
-    const finalDate = date && String(date).trim() ? String(date).trim() : new Date().toISOString().split("T")[0];
+    const finalDate = date && String(date).trim() ? getISTDateString(String(date).trim()) : getISTDateString();
     const finalTime = time && String(time).trim() ? String(time).trim() : "Immediate / Now";
     const finalTitle = title && String(title).trim() ? String(title).trim() : (studentName ? `1-on-1 Call with ${studentName}` : "Batch Mentorship Call");
 
@@ -2011,10 +2012,11 @@ export const createLiveSession = async (req, res, next) => {
       return `${part(3)}-${part(4)}-${part(3)}`;
     };
 
+    const parsedDurationMins = parseDurationMinutes(duration, 60);
     let finalLink = (meetingLink && String(meetingLink).trim()) || '';
     if (!finalLink || finalLink.includes('/new') || finalLink.endsWith('meet.google.com') || finalLink.endsWith('meet.google.com/')) {
       try {
-        finalLink = await generateRealGoogleMeetLink(finalTitle, finalDate, 60, mentorId);
+        finalLink = await generateRealGoogleMeetLink(finalTitle, finalDate, parsedDurationMins, mentorId, finalTime);
       } catch (gErr) {
         console.warn('[Google Meet Fallback] Real Google Meet not generated:', gErr.message);
         const uniqueCode = generateUniqueCode();
@@ -2327,7 +2329,7 @@ export const getMentorMenteeInterviews = async (req, res, next) => {
       grade: r.grade || (r.overall_score >= 80 ? 'Excellent' : r.overall_score >= 60 ? 'Good' : 'Needs Work'),
       status: r.status || 'Completed',
       feedback: r.feedback || 'Completed AI Mock Interview session.',
-      date: r.conducted_date || (r.created_at ? new Date(r.created_at).toLocaleDateString() : 'Recent')
+      date: r.conducted_date || (r.created_at ? formatISTDate(r.created_at) : 'Recent')
     }));
 
     return sendSuccess(res, 'Mentee interview progress retrieved successfully', formatted);
@@ -2371,6 +2373,30 @@ export const createMentorSupportTicket = async (req, res, next) => {
         [validUserId || null, subject.trim(), category, priority || 'Normal', description ? description.trim() : '']
       );
       if (result && result.insertId) insertId = result.insertId;
+
+      const mentorUserRow = (await query(`SELECT name, college_id FROM users WHERE id = ? LIMIT 1`, [validUserId || mentorId]).catch(() => []))?.[0];
+      const collegeId = mentorUserRow?.college_id || req.user?.college_id || 1;
+      const mentorName = mentorUserRow?.name || req.user?.name || 'Mentor';
+      const admins = await query(`SELECT id FROM users WHERE college_id = ? AND LOWER(role) IN ('admin', 'college_admin')`, [collegeId]).catch(() => []);
+      for (const adm of (admins || [])) {
+        await createNotification({
+          user_id: adm.id,
+          college_id: collegeId,
+          title: `Support Ticket: ${subject.trim()}`,
+          message: `New support ticket TICK-${insertId} submitted by Mentor ${mentorName} (${category}, Priority: ${priority || 'Normal'}).`,
+          type: 'alert',
+          category: 'Support Ticket',
+          priority: priority === 'High' || priority === 'Urgent' ? 'High Priority' : 'Normal',
+          target: 'Admin Resolution Desk',
+          created_by: validUserId || mentorId,
+          actor_user_id: validUserId || mentorId,
+          created_by_name: mentorName,
+          sender_role: 'Mentor',
+          action_url: '/admin/help',
+          action_label: 'View Tickets',
+          action_color: '#2563eb',
+        }).catch(() => {});
+      }
     } catch (e) {
       console.warn('[DB createMentorSupportTicket fallback]', e.message);
     }

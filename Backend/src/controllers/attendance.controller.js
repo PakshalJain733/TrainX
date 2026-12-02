@@ -1,5 +1,6 @@
 import { sendSuccess, sendError } from '../utils/response.js';
 import { query } from '../config/db.js';
+import { getISTDateString, formatISTDateTime } from '../utils/dateTime.js';
 import {
   findOrCreateAttendanceSession,
   logAttendanceScan,
@@ -104,7 +105,7 @@ export const getAllStudentsAttendance = async (req, res, next) => {
   try {
     const { department, batch, batch_id, threshold, date, session_date } = req.query;
     const collegeId = req.user?.college_id || req.user?.collegeId || null;
-    const targetDate = date || session_date || new Date().toISOString().split('T')[0];
+    const targetDate = date || session_date || getISTDateString();
 
     // Resolve target batch ID to enforce strict batch isolation
     let resolvedBatchId = batch_id ? parseInt(String(batch_id).replace(/[^0-9]/g, ''), 10) : null;
@@ -258,7 +259,7 @@ export const markSelfAttendanceByCode = async (req, res, next) => {
     const userId = req.user.id || req.user.userId;
     let collegeId = req.user?.college_id || req.user?.collegeId || null;
     const { code, batch_id, date, session_date } = req.body || {};
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = getISTDateString();
     const targetDate = date || session_date || todayStr;
 
     // Validate collegeId against colleges table to prevent MySQL foreign key failure
@@ -646,9 +647,9 @@ export const getLeaveRequests = async (req, res, next) => {
       category: r.category || r.title || 'General Leave',
       reason: r.reason || '',
       attachment: r.remarks && (r.remarks.includes('.') || r.remarks.length < 100) ? r.remarks : null,
-      startDate: r.start_date ? new Date(r.start_date).toISOString().split('T')[0] : (r.created_at ? new Date(r.created_at).toISOString().split('T')[0] : new Date().toISOString().split('T')[0]),
-      endDate: r.end_date ? new Date(r.end_date).toISOString().split('T')[0] : (r.start_date ? new Date(r.start_date).toISOString().split('T')[0] : new Date().toISOString().split('T')[0]),
-      date: r.start_date ? new Date(r.start_date).toISOString().split('T')[0] : (r.created_at ? new Date(r.created_at).toISOString().split('T')[0] : new Date().toISOString().split('T')[0]),
+      startDate: r.start_date ? getISTDateString(r.start_date) : (r.created_at ? getISTDateString(r.created_at) : getISTDateString()),
+      endDate: r.end_date ? getISTDateString(r.end_date) : (r.start_date ? getISTDateString(r.start_date) : getISTDateString()),
+      date: r.start_date ? getISTDateString(r.start_date) : (r.created_at ? getISTDateString(r.created_at) : getISTDateString()),
       days: Number(r.days) || 1,
       status: r.status || 'Pending',
     }));
@@ -687,7 +688,7 @@ export const createLeaveRequest = async (req, res, next) => {
     } = req.body || {};
 
     const reqTitle = title || category || 'Leave Application';
-    const reqStartDate = startDate || date || new Date().toISOString().split('T')[0];
+    const reqStartDate = startDate || date || getISTDateString();
     const reqEndDate = endDate || reqStartDate;
 
     let insertId = Date.now();
@@ -853,7 +854,7 @@ export const getBatchAttendanceHistory = async (req, res, next) => {
       absent: Number(row.absent) || 0,
       rate: Number(row.rate) || 0,
       savedBy: row.savedBy || 'System Admin',
-      savedAt: row.savedAt || new Date().toLocaleString()
+      savedAt: row.savedAt || formatISTDateTime(new Date())
     }));
 
     return sendSuccess(res, 'Batch attendance history retrieved successfully', formattedHistory);

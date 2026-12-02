@@ -5,7 +5,7 @@ import {
   AlertTriangle, Trash2, Check, ExternalLink, Clock, User, Video, Copy
 } from "lucide-react";
 import "./NotificationDetailModal.css";
-import { cleanSimpleTitle } from "../../utils/browserNotification";
+import { cleanSimpleTitle, formatNotificationTime } from "../../utils/browserNotification";
 
 export default function NotificationDetailModal({
   notification,
@@ -58,9 +58,44 @@ export default function NotificationDetailModal({
   };
 
   const titleLower = (notification.title || "").toLowerCase();
-  const isSupportTicket = titleLower.includes("ticket") || titleLower.includes("support");
+  const categoryLower = String(notification.category || "").toLowerCase();
+  const isSupportTicket = titleLower.includes("ticket") || titleLower.includes("support") || categoryLower.includes("ticket");
   const isTask = titleLower.includes("task") || (notification.actionLabel && notification.actionLabel.toLowerCase().includes("task"));
   const taskUrl = notification.actionUrl || (isTask ? '/student/batches' : null);
+
+  const getTicketRouteForActiveRole = () => {
+    let role = "";
+    try {
+      role = sessionStorage.getItem("role") || localStorage.getItem("role") || "";
+      if (!role) {
+        const u = JSON.parse(sessionStorage.getItem("user") || localStorage.getItem("user") || "{}");
+        role = u?.role || "";
+      }
+    } catch (_) {}
+    const r = String(role || "").toLowerCase();
+    if (r === "super_admin" || r === "superadmin") return "/super-admin/tickets";
+    if (r === "admin" || r === "college_admin") return "/admin/help";
+    if (r === "mentor" || r === "faculty") return "/mentor/help";
+    if (r === "coordinator") return "/coordinator/help";
+    if (r === "trainer") return "/trainer/help";
+    return "/student/help?tab=tickets";
+  };
+
+  const normalizeActionTarget = (rawUrl) => {
+    if (!rawUrl) return rawUrl;
+    if (rawUrl.includes('/academic-quiz') || rawUrl.includes('/academic-quizzes') || rawUrl === '/student/quizzes') {
+      return '/student/quiz';
+    }
+    if (isSupportTicket || rawUrl.endsWith('/help') || rawUrl === '/super-admin/tickets') {
+      const roleRoute = getTicketRouteForActiveRole();
+      // Only rewrite if the URL belongs to another role prefix
+      const rolePrefix = roleRoute.split('/').slice(0, 2).join('/');
+      if (!rawUrl.startsWith(rolePrefix)) {
+        return roleRoute;
+      }
+    }
+    return rawUrl;
+  };
 
   const fullText = `${notification.title || ''} ${notification.message || ''} ${notification.desc || ''}`;
   const meetUrlMatch = fullText.match(/https?:\/\/[^\s)]+/);
@@ -114,7 +149,7 @@ export default function NotificationDetailModal({
           <div className="notif-modal-meta-bar">
             <div className="notif-meta-item">
               <Clock size={13} />
-              <span>Received: {notification.time}</span>
+              <span>Received: {formatNotificationTime(notification.created_at || notification.time)}</span>
             </div>
             {notification.created_by_name && (
               <div className="notif-meta-item">
@@ -202,7 +237,8 @@ export default function NotificationDetailModal({
                 onClick={() => {
                   if (notification.unread && onMarkRead) onMarkRead(notification.id);
                   onClose();
-                  onNavigate(taskUrl || notification.actionUrl);
+                  const target = normalizeActionTarget(taskUrl || notification.actionUrl);
+                  onNavigate(target);
                 }}
                 style={{
                   background: notification.actionColor || '#2563eb',
@@ -217,8 +253,9 @@ export default function NotificationDetailModal({
               <button
                 className="notif-modal-btn notif-modal-btn-primary"
                 onClick={() => {
+                  if (notification.unread && onMarkRead) onMarkRead(notification.id);
                   onClose();
-                  onNavigate('/admin/help');
+                  onNavigate(getTicketRouteForActiveRole());
                 }}
               >
                 <ExternalLink size={14} /> View Tickets

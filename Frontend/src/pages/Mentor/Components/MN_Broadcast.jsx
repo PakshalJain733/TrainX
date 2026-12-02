@@ -5,6 +5,7 @@ import { Badge } from "../../../components/ui/Badge";
 import CustomSelect from "../../../components/ui/CustomSelect";
 import { apiFetch } from "../../../utils/api";
 import { addSharedBroadcast, getSharedBroadcasts, EVENTS } from "../../../utils/sharedStore";
+import { formatLocalDateTime } from "../../../utils/dateTime";
 import "../Styles/MN_Broadcast.css";
 
 /* ── Dropdown for Mentor Broadcast using CustomSelect ── */
@@ -41,7 +42,8 @@ export default function MentorBroadcast() {
           title: s.title,
           desc: s.data?.message || s.description || '',
           body: s.data?.message || s.description || '',
-          time: s.created_at ? new Date(s.created_at).toLocaleString() : "Today",
+          time: s.created_at ? formatLocalDateTime(s.created_at) : "Today",
+          created_at: s.created_at,
           unread: true,
           category: "Broadcast",
           priority: s.data?.priority || "High",
@@ -58,7 +60,8 @@ export default function MentorBroadcast() {
             title: s.title,
             desc: s.data?.message || s.description || '',
             body: s.data?.message || s.description || '',
-            time: s.created_at ? new Date(s.created_at).toLocaleString() : "Today",
+            time: s.created_at ? formatLocalDateTime(s.created_at) : "Today",
+          created_at: s.created_at,
             unread: true,
             category: "Broadcast",
             priority: s.data?.priority || "High",
@@ -291,7 +294,7 @@ export default function MentorBroadcast() {
                         <Users size={12} /> Target: <strong>{b.target}</strong>
                       </span>
                       <span className="mentor-broadcast-meta-time">
-                        <Calendar size={12} /> {b.created_at ? new Date(b.created_at).toLocaleString() : b.time || "Just now"}
+                        <Calendar size={12} /> {b.created_at ? formatLocalDateTime(b.created_at) : b.time || "Just now"}
                       </span>
                     </div>
                   </div>

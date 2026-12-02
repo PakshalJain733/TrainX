@@ -578,7 +578,7 @@ export function initInterviewSocket(httpServer) {
         session.proctoringWarnings.push({
           type: type || 'FLAG',
           message: message || 'Proctoring violation',
-          timestamp: timestamp || new Date().toLocaleTimeString(),
+          timestamp: timestamp || new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' }),
         });
       }
     });

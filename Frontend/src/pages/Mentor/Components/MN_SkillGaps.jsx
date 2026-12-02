@@ -30,6 +30,7 @@ import {
 } from "lucide-react";
 import CustomSelect from "../../../components/ui/CustomSelect";
 import { apiFetch } from "../../../utils/api";
+import { formatLocalDate, getLocalTodayISO } from "../../../utils/dateTime";
 import "../Styles/MN_SkillGaps.css";
 
 export default function MentorSkillGaps() {
@@ -922,7 +923,7 @@ export default function MentorSkillGaps() {
                         </td>
                         <td>
                           <span className="msg-text-muted" style={{ fontSize: "12.5px" }}>
-                            {iv.created_at ? new Date(iv.created_at).toLocaleDateString() : "Recent"}
+                            {iv.created_at ? formatLocalDate(iv.created_at, "Recent") : "Recent"}
                           </span>
                         </td>
                       </tr>
@@ -1181,7 +1182,7 @@ export default function MentorSkillGaps() {
                       value={dueDate}
                       onChange={(e) => setDueDate(e.target.value)}
                       className="msg-form-input"
-                      min={new Date().toISOString().split("T")[0]}
+                      min={getLocalTodayISO()}
                     />
                   </div>
                 </div>

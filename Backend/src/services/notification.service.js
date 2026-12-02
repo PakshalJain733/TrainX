@@ -1,6 +1,7 @@
 import { query } from '../config/db.js';
 import { getCollegeForUser } from '../models/user.model.js';
 import { emitNotificationToUser, emitBroadcastNotification } from '../socket/interview.socket.js';
+import { toIsoUtc } from '../utils/dateTime.js';
 
 let tablesEnsured = false;
 
@@ -222,6 +223,8 @@ export const getUserNotifications = async (user = {}) => {
     console.warn('[Notification Service] user states query notice:', err.message);
   }
 
+  const toIso = (val) => toIsoUtc(val);
+
   const resultItems = [];
 
   // 2. Fetch direct personal notifications from `notifications` table
@@ -240,6 +243,7 @@ export const getUserNotifications = async (user = {}) => {
         const state = userStates.get(idKey) || userStates.get(String(d.id));
         if (state?.is_deleted) continue;
 
+        const isoTime = toIso(d.created_at);
         resultItems.push({
           id: idKey,
           db_id: d.id,
@@ -257,8 +261,8 @@ export const getUserNotifications = async (user = {}) => {
           actionLabel: d.action_label,
           actionColor: d.action_color,
           unread: state ? !state.is_read : true,
-          time: d.created_at ? new Date(d.created_at).toLocaleString() : 'Recently',
-          created_at: d.created_at,
+          time: isoTime || 'Recently',
+          created_at: isoTime,
         });
       }
     }
@@ -287,6 +291,17 @@ export const getUserNotifications = async (user = {}) => {
 
         const senderRole = String(b.sender_role || b.creator_role || 'Admin').toLowerCase();
         const createdByName = b.created_by_name || b.creator_name || 'Admin';
+        const targetLower = String(b.target || '').toLowerCase();
+
+        // Admin Resolution Desk / Support Ticket broadcasts are strictly for Admins only
+        if (
+          senderRole.includes('support ticket') ||
+          targetLower.includes('admin resolution desk')
+        ) {
+          if (role !== 'admin' && role !== 'college_admin' && role !== 'super_admin' && role !== 'superadmin') {
+            continue;
+          }
+        }
 
         // Role-specific broadcast filtering
         if (role === 'admin' || role === 'college_admin') {
@@ -303,7 +318,6 @@ export const getUserNotifications = async (user = {}) => {
           if (!isValidSender) continue;
 
           // Check if target is exclusively for staff
-          const targetLower = String(b.target || '').toLowerCase();
           if (
             targetLower.includes('mentor only') ||
             targetLower.includes('coordinator only') ||
@@ -313,6 +327,7 @@ export const getUserNotifications = async (user = {}) => {
           }
         }
 
+        const bIsoTime = toIso(b.created_at);
         resultItems.push({
           id: idKey,
           db_id: b.id,
@@ -327,8 +342,8 @@ export const getUserNotifications = async (user = {}) => {
           created_by_name: createdByName,
           sender_role: b.sender_role || 'Admin',
           unread: state ? !state.is_read : true,
-          time: b.created_at ? new Date(b.created_at).toLocaleString() : 'Recently',
-          created_at: b.created_at,
+          time: bIsoTime || 'Recently',
+          created_at: bIsoTime,
         });
       }
     }
@@ -349,6 +364,7 @@ export const getUserNotifications = async (user = {}) => {
           const state = userStates.get(idKey);
           if (state?.is_deleted) continue;
 
+          const uIsoTime = toIso(u.created_at);
           resultItems.push({
             id: idKey,
             title: `Approval Needed: ${u.name} (${String(u.role || 'student').toUpperCase()})`,
@@ -363,8 +379,8 @@ export const getUserNotifications = async (user = {}) => {
             actionLabel: 'Review & Approve →',
             actionColor: '#2563eb',
             unread: state ? !state.is_read : true,
-            time: u.created_at ? new Date(u.created_at).toLocaleString() : 'Action Required',
-            created_at: u.created_at,
+            time: uIsoTime || 'Action Required',
+            created_at: uIsoTime,
           });
         }
       }
@@ -385,6 +401,7 @@ export const getUserNotifications = async (user = {}) => {
             if (state?.is_deleted) continue;
 
             const isApproved = l.status === 'Approved';
+            const lIsoTime = toIso(l.created_at);
             resultItems.push({
               id: idKey,
               title: `Leave Request ${l.status}: ${l.category || 'Leave'}`,
@@ -399,8 +416,8 @@ export const getUserNotifications = async (user = {}) => {
               actionLabel: 'View Attendance →',
               actionColor: isApproved ? '#10b981' : '#ef4444',
               unread: state ? !state.is_read : false,
-              time: l.created_at ? new Date(l.created_at).toLocaleString() : 'Update',
-              created_at: l.created_at,
+              time: lIsoTime || 'Update',
+              created_at: lIsoTime,
             });
           }
         }

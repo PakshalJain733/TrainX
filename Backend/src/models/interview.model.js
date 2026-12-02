@@ -1,4 +1,5 @@
 import { query } from '../config/db.js';
+import { getISTDateString } from '../utils/dateTime.js';
 
 
 export const createInterviewSessionModel = async ({
@@ -12,7 +13,7 @@ export const createInterviewSessionModel = async ({
   status = 'Completed',
   details = null,
 }) => {
-  const date = conducted_date || new Date().toISOString().slice(0, 10);
+  const date = conducted_date || getISTDateString();
   const jsonDetails = details
     ? typeof details === 'string'
       ? details

@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { Code, Search, CheckCircle2, Zap, Flame, Trophy, Eye, X, RefreshCw, SlidersHorizontal, FileCheck2, Award, AlertTriangle, Download, BarChart2, Sparkles, UserCheck, Clock, Calendar, Layers, BookOpen, Bot, LineChart } from "lucide-react";
 import { apiFetch } from "../../../utils/api";
+import { formatLocalDate } from "../../../utils/dateTime";
 import { batchAPI } from "../../../services/api";
 import { EVENTS } from "../../../utils/sharedStore";
 import CustomSelect from "../../../components/ui/CustomSelect";
@@ -587,7 +588,7 @@ export function InterviewPerformance() {
                 batch: i.batch || "TE-A",
                 targetRole: i.interview_type || i.role || "Full Stack Engineer",
                 interviewType: i.interview_type || "Technical Mock",
-                conductedDate: i.conducted_date ? new Date(i.conducted_date).toLocaleDateString() : "Recent",
+                conductedDate: i.conducted_date ? formatLocalDate(i.conducted_date, "Recent") : "Recent",
                 duration: "30 mins",
                 questionsCount: 10,
                 overallScore: score,

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from "react";
 import { createPortal } from "react-dom";
 import jsQR from "jsqr";
 import { apiFetch } from "../../../utils/api";
+import { formatLocalDate, parsePortalDate } from "../../../utils/dateTime";
 import { Upload, ShieldCheck, CheckCircle2, XCircle, TrendingUp, AlertTriangle, Calendar, Clock, BookOpen, UserCheck, Info, Award, FileText, Paperclip, Send, CalendarDays, CalendarCheck, Clock3, Sparkles, CheckCircle, Search, Filter, GraduationCap, RefreshCw, ChevronRight, ChevronDown, Check, Layers, Code2 } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../../../components/ui/Card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../../components/ui/Tabs";
@@ -110,10 +111,11 @@ export default function Attendance() {
           .map((item) => {
             const rawDate = item.session_date || item.created_at || item.date;
             const formattedDate = rawDate
-              ? new Date(rawDate).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })
+              ? formatLocalDate(rawDate, "Today")
               : "Today";
-            const monthName = rawDate
-              ? new Date(rawDate).toLocaleDateString("en-IN", { month: "long" })
+            const parsedDt = rawDate ? parsePortalDate(rawDate) : null;
+            const monthName = parsedDt
+              ? parsedDt.toLocaleDateString("en-IN", { month: "long" })
               : "October";
 
             return {

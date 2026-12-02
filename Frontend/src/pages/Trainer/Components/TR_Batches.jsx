@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { apiFetch } from "../../../utils/api";
 import { downloadBatchTaskReport } from "../../../utils/batchReportExporter";
+import { getLocalTodayISO, formatLocalDateTime } from "../../../utils/dateTime";
 import "../Styles/TR_Batches.css";
 
 export function TrainerBatches() {
@@ -45,7 +46,7 @@ export function TrainerBatches() {
     topic: "",
     difficulty: "Medium",
     points: 100,
-    taskDate: new Date().toISOString().split("T")[0],
+    taskDate: getLocalTodayISO(),
     deadline: "",
     desc: "",
     language: "Java",
@@ -576,7 +577,7 @@ export function TrainerBatches() {
                               {sub.marks_obtained ?? sub.score ?? 0} / {activeTaskForSubmissions.points || 100}
                             </td>
                             <td className="trainer-sub-date">
-                              {sub.submitted_at ? new Date(sub.submitted_at).toLocaleString() : "Recently"}
+                              {sub.submitted_at ? formatLocalDateTime(sub.submitted_at, "Recently") : "Recently"}
                             </td>
                             <td className="trainer-sub-td">
                               <button

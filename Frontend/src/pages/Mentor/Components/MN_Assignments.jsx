@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { apiFetch } from '../../../utils/api';
+import { getLocalTodayISO, formatLocalDate } from '../../../utils/dateTime';
 import { FileCode, Plus, X, RefreshCw } from "lucide-react";
 import CustomSelect from "../../../components/ui/CustomSelect";
 import "../Styles/MN_Assignments.css";
@@ -47,8 +48,7 @@ const getBatchId = (batch) => firstValue(batch, ["id", "batchId", "batch_id"]);
 
 const formatDate = (value) => {
   if (!value) return "N/A";
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleDateString();
+  return formatLocalDate(value, String(value));
 };
 
 const getCreatedAssignment = (response) => {
@@ -64,7 +64,7 @@ const emptyForm = () => ({
   batchId: "",
   title: "",
   description: "",
-  dueDate: new Date().toISOString().slice(0, 10),
+  dueDate: getLocalTodayISO(),
   type: "",
 });
 

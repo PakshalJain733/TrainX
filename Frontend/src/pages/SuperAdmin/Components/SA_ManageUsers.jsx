@@ -6,6 +6,7 @@ import * as XLSX from 'xlsx';
 import EmptyState from '../../../components/ui/EmptyState';
 import CustomSelect from '../../../components/ui/CustomSelect';
 import { apiFetch } from '../../../utils/api';
+import { getLocalTodayISO, toLocalDateISO, formatLocalDate } from '../../../utils/dateTime';
 import { collegeAPI, departmentAPI } from '../../../services/api';
 import "../Styles/SA_ManageUsers.css";
 
@@ -89,10 +90,10 @@ function RiskBadge({ risk }) {
 /* ── Assign Trainer Modal Component ── */
 function AssignTrainerModal({ isOpen, onClose, users = [] }) {
   const [batches, setBatches] = useState([
-    { id: "batch-1", name: "BE-CS-2026-A", label: "BE-CS-2026-A (Computer Science)", trainer: "Rahul Verma", topic: "DSA Marathon: Trees & Graphs", description: "BST insertion, Graph traversals (BFS/DFS), shortest paths", date: new Date().toISOString().split("T")[0], status: "Completed" },
-    { id: "batch-2", name: "TE-IT-2025-B", label: "TE-IT-2025-B (Information Tech)", trainer: "Dr. Priya Sharma", topic: "React Architecture & Custom Hooks", description: "State management, Context API, Redux Toolkit & performance", date: new Date().toISOString().split("T")[0], status: "In Progress" },
-    { id: "batch-3", name: "SE-ECS-2027-C", label: "SE-ECS-2027-C (Electronics & CS)", trainer: "Prof. Anish Deshmukh", topic: "Embedded Systems & Microcontrollers", description: "8051 Architecture, Timers, Interrupts & Assembly language", date: new Date().toISOString().split("T")[0], status: "Scheduled" },
-    { id: "batch-4", name: "BE-AI-2026-X", label: "BE-AI-2026-X (AI & Data Science)", trainer: "Er. Amit Kulkarni", topic: "Machine Learning: Supervised Algorithms", description: "Linear Regression, Logistic Regression, Decision Trees", date: new Date().toISOString().split("T")[0], status: "Scheduled" },
+    { id: "batch-1", name: "BE-CS-2026-A", label: "BE-CS-2026-A (Computer Science)", trainer: "Rahul Verma", topic: "DSA Marathon: Trees & Graphs", description: "BST insertion, Graph traversals (BFS/DFS), shortest paths", date: getLocalTodayISO(), status: "Completed" },
+    { id: "batch-2", name: "TE-IT-2025-B", label: "TE-IT-2025-B (Information Tech)", trainer: "Dr. Priya Sharma", topic: "React Architecture & Custom Hooks", description: "State management, Context API, Redux Toolkit & performance", date: getLocalTodayISO(), status: "In Progress" },
+    { id: "batch-3", name: "SE-ECS-2027-C", label: "SE-ECS-2027-C (Electronics & CS)", trainer: "Prof. Anish Deshmukh", topic: "Embedded Systems & Microcontrollers", description: "8051 Architecture, Timers, Interrupts & Assembly language", date: getLocalTodayISO(), status: "Scheduled" },
+    { id: "batch-4", name: "BE-AI-2026-X", label: "BE-AI-2026-X (AI & Data Science)", trainer: "Er. Amit Kulkarni", topic: "Machine Learning: Supervised Algorithms", description: "Linear Regression, Logistic Regression, Decision Trees", date: getLocalTodayISO(), status: "Scheduled" },
   ]);
 
   const [selectedBatchId, setSelectedBatchId] = useState("batch-1");
@@ -100,7 +101,7 @@ function AssignTrainerModal({ isOpen, onClose, users = [] }) {
   const [isEditingTrainer, setIsEditingTrainer] = useState(false);
   const [topicTitle, setTopicTitle] = useState("DSA Marathon: Trees & Graphs");
   const [topicDesc, setTopicDesc] = useState("BST insertion, Graph traversals (BFS/DFS), shortest paths");
-  const [topicDate, setTopicDate] = useState(() => new Date().toISOString().split("T")[0]);
+  const [topicDate, setTopicDate] = useState(() => getLocalTodayISO());
   const [topicStatus, setTopicStatus] = useState("Completed");
   const [successMsg, setSuccessMsg] = useState("");
   const [dailyTopicsList, setDailyTopicsList] = useState([]);
@@ -144,7 +145,7 @@ function AssignTrainerModal({ isOpen, onClose, users = [] }) {
             trainer: b.trainer || b.mentor_name || "Unassigned",
             topic: b.topic || "Daily Training Session",
             description: b.description || "Curriculum topic",
-            date: b.date || new Date().toISOString().split("T")[0],
+            date: b.date || getLocalTodayISO(),
             status: b.status || "Active",
           }));
           setBatches(formatted);
@@ -180,7 +181,7 @@ function AssignTrainerModal({ isOpen, onClose, users = [] }) {
         const topicsArr = Array.isArray(topics) ? topics : [];
         setDailyTopicsList(topicsArr);
 
-        const currentDate = topicDate || selected?.date || new Date().toISOString().split("T")[0];
+        const currentDate = topicDate || selected?.date || getLocalTodayISO();
         const existing = topicsArr.find(t => t.topic_date === currentDate || t.date === currentDate);
         if (existing) {
           setTopicTitle(existing.topic || "");
@@ -190,7 +191,7 @@ function AssignTrainerModal({ isOpen, onClose, users = [] }) {
         } else if (selected) {
           setTopicTitle(selected.topic || "");
           setTopicDesc(selected.description || "");
-          setTopicDate(selected.date || new Date().toISOString().split("T")[0]);
+          setTopicDate(selected.date || getLocalTodayISO());
           setTopicStatus(selected.status || "Scheduled");
         }
       })
@@ -222,7 +223,7 @@ function AssignTrainerModal({ isOpen, onClose, users = [] }) {
 
   const computeAutoStatus = (dateStr, fallbackStatus) => {
     if (!dateStr) return fallbackStatus || "Scheduled";
-    const today = new Date().toISOString().split("T")[0];
+    const today = getLocalTodayISO();
     if (dateStr > today) return "Scheduled";
     if (dateStr === today) return fallbackStatus === "Completed" ? "Completed" : "In Progress";
     if (dateStr < today) return "Completed";
@@ -267,7 +268,7 @@ function AssignTrainerModal({ isOpen, onClose, users = [] }) {
     e.preventDefault();
     if (!selectedBatchId || !topicTitle) return;
 
-    const today = new Date().toISOString().split("T")[0];
+    const today = getLocalTodayISO();
     let updatedStatus = topicStatus;
 
     if (topicDate === today && topicStatus === "Scheduled") {
@@ -345,7 +346,7 @@ function AssignTrainerModal({ isOpen, onClose, users = [] }) {
     setCurrentTrainer(batchItem.trainer);
     setTopicTitle(batchItem.topic || "");
     setTopicDesc(batchItem.description || "");
-    const itemDate = batchItem.date || new Date().toISOString().split("T")[0];
+    const itemDate = batchItem.date || getLocalTodayISO();
     setTopicDate(itemDate);
     setTopicStatus(batchItem.status || computeAutoStatus(itemDate));
     setIsEditingTrainer(false);
@@ -1398,7 +1399,7 @@ export default function ManageUsers() {
               phone: u.mobile_number || u.phone || '',
               college: u.college_name || u.college || 'Direct / Institutional',
               designation: u.designation || (u.role === 'hod' ? 'Head of Department' : u.role === 'college_admin' ? 'College Admin' : 'Institutional Admin'),
-              date: u.created_at ? (typeof u.created_at === 'string' ? u.created_at.split('T')[0] : new Date(u.created_at).toISOString().split('T')[0]) : new Date().toISOString().split('T')[0],
+              date: u.created_at ? toLocalDateISO(u.created_at, getLocalTodayISO()) : getLocalTodayISO(),
               status: (u.is_approved === 1 || u.is_approved === true || String(u.is_approved) === '1') ? 'Approved' : 'Pending'
             })));
           }
@@ -1630,7 +1631,7 @@ export default function ManageUsers() {
           maxUses: c.max_uses,
           usesCount: c.uses_count || 0,
           status: c.status,
-          date: c.created_at ? new Date(c.created_at).toLocaleDateString() : 'Active'
+          date: c.created_at ? formatLocalDate(c.created_at, 'Active') : 'Active'
         })));
       }
     } catch (err) {
@@ -1850,7 +1851,7 @@ export default function ManageUsers() {
         email: newUserForm.email,
         college: newUserForm.college || 'College',
         designation: 'Institutional Admin',
-        date: new Date().toISOString().split('T')[0],
+        date: getLocalTodayISO(),
         status: 'Pending Activation',
       };
       setAdminRequests([newAdmin, ...adminRequests]);

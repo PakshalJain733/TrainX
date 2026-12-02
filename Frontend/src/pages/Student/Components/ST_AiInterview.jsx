@@ -5,6 +5,7 @@ import { io } from "socket.io-client";
 
 import { Bot, Camera, CameraOff, Mic, MicOff, Volume2, VolumeX, Send, Timer, Award, Sparkles, RotateCcw, Play, Video, XCircle, AlertTriangle, Loader2, ShieldAlert, Eye, UserX, Users, Flag, ArrowLeft, Code2, MessageSquare, BrainCircuit, Activity, CheckCircle2, Clock } from "lucide-react";
 import { apiFetch, getApiBaseUrl, getBackendOrigin, getAuthToken } from "../../../utils/api";
+import { formatLocalDate } from "../../../utils/dateTime";
 import "../Styles/ST_AiInterview.css";
 
 import aiInterviewerRef from "../../../assets/images/ai-interviewer-reference.png";
@@ -1570,7 +1571,7 @@ export default function AIInterview() {
                     🔓 Next Session Unlocks:{" "}
                     <strong style={{ color: "#0f172a" }}>
                       {rateLimit.lockedUntil
-                        ? new Date(rateLimit.lockedUntil).toLocaleDateString(undefined, {
+                        ? formatLocalDate(rateLimit.lockedUntil, "In 7 days", {
                             weekday: "short",
                             month: "short",
                             day: "numeric",
@@ -1800,7 +1801,7 @@ export default function AIInterview() {
           <div className="past-interviews-grid">
             {pastInterviewsList.slice(0, 10).map((item) => {
               const score = item.overall_score || 0;
-              const dateStr = item.conducted_date ? new Date(item.conducted_date).toLocaleDateString() : (item.created_at ? new Date(item.created_at).toLocaleDateString() : "Recent");
+              const dateStr = item.conducted_date ? formatLocalDate(item.conducted_date, "Recent") : (item.created_at ? formatLocalDate(item.created_at, "Recent") : "Recent");
               return (
                 <div
                   key={item.id}

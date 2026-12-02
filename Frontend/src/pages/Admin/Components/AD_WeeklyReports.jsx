@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import { FileCheck2, TrendingUp, AlertCircle, CheckCircle2, Clock, Search, Download, Eye, Plus, RefreshCw, X, FileText } from "lucide-react";
 import { apiFetch } from "../../../utils/api";
 import CustomSelect from "../../../components/ui/CustomSelect";
+import { formatLocalDate } from "../../../utils/dateTime";
 import "../Styles/AD_WeeklyReports.css";
 
 export default function AdminWeeklyReports() {
@@ -27,7 +28,7 @@ export default function AdminWeeklyReports() {
             batch: item.batch_name || item.batch || "—",
             department: item.department || "—",
             author: item.mentorName || item.author || "Coordinator",
-            submittedAt: item.created_at ? new Date(item.created_at).toLocaleDateString() : "Recent",
+            submittedAt: item.created_at ? formatLocalDate(item.created_at, "Recent") : "Recent",
             attendanceRate: item.attendance_score || "85%",
             complianceScore: `${Math.round(item.overall_score || 85)}/100`,
             status: item.status || "Approved",

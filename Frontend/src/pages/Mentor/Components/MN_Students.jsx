@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { apiFetch } from '../../../utils/api';
 import { Users, Search, Mail, Video, Plus, Calendar, Clock, ExternalLink, X, CheckCircle, Sparkles, Send } from "lucide-react";
 import CustomSelect from '../../../components/ui/CustomSelect';
+import { getLocalTodayISO, parsePortalDate, parseTimeSlot, formatLocalTime, formatLocalDate } from '../../../utils/dateTime';
 
 import "../Styles/MN_Students.css";
 
@@ -59,7 +60,7 @@ export default function Students() {
     studentId: "all",
     studentName: "All Assigned Students",
     batch: "All Batches",
-    date: new Date().toISOString().split("T")[0],
+    date: getLocalTodayISO(),
     time: "",
     duration: "30 mins",
     meetingLink: "",
@@ -116,44 +117,34 @@ export default function Students() {
   };
 
   // Helper to build a Google Calendar Event creation link prefilled with Meet details
-  const buildGoogleCalendarInviteLink = (title, dateStr, timeStr, durationStr, notesStr) => {
+  const buildGoogleCalendarInviteLink = (title, dateStr, timeStr, durationStr, notesStr, meetUrlStr) => {
     try {
       const summary = encodeURIComponent(title || "1-on-1 Mentorship Meeting");
+      const roomLink = meetUrlStr && meetUrlStr !== "https://meet.google.com/new" ? meetUrlStr : "https://meet.google.com/new";
       const details = encodeURIComponent(
-        `${notesStr ? `${notesStr}\n\n` : ""}Video Room: https://meet.google.com/new\nOrganized via Campus Training Portal`
+        `${notesStr ? `${notesStr}\n\n` : ""}Video Room: ${roomLink}\nOrganized via Campus Training Portal`
       );
-      
-      // Calculate start and end in YYYYMMDDTHHmmSS format
-      let startH = 20, startM = 0;
-      if (timeStr) {
-        const clean = timeStr.trim().toUpperCase();
-        const match = clean.match(/(\d+):?(\d+)?\s*(AM|PM)?/);
-        if (match) {
-          let h = parseInt(match[1], 10);
-          const m = match[2] ? parseInt(match[2], 10) : 0;
-          const ampm = match[3];
-          if (ampm === "PM" && h < 12) h += 12;
-          if (ampm === "AM" && h === 12) h = 0;
-          startH = h;
-          startM = m;
-        }
-      }
-      
-      const pad = (n) => String(n).padStart(2, "0");
-      const baseDate = dateStr ? dateStr.replace(/-/g, "") : new Date().toISOString().slice(0, 10).replace(/-/g, "");
-      const startIso = `${baseDate}T${pad(startH)}${pad(startM)}00`;
-      
-      let durMinutes = 30;
-      if (durationStr && durationStr.includes("15")) durMinutes = 15;
-      else if (durationStr && durationStr.includes("45")) durMinutes = 45;
-      else if (durationStr && durationStr.includes("60")) durMinutes = 60;
-      
-      let endM = startM + durMinutes;
-      let endH = startH + Math.floor(endM / 60);
-      endM = endM % 60;
-      const endIso = `${baseDate}T${pad(endH)}${pad(endM)}00`;
 
-      return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${summary}&dates=${startIso}/${endIso}&details=${details}&location=Google%20Meet&add=meet`;
+      const { hours: startH, minutes: startM } = parseTimeSlot(timeStr, 20, 0);
+      const localDateIso = dateStr || getLocalTodayISO();
+      const baseStart = parsePortalDate(localDateIso) || new Date();
+      baseStart.setHours(startH, startM, 0, 0);
+
+      let durMinutes = 30;
+      const durMatch = String(durationStr || "").match(/(\d+)/);
+      if (durMatch) durMinutes = Math.max(5, parseInt(durMatch[1], 10));
+
+      const baseEnd = new Date(baseStart.getTime() + durMinutes * 60 * 1000);
+
+      const pad = (n) => String(n).padStart(2, "0");
+      const toGCalLocal = (d) =>
+        `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}T${pad(d.getHours())}${pad(d.getMinutes())}00`;
+
+      const startIso = toGCalLocal(baseStart);
+      const endIso = toGCalLocal(baseEnd);
+      const ctz = encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Kolkata");
+
+      return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${summary}&dates=${startIso}/${endIso}&ctz=${ctz}&details=${details}&location=${encodeURIComponent(roomLink)}&add=meet`;
     } catch (_) {
       return "https://calendar.google.com/calendar/render?action=TEMPLATE&text=Mentorship%20Meeting";
     }
@@ -170,7 +161,7 @@ export default function Students() {
       studentId: student ? String(student.id || student.rollNo) : "all",
       studentName: student ? student.name : "All Assigned Students",
       batch: student ? (student.batch || student.department || "All Batches") : "All Batches",
-      date: new Date().toISOString().split("T")[0],
+      date: getLocalTodayISO(),
       time: "",
       duration: "30 mins",
       meetingLink: generatedLink,
@@ -230,7 +221,7 @@ export default function Students() {
         batch: meetForm.batch || "All Batches",
         studentId: meetForm.studentId || "all",
         studentName: meetForm.studentName || "All Assigned Students",
-        date: meetForm.date || new Date().toISOString().split("T")[0],
+        date: meetForm.date || getLocalTodayISO(),
         time: timeToSend,
         duration: meetForm.duration || "30 mins",
         meetingLink: targetMeetLink,
@@ -238,38 +229,42 @@ export default function Students() {
         isScheduled: isScheduledTime,
       };
 
-      await apiFetch("/mentor/live-sessions", {
+      const res = await apiFetch("/mentor/live-sessions", {
         method: "POST",
         body: JSON.stringify(payload),
       });
+
+      const resolvedMeetLink = res?.data?.meeting_link || targetMeetLink;
 
       // If scheduled: generate a Google Calendar invite with Meet link pre-configured!
       if (isScheduledTime) {
         const calLink = buildGoogleCalendarInviteLink(
           titleToSend,
-          meetForm.date,
+          payload.date,
           timeToSend,
           meetForm.duration,
-          meetForm.notes
+          meetForm.notes,
+          resolvedMeetLink
         );
         // Prompt/open Google Calendar invite
         window.open(calLink, "_blank", "noopener,noreferrer");
       } else {
         // Immediate call: open live Google Meet room right now
-        window.open(targetMeetLink, "_blank", "noopener,noreferrer");
+        window.open(resolvedMeetLink, "_blank", "noopener,noreferrer");
       }
 
       const callDetails = {
         ...meetForm,
+        date: payload.date,
         title: titleToSend,
         time: timeToSend,
-        meetingLink: targetMeetLink,
-        createdTime: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        meetingLink: resolvedMeetLink,
+        createdTime: formatLocalTime(new Date()),
       };
 
       setActiveCallSession(callDetails);
       const successMsg = isScheduledTime
-        ? `Meeting scheduled for ${meetForm.date} at ${timeToSend}! Google Calendar invite created and student notified.`
+        ? `Meeting scheduled for ${formatLocalDate(payload.date, payload.date)} at ${timeToSend}! Google Calendar invite created and student notified.`
         : `Immediate meeting successfully created and launched! Invitation sent to ${meetForm.studentName}.`;
       setMeetingSuccess(successMsg);
       setShowMeetModal(false);

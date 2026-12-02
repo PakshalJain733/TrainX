@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import { formatLocalTime } from '../../../utils/dateTime';
 import {
   Activity,
   Server,
@@ -146,9 +147,9 @@ export default function SystemHealth() {
           if (histRes && histRes.data && Array.isArray(histRes.data.history) && isMountedRef.current) {
             // Normalize history items for recharts using the client browser's local timezone
             const normalized = histRes.data.history.map(item => {
-              const d = new Date(item.timestamp || item.isoTime || Date.now());
-              const timeLabel = !isNaN(d.getTime())
-                ? d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+              const rawTs = item.timestamp || item.isoTime;
+              const timeLabel = rawTs
+                ? formatLocalTime(rawTs, item.timeLabel || '', { second: '2-digit' })
                 : (item.timeLabel || '');
 
               return {

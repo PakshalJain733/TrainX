@@ -1,4 +1,5 @@
 import { query } from '../config/db.js';
+import { getISTDateString } from '../utils/dateTime.js';
 import { findUserById, getStudentByUserId } from '../models/user.model.js';
 import { getStudentSkillGapAnalysis } from './skillGap.service.js';
 import { getStudentsRawPerformance } from './leaderboard.service.js';
@@ -156,7 +157,7 @@ export const logMentorInterventionService = async (mentorUser = {}, payload = {}
   const {
     student_id,
     user_id,
-    interaction_date = new Date().toISOString().split('T')[0],
+    interaction_date = getISTDateString(),
     notes = '',
     action_taken = 'Assigned 1-on-1 counseling & remedial practice set',
     recommendations = 'Complete Database Indexing module in 7 days',

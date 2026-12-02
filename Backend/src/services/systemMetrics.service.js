@@ -50,7 +50,7 @@ const seedInitialHistory = () => {
     const baseCpu = 12 + Math.sin(i / 3) * 6;
     historySnapshots.push({
       timestamp: time.toISOString(),
-      timeLabel: time.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+      timeLabel: time.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' }),
       cpuPercent: Math.round(Math.max(5, Math.min(65, baseCpu))),
       memoryPercent: Math.round(55 + (i % 5)),
       avgLatencyMs: Math.round(18 + Math.cos(i) * 8),
@@ -185,7 +185,7 @@ export const recordHistorySnapshot = ({ cpuPercent, memoryPercent, avgLatencyMs,
   const now = new Date();
   historySnapshots.push({
     timestamp: now.toISOString(),
-    timeLabel: now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+    timeLabel: now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' }),
     cpuPercent: Math.round(cpuPercent || 0),
     memoryPercent: Math.round(memoryPercent || 0),
     avgLatencyMs: Math.round(avgLatencyMs || 0),
@@ -238,7 +238,7 @@ export const getHistorySnapshots = () => {
       const ptTime = new Date(baseTime - i * intervalMs);
       backfill.push({
         timestamp: ptTime.toISOString(),
-        timeLabel: ptTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+        timeLabel: ptTime.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' }),
         cpuPercent: Math.max(5, Math.min(75, Math.round(12 + Math.sin(i / 2) * 6))),
         memoryPercent: Math.max(10, Math.min(95, currentMemPct + (i % 3) - 1)),
         avgLatencyMs: Math.max(4, summary.avgResponseTimeMs),

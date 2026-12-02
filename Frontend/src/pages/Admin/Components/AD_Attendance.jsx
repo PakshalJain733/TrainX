@@ -5,6 +5,7 @@ import * as XLSX from "xlsx";
 import { CheckCircle2, XCircle, QrCode, RefreshCw, Copy, Check, Calendar, CalendarCheck, Users, ShieldCheck, Download, Clock, Info, Sparkles, X, History, Eye, FileText, ArrowLeft, Zap, FileSpreadsheet, ChevronDown } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "../../../components/ui/Card";
 import { apiFetch } from "../../../utils/api";
+import { getLocalTodayISO } from "../../../utils/dateTime";
 import "../Styles/AD_Attendance.css";
 
 import CustomSelect from "../../../components/ui/CustomSelect";
@@ -68,7 +69,7 @@ const exportAllHistoryToExcel = (records) => {
 
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, worksheet, "Attendance History");
-  const fileName = `All_Attendance_History_${new Date().toISOString().split("T")[0]}.xlsx`;
+  const fileName = `All_Attendance_History_${getLocalTodayISO()}.xlsx`;
   XLSX.writeFile(workbook, fileName);
 };
 
@@ -80,7 +81,7 @@ export default function AdminAttendance() {
     setSelectedBatchCode(newCode);
   };
 
-  const [sessionDate, setSessionDate] = useState(new Date().toISOString().split("T")[0]);
+  const [sessionDate, setSessionDate] = useState(getLocalTodayISO());
   const [students, setStudents] = useState([]);
   const [attendance, setAttendance] = useState({});
   const [qrScannedMap, setQrScannedMap] = useState({});
@@ -275,7 +276,7 @@ export default function AdminAttendance() {
 
     // Query database for attendance marked on the selected date or present via live scan
     try {
-      const queryDate = sessionDate || new Date().toISOString().split('T')[0];
+      const queryDate = sessionDate || getLocalTodayISO();
       const attRes = await apiFetch(`/attendance/list?date=${queryDate}&batch=${encodeURIComponent(selectedBatchCode || '')}&batch_id=${batchId || ''}`);
       const dbList = attRes && attRes.data && Array.isArray(attRes.data) ? attRes.data : [];
 

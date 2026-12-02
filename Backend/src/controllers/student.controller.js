@@ -15,6 +15,7 @@ import { ROLES } from '../utils/constants.js';
 import { getOverallLeaderboard, formatStudentName } from '../services/leaderboard.service.js';
 import { filterContentByMentorAssignment } from '../utils/mentorStudentHelper.js';
 import { calculateStudentProgressAnalytics } from '../services/progressAnalytics.service.js';
+import { formatISTDate, getISTDateString, PORTAL_TIMEZONE } from '../utils/dateTime.js';
 
 export const isDeadlineExpired = (deadline) => {
   if (!deadline) return false;
@@ -23,6 +24,10 @@ export const isDeadlineExpired = (deadline) => {
   }
   const clean = String(deadline).replace(/^due\s+/i, '').trim();
   if (!clean || clean.toLowerCase() === 'no deadline' || clean.toLowerCase() === 'none' || clean.toLowerCase() === 'flexible deadline') return false;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(clean)) {
+    const endOfDayIst = new Date(`${clean}T23:59:59.999+05:30`);
+    return endOfDayIst.getTime() < Date.now();
+  }
   const d = new Date(clean);
   if (isNaN(d.getTime())) return false;
   if (!clean.includes(':') && !clean.includes('T')) {
@@ -395,7 +400,7 @@ export const getStudentDashboard = async (req, res, next) => {
             }
             const formattedDeadline = t.deadline
               ? (t.deadline.toLowerCase().startsWith('due') ? t.deadline : `Due ${t.deadline}`)
-              : (t.created_at ? `Assigned ${new Date(t.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}` : 'Flexible Deadline');
+              : (t.created_at ? `Assigned ${formatISTDate(t.created_at, { month: 'short', day: 'numeric', year: 'numeric' })}` : 'Flexible Deadline');
             upcomingDeadlines.push({
               id: `task-${t.id}`,
               title: t.title,
@@ -426,7 +431,7 @@ export const getStudentDashboard = async (req, res, next) => {
         problemRows.forEach((p) => {
           const expired = isDeadlineExpired(p.due_date);
           const formattedDue = p.due_date
-            ? new Date(p.due_date).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
+            ? formatISTDate(p.due_date, { month: 'short', day: 'numeric', year: 'numeric' })
             : 'Flexible Deadline';
           upcomingDeadlines.push({
             id: `problem-${p.id}`,
@@ -450,7 +455,7 @@ export const getStudentDashboard = async (req, res, next) => {
         materials.forEach((m) => {
           const formattedDeadline = m.deadline
             ? (String(m.deadline).toLowerCase().startsWith('due') ? m.deadline : `Due ${m.deadline}`)
-            : (m.created_at ? `Uploaded ${new Date(m.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}` : 'Flexible Deadline');
+            : (m.created_at ? `Uploaded ${formatISTDate(m.created_at, { month: 'short', day: 'numeric', year: 'numeric' })}` : 'Flexible Deadline');
 
           upcomingDeadlines.push({
             id: `mat-${m.id}`,
@@ -830,7 +835,7 @@ export const getStudentAttendance = async (req, res, next) => {
             category: l.category || 'General',
             status: l.status || 'Pending',
             days: l.days || 1,
-            date: l.start_date ? new Date(l.start_date).toISOString().split('T')[0] : 'Today'
+            date: l.start_date ? getISTDateString(l.start_date) : 'Today'
           }));
         }
       } catch (e) {
@@ -865,9 +870,9 @@ export const getStudentAttendance = async (req, res, next) => {
           absentClasses = rows.filter(r => String(r.status).toLowerCase() === 'absent').length;
 
           recentLogs = rows.map(r => {
-            const rawDate = r.session_date ? new Date(r.session_date) : new Date();
-            const dateStr = rawDate.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' });
-            const monthStr = rawDate.toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' });
+            const rawDateStr = r.session_date ? getISTDateString(r.session_date) : getISTDateString();
+            const dateStr = formatISTDate(rawDateStr, { day: '2-digit', month: 'short', year: 'numeric' });
+            const monthStr = formatISTDate(rawDateStr, { day: undefined, year: undefined, month: 'long' });
             return {
               id: r.id,
               date: dateStr,
@@ -1073,7 +1078,7 @@ export const getStudentPerformance = async (req, res, next) => {
             status: attendanceScore >= 75 ? 'Good Standing' : 'Attendance Risk',
             recent: attRows.map(r => ({
               id: r.id,
-              date: r.session_date ? new Date(r.session_date).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : 'Recent',
+              date: r.session_date ? formatISTDate(r.session_date) : 'Recent',
               status: String(r.status || 'present').toLowerCase() === 'present' ? 'Present' : 'Absent',
               batchName: r.batch_name || 'Classroom Session',
               remark: r.remark || '',
@@ -1131,7 +1136,7 @@ export const getStudentPerformance = async (req, res, next) => {
               marksObtained: r.marks_obtained || 0,
               totalMarks: r.total_marks || 100,
               status: isPassed ? 'Passed' : 'Needs Review',
-              date: r.attempt_date ? new Date(r.attempt_date).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : 'Recently',
+              date: r.attempt_date ? formatISTDate(r.attempt_date) : 'Recently',
             };
           });
 
@@ -1228,7 +1233,7 @@ export const getStudentPerformance = async (req, res, next) => {
               deadline: t.deadline || 'Flexible',
               status: computedStatus,
               score: (computedStatus === 'Completed' || computedStatus === 'Partial' || computedStatus === 'Submitted') ? scoreVal : 0,
-              submittedAt: t.submitted_at ? new Date(t.submitted_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : (rawStatus ? 'Submitted' : '—'),
+              submittedAt: t.submitted_at ? formatISTDate(t.submitted_at) : (rawStatus ? 'Submitted' : '—'),
             };
           });
 
@@ -1302,7 +1307,7 @@ export const getStudentPerformance = async (req, res, next) => {
               status: String(s.status).toLowerCase() === 'accepted' || String(s.status).toLowerCase() === 'passed' ? 'Accepted' : 'Attempted',
               passedTestCases: s.passed_test_cases || 0,
               totalTestCases: s.total_test_cases || 0,
-              date: s.created_at ? new Date(s.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : 'Recent',
+              date: s.created_at ? formatISTDate(s.created_at) : 'Recent',
             })),
           };
         } else {
@@ -1350,7 +1355,7 @@ export const getStudentPerformance = async (req, res, next) => {
               role: r.role || 'Full Stack Engineer',
               score: Number(r.overall_score) || 0,
               feedback: r.feedback || 'Assessment completed successfully',
-              date: r.created_at ? new Date(r.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : 'Recent',
+              date: r.created_at ? formatISTDate(r.created_at) : 'Recent',
             })),
           };
         }
@@ -1466,7 +1471,7 @@ export const getSupportTickets = async (req, res, next) => {
       category: t.category || 'Technical',
       priority: t.priority || 'Normal',
       status: t.status || 'Open',
-      created: t.created_at ? new Date(t.created_at).toLocaleDateString() : 'Just now',
+      created: t.created_at ? formatISTDate(t.created_at) : 'Just now',
       description: t.description || '',
       resolutionNote: t.resolution_note || '',
       isEscalated: Boolean(t.is_escalated),
@@ -1514,16 +1519,33 @@ export const createSupportTicket = async (req, res, next) => {
           }
 
           if (userCollegeId) {
-            await query(
-              `INSERT INTO broadcasts (college_id, title, message, target, priority, created_by_name, sender_role)
-               VALUES (?, ?, ?, 'Admin Resolution Desk', 'High Priority', ?, 'Student Support Ticket')`,
-              [
-                userCollegeId,
-                `Support Ticket: ${subject}`,
-                `New support ticket submitted by ${userName} (${category}, Priority: ${priority || 'Normal'}). Ticket ID: TICK-${insertId}. Details: "${description || subject}"`,
-                userName
-              ]
-            );
+            const adminUsers = await query(
+              `SELECT id FROM users WHERE college_id = ? AND LOWER(role) IN ('admin', 'college_admin')`,
+              [userCollegeId]
+            ).catch(() => []);
+            const targetAdmins = Array.isArray(adminUsers) && adminUsers.length > 0
+              ? adminUsers
+              : await query(`SELECT id FROM users WHERE LOWER(role) IN ('admin', 'college_admin') LIMIT 10`).catch(() => []);
+
+            for (const adm of (targetAdmins || [])) {
+              await createNotification({
+                user_id: adm.id,
+                college_id: userCollegeId,
+                title: `Support Ticket: ${subject.trim()}`,
+                message: `New support ticket submitted by ${userName} (${category}, Priority: ${priority || 'Normal'}). Ticket ID: TICK-${insertId}. Details: "${description || subject}"`,
+                type: 'alert',
+                category: 'Support Ticket',
+                priority: priority === 'High' || priority === 'Urgent' ? 'High Priority' : 'Normal',
+                target: 'Admin Resolution Desk',
+                created_by: userId,
+                actor_user_id: userId,
+                created_by_name: userName,
+                sender_role: 'Student',
+                action_url: '/admin/help',
+                action_label: 'View Tickets',
+                action_color: '#2563eb',
+              }).catch(() => {});
+            }
           }
         }
       } catch (notifErr) {
@@ -1541,7 +1563,7 @@ export const createSupportTicket = async (req, res, next) => {
       category: category || 'Academics & Labs',
       priority: priority || 'Normal',
       status: 'Open',
-      created_at: new Date().toISOString().split('T')[0],
+      created_at: getISTDateString(),
       created: 'Just now',
       description: description || ''
     };
@@ -1627,7 +1649,7 @@ export const getStudentWeeklyReports = async (req, res, next) => {
         nextSteps: nextStepsList,
         suggestions: nextStepsList,
         mentor: r.mentor_name || 'Assigned Mentor',
-        date: r.generated_at ? new Date(r.generated_at).toLocaleDateString() : 'Recent',
+        date: r.generated_at ? formatISTDate(r.generated_at) : 'Recent',
         trendStatus: r.trend_status || 'On Track',
       };
     });

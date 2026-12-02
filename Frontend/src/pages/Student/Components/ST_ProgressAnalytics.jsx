@@ -32,6 +32,7 @@ import {
   Bot
 } from "lucide-react";
 import { apiFetch } from "../../../utils/api";
+import { formatLocalDate } from "../../../utils/dateTime";
 import "../Styles/ST_ProgressAnalytics.css";
 import { EVENTS } from "../../../utils/sharedStore";
 
@@ -880,7 +881,7 @@ function WeeklyTasksBarChart({ weeklyData, activeTasks }) {
           ? Number(d.tasksRemaining)
           : Math.max(0, total - solved);
         const dateLabel = d.dateLabel || (d.cutoffDate
-          ? new Date(d.cutoffDate).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+          ? formatLocalDate(d.cutoffDate, "", { month: 'short', day: 'numeric', year: undefined })
           : fmt((weeklyData.length - 1 - i) * 7));
         return {
           week: d.week || `Week ${i + 1}`,

@@ -10,7 +10,7 @@ import BroadcastToast from "../../../components/ui/BroadcastToast";
 import FullNotificationModal from "../../../components/ui/FullNotificationModal";
 import NotificationDetailModal from "../../../components/ui/NotificationDetailModal";
 import DesktopNotificationToggle from "../../../components/Common/DesktopNotificationToggle";
-import { cleanSimpleTitle } from "../../../utils/browserNotification";
+import { cleanSimpleTitle, formatNotificationTime } from "../../../utils/browserNotification";
 import AppTooltip from "../../../components/ui/AppTooltip";
 import "../Styles/CO_Layout.css";
 
@@ -196,7 +196,7 @@ function NotificationDropdown({ onClose, onUnreadChange, onOpenViewAll, notifica
 
                   <div className="notif-card-time-row">
                     <Clock size={11} className="notif-time-icon" />
-                    <span>{n.time}</span>
+                    <span>{formatNotificationTime(n.created_at || n.time)}</span>
                   </div>
                 </div>
 
@@ -273,7 +273,8 @@ export default function CoordinatorLayout() {
             title: `📋 Leave Request: ${studentName}`,
             desc: `${studentName} requested ${l.days || 1} day(s) ${l.category || 'Leave'} (${l.start_date || 'Date'}): ${l.reason || 'Pending review'}`,
             message: `${studentName} has submitted a leave application for ${l.days || 1} day(s) (${l.start_date || ''} to ${l.end_date || l.start_date || ''}). Reason: ${l.reason || 'Personal'}. Please review and approve or reject.`,
-            time: l.created_at ? new Date(l.created_at).toLocaleString() : 'Action Required',
+            time: l.created_at || 'Action Required',
+            created_at: l.created_at,
             unread: true,
             type: 'calendar',
             target: 'Attendance Desk',
@@ -292,12 +293,17 @@ export default function CoordinatorLayout() {
           title: b.title || "Announcement",
           desc: b.message || b.desc || b.description || "",
           message: b.message || b.desc || "",
-          time: b.time || (b.created_at ? new Date(b.created_at).toLocaleString() : "Today"),
+          time: b.time || b.created_at || "Today",
+          created_at: b.created_at || b.time,
           unread: b.unread !== undefined ? Boolean(b.unread) : true,
           type: b.type || (b.title?.toLowerCase().includes("broadcast") ? "broadcast" : "alert"),
           target: b.target || "All Batches",
           priority: b.priority || "General Notice",
           created_by_name: b.created_by_name || "Admin",
+          sender_role: b.sender_role || "Admin",
+          actionUrl: b.actionUrl || b.action_url || undefined,
+          actionLabel: b.actionLabel || b.action_label || undefined,
+          actionColor: b.actionColor || b.action_color || undefined,
         }));
 
         notifItems.push(...serverItems);
