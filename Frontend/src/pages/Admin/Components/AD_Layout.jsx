@@ -266,10 +266,13 @@ export default function AdminLayout() {
 
         const notifItems = [];
 
-        // 1. Live Pending User Approvals (Students, Mentors, Coordinators)
-        const pendingUsers = Array.isArray(pendingUsersRes?.data)
+        // 1. Live Pending User Approvals (Only verified/activated Students, Mentors, Coordinators)
+        const rawPendingUsers = Array.isArray(pendingUsersRes?.data)
           ? pendingUsersRes.data
           : (Array.isArray(pendingUsersRes) ? pendingUsersRes : []);
+        const pendingUsers = rawPendingUsers.filter(
+          (u) => u.is_verified === 1 || u.is_verified === true || String(u.is_verified) === '1'
+        );
 
         if (pendingUsers.length > 0) {
           pendingUsers.forEach((u) => {

@@ -584,7 +584,22 @@ export const createUserAdmin = async (req, res, next) => {
     // College Admins can ONLY create users within their own college.
     let targetCollegeId = req.user.collegeId;
     if (isSuperAdminRole(req.user?.role)) {
-      targetCollegeId = requestedCollegeId ? parseInt(requestedCollegeId, 10) : (targetCollegeId || 1);
+      if (requestedCollegeId) {
+        targetCollegeId = parseInt(requestedCollegeId, 10);
+      } else if (req.body.college_name) {
+        try {
+          const nameRows = await query(
+            'SELECT id FROM colleges WHERE LOWER(TRIM(name)) = LOWER(TRIM(?)) OR LOWER(TRIM(code)) = LOWER(TRIM(?)) LIMIT 1',
+            [req.body.college_name, req.body.college_name]
+          );
+          if (nameRows && nameRows.length > 0) {
+            targetCollegeId = nameRows[0].id;
+          }
+        } catch (_) {}
+      }
+      if (!targetCollegeId) {
+        targetCollegeId = req.user.collegeId || 1;
+      }
     }
 
     // Hierarchy validation: verify department & batch belong to the target college if specified
@@ -619,18 +634,68 @@ export const createUserAdmin = async (req, res, next) => {
       }
     }
 
-    // Resolve target college name for notification emails & code generation
+    // Resolve target college details for registered email enforcement, notification emails & code generation
     let targetCollegeName = (req.body.college_name || '').trim();
-    if (!targetCollegeName && targetCollegeId) {
-      try {
-        const colRows = await query('SELECT name FROM colleges WHERE id = ?', [targetCollegeId]);
+    let targetCollegeRecord = null;
+    try {
+      if (targetCollegeId) {
+        const colRows = await query(
+          'SELECT id, name, contact_email, admin_name FROM colleges WHERE id = ? LIMIT 1',
+          [targetCollegeId]
+        );
         if (colRows && colRows.length > 0) {
+          targetCollegeRecord = colRows[0];
+          if (!targetCollegeName) targetCollegeName = colRows[0].name;
+        }
+      } else if (targetCollegeName) {
+        const colRows = await query(
+          'SELECT id, name, contact_email, admin_name FROM colleges WHERE LOWER(TRIM(name)) = LOWER(TRIM(?)) OR LOWER(TRIM(code)) = LOWER(TRIM(?)) LIMIT 1',
+          [targetCollegeName, targetCollegeName]
+        );
+        if (colRows && colRows.length > 0) {
+          targetCollegeRecord = colRows[0];
+          targetCollegeId = colRows[0].id;
           targetCollegeName = colRows[0].name;
         }
-      } catch (_) {}
-    }
+      }
+    } catch (_) {}
     if (!targetCollegeName && req.user?.collegeName) {
       targetCollegeName = req.user.collegeName;
+    }
+
+    const cleanEmail = email ? String(email).trim().toLowerCase() : null;
+    const cleanMobile = mobile_number ? String(mobile_number).trim() : null;
+
+    // Strictly enforce that a College Admin uses the exact email registered on that college
+    if (canonicalRole === ROLES.COLLEGE_ADMIN) {
+      const registeredCollegeEmail = (targetCollegeRecord?.contact_email || '').trim().toLowerCase();
+      if (registeredCollegeEmail) {
+        if (!cleanEmail || cleanEmail !== registeredCollegeEmail) {
+          return sendError(
+            res,
+            `College Admin for "${targetCollegeRecord.name}" must use the registered college email (${registeredCollegeEmail}).`,
+            400
+          );
+        }
+      }
+      if (targetCollegeId) {
+        try {
+          const existingAdmins = await query(
+            `SELECT id, email FROM users WHERE college_id = ? AND role = 'college_admin' LIMIT 1`,
+            [targetCollegeId]
+          );
+          if (existingAdmins && existingAdmins.length > 0) {
+            const existingAdminEmail = (existingAdmins[0].email || '').trim().toLowerCase();
+            if (existingAdminEmail && existingAdminEmail !== cleanEmail) {
+              return sendError(
+                res,
+                `"${targetCollegeRecord?.name || targetCollegeName || 'This college'}" already has a College Admin (${existingAdminEmail}). Only the registered college email can be used.`,
+                409
+              );
+            }
+          }
+        } catch (_) {}
+      }
     }
 
     // Check if Super Admin is directly provisioning an Admin account
@@ -651,9 +716,6 @@ export const createUserAdmin = async (req, res, next) => {
                         canonicalRole === ROLES.COLLEGE_ADMIN || 
                         canonicalRole === ROLES.SUPER_ADMIN || 
                         String(canonicalRole).includes('admin');
-
-    const cleanEmail = email ? String(email).trim().toLowerCase() : null;
-    const cleanMobile = mobile_number ? String(mobile_number).trim() : null;
 
     let targetSecureCode = (secure_code || code || '').trim().toUpperCase();
     const suppliedCode = targetSecureCode;

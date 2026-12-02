@@ -318,6 +318,19 @@ export const verifyRegistrationOtpAndRegister = async (data = {}) => {
   }
 };
 
+const enforceCollegeAdminRegisteredEmail = (collegeRecord, submittedEmail) => {
+  if (!collegeRecord || !collegeRecord.contact_email) return;
+  const registeredEmail = String(collegeRecord.contact_email).trim().toLowerCase();
+  if (!registeredEmail) return;
+  const cleanSubmitted = String(submittedEmail || '').trim().toLowerCase();
+  if (!cleanSubmitted || cleanSubmitted !== registeredEmail) {
+    throw createAuthError(
+      `College Admin registration for "${collegeRecord.name}" is restricted to the registered college email (${registeredEmail}).`,
+      403
+    );
+  }
+};
+
 export const registerUser = async (data) => {
   const { name, email, mobile_number, password, role, secure_code, college_id, collegeId, roll_number, department, year, division, semester } = data;
 
@@ -386,7 +399,7 @@ export const registerUser = async (data) => {
         let codeCollege = null;
         try {
           const [cRows] = await pool.query(
-            'SELECT id, name, code, domain FROM colleges WHERE LOWER(name) = LOWER(?) OR LOWER(code) = LOWER(?) LIMIT 1',
+            'SELECT id, name, code, domain, contact_email FROM colleges WHERE LOWER(name) = LOWER(?) OR LOWER(code) = LOWER(?) LIMIT 1',
             [codeColName, codeColName]
           );
           if (cRows && cRows.length > 0) codeCollege = cRows[0];
@@ -394,6 +407,18 @@ export const registerUser = async (data) => {
 
         if (existingUser.college_id && codeCollege && existingUser.college_id !== codeCollege.id) {
           throw createAuthError(`This Secure Access Code was generated for "${codeRecord.college_name}". You cannot use it for this account.`, 403);
+        }
+        if (canonicalRole === ROLES.COLLEGE_ADMIN && codeCollege) {
+          enforceCollegeAdminRegisteredEmail(codeCollege, existingUser.email || email);
+        }
+      }
+      if (canonicalRole === ROLES.COLLEGE_ADMIN && existingUser.college_id) {
+        const [uColRows] = await pool.query(
+          'SELECT id, name, contact_email FROM colleges WHERE id = ? LIMIT 1',
+          [existingUser.college_id]
+        );
+        if (uColRows && uColRows.length > 0) {
+          enforceCollegeAdminRegisteredEmail(uColRows[0], existingUser.email || email);
         }
       }
     }
@@ -515,7 +540,7 @@ export const registerUser = async (data) => {
     let codeCollege = null;
     try {
       const [colRows] = await pool.query(
-        'SELECT id, name, code, domain FROM colleges WHERE LOWER(name) = LOWER(?) OR LOWER(code) = LOWER(?) LIMIT 1',
+        'SELECT id, name, code, domain, contact_email FROM colleges WHERE LOWER(name) = LOWER(?) OR LOWER(code) = LOWER(?) LIMIT 1',
         [codeColName, codeColName]
       );
       if (colRows && colRows.length > 0) {
@@ -555,6 +580,17 @@ export const registerUser = async (data) => {
   }
 
   const assignedCollegeId = matchingCollege.id;
+
+  if (canonicalRole === ROLES.COLLEGE_ADMIN) {
+    let adminTargetCollege = matchingCollege;
+    if (adminTargetCollege.contact_email === undefined) {
+      try {
+        const [cRows] = await pool.query('SELECT id, name, contact_email FROM colleges WHERE id = ? LIMIT 1', [assignedCollegeId]);
+        if (cRows && cRows.length > 0) adminTargetCollege = cRows[0];
+      } catch (_) {}
+    }
+    enforceCollegeAdminRegisteredEmail(adminTargetCollege, userEmail);
+  }
 
   // Resolve department ID and Name
   let assignedDeptId = null;
@@ -985,7 +1021,7 @@ export const completeInstitutionSetup = async (data) => {
   if (codeRecord.college_name) {
     const colName = codeRecord.college_name.trim();
     const [colRows] = await pool.query(
-      'SELECT id, name, code, domain FROM colleges WHERE LOWER(name) = LOWER(?) OR LOWER(code) = LOWER(?) LIMIT 1',
+      'SELECT id, name, code, domain, contact_email FROM colleges WHERE LOWER(name) = LOWER(?) OR LOWER(code) = LOWER(?) LIMIT 1',
       [colName, colName]
     );
     if (colRows && colRows.length > 0) matchingCollege = colRows[0];
@@ -1001,6 +1037,7 @@ export const completeInstitutionSetup = async (data) => {
 
   // Domain verification if college has domain
   const userEmail = String(email).trim().toLowerCase();
+  enforceCollegeAdminRegisteredEmail(matchingCollege, userEmail);
   const emailDomain = userEmail.includes('@') ? userEmail.split('@')[1].trim().toLowerCase() : '';
   if (matchingCollege.domain && emailDomain) {
     const expectedDomain = matchingCollege.domain.trim().toLowerCase().replace(/^@/, '');
@@ -1139,12 +1176,16 @@ export const activateWithSecureCode = async ({ email, code, password, confirmPas
   let collegeName = codeRecord.college_name || '';
   if (collegeName) {
     const [cRows] = await pool.query(
-      `SELECT id, name FROM colleges WHERE LOWER(TRIM(name)) = LOWER(TRIM(?)) OR LOWER(TRIM(code)) = LOWER(TRIM(?)) LIMIT 1`,
+      `SELECT id, name, contact_email FROM colleges WHERE LOWER(TRIM(name)) = LOWER(TRIM(?)) OR LOWER(TRIM(code)) = LOWER(TRIM(?)) LIMIT 1`,
       [collegeName, collegeName]
     );
     if (cRows && cRows.length > 0) {
       targetCollegeId = cRows[0].id;
       collegeName = cRows[0].name;
+      const roleLower = String(targetRole || '').toLowerCase();
+      if (roleLower === 'college_admin' || (roleLower.includes('admin') && !roleLower.includes('super'))) {
+        enforceCollegeAdminRegisteredEmail(cRows[0], cleanEmail);
+      }
     }
   }
 

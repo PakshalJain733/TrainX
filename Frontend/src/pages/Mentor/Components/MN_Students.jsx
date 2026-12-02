@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { apiFetch } from '../../../utils/api';
-import { Users, Search, Mail, Video, Plus, Calendar, Clock, ExternalLink, X, CheckCircle, Sparkles, Send } from "lucide-react";
+import { Users, Search, Mail, Video, Plus, Calendar, Clock, ExternalLink, X, CheckCircle, Sparkles, Send, Phone, PhoneCall } from "lucide-react";
 import CustomSelect from '../../../components/ui/CustomSelect';
 import { getLocalTodayISO, parsePortalDate, parseTimeSlot, formatLocalTime, formatLocalDate } from '../../../utils/dateTime';
 
@@ -47,6 +47,7 @@ export default function Students() {
 
   // Meeting State
   const [showMeetModal, setShowMeetModal] = useState(false);
+  const [contactStudent, setContactStudent] = useState(null);
   const [selectedStudentForMeet, setSelectedStudentForMeet] = useState(null);
   const [meetingSuccess, setMeetingSuccess] = useState(null);
   const [activeCallSession, setActiveCallSession] = useState(null);
@@ -402,8 +403,10 @@ export default function Students() {
                           <span>Call to Meet</span>
                         </button>
                         <button
+                          type="button"
                           className="mentor-action-btn"
-                          onClick={() => alert(`Email contact request sent to ${s.name} (${s.email || 'Student Email'})`)}
+                          onClick={() => setContactStudent(s)}
+                          title={`View contact details for ${s.name}`}
                         >
                           <Mail size={13} />
                           <span>Contact</span>
@@ -613,6 +616,156 @@ export default function Students() {
         </div>,
         document.body
       )}
+
+      {/* ─── STUDENT CONTACT DETAILS MODAL ─────────────────────────────────── */}
+      {contactStudent && createPortal((() => {
+        const studentPhone = String(
+          contactStudent.mobile || contactStudent.mobile_number || contactStudent.phone || ''
+        ).trim();
+        const parentPhone = String(
+          contactStudent.parentPhone ||
+          contactStudent.parentMobile ||
+          contactStudent.emergency_contact ||
+          contactStudent.guardianContact ||
+          ''
+        ).trim();
+        const studentEmail = String(contactStudent.email || '').trim();
+        const toTelHref = (raw) => `tel:${String(raw || '').replace(/[^+\d]/g, '')}`;
+        const toMailHref = (email) =>
+          `mailto:${email}?subject=${encodeURIComponent(`Mentorship Follow-up: ${contactStudent.name || 'Student'}`)}`;
+
+        return (
+          <div className="mentor-modal-overlay" onClick={() => setContactStudent(null)}>
+            <div className="mentor-meet-modal mentor-contact-modal modal-flash-in" onClick={(e) => e.stopPropagation()}>
+              <div className="mentor-meet-modal-header">
+                <div className="mentor-meet-modal-title">
+                  <PhoneCall size={20} className="mentor-meet-title-icon" />
+                  <div>
+                    <h3>Contact {contactStudent.name || 'Student'}</h3>
+                    <p>
+                      {contactStudent.rollNo || contactStudent.roll_number || 'N/A'}
+                      {(contactStudent.batch || contactStudent.batch_name) ? ` • ${contactStudent.batch || contactStudent.batch_name}` : ''}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="mentor-meet-modal-close"
+                  onClick={() => setContactStudent(null)}
+                  aria-label="Close contact details"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              <div className="mentor-contact-body">
+                {/* Student Mobile Number */}
+                {studentPhone ? (
+                  <a
+                    href={toTelHref(studentPhone)}
+                    className="mentor-contact-item mentor-contact-item--clickable"
+                    title={`Call ${contactStudent.name || 'student'} at ${studentPhone}`}
+                  >
+                    <div className="mentor-contact-icon mentor-contact-icon--phone">
+                      <Phone size={18} />
+                    </div>
+                    <div className="mentor-contact-meta">
+                      <span className="mentor-contact-label">Student Mobile Number</span>
+                      <span className="mentor-contact-value">{studentPhone}</span>
+                    </div>
+                    <span className="mentor-contact-action-pill mentor-contact-action-pill--call">
+                      <Phone size={13} />
+                      <span>Call</span>
+                    </span>
+                  </a>
+                ) : (
+                  <div className="mentor-contact-item">
+                    <div className="mentor-contact-icon mentor-contact-icon--muted">
+                      <Phone size={18} />
+                    </div>
+                    <div className="mentor-contact-meta">
+                      <span className="mentor-contact-label">Student Mobile Number</span>
+                      <span className="mentor-contact-empty">Not provided</span>
+                    </div>
+                  </div>
+                )}
+
+                {/* Parent's Mobile Number */}
+                {parentPhone ? (
+                  <a
+                    href={toTelHref(parentPhone)}
+                    className="mentor-contact-item mentor-contact-item--clickable"
+                    title={`Call parent / guardian at ${parentPhone}`}
+                  >
+                    <div className="mentor-contact-icon mentor-contact-icon--parent">
+                      <PhoneCall size={18} />
+                    </div>
+                    <div className="mentor-contact-meta">
+                      <span className="mentor-contact-label">Parent / Guardian Number</span>
+                      <span className="mentor-contact-value">{parentPhone}</span>
+                    </div>
+                    <span className="mentor-contact-action-pill mentor-contact-action-pill--call">
+                      <PhoneCall size={13} />
+                      <span>Call Parent</span>
+                    </span>
+                  </a>
+                ) : (
+                  <div className="mentor-contact-item">
+                    <div className="mentor-contact-icon mentor-contact-icon--muted">
+                      <PhoneCall size={18} />
+                    </div>
+                    <div className="mentor-contact-meta">
+                      <span className="mentor-contact-label">Parent / Guardian Number</span>
+                      <span className="mentor-contact-empty">Not provided</span>
+                    </div>
+                  </div>
+                )}
+
+                {/* Student Email ID */}
+                {studentEmail ? (
+                  <a
+                    href={toMailHref(studentEmail)}
+                    className="mentor-contact-item mentor-contact-item--clickable"
+                    title={`Write email to ${studentEmail}`}
+                  >
+                    <div className="mentor-contact-icon mentor-contact-icon--mail">
+                      <Mail size={18} />
+                    </div>
+                    <div className="mentor-contact-meta">
+                      <span className="mentor-contact-label">Email ID</span>
+                      <span className="mentor-contact-value">{studentEmail}</span>
+                    </div>
+                    <span className="mentor-contact-action-pill mentor-contact-action-pill--mail">
+                      <Mail size={13} />
+                      <span>Write Email</span>
+                    </span>
+                  </a>
+                ) : (
+                  <div className="mentor-contact-item">
+                    <div className="mentor-contact-icon mentor-contact-icon--muted">
+                      <Mail size={18} />
+                    </div>
+                    <div className="mentor-contact-meta">
+                      <span className="mentor-contact-label">Email ID</span>
+                      <span className="mentor-contact-empty">Not provided</span>
+                    </div>
+                  </div>
+                )}
+
+                <div className="mentor-meet-footer">
+                  <button
+                    type="button"
+                    className="mentor-btn-secondary"
+                    onClick={() => setContactStudent(null)}
+                  >
+                    Close
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })(), document.body)}
     </div>
   );
 }

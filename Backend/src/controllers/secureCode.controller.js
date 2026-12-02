@@ -83,9 +83,19 @@ export const generateCode = async (req, res, next) => {
         if (colRows && colRows.length > 0) {
           const col = colRows[0];
           collegeFullName = col.name;
-          // Automatically pick up email added when adding the college
-          if (!targetEmail && col.contact_email) {
-            targetEmail = col.contact_email.trim().toLowerCase();
+          const registeredCollegeEmail = (col.contact_email || '').trim().toLowerCase();
+          if (normalizedRole === 'college_admin' && registeredCollegeEmail) {
+            if (targetEmail && targetEmail !== registeredCollegeEmail) {
+              return sendError(
+                res,
+                `College Admin secure code for "${col.name}" can only be issued to the registered college email (${registeredCollegeEmail}).`,
+                400
+              );
+            }
+            targetEmail = registeredCollegeEmail;
+          } else if (!targetEmail && registeredCollegeEmail) {
+            // Automatically pick up email added when adding the college
+            targetEmail = registeredCollegeEmail;
           }
           if (!targetName && col.admin_name) {
             targetName = col.admin_name.trim();

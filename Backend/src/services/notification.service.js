@@ -355,7 +355,13 @@ export const getUserNotifications = async (user = {}) => {
     try {
       const pendingUsers = await query(
         `SELECT id, name, email, role, department, created_at FROM users 
-         WHERE (college_id = ? OR college_id IS NULL) AND is_approved = 0 ORDER BY id DESC`,
+         WHERE (college_id = ? OR college_id IS NULL)
+           AND is_approved = 0
+           AND COALESCE(is_verified, 0) = 1
+           AND (password_hash IS NOT NULL AND password_hash != '')
+           AND LOWER(COALESCE(role, 'student')) NOT IN ('super_admin', 'college_admin', 'admin', 'hod')
+           AND LOWER(COALESCE(role, 'student')) NOT LIKE '%admin%'
+         ORDER BY id DESC`,
         [collegeId]
       );
       if (Array.isArray(pendingUsers)) {

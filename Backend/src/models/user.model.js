@@ -893,6 +893,7 @@ export const getPendingUsersModel = async (collegeId = null) => {
     LEFT JOIN students s ON u.id = s.user_id
     LEFT JOIN departments d ON (u.department_id = d.id OR s.department_id = d.id)
     WHERE (u.is_active = 0 OR u.is_active IS NULL OR u.is_active = false OR u.is_approved = 0)
+      AND COALESCE(u.is_verified, 0) = 1
       AND u.role != 'super_admin'
       AND (u.password_hash IS NOT NULL AND u.password_hash != '')
   `;

@@ -346,6 +346,26 @@ export const requestSecureCode = async (req, res, next) => {
     const cleanName = String(name).trim();
     const targetRole = role || 'Admin';
 
+    const roleLower = String(targetRole).toLowerCase();
+    if (finalCollege && (roleLower.includes('admin') || roleLower.includes('hod')) && !roleLower.includes('super')) {
+      try {
+        const [colRows] = await pool.query(
+          `SELECT id, name, contact_email FROM colleges WHERE LOWER(TRIM(name)) = LOWER(TRIM(?)) OR LOWER(TRIM(code)) = LOWER(TRIM(?)) LIMIT 1`,
+          [finalCollege, finalCollege]
+        );
+        if (colRows && colRows.length > 0 && colRows[0].contact_email) {
+          const registeredEmail = colRows[0].contact_email.trim().toLowerCase();
+          if (registeredEmail && cleanEmail !== registeredEmail) {
+            return sendError(
+              res,
+              `Admin secure code for "${colRows[0].name}" can only be requested using the registered college email (${registeredEmail}).`,
+              403
+            );
+          }
+        }
+      } catch (_) {}
+    }
+
     // 1. Ensure table exists
     await pool.query(`
       CREATE TABLE IF NOT EXISTS secure_code_requests (

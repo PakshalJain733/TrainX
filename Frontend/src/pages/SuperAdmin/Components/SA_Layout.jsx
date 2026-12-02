@@ -49,10 +49,13 @@ export const fetchSuperAdminNotifications = async () => {
       });
     });
 
-    // 2. Pending Admin user registrations alert
-    const rawPending = pendingRes && pendingRes.data && Array.isArray(pendingRes.data)
+    // 2. Pending Admin user registrations alert (only verified/activated accounts)
+    const rawPendingList = pendingRes && pendingRes.data && Array.isArray(pendingRes.data)
       ? pendingRes.data
       : (Array.isArray(pendingRes) ? pendingRes : []);
+    const rawPending = rawPendingList.filter(
+      (u) => u.is_verified === 1 || u.is_verified === true || String(u.is_verified) === '1'
+    );
 
     rawPending.forEach((u) => {
       notifItems.push({

@@ -628,10 +628,10 @@ export const getLeaveRequests = async (req, res, next) => {
          LEFT JOIN batches b ON s.batch_id = b.id
          LEFT JOIN mentor_student_assignments msa ON msa.student_id = l.user_id
          LEFT JOIN users m ON msa.mentor_id = m.id
-         WHERE ${isStudent ? 'l.user_id = ?' : (req.user?.role === 'mentor' ? '(msa.mentor_id = ? OR l.college_id = ?)' : '(l.college_id = ? OR l.college_id IS NULL)')}
+         WHERE ${isStudent ? 'l.user_id = ?' : (req.user?.role === 'mentor' ? '(msa.mentor_id = ? OR s.mentor_id = ? OR u.mentor_id = ?)' : '(l.college_id = ? OR l.college_id IS NULL)')}
          GROUP BY l.id
          ORDER BY l.id DESC`;
-      const params = isStudent ? [callerId] : (req.user?.role === 'mentor' ? [callerId, collegeId] : [collegeId]);
+      const params = isStudent ? [callerId] : (req.user?.role === 'mentor' ? [callerId, callerId, callerId] : [collegeId]);
       leaves = await query(sql, params);
     } catch (e) {
       console.warn('[DB getLeaveRequests fallback]', e.message);
