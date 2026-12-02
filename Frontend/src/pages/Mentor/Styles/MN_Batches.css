@@ -1227,10 +1227,29 @@
   font-family: 'Fira Code', 'Cascadia Code', Consolas, Monaco, monospace;
   font-size: 13px;
   line-height: 1.65;
-  white-space: pre-wrap;
-  word-break: break-all;
+  white-space: pre;
   max-height: 340px;
-  overflow-y: auto;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #64748b #0f172a;
+}
+
+.mentor-code-pre::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.mentor-code-pre::-webkit-scrollbar-track {
+  background: #0f172a;
+}
+
+.mentor-code-pre::-webkit-scrollbar-thumb {
+  background: #475569;
+  border-radius: 4px;
+}
+
+.mentor-code-pre::-webkit-scrollbar-thumb:hover {
+  background: #64748b;
 }
 
 /* Feedback Section in Modal */

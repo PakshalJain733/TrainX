@@ -1446,7 +1446,7 @@ export default function AdminPracticeProblems({ role = "admin" }) {
                 </div>
               </div>
 
-              <div style={{ position: "relative" }}>
+              <div style={{ position: "relative", flexShrink: 0 }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: "#1e293b", color: "#94a3b8", padding: "8px 14px", borderTopLeftRadius: "8px", borderTopRightRadius: "8px", fontSize: "12px", fontWeight: 600 }}>
                   <span>Submitted Code ({viewingSubmission.language})</span>
                   <button
@@ -1460,19 +1460,23 @@ export default function AdminPracticeProblems({ role = "admin" }) {
                     Copy Code
                   </button>
                 </div>
-                <pre style={{
-                  margin: 0,
-                  padding: "16px",
-                  background: "#0f172a",
-                  color: "#f8fafc",
-                  fontFamily: "'Fira Code', 'Cascadia Code', monospace",
-                  fontSize: "13px",
-                  lineHeight: "1.6",
-                  borderBottomLeftRadius: "8px",
-                  borderBottomRightRadius: "8px",
-                  overflowX: "auto",
-                  maxHeight: "380px"
-                }}>
+                <pre
+                  className="submitted-code-viewer-pre"
+                  style={{
+                    margin: 0,
+                    padding: "16px",
+                    background: "#0f172a",
+                    color: "#f8fafc",
+                    fontFamily: "'Fira Code', 'Cascadia Code', monospace",
+                    fontSize: "13px",
+                    lineHeight: "1.6",
+                    borderBottomLeftRadius: "8px",
+                    borderBottomRightRadius: "8px",
+                    overflow: "auto",
+                    whiteSpace: "pre",
+                    maxHeight: "340px"
+                  }}
+                >
                   <code>{viewingSubmission.submittedCode || "// No code available"}</code>
                 </pre>
               </div>
@@ -1870,7 +1874,7 @@ export default function AdminPracticeProblems({ role = "admin" }) {
                       />
                     </div>
                     <div className="form-group-admin">
-                      <label>XP Reward Points</label>
+                      <label>XP Points</label>
                       <input
                         required
                         type="number"

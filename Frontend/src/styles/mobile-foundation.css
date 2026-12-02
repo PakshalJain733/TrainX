@@ -674,8 +674,9 @@ body.mobile-drawer-open .student-main {
     font-size: 13.5px !important;
   }
 
-  /* Keep modal close buttons circular/square instead of stretched ovals */
+  /* Keep modal close buttons unified rounded-square instead of stretched ovals */
   .modal-close-btn,
+  .modal-close-btn-MN,
   .admin-modal-close,
   .admin-qr-close-btn,
   .help-modal-close-btn,
@@ -688,13 +689,24 @@ body.mobile-drawer-open .student-main {
   .mc-modal-close-btn,
   .join-modal-close,
   .sa-modal-close,
+  .cp-modal-close,
+  .full-notif-close-btn,
   .trainer-modal-close-btn,
   .notif-modal-close-btn,
-  .coord-modal-close-btn {
+  .coord-modal-close-btn,
+  .verify-close-btn,
+  .lc-viewer-close-btn,
+  .cg-modal__control-btn--close,
+  .fs-portal-close-btn,
+  .mentor-leave-close-btn,
+  .trainer-code-close-btn,
+  .sg-close-btn,
+  .modal-close {
     width: 34px !important;
     height: 34px !important;
     min-width: 34px !important;
     min-height: 34px !important;
+    border-radius: 10px !important;
     flex-shrink: 0 !important;
     padding: 0 !important;
   }

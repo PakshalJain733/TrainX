@@ -546,7 +546,7 @@ function AssignTrainerModal({ isOpen, onClose, users = [] }) {
 }
 
 /* ── Assign Mentor Modal Component ── */
-function AssignMentorModal({ isOpen, onClose, onSuccess, users = [] }) {
+function AssignMentorModal({ isOpen, onClose, onSuccess, users = [], departments = [] }) {
   const [selectedMentor, setSelectedMentor] = useState("");
   const [studentSearch, setStudentSearch] = useState("");
   const [deptFilter, setDeptFilter] = useState("all");
@@ -558,6 +558,17 @@ function AssignMentorModal({ isOpen, onClose, onSuccess, users = [] }) {
   const [alertMsg, setAlertMsg] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [assignmentsMap, setAssignmentsMap] = useState({});
+
+  const deptOptions = useMemo(() => {
+    const dynamic = (departments || [])
+      .filter((d) => d && (d.name || d.code))
+      .map((d) => {
+        const label = d.name || d.code;
+        const value = (d.name || d.code).toLowerCase();
+        return { value, label, code: d.code ? d.code.toLowerCase() : "" };
+      });
+    return [{ value: "all", label: "All Departments" }, ...dynamic];
+  }, [departments]);
 
   // Reassignment modal state
   const [reassignStudent, setReassignStudent] = useState(null);
@@ -693,8 +704,11 @@ function AssignMentorModal({ isOpen, onClose, onSuccess, users = [] }) {
     let matchesDept = true;
     if (deptFilter !== "all") {
       const filterLower = deptFilter.toLowerCase();
+      const matchedDeptObj = deptOptions.find((d) => d.value === filterLower);
+      const codeLower = matchedDeptObj?.code || "";
       matchesDept =
         deptStr.includes(filterLower) ||
+        (codeLower && (deptStr === codeLower || deptStr.includes(codeLower))) ||
         (filterLower.includes("computer") && (deptStr.includes("cs") || deptStr.includes("cse"))) ||
         (filterLower.includes("information") && (deptStr.includes("it") || deptStr.includes("info"))) ||
         (filterLower.includes("ai") && (deptStr.includes("data") || deptStr.includes("ds") || deptStr.includes("ai"))) ||
@@ -1182,13 +1196,7 @@ function AssignMentorModal({ isOpen, onClose, onSuccess, users = [] }) {
                 <div className="fs-portal-filter-item">
                   <AdminUserSelect
                     value={deptFilter}
-                    options={[
-                      { value: "all", label: "All Departments" },
-                      { value: "computer science", label: "Computer Science" },
-                      { value: "information tech", label: "Information Tech" },
-                      { value: "ai & data science", label: "AI & Data Science" },
-                      { value: "electronics", label: "Electronics & CS" },
-                    ]}
+                    options={deptOptions}
                     onChange={(val) => setDeptFilter(val)}
                     placeholder="All Departments"
                   />
@@ -3037,238 +3045,238 @@ export default function AdminUsers() {
                   <div className="form-row-2">
                     <div className="form-group-admin">
                       <label>Assign Role *</label>
-                    <AdminUserSelect
-                      value={formData.role}
-                      onChange={(val) => {
-                        setFormData({
-                          ...formData,
-                          role: val,
-                          department: val === 'student' ? formData.department : '',
-                        });
-                        setGeneratedCode('');
-                      }}
-                      options={[
-                        { value: "college_admin", label: "Admin" },
-                        { value: "student", label: "Student" },
-                        { value: "trainer", label: "Trainer" },
-                        { value: "mentor", label: "Mentor" },
-                        { value: "coordinator", label: "Coordinator" },
-                      ]}
-                    />
+                      <AdminUserSelect
+                        value={formData.role}
+                        onChange={(val) => {
+                          setFormData({
+                            ...formData,
+                            role: val,
+                            department: val === 'student' ? formData.department : '',
+                          });
+                          setGeneratedCode('');
+                        }}
+                        options={[
+                          { value: "college_admin", label: "Admin" },
+                          { value: "student", label: "Student" },
+                          { value: "trainer", label: "Trainer" },
+                          { value: "mentor", label: "Mentor" },
+                          { value: "coordinator", label: "Coordinator" },
+                        ]}
+                      />
+                    </div>
+                    <div className="form-group-admin">
+                      <label>Full Name *</label>
+                      <input
+                        type="text"
+                        required
+                        className="form-input-admin"
+                        placeholder="e.g. Priya Sharma"
+                        value={formData.name}
+                        onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                      />
+                    </div>
                   </div>
-                  <div className="form-group-admin">
-                    <label>Full Name *</label>
-                    <input
-                      type="text"
-                      required
-                      className="form-input-admin"
-                      placeholder="e.g. Priya Sharma"
-                      value={formData.name}
-                      onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                    />
+
+                  <div className="form-row-2">
+                    <div className="form-group-admin ad-field-full-mobile">
+                      <label>Email *</label>
+                      <input
+                        type="email"
+                        required
+                        className="form-input-admin"
+                        placeholder="user@example.com"
+                        value={formData.email}
+                        onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                      />
+                    </div>
+                    <div className={`form-group-admin ${formData.role !== "student" ? "ad-field-full-mobile" : ""}`}>
+                      <label>Mobile Number</label>
+                      <input
+                        type="tel"
+                        className="form-input-admin"
+                        placeholder="9876543210"
+                        value={formData.mobile_number}
+                        onChange={(e) => setFormData({ ...formData, mobile_number: e.target.value })}
+                      />
+                    </div>
                   </div>
-                </div>
-
-                <div className="form-row-2">
-                  <div className="form-group-admin ad-field-full-mobile">
-                    <label>Email *</label>
-                    <input
-                      type="email"
-                      required
-                      className="form-input-admin"
-                      placeholder="user@example.com"
-                      value={formData.email}
-                      onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                    />
-                  </div>
-                  <div className={`form-group-admin ${formData.role !== "student" ? "ad-field-full-mobile" : ""}`}>
-                    <label>Mobile Number</label>
-                    <input
-                      type="tel"
-                      className="form-input-admin"
-                      placeholder="9876543210"
-                      value={formData.mobile_number}
-                      onChange={(e) => setFormData({ ...formData, mobile_number: e.target.value })}
-                    />
-                  </div>
-                </div>
 
 
 
-                {formData.role !== 'student' && (
-                  <div className="admin-user-token-section">
-                    <div className="admin-user-token-header">
-                      <div className="admin-user-token-label-wrap">
-                        <div className="admin-user-token-icon">
-                          <KeyRound size={17} />
-                        </div>
-                        <div>
-                          <div className="admin-user-token-title">Role Access Token</div>
-                          <div className="admin-user-token-sub">
-                            Required for {formData.role === 'coordinator' ? 'Coordinator' : (formData.role === 'trainer' ? 'Trainer' : (formData.role === 'college_admin' ? 'Admin' : 'Mentor'))} onboarding
+                  {formData.role !== 'student' && (
+                    <div className="admin-user-token-section">
+                      <div className="admin-user-token-header">
+                        <div className="admin-user-token-label-wrap">
+                          <div className="admin-user-token-icon">
+                            <KeyRound size={17} />
+                          </div>
+                          <div>
+                            <div className="admin-user-token-title">Role Access Token</div>
+                            <div className="admin-user-token-sub">
+                              Required for {formData.role === 'coordinator' ? 'Coordinator' : (formData.role === 'trainer' ? 'Trainer' : (formData.role === 'college_admin' ? 'Admin' : 'Mentor'))} onboarding
+                            </div>
                           </div>
                         </div>
+
+                        {!generatedCode ? (
+                          <button
+                            type="button"
+                            className="admin-user-token-gen-btn"
+                            disabled={isGeneratingCode}
+                            onClick={() => handleGenerateSecureCode(formData.role)}
+                          >
+                            <Sparkles size={15} />
+                            <span>{isGeneratingCode ? "Generating..." : "Generate Token"}</span>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            className="admin-user-token-regen-btn"
+                            disabled={isGeneratingCode}
+                            onClick={() => handleGenerateSecureCode(formData.role)}
+                            title="Generate a new token"
+                          >
+                            <RefreshCw size={13} className={isGeneratingCode ? "spin" : ""} />
+                            <span>{isGeneratingCode ? "Regenerating..." : "Regenerate"}</span>
+                          </button>
+                        )}
                       </div>
 
-                      {!generatedCode ? (
-                        <button
-                          type="button"
-                          className="admin-user-token-gen-btn"
-                          disabled={isGeneratingCode}
-                          onClick={() => handleGenerateSecureCode(formData.role)}
-                        >
-                          <Sparkles size={15} />
-                          <span>{isGeneratingCode ? "Generating..." : "Generate Token"}</span>
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          className="admin-user-token-regen-btn"
-                          disabled={isGeneratingCode}
-                          onClick={() => handleGenerateSecureCode(formData.role)}
-                          title="Generate a new token"
-                        >
-                          <RefreshCw size={13} className={isGeneratingCode ? "spin" : ""} />
-                          <span>{isGeneratingCode ? "Regenerating..." : "Regenerate"}</span>
-                        </button>
-                      )}
-                    </div>
-
-                    {generatedCode ? (
-                      <div className="manageusers-token-hero" style={{ marginTop: '12px' }}>
-                        <div>
-                          <div className="manageusers-token-label">
-                            <Sparkles size={13} style={{ color: '#c7d2fe' }} />
-                            <span className="manageusers-token-tag">Newly Issued Token</span>
-                          </div>
-                          <div className="manageusers-token-code">{generatedCode}</div>
-                          {formData.email && (
-                            <div style={{ fontSize: '11px', color: '#a5b4fc', marginTop: '3px' }}>
-                              ✓ Token ready — email with access code will be sent to {formData.email} when you click Create User
+                      {generatedCode ? (
+                        <div className="manageusers-token-hero" style={{ marginTop: '12px' }}>
+                          <div>
+                            <div className="manageusers-token-label">
+                              <Sparkles size={13} style={{ color: '#c7d2fe' }} />
+                              <span className="manageusers-token-tag">Newly Issued Token</span>
                             </div>
-                          )}
-                        </div>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            try {
-                              if (navigator.clipboard && navigator.clipboard.writeText) {
-                                navigator.clipboard.writeText(generatedCode).catch(() => {
+                            <div className="manageusers-token-code">{generatedCode}</div>
+                            {formData.email && (
+                              <div style={{ fontSize: '11px', color: '#a5b4fc', marginTop: '3px' }}>
+                                ✓ Token ready — email with access code will be sent to {formData.email} when you click Create User
+                              </div>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              try {
+                                if (navigator.clipboard && navigator.clipboard.writeText) {
+                                  navigator.clipboard.writeText(generatedCode).catch(() => {
+                                    const textArea = document.createElement("textarea");
+                                    textArea.value = generatedCode;
+                                    document.body.appendChild(textArea);
+                                    textArea.select();
+                                    document.execCommand("copy");
+                                    document.body.removeChild(textArea);
+                                  });
+                                } else {
                                   const textArea = document.createElement("textarea");
                                   textArea.value = generatedCode;
                                   document.body.appendChild(textArea);
                                   textArea.select();
                                   document.execCommand("copy");
                                   document.body.removeChild(textArea);
-                                });
-                              } else {
-                                const textArea = document.createElement("textarea");
-                                textArea.value = generatedCode;
-                                document.body.appendChild(textArea);
-                                textArea.select();
-                                document.execCommand("copy");
-                                document.body.removeChild(textArea);
-                              }
-                            } catch (_) { }
-                            setCopiedCode(true);
-                            setTimeout(() => setCopiedCode(false), 2000);
-                          }}
-                          className={`manageusers-hero-copy-btn ${copiedCode ? 'manageusers-hero-copy-btn--copied' : ''}`}
-                        >
-                          {copiedCode ? <Check size={15} /> : <Copy size={15} />}
-                          <span>{copiedCode ? 'Copied!' : 'Copy Token'}</span>
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="admin-user-token-empty-card">
-                        <span>Click <strong>Generate Token</strong> above to issue a single-use onboarding key.</span>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {formData.role === "student" && (
-                  <>
-                    <div className="form-row-2">
-                      <div className="form-group-admin">
-                        <label>College / Roll ID</label>
-                        <input
-                          type="text"
-                          className="form-input-admin"
-                          placeholder="e.g. VU21CS042"
-                          value={formData.roll_number}
-                          onChange={(e) => setFormData({ ...formData, roll_number: e.target.value })}
-                        />
-                      </div>
-                      <div className="form-group-admin ad-field-full-mobile">
-                        <label>Department *</label>
-                        <AdminUserSelect
-                          value={formData.department}
-                          onChange={(val) => setFormData({ ...formData, department: val })}
-                          options={
-                            loadingDepts
-                              ? [{ value: "", label: "Loading departments...", disabled: true }]
-                              : departmentOptions.length > 0
-                                ? departmentOptions
-                                : [{ value: "", label: "No department added" }]
-                          }
-                          placeholder={
-                            loadingDepts
-                              ? "Loading departments..."
-                              : departmentOptions.length > 0
-                                ? "Select Department"
-                                : "No department added"
-                          }
-                        />
-                        {departmentOptions.length === 0 && !loadingDepts && (
-                          <span style={{ fontSize: "11.5px", color: "#e11d48", marginTop: "4px", display: "block", fontWeight: 500 }}>
-                            No department added by admin.
-                          </span>
-                        )}
-                      </div>
+                                }
+                              } catch (_) { }
+                              setCopiedCode(true);
+                              setTimeout(() => setCopiedCode(false), 2000);
+                            }}
+                            className={`manageusers-hero-copy-btn ${copiedCode ? 'manageusers-hero-copy-btn--copied' : ''}`}
+                          >
+                            {copiedCode ? <Check size={15} /> : <Copy size={15} />}
+                            <span>{copiedCode ? 'Copied!' : 'Copy Token'}</span>
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="admin-user-token-empty-card">
+                          <span>Click <strong>Generate Token</strong> above to issue a single-use onboarding key.</span>
+                        </div>
+                      )}
                     </div>
+                  )}
 
-                    <div className="form-row-2 form-row-2--mobile-pair">
-                      <div className="form-group-admin">
-                        <label>Academic Year</label>
-                        <AdminUserSelect
-                          value={formData.year}
-                          onChange={(val) => {
-                            let autoSem = "1";
-                            if (val === "SE") autoSem = "3";
-                            else if (val === "TE") autoSem = "5";
-                            else if (val === "BE") autoSem = "7";
-                            setFormData((prev) => ({
-                              ...prev,
-                              year: val,
-                              semester: autoSem,
-                            }));
-                          }}
-                          options={[
-                            { value: "FE", label: "FE" },
-                            { value: "SE", label: "SE" },
-                            { value: "TE", label: "TE" },
-                            { value: "BE", label: "BE" }
-                          ]}
-                        />
+                  {formData.role === "student" && (
+                    <>
+                      <div className="form-row-2">
+                        <div className="form-group-admin">
+                          <label>College / Roll ID</label>
+                          <input
+                            type="text"
+                            className="form-input-admin"
+                            placeholder="e.g. VU21CS042"
+                            value={formData.roll_number}
+                            onChange={(e) => setFormData({ ...formData, roll_number: e.target.value })}
+                          />
+                        </div>
+                        <div className="form-group-admin ad-field-full-mobile">
+                          <label>Department *</label>
+                          <AdminUserSelect
+                            value={formData.department}
+                            onChange={(val) => setFormData({ ...formData, department: val })}
+                            options={
+                              loadingDepts
+                                ? [{ value: "", label: "Loading departments...", disabled: true }]
+                                : departmentOptions.length > 0
+                                  ? departmentOptions
+                                  : [{ value: "", label: "No department added" }]
+                            }
+                            placeholder={
+                              loadingDepts
+                                ? "Loading departments..."
+                                : departmentOptions.length > 0
+                                  ? "Select Department"
+                                  : "No department added"
+                            }
+                          />
+                          {departmentOptions.length === 0 && !loadingDepts && (
+                            <span style={{ fontSize: "11.5px", color: "#e11d48", marginTop: "4px", display: "block", fontWeight: 500 }}>
+                              No department added by admin.
+                            </span>
+                          )}
+                        </div>
                       </div>
-                      <div className="form-group-admin">
-                        <label>Division</label>
-                        <AdminUserSelect
-                          value={formData.division}
-                          onChange={(val) => setFormData({ ...formData, division: val })}
-                          options={[
-                            { value: "A", label: "A" },
-                            { value: "B", label: "B" },
-                            { value: "C", label: "C" }
-                          ]}
-                        />
+
+                      <div className="form-row-2 form-row-2--mobile-pair">
+                        <div className="form-group-admin">
+                          <label>Academic Year</label>
+                          <AdminUserSelect
+                            value={formData.year}
+                            onChange={(val) => {
+                              let autoSem = "1";
+                              if (val === "SE") autoSem = "3";
+                              else if (val === "TE") autoSem = "5";
+                              else if (val === "BE") autoSem = "7";
+                              setFormData((prev) => ({
+                                ...prev,
+                                year: val,
+                                semester: autoSem,
+                              }));
+                            }}
+                            options={[
+                              { value: "FE", label: "FE" },
+                              { value: "SE", label: "SE" },
+                              { value: "TE", label: "TE" },
+                              { value: "BE", label: "BE" }
+                            ]}
+                          />
+                        </div>
+                        <div className="form-group-admin">
+                          <label>Division</label>
+                          <AdminUserSelect
+                            value={formData.division}
+                            onChange={(val) => setFormData({ ...formData, division: val })}
+                            options={[
+                              { value: "A", label: "A" },
+                              { value: "B", label: "B" },
+                              { value: "C", label: "C" }
+                            ]}
+                          />
+                        </div>
                       </div>
-                    </div>
-                  </>
-                )}
+                    </>
+                  )}
                 </div>
               </div>
               <div className="modal-footer modal-footer-users">
@@ -3339,127 +3347,127 @@ export default function AdminUsers() {
                     </div>
                     <div className="form-group-admin ad-field-full-mobile">
                       <label>Mobile Number</label>
-                    <input
-                      type="tel"
-                      className="form-input-admin"
-                      value={formData.mobile_number}
-                      onChange={(e) => setFormData({ ...formData, mobile_number: e.target.value })}
-                    />
-                  </div>
-                </div>
-
-                <div className="form-row-2 form-row-2--mobile-pair">
-                  <div className="form-group-admin">
-                    <label>Role</label>
-                    <AdminUserSelect
-                      value={formData.role}
-                      onChange={(val) => setFormData({ ...formData, role: val })}
-                      options={[
-                        { value: "student", label: "Student" },
-                        { value: "trainer", label: "Trainer" },
-                        { value: "mentor", label: "Mentor" },
-                        { value: "coordinator", label: "Coordinator" },
-                        { value: "college_admin", label: "College Admin" }
-                      ]}
-                    />
-                  </div>
-                  <div className="form-group-admin">
-                    <label>Account Status</label>
-                    <AdminUserSelect
-                      value={formData.is_active}
-                      onChange={(val) => setFormData({ ...formData, is_active: parseInt(val) })}
-                      options={[
-                        { value: 1, label: "Active" },
-                        { value: 0, label: "Inactive" }
-                      ]}
-                    />
-                  </div>
-                </div>
-
-
-
-                {(formData.role === "student" || formData.role === "Student") && (
-                  <>
-                    <div className="form-row-2">
-                      <div className="form-group-admin ad-field-full-mobile">
-                        <label>Roll Number / ID</label>
-                        <input
-                          type="text"
-                          className="form-input-admin"
-                          placeholder="e.g. VU3F2425070"
-                          value={formData.roll_number}
-                          onChange={(e) => setFormData({ ...formData, roll_number: e.target.value })}
-                        />
-                      </div>
-                      <div className="form-group-admin ad-field-full-mobile">
-                        <label>Department</label>
-                        <AdminUserSelect
-                          value={formData.department}
-                          onChange={(val) => setFormData({ ...formData, department: val })}
-                          options={
-                            loadingDepts
-                              ? [{ value: "", label: "Loading departments...", disabled: true }]
-                              : departmentOptions.length > 0
-                                ? departmentOptions
-                                : [{ value: "", label: "No department added" }]
-                          }
-                          placeholder={
-                            loadingDepts
-                              ? "Loading departments..."
-                              : departmentOptions.length > 0
-                                ? "Select Department"
-                                : "No department added"
-                          }
-                        />
-                        {departmentOptions.length === 0 && !loadingDepts && (
-                          <span style={{ fontSize: "11.5px", color: "#e11d48", marginTop: "4px", display: "block", fontWeight: 500 }}>
-                            No department added by admin.
-                          </span>
-                        )}
-                      </div>
+                      <input
+                        type="tel"
+                        className="form-input-admin"
+                        value={formData.mobile_number}
+                        onChange={(e) => setFormData({ ...formData, mobile_number: e.target.value })}
+                      />
                     </div>
+                  </div>
 
-                    <div className="form-row-2 form-row-2--mobile-pair">
-                      <div className="form-group-admin">
-                        <label>Academic Year</label>
-                        <AdminUserSelect
-                          value={formData.year}
-                          onChange={(val) => setFormData({ ...formData, year: val })}
-                          options={[
-                            { value: "FE", label: "FE" },
-                            { value: "SE", label: "SE" },
-                            { value: "TE", label: "TE" },
-                            { value: "BE", label: "BE" }
-                          ]}
-                          placeholder="Select year..."
-                        />
-                      </div>
-                      <div className="form-group-admin">
-                        <label>Division (Div)</label>
-                        <input
-                          type="text"
-                          className="form-input-admin"
-                          placeholder="e.g. A, B, C"
-                          value={formData.division}
-                          onChange={(e) => setFormData({ ...formData, division: e.target.value })}
-                        />
-                      </div>
+                  <div className="form-row-2 form-row-2--mobile-pair">
+                    <div className="form-group-admin">
+                      <label>Role</label>
+                      <AdminUserSelect
+                        value={formData.role}
+                        onChange={(val) => setFormData({ ...formData, role: val })}
+                        options={[
+                          { value: "student", label: "Student" },
+                          { value: "trainer", label: "Trainer" },
+                          { value: "mentor", label: "Mentor" },
+                          { value: "coordinator", label: "Coordinator" },
+                          { value: "college_admin", label: "College Admin" }
+                        ]}
+                      />
                     </div>
+                    <div className="form-group-admin">
+                      <label>Account Status</label>
+                      <AdminUserSelect
+                        value={formData.is_active}
+                        onChange={(val) => setFormData({ ...formData, is_active: parseInt(val) })}
+                        options={[
+                          { value: 1, label: "Active" },
+                          { value: 0, label: "Inactive" }
+                        ]}
+                      />
+                    </div>
+                  </div>
 
-                    <div className="form-row-2">
-                      <div className="form-group-admin ad-field-full-mobile">
-                        <label>Semester</label>
-                        <input
-                          type="text"
-                          className="form-input-admin"
-                          placeholder="e.g. Semester 5"
-                          value={formData.semester}
-                          onChange={(e) => setFormData({ ...formData, semester: e.target.value })}
-                        />
+
+
+                  {(formData.role === "student" || formData.role === "Student") && (
+                    <>
+                      <div className="form-row-2">
+                        <div className="form-group-admin ad-field-full-mobile">
+                          <label>Roll Number / ID</label>
+                          <input
+                            type="text"
+                            className="form-input-admin"
+                            placeholder="e.g. VU3F2425070"
+                            value={formData.roll_number}
+                            onChange={(e) => setFormData({ ...formData, roll_number: e.target.value })}
+                          />
+                        </div>
+                        <div className="form-group-admin ad-field-full-mobile">
+                          <label>Department</label>
+                          <AdminUserSelect
+                            value={formData.department}
+                            onChange={(val) => setFormData({ ...formData, department: val })}
+                            options={
+                              loadingDepts
+                                ? [{ value: "", label: "Loading departments...", disabled: true }]
+                                : departmentOptions.length > 0
+                                  ? departmentOptions
+                                  : [{ value: "", label: "No department added" }]
+                            }
+                            placeholder={
+                              loadingDepts
+                                ? "Loading departments..."
+                                : departmentOptions.length > 0
+                                  ? "Select Department"
+                                  : "No department added"
+                            }
+                          />
+                          {departmentOptions.length === 0 && !loadingDepts && (
+                            <span style={{ fontSize: "11.5px", color: "#e11d48", marginTop: "4px", display: "block", fontWeight: 500 }}>
+                              No department added by admin.
+                            </span>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                  </>
-                )}
+
+                      <div className="form-row-2 form-row-2--mobile-pair">
+                        <div className="form-group-admin">
+                          <label>Academic Year</label>
+                          <AdminUserSelect
+                            value={formData.year}
+                            onChange={(val) => setFormData({ ...formData, year: val })}
+                            options={[
+                              { value: "FE", label: "FE" },
+                              { value: "SE", label: "SE" },
+                              { value: "TE", label: "TE" },
+                              { value: "BE", label: "BE" }
+                            ]}
+                            placeholder="Select year..."
+                          />
+                        </div>
+                        <div className="form-group-admin">
+                          <label>Division (Div)</label>
+                          <input
+                            type="text"
+                            className="form-input-admin"
+                            placeholder="e.g. A, B, C"
+                            value={formData.division}
+                            onChange={(e) => setFormData({ ...formData, division: e.target.value })}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="form-row-2">
+                        <div className="form-group-admin ad-field-full-mobile">
+                          <label>Semester</label>
+                          <input
+                            type="text"
+                            className="form-input-admin"
+                            placeholder="e.g. Semester 5"
+                            value={formData.semester}
+                            onChange={(e) => setFormData({ ...formData, semester: e.target.value })}
+                          />
+                        </div>
+                      </div>
+                    </>
+                  )}
                 </div>
               </div>
               <div className="modal-footer modal-footer-users">
@@ -3546,6 +3554,7 @@ export default function AdminUsers() {
             fetchStats();
           }}
           users={users}
+          departments={departments}
         />
       )}
 
@@ -3596,7 +3605,17 @@ export default function AdminUsers() {
 
       {/* Dedicated Generate Code Modal for Admin (Mentor, Coordinator, Trainer) */}
       {isGenerateCodeModalOpen && createPortal(
-        <div className="modal-overlay" onClick={(e) => { if (e.target === e.currentTarget) setIsGenerateCodeModalOpen(false); }}>
+        <div
+          className="modal-overlay"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setIsGenerateCodeModalOpen(false);
+              setGeneratedStaffCode(null);
+              setGenCodeErrorMsg("");
+              setGenCodeSuccessMsg("");
+            }
+          }}
+        >
           <div className="modal-dialog" style={{ maxWidth: '540px' }}>
             <div className="modal-header">
               <div className="modal-header-left">
@@ -3609,7 +3628,10 @@ export default function AdminUsers() {
                 </div>
               </div>
               <button
+                type="button"
                 className="modal-close-btn"
+                title="Close Modal"
+                aria-label="Close Modal"
                 onClick={() => {
                   setIsGenerateCodeModalOpen(false);
                   setGeneratedStaffCode(null);
@@ -3617,7 +3639,7 @@ export default function AdminUsers() {
                   setGenCodeSuccessMsg("");
                 }}
               >
-                <X size={18} />
+                <X size={17} />
               </button>
             </div>
 
@@ -3634,7 +3656,7 @@ export default function AdminUsers() {
                   </div>
                 )}
 
-                <div className="form-group-admin" style={{ marginBottom: '16px' }}>
+                <div className="form-group-admin">
                   <label>Select Target Role *</label>
                   <AdminUserSelect
                     value={genCodeForm.role}
@@ -3647,7 +3669,7 @@ export default function AdminUsers() {
                   />
                 </div>
 
-                <div className="form-row-2" style={{ marginBottom: '16px' }}>
+                <div className="form-row-2">
                   <div className="form-group-admin">
                     <label>Full Name</label>
                     <input
@@ -3674,13 +3696,8 @@ export default function AdminUsers() {
                   </div>
                 </div>
 
-                <div className="form-group-admin" style={{ marginBottom: '16px' }}>
-                  <label>
-                    Recipient Email Address *
-                    <span style={{ fontSize: '11.5px', color: '#4f46e5', fontWeight: 600, marginLeft: '8px' }}>
-                      (Activation email will be delivered here)
-                    </span>
-                  </label>
+                <div className="form-group-admin">
+                  <label>Recipient Email Address *</label>
                   <input
                     type="email"
                     required
@@ -3689,13 +3706,13 @@ export default function AdminUsers() {
                     value={genCodeForm.email}
                     onChange={(e) => setGenCodeForm({ ...genCodeForm, email: e.target.value })}
                   />
-                  <span style={{ fontSize: '11.5px', color: '#64748b', marginTop: '4px', display: 'block' }}>
-                    The user will receive an email containing this secure code and a link to set their password.
+                  <span className="form-hint" style={{ fontSize: '12px', color: '#64748b', marginTop: '2px', display: 'block' }}>
+                    An activation code and password setup link will be emailed to this address.
                   </span>
                 </div>
 
                 {generatedStaffCode && (
-                  <div className="manageusers-token-hero" style={{ marginTop: '16px', background: '#f8fafc', border: '1.5px dashed #6366f1', borderRadius: '12px', padding: '16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <div className="manageusers-token-hero" style={{ background: '#f8fafc', border: '1.5px dashed #6366f1', borderRadius: '12px', padding: '14px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
                     <div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '11.5px', fontWeight: '700', color: '#4338ca', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
                         <Sparkles size={13} />
@@ -3726,9 +3743,14 @@ export default function AdminUsers() {
                 <button
                   type="button"
                   className="btn-modal-cancel"
-                  onClick={() => setIsGenerateCodeModalOpen(false)}
+                  onClick={() => {
+                    setIsGenerateCodeModalOpen(false);
+                    setGeneratedStaffCode(null);
+                    setGenCodeErrorMsg("");
+                    setGenCodeSuccessMsg("");
+                  }}
                 >
-                  Close
+                  Cancel
                 </button>
                 <button
                   type="submit"

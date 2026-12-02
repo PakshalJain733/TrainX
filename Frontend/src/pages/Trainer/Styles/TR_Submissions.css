@@ -440,9 +440,31 @@
   font-family: 'Fira Code', monospace;
   font-size: 13px;
   line-height: 1.5;
-  overflow-x: auto;
-  max-height: 240px;
+  overflow: auto;
+  white-space: pre;
+  max-height: 320px;
   margin: 0;
+  scrollbar-width: thin;
+  scrollbar-color: #64748b #0f172a;
+}
+
+.trainer-code-pre::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.trainer-code-pre::-webkit-scrollbar-track {
+  background: #0f172a;
+  border-radius: 10px;
+}
+
+.trainer-code-pre::-webkit-scrollbar-thumb {
+  background: #475569;
+  border-radius: 4px;
+}
+
+.trainer-code-pre::-webkit-scrollbar-thumb:hover {
+  background: #64748b;
 }
 
 .trainer-feedback-form {

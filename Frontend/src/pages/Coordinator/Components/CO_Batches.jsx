@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useLocation } from "react-router-dom";
-import { Search, Users, UserCheck, Calendar, CheckSquare, Square, Code2 } from "lucide-react";
+import { Search, Users, UserCheck, Calendar, CheckSquare, Square, Code2, X } from "lucide-react";
 import { coordinatorBatches, coordinatorMentors, coordinatorStudents } from "../../../data/coordinatorMockData";
 import { batchAPI } from "../../../services/api";
 import { EVENTS } from "../../../utils/sharedStore";
@@ -274,7 +274,18 @@ export default function CoordinatorBatches() {
       {showCreateModal && (
         <div className="coord-modal-backdrop" onClick={() => setShowCreateModal(false)}>
           <div className="coord-modal" onClick={(e) => e.stopPropagation()}>
-            <h2 className="coord-modal-header-title">Create New Batch</h2>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px", marginBottom: "8px" }}>
+              <h2 className="coord-modal-header-title" style={{ margin: 0 }}>Create New Batch</h2>
+              <button
+                type="button"
+                className="modal-close-btn"
+                onClick={() => setShowCreateModal(false)}
+                title="Close Modal"
+                aria-label="Close Modal"
+              >
+                <X size={18} />
+              </button>
+            </div>
             <form onSubmit={handleCreateBatch} className="coord-modal-form">
               <div className="coord-form-group-block">
                 <label className="coord-form-label">Batch Name</label>

@@ -254,10 +254,13 @@ export default function AdminWeeklyReports() {
                 </h3>
               </div>
               <button
-                style={{ background: "none", border: "none", color: "#ffffff", cursor: "pointer" }}
+                type="button"
+                className="modal-close-btn"
                 onClick={() => setSelectedReport(null)}
+                title="Close Modal"
+                aria-label="Close Modal"
               >
-                <X size={20} />
+                <X size={18} />
               </button>
             </div>
 

@@ -1607,7 +1607,7 @@ export default function MentorPracticeProblems() {
                   </div>
                 </div>
 
-                <div style={{ position: "relative" }}>
+                <div style={{ position: "relative", flexShrink: 0 }}>
                   <div
                     style={{
                       display: "flex",
@@ -1643,6 +1643,7 @@ export default function MentorPracticeProblems() {
                     </button>
                   </div>
                   <pre
+                    className="submitted-code-viewer-pre-MN"
                     style={{
                       margin: 0,
                       padding: "16px",
@@ -1653,8 +1654,9 @@ export default function MentorPracticeProblems() {
                       lineHeight: "1.6",
                       borderBottomLeftRadius: "8px",
                       borderBottomRightRadius: "8px",
-                      overflowX: "auto",
-                      maxHeight: "380px",
+                      overflow: "auto",
+                      whiteSpace: "pre",
+                      maxHeight: "340px",
                     }}
                   >
                     <code>{viewingSubmission.submittedCode || "// No code available"}</code>
@@ -2047,7 +2049,7 @@ export default function MentorPracticeProblems() {
                         />
                       </div>
                       <div className="form-group-MN">
-                        <label>XP Reward Points</label>
+                        <label>XP Points</label>
                         <input
                           required
                           type="number"

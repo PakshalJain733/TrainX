@@ -41,9 +41,11 @@
   background-color: #f8fafc;
 }
 
+.custom-select-trigger:focus-visible,
 .custom-select-wrap--open .custom-select-trigger {
+  outline: none !important;
   border-color: #4f46e5;
-  box-shadow: 0 0 0 4px rgba(79, 70, 229, 0.12);
+  box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.14);
   background-color: #ffffff;
 }
 
@@ -104,7 +106,7 @@
   box-shadow: 0 10px 24px -4px rgba(15, 23, 42, 0.16), 0 4px 10px -2px rgba(15, 23, 42, 0.08);
   z-index: 2147483647 !important;
   padding: 6px;
-  max-height: 128px;
+  max-height: 280px;
   max-width: calc(100vw - 16px);
   overflow-y: auto !important;
   overscroll-behavior: contain;
@@ -163,7 +165,8 @@
   transition: background-color 0.15s ease, color 0.15s ease;
 }
 
-.custom-select-option:hover {
+.custom-select-option:hover,
+.custom-select-option--highlighted {
   background-color: #f1f5f9;
   color: #0f172a;
 }
@@ -174,7 +177,8 @@
   font-weight: 600;
 }
 
-.custom-select-option--selected:hover {
+.custom-select-option--selected:hover,
+.custom-select-option--selected.custom-select-option--highlighted {
   background-color: #dbeafe;
 }
 
