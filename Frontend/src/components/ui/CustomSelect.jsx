@@ -16,8 +16,10 @@ export default function CustomSelect({
   const [isOpen, setIsOpen] = useState(false);
   const [menuStyle, setMenuStyle] = useState({});
   const [openUpState, setOpenUpState] = useState(false);
+  const [highlightedIndex, setHighlightedIndex] = useState(-1);
   const dropdownRef = useRef(null);
   const menuRef = useRef(null);
+  const triggerRef = useRef(null);
 
   // Normalize options array safely
   const safeOptions = Array.isArray(options) ? options : [];
@@ -39,12 +41,17 @@ export default function CustomSelect({
     const viewportHeight = window.innerHeight;
     const viewportWidth = window.innerWidth;
 
-    // Show exactly 3 items at once, then smooth scroll
+    // Detect enclosing form or modal container (for first vs last entity detection)
+    const container = dropdownRef.current.closest(
+      ".modal-body, .modal-dialog, .modal-content, .admin-modal-box, .admin-qr-modal-box, .mentor-leave-modal-box, .ui-modal-box, .sa-modal-box, .ad-modal-box, dialog, [role='dialog'], form"
+    );
+
+    // Show up to 7 items on page-level dropdowns (5 inside modals), capped by available space
     const isMobile = viewportWidth <= 640;
     const itemHeight = isMobile ? 42 : 38;
     const verticalPadding = 12; // 6px top + 6px bottom
-    const maxVisibleItems = 3;
-    const maxDropdownHeight = maxVisibleItems * itemHeight + verticalPadding; // 126px desktop, 138px mobile
+    const maxVisibleItems = container ? 5 : 7;
+    const maxDropdownHeight = maxVisibleItems * itemHeight + verticalPadding;
 
     const itemCount = normalizedOptions.length;
     const naturalHeight = Math.max(48, itemCount * itemHeight + verticalPadding);
@@ -53,11 +60,6 @@ export default function CustomSelect({
     // Viewport-relative measurements
     const spaceBelowViewport = viewportHeight - rect.bottom;
     const spaceAboveViewport = rect.top;
-
-    // Detect enclosing form or modal container (for first vs last entity detection)
-    const container = dropdownRef.current.closest(
-      ".modal-body, .modal-dialog, .modal-content, .admin-modal-box, .admin-qr-modal-box, .mentor-leave-modal-box, .ui-modal-box, .sa-modal-box, .ad-modal-box, dialog, [role='dialog'], form"
-    );
 
     let spaceBelow = spaceBelowViewport;
     let spaceAbove = spaceAboveViewport;
@@ -95,17 +97,27 @@ export default function CustomSelect({
     
     const maxAllowedWidth = Math.max(120, viewportWidth - 16);
     const targetWidth = Math.min(rect.width > 0 ? rect.width : 160, maxAllowedWidth);
+    const maxMenuWidth = Math.min(340, maxAllowedWidth);
+    const alignRight = !container && rect.right > viewportWidth * 0.65;
     const computedLeft = Math.max(8, Math.min(rect.left, viewportWidth - targetWidth - 8));
 
     const computedStyle = {
       position: "fixed",
-      left: `${computedLeft}px`,
-      width: `${targetWidth}px`,
+      width: container ? `${targetWidth}px` : "max-content",
       minWidth: `${targetWidth}px`,
+      maxWidth: `${container ? targetWidth : maxMenuWidth}px`,
       maxHeight: `${maxHeight}px`,
       overflowY: "auto",
       zIndex: 2147483647,
     };
+
+    if (alignRight) {
+      computedStyle.right = `${Math.max(8, viewportWidth - rect.right)}px`;
+      computedStyle.left = "auto";
+    } else {
+      computedStyle.left = `${computedLeft}px`;
+      computedStyle.right = "auto";
+    }
 
     if (openUp) {
       computedStyle.bottom = `${viewportHeight - rect.top + 6}px`;
@@ -127,14 +139,31 @@ export default function CustomSelect({
   useLayoutEffect(() => {
     if (isOpen) {
       updatePosition();
+      const selectedIdx = normalizedOptions.findIndex((opt) =>
+        selectedOption
+          ? opt.value === selectedOption.value
+          : value !== undefined && value !== null && String(opt.value).toLowerCase() === String(value).toLowerCase()
+      );
+      setHighlightedIndex(selectedIdx >= 0 ? selectedIdx : normalizedOptions.length > 0 ? 0 : -1);
       if (menuRef.current) {
         const selectedEl = menuRef.current.querySelector(".custom-select-option--selected");
         if (selectedEl) {
           selectedEl.scrollIntoView({ block: "nearest" });
         }
       }
+    } else {
+      setHighlightedIndex(-1);
     }
   }, [isOpen, value, options]);
+
+  useEffect(() => {
+    if (!isOpen || highlightedIndex < 0 || !menuRef.current) return;
+    const optionEls = menuRef.current.querySelectorAll('[role="option"]');
+    const targetEl = optionEls[highlightedIndex];
+    if (targetEl) {
+      targetEl.scrollIntoView({ block: "nearest" });
+    }
+  }, [isOpen, highlightedIndex]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -154,12 +183,14 @@ export default function CustomSelect({
 
     document.addEventListener("mousedown", handleClickOutside);
     document.addEventListener("touchstart", handleClickOutside, { passive: true });
+    document.addEventListener("focusin", handleClickOutside);
     window.addEventListener("scroll", handleScrollOrResize, true);
     window.addEventListener("resize", handleScrollOrResize);
 
     return () => {
       document.removeEventListener("mousedown", handleClickOutside);
       document.removeEventListener("touchstart", handleClickOutside);
+      document.removeEventListener("focusin", handleClickOutside);
       window.removeEventListener("scroll", handleScrollOrResize, true);
       window.removeEventListener("resize", handleScrollOrResize);
     };
@@ -193,6 +224,7 @@ export default function CustomSelect({
       } ${className}`}
     >
       <button
+        ref={triggerRef}
         type="button"
         disabled={disabled}
         onClick={handleToggle}
@@ -201,10 +233,38 @@ export default function CustomSelect({
         aria-label={selectedOption ? selectedOption.label : placeholder}
         onKeyDown={(e) => {
           if (e.key === "Escape") {
-            setIsOpen(false);
-          } else if ((e.key === "ArrowDown" || e.key === "Enter" || e.key === " ") && !isOpen) {
+            if (isOpen) {
+              e.preventDefault();
+              setIsOpen(false);
+            }
+          } else if (e.key === "ArrowDown") {
             e.preventDefault();
-            handleToggle();
+            if (!isOpen) {
+              handleToggle();
+            } else if (normalizedOptions.length > 0) {
+              setHighlightedIndex((prev) => (prev + 1) % normalizedOptions.length);
+            }
+          } else if (e.key === "ArrowUp") {
+            e.preventDefault();
+            if (!isOpen) {
+              handleToggle();
+            } else if (normalizedOptions.length > 0) {
+              setHighlightedIndex((prev) => (prev <= 0 ? normalizedOptions.length - 1 : prev - 1));
+            }
+          } else if (e.key === "Home" && isOpen && normalizedOptions.length > 0) {
+            e.preventDefault();
+            setHighlightedIndex(0);
+          } else if (e.key === "End" && isOpen && normalizedOptions.length > 0) {
+            e.preventDefault();
+            setHighlightedIndex(normalizedOptions.length - 1);
+          } else if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            if (!isOpen) {
+              handleToggle();
+            } else if (highlightedIndex >= 0 && highlightedIndex < normalizedOptions.length) {
+              handleSelect(normalizedOptions[highlightedIndex].value);
+              triggerRef.current?.focus();
+            }
           }
         }}
         className="custom-select-trigger"
@@ -237,27 +297,31 @@ export default function CustomSelect({
             {normalizedOptions.length === 0 ? (
               <div className="custom-select-empty" role="status">No options available</div>
             ) : (
-              normalizedOptions.map((opt) => {
+              normalizedOptions.map((opt, idx) => {
                 const isSelected = selectedOption ? opt.value === selectedOption.value : (value !== undefined && value !== null && String(opt.value).toLowerCase() === String(value).toLowerCase());
+                const isHighlighted = idx === highlightedIndex;
                 const OptIcon = opt.icon;
                 return (
                   <div
                     key={opt.value}
                     role="option"
-                    tabIndex={0}
+                    tabIndex={-1}
                     aria-selected={isSelected}
+                    onMouseEnter={() => setHighlightedIndex(idx)}
                     onClick={() => handleSelect(opt.value)}
                     onKeyDown={(e) => {
                       if (e.key === "Enter" || e.key === " ") {
                         e.preventDefault();
                         handleSelect(opt.value);
+                        triggerRef.current?.focus();
                       } else if (e.key === "Escape") {
                         setIsOpen(false);
+                        triggerRef.current?.focus();
                       }
                     }}
                     className={`custom-select-option ${
                       isSelected ? "custom-select-option--selected" : ""
-                    }`}
+                    } ${isHighlighted ? "custom-select-option--highlighted" : ""}`}
                   >
                     <div className="custom-select-option-left">
                       {OptIcon && <OptIcon size={15} className="custom-select-opt-icon" />}

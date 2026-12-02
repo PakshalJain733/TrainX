@@ -15,6 +15,7 @@ const generateJoinCode = (length = 8) => {
 };
 
 import CustomSelect from '../../../components/ui/CustomSelect';
+import BatchSchedulePicker from '../../../components/ui/BatchSchedulePicker';
 
 /* ── Inline dropdown for Batches ── */
 function BatchSelect(props) {
@@ -468,7 +469,7 @@ export default function Batches() {
       {/* Create Batch Modal */}
       {isModalOpen && createPortal(
         <div className="modal-overlay" onClick={(e) => { if (e.target === e.currentTarget) setIsModalOpen(false); }}>
-          <div className="modal-dialog" style={{ maxWidth: "560px" }}>
+          <div className="modal-dialog" style={{ width: "95%", maxWidth: "880px" }}>
             <div className="modal-header">
               <div className="modal-header-left">
                 <div className="modal-header-icon-wrap modal-header-icon--indigo">
@@ -486,110 +487,114 @@ export default function Batches() {
 
             <form onSubmit={handleCreateBatch}>
               <div className="modal-body">
-                {/* College Selection */}
-                <div className="form-group-admin">
-                  <label>College Institution *</label>
-                  <BatchSelect
-                    value={modalCollegeId}
-                    options={colleges.map((c) => ({
-                      value: c.id,
-                      label: `${c.name} (${c.code})`
-                    }))}
-                    onChange={(val) => {
-                      setModalCollegeId(val);
-                      setModalDeptId('');
-                    }}
-                    placeholder="Select College"
-                  />
-                </div>
+                <div className="bsp-split-grid">
+                  {/* Left Column: Institution & Batch Details */}
+                  <div className="bsp-split-col">
+                    {/* College Selection */}
+                    <div className="form-group-admin">
+                      <label>College Institution *</label>
+                      <BatchSelect
+                        value={modalCollegeId}
+                        options={colleges.map((c) => ({
+                          value: c.id,
+                          label: `${c.name} (${c.code})`
+                        }))}
+                        onChange={(val) => {
+                          setModalCollegeId(val);
+                          setModalDeptId('');
+                        }}
+                        placeholder="Select College"
+                      />
+                    </div>
 
-                {/* Department Selection */}
-                <div className="form-group-admin">
-                  <label>Select Academic Department *</label>
-                  <BatchSelect
-                    value={modalDeptId}
-                    disabled={!modalCollegeId && availableModalDepartments.length === 0}
-                    options={availableModalDepartments.map((d) => ({
-                      value: d.id,
-                      label: `${d.name} (${d.code})`
-                    }))}
-                    onChange={(val) => setModalDeptId(val)}
-                    placeholder="Select Department"
-                  />
-                </div>
+                    {/* Department Selection */}
+                    <div className="form-group-admin">
+                      <label>Select Academic Department *</label>
+                      <BatchSelect
+                        value={modalDeptId}
+                        disabled={!modalCollegeId && availableModalDepartments.length === 0}
+                        options={availableModalDepartments.map((d) => ({
+                          value: d.id,
+                          label: `${d.name} (${d.code})`
+                        }))}
+                        onChange={(val) => setModalDeptId(val)}
+                        placeholder="Select Department"
+                      />
+                    </div>
 
-                <div className="form-row-2 mobile-pair-2">
-                  <div className="form-group-admin">
-                    <label>Batch Name *</label>
-                    <input
-                      type="text"
-                      required
-                      className="form-input-admin"
-                      placeholder="e.g. Full Stack 2026 Batch A"
-                      value={batchForm.name}
-                      onChange={(e) => setBatchForm({ ...batchForm, name: e.target.value })}
-                    />
-                  </div>
-                  <div className="form-group-admin">
-                    <label>Batch Code *</label>
-                    <div style={{ display: 'flex', gap: '8px', alignItems: 'center', width: '100%' }}>
+                    <div className="form-row-2 mobile-pair-2">
+                      <div className="form-group-admin">
+                        <label>Batch Name *</label>
+                        <input
+                          type="text"
+                          required
+                          className="form-input-admin"
+                          placeholder="e.g. Full Stack 2026 Batch A"
+                          value={batchForm.name}
+                          onChange={(e) => setBatchForm({ ...batchForm, name: e.target.value })}
+                        />
+                      </div>
+                      <div className="form-group-admin">
+                        <label>Batch Code *</label>
+                        <div style={{ display: 'flex', gap: '8px', alignItems: 'center', width: '100%' }}>
+                          <input
+                            type="text"
+                            required
+                            className="form-input-admin"
+                            style={{ flex: 1, minWidth: 0 }}
+                            placeholder="e.g. FS-2026-A"
+                            value={batchForm.code}
+                            onChange={(e) => setBatchForm({ ...batchForm, code: e.target.value.toUpperCase() })}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const generated = generateJoinCode(batchForm.name);
+                              setBatchForm({ ...batchForm, code: generated });
+                            }}
+                            title="Auto-generate or regenerate batch code"
+                            style={{
+                              display: 'none',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              width: '42px',
+                              height: '42px',
+                              flexShrink: 0,
+                              borderRadius: '8px',
+                              border: '1px solid #cbd5e1',
+                              backgroundColor: '#f8fafc',
+                              color: '#4f46e5',
+                              cursor: 'pointer',
+                              transition: 'all 0.2s',
+                            }}
+                          >
+                            <RefreshCw size={18} />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="form-group-admin">
+                      <label>Assigned Lead Trainer</label>
                       <input
                         type="text"
-                        required
                         className="form-input-admin"
-                        style={{ flex: 1, minWidth: 0 }}
-                        placeholder="e.g. FS-2026-A"
-                        value={batchForm.code}
-                        onChange={(e) => setBatchForm({ ...batchForm, code: e.target.value.toUpperCase() })}
+                        placeholder="e.g. Prof. Vikram Joshi"
+                        value={batchForm.trainer}
+                        onChange={(e) => setBatchForm({ ...batchForm, trainer: e.target.value })}
                       />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const generated = generateJoinCode(batchForm.name);
-                          setBatchForm({ ...batchForm, code: generated });
-                        }}
-                        title="Auto-generate or regenerate batch code"
-                        style={{
-                          display: 'none',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          width: '42px',
-                          height: '42px',
-                          flexShrink: 0,
-                          borderRadius: '8px',
-                          border: '1px solid #cbd5e1',
-                          backgroundColor: '#f8fafc',
-                          color: '#4f46e5',
-                          cursor: 'pointer',
-                          transition: 'all 0.2s',
-                        }}
-                      >
-                        <RefreshCw size={18} />
-                      </button>
                     </div>
                   </div>
-                </div>
 
-                <div className="form-row-2 mobile-pair-2">
-                  <div className="form-group-admin">
-                    <label>Assigned Lead Trainer</label>
-                    <input
-                      type="text"
-                      className="form-input-admin"
-                      placeholder="e.g. Prof. Vikram Joshi"
-                      value={batchForm.trainer}
-                      onChange={(e) => setBatchForm({ ...batchForm, trainer: e.target.value })}
-                    />
-                  </div>
-                  <div className="form-group-admin">
-                    <label>Weekly Schedule</label>
-                    <input
-                      type="text"
-                      className="form-input-admin"
-                      placeholder="e.g. Mon, Wed, Fri (10 AM)"
-                      value={batchForm.schedule}
-                      onChange={(e) => setBatchForm({ ...batchForm, schedule: e.target.value })}
-                    />
+                  {/* Right Column: Calendar & Repeat Schedule */}
+                  <div className="bsp-split-col">
+                    <div className="form-group-admin">
+                      <label>Schedule (Select Days &amp; Repeat)</label>
+                      <BatchSchedulePicker
+                        value={batchForm.schedule}
+                        onChange={(val) => setBatchForm({ ...batchForm, schedule: val })}
+                      />
+                    </div>
                   </div>
                 </div>
               </div>

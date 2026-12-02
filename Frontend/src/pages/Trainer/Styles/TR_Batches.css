@@ -1153,8 +1153,29 @@
   font-family: Consolas, Monaco, monospace;
   font-size: 13px;
   line-height: 1.6;
-  white-space: pre-wrap;
-  word-break: break-word;
+  white-space: pre;
+  overflow: auto;
+  max-height: 340px;
+  scrollbar-width: thin;
+  scrollbar-color: #64748b #0f172a;
+}
+
+.trainer-code-pre::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.trainer-code-pre::-webkit-scrollbar-track {
+  background: #0f172a;
+}
+
+.trainer-code-pre::-webkit-scrollbar-thumb {
+  background: #475569;
+  border-radius: 4px;
+}
+
+.trainer-code-pre::-webkit-scrollbar-thumb:hover {
+  background: #64748b;
 }
 
 .trainer-code-feedback-bar {

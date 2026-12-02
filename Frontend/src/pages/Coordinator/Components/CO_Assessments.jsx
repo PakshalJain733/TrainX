@@ -1,7 +1,7 @@
 import CustomSelect from "../../../components/ui/CustomSelect";
 import { useState, useEffect } from "react";
 import { useLocation } from "react-router-dom";
-import { Plus, FileCheck2, Award, Clock, Search, CheckCircle, AlertTriangle, Download, Users, BarChart2, Zap, BookOpen, Filter, CheckCircle2, XCircle, HelpCircle, Send, LineChart, Briefcase } from "lucide-react";
+import { Plus, FileCheck2, Award, Clock, Search, CheckCircle, AlertTriangle, Download, Users, BarChart2, Zap, BookOpen, Filter, CheckCircle2, XCircle, HelpCircle, Send, LineChart, Briefcase, X } from "lucide-react";
 import {
   coordinatorAssessments,
   coordinatorBatches,
@@ -462,10 +462,13 @@ export default function CoordinatorAssessments() {
                 </div>
               </div>
               <button
-                className="modal-close-btn-ghost"
+                type="button"
+                className="modal-close-btn"
                 onClick={() => setSelectedQuiz(null)}
+                title="Close Modal"
+                aria-label="Close Modal"
               >
-                ✕
+                <X size={17} />
               </button>
             </div>
 
@@ -598,7 +601,18 @@ export default function CoordinatorAssessments() {
       {showCreateModal && (
         <div className="coord-modal-backdrop" onClick={() => setShowCreateModal(false)}>
           <div className="coord-modal" onClick={(e) => e.stopPropagation()}>
-            <h2 className="coord-assess-modal-title">Publish New Quiz / Test</h2>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px", marginBottom: "8px" }}>
+              <h2 className="coord-assess-modal-title" style={{ margin: 0 }}>Publish New Quiz / Test</h2>
+              <button
+                type="button"
+                className="modal-close-btn"
+                onClick={() => setShowCreateModal(false)}
+                title="Close Modal"
+                aria-label="Close Modal"
+              >
+                <X size={18} />
+              </button>
+            </div>
             <form onSubmit={handleCreate} className="assessment-create-form">
               <div>
                 <label className="assessment-form-label">Quiz Title</label>

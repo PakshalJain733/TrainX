@@ -2558,7 +2558,7 @@ text-transform: none !important;
   border-top: 1px solid #e2e8f0 !important;
   display: flex !important;
   align-items: center !important;
-  justify-content: space-between !important;
+  justify-content: flex-end !important;
   gap: 12px !important;
 }
 

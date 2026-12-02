@@ -1184,8 +1184,10 @@ export default function AdminTrainings() {
                 type="button"
                 className="trainings-modal-close"
                 onClick={() => setIsProgramModalOpen(false)}
+                title="Close Modal"
+                aria-label="Close Modal"
               >
-                ✕
+                <X size={17} />
               </button>
             </div>
 
@@ -1377,8 +1379,10 @@ export default function AdminTrainings() {
                 type="button"
                 className="trainings-modal-close"
                 onClick={() => setIsAmountModalOpen(false)}
+                title="Close Modal"
+                aria-label="Close Modal"
               >
-                ✕
+                <X size={17} />
               </button>
             </div>
 
@@ -1441,8 +1445,10 @@ export default function AdminTrainings() {
                 type="button"
                 className="trainings-modal-close"
                 onClick={() => setIsTransferModalOpen(false)}
+                title="Close Modal"
+                aria-label="Close Modal"
               >
-                ✕
+                <X size={17} />
               </button>
             </div>
 

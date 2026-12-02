@@ -478,7 +478,17 @@ export default function Help() {
       {/* MODAL: TICKET CREATION SUCCESS POPUP */}
       {successPopup && createPortal(
         <div className="help-modal-overlay" onClick={() => setSuccessPopup(null)}>
-          <div className="help-modal-card" style={{ maxWidth: '440px', textAlign: 'center', padding: '28px 24px' }} onClick={(e) => e.stopPropagation()}>
+          <div className="help-modal-card" style={{ position: 'relative', maxWidth: '440px', textAlign: 'center', padding: '28px 24px' }} onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              className="modal-close-btn"
+              style={{ position: 'absolute', top: '14px', right: '14px' }}
+              onClick={() => setSuccessPopup(null)}
+              title="Close Modal"
+              aria-label="Close Modal"
+            >
+              <X size={18} />
+            </button>
             <div style={{
               width: '60px',
               height: '60px',

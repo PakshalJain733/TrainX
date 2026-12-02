@@ -9,6 +9,7 @@ import { Badge } from "../../../components/ui/Badge";
 import { SectionHeader } from "../../../components/ui/SectionHeader";
 import { EVENTS } from "../../../utils/sharedStore";
 import { getLocalTodayISO, formatLocalDateTime } from "../../../utils/dateTime";
+import BatchSchedulePicker from "../../../components/ui/BatchSchedulePicker";
 import "../Styles/AD_Batches.css";
 
 /* ── Inline dropdown for Admin Batches (CSS: AdminBatches.css .admin-batch-select-*) ── */
@@ -2163,10 +2164,11 @@ export default function AdminBatches() {
                         fontFamily: "'JetBrains Mono', 'Fira Code', Consolas, Monaco, monospace",
                         fontSize: "13.5px",
                         lineHeight: "1.65",
-                        whiteSpace: "pre-wrap",
-                        wordBreak: "break-all",
-                        maxHeight: isCodeFullScreen ? "calc(100vh - 280px)" : "420px",
-                        overflowY: "auto"
+                        whiteSpace: "pre",
+                        maxHeight: isCodeFullScreen ? "calc(100vh - 280px)" : "360px",
+                        overflow: "auto",
+                        scrollbarWidth: "thin",
+                        scrollbarColor: "#64748b #0f172a"
                       }}>
                         <code>{rawCode || "// No code submitted by student"}</code>
                       </pre>
@@ -2220,9 +2222,11 @@ export default function AdminBatches() {
                           fontSize: "12px",
                           lineHeight: "1.5",
                           whiteSpace: "pre-wrap",
-                          wordBreak: "break-all",
-                          maxHeight: "140px",
-                          overflowY: "auto"
+                          wordBreak: "break-word",
+                          maxHeight: "160px",
+                          overflow: "auto",
+                          scrollbarWidth: "thin",
+                          scrollbarColor: "#64748b #0f172a"
                         }}>
                           {viewingCodeSubmission.feedback}
                         </pre>
@@ -2430,65 +2434,62 @@ export default function AdminBatches() {
 
             <form onSubmit={handleCreate}>
               <div className="modal-body">
-                <div className="form-group-admin">
-                  <label>Batch Name *</label>
-                  <input
-                    className="form-input-admin"
-                    value={name}
-                    onChange={(e) => {
-                      setName(e.target.value);
-                      if (!joinCode) {
-                        setJoinCode(generateJoinCode());
-                      }
-                    }}
-                    placeholder="e.g. Node.js Backend - Batch A"
-                    required
-                    autoFocus
-                  />
-                </div>
+                <BatchSchedulePicker
+                  value={schedule}
+                  onChange={setSchedule}
+                  required
+                  leftFields={
+                    <>
+                      <div className="form-group-admin">
+                        <label>Batch Name *</label>
+                        <input
+                          className="form-input-admin"
+                          value={name}
+                          onChange={(e) => {
+                            setName(e.target.value);
+                            if (!joinCode) {
+                              setJoinCode(generateJoinCode());
+                            }
+                          }}
+                          placeholder="e.g. Node.js Backend - Batch A"
+                          required
+                          autoFocus
+                        />
+                      </div>
 
-                <div className="form-row-2 mobile-pair-2">
-                  <div className="form-group-admin">
-                    <label>Weekly Schedule *</label>
-                    <input
-                      className="form-input-admin"
-                      value={schedule}
-                      onChange={(e) => setSchedule(e.target.value)}
-                      placeholder="e.g. Mon, Wed - 11:00 AM"
-                      required
-                    />
-                  </div>
-                  <div className="form-group-admin">
-                    <label>Assigned Trainer *</label>
-                    <AdminBatchSelect
-                      value={mentor}
-                      options={trainers.map((t) => ({
-                        value: t.name,
-                        label: t.name,
-                      }))}
-                      onChange={(val) => setMentor(val)}
-                      placeholder="Select Trainer..."
-                      emptyMessage="No trainer found"
-                      icon={Users}
-                    />
-                  </div>
-                </div>
+                      <div className="form-group-admin">
+                        <label>Assigned Trainer *</label>
+                        <AdminBatchSelect
+                          value={mentor}
+                          options={trainers.map((t) => ({
+                            value: t.name,
+                            label: t.name,
+                          }))}
+                          onChange={(val) => setMentor(val)}
+                          placeholder="Select Trainer..."
+                          emptyMessage="No trainer found"
+                          icon={Users}
+                        />
+                      </div>
 
-                <div className="form-group-admin">
-                  <label>Join Batch Code</label>
-                  <div className="batch-code-input-wrap">
-                    <input
-                      className="form-input-admin"
-                      value={joinCode}
-                      onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
-                      placeholder="e.g. 8K2P9X4M"
-                    />
-                    <button type="button" className="batch-code-gen-btn" onClick={handleGenerateFormCode} title="Auto-generate join code">
-                      <Sparkles size={14} /> Generate Code
-                    </button>
-                  </div>
-                  <span className="form-hint">Students can use this code to self-enroll into this batch.</span>
-                </div>
+                      <div className="form-group-admin">
+                        <label>Join Batch Code</label>
+                        <div className="batch-code-input-wrap">
+                          <input
+                            className="form-input-admin"
+                            value={joinCode}
+                            onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
+                            placeholder="e.g. 8K2P9X4M"
+                          />
+                          <button type="button" className="batch-code-gen-btn" onClick={handleGenerateFormCode} title="Auto-generate join code">
+                            <Sparkles size={14} /> Generate Code
+                          </button>
+                        </div>
+                        <span className="form-hint">Students can use this code to self-enroll into this batch.</span>
+                      </div>
+                    </>
+                  }
+                />
               </div>
 
               <div className="modal-footer">

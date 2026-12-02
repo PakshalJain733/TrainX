@@ -461,12 +461,12 @@ export default function AdminLearningContent() {
                   <BookOpen size={20} />
                 </div>
                 <div>
-                  <h2 className="sa-modal-title" style={{ fontSize: '18px', fontWeight: 600, color: '#0f172a', margin: '0 0 4px 0' }}>Upload Learning Content</h2>
+                  <h2 className="sa-modal-title" style={{ fontSize: '18px', fontWeight: 800, color: '#0f172a', margin: '0 0 4px 0' }}>Upload Learning Content</h2>
                   <p className="sa-modal-subtitle" style={{ fontSize: '13px', color: '#64748b', margin: 0, lineHeight: 1.4 }}>Publish videos, documents, web links, or study notes for student batches.</p>
                 </div>
               </div>
-              <button type="button" className="sa-modal-close" onClick={() => setShowForm(false)} title="Close Modal" style={{ background: 'none', border: 'none', color: '#64748b', cursor: 'pointer', padding: '4px', display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '6px' }}>
-                <X size={20} />
+              <button type="button" className="modal-close-btn" onClick={() => setShowForm(false)} title="Close Modal" aria-label="Close Modal">
+                <X size={17} />
               </button>
             </div>
 
@@ -576,7 +576,7 @@ export default function AdminLearningContent() {
                 </div>
               </div>
 
-              <div className="sa-modal-footer" style={{ padding: '16px 24px', borderTop: '1px solid #f1f5f9', display: 'flex', justifyContent: 'flex-start', gap: '12px', background: '#ffffff' }}>
+              <div className="sa-modal-footer" style={{ padding: '16px 24px', borderTop: '1px solid #f1f5f9', display: 'flex', justifyContent: 'flex-end', gap: '12px', background: '#ffffff' }}>
                 <button type="button" className="sa-modal-btn-cancel" onClick={() => setShowForm(false)} style={{ padding: '10px 20px', borderRadius: '8px', border: '1px solid #e2e8f0', background: '#ffffff', color: '#0f172a', fontSize: '14px', fontWeight: 600, cursor: 'pointer', transition: 'all 0.15s ease' }}>
                   Cancel
                 </button>
