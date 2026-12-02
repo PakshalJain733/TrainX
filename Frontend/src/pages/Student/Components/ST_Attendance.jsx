@@ -589,13 +589,13 @@ export default function Attendance() {
 
         <div className="my-attendance-metrics-grid">
           {/* Overall Percentage */}
-          <div className="metric-box metric-box--primary">
+          <div className="metric-box">
             <span className="metric-lbl">Overall Attendance</span>
             <div className="metric-val-row">
-              <span className={`metric-num ${isLowAttendance ? "text-red" : "text-indigo"}`}>
+              <span className="metric-num">
                 {displayPercentage}%
               </span>
-              <Badge className={isLowAttendance ? "badge-warning-low" : "badge-status-good"}>
+              <Badge className="badge-status-neutral">
                 Status: {displayStatus}
               </Badge>
             </div>
@@ -604,7 +604,7 @@ export default function Attendance() {
                 className="metric-progress-fill"
                 style={{
                   width: `${displayPercentage}%`,
-                  backgroundColor: isLowAttendance ? "#ef4444" : "#4f46e5"
+                  backgroundColor: "#0f172a"
                 }}
               ></div>
             </div>
@@ -613,21 +613,21 @@ export default function Attendance() {
           {/* Classes Attended */}
           <div className="metric-box">
             <span className="metric-lbl">Classes Attended</span>
-            <span className="metric-num text-emerald">{displayAttended}</span>
+            <span className="metric-num">{displayAttended}</span>
             <span className="metric-sub">Out of {data.totalClasses} total sessions</span>
           </div>
 
           {/* Classes Missed */}
           <div className="metric-box">
             <span className="metric-lbl">Classes Missed</span>
-            <span className="metric-num text-rose">{displayMissed}</span>
+            <span className="metric-num">{displayMissed}</span>
             <span className="metric-sub">Absences & unexcused sessions</span>
           </div>
 
           {/* Total Classes */}
           <div className="metric-box">
             <span className="metric-lbl">Total Classes</span>
-            <span className="metric-num text-slate">{data.totalClasses}</span>
+            <span className="metric-num">{data.totalClasses}</span>
             <span className="metric-sub">Conducted so far</span>
           </div>
         </div>

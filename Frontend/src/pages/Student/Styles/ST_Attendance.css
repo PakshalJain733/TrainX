@@ -137,6 +137,7 @@
 .metric-num {
   font-size: 26px;
   font-weight: 800;
+  color: #0f172a;
 }
 
 .text-indigo { color: #4f46e5; }
@@ -144,6 +145,12 @@
 .text-rose { color: #f43f5e; }
 .text-slate { color: #334155; }
 .text-red { color: #ef4444; }
+
+.badge-status-neutral {
+  background: #e2e8f0;
+  color: #0f172a;
+  font-weight: 700;
+}
 
 .badge-status-good {
   background: #dcfce7;
