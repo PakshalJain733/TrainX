@@ -107,7 +107,6 @@ function classifyNotification(item) {
 
 export default function Notifications() {
   const [notifications, setNotifications] = useState([]);
-  const [filter, setFilter] = useState("All");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedNotifModal, setSelectedNotifModal] = useState(null);
 
@@ -195,18 +194,8 @@ export default function Notifications() {
 
   const unreadCount = notifications.filter((n) => n.unread).length;
 
-  const filterTabs = [
-    { key: "All", label: "All" },
-    { key: "Tasks", label: "Tasks" },
-    { key: "Meetings", label: "Meetings" },
-    { key: "Practice", label: "Practice & Quizzes" },
-    { key: "Announcements", label: "Announcements" },
-  ];
-
   const filteredNotifs = notifications.filter((n) => {
     const meta = classifyNotification(n);
-
-    if (filter !== "All" && meta.group !== filter) return false;
 
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase().trim();
@@ -241,22 +230,8 @@ export default function Notifications() {
         )}
       </div>
 
-      {/* Toolbar: Tabs + Search */}
+      {/* Toolbar: Search */}
       <div className="notif-toolbar">
-        <div className="notif-tabs-bar" role="tablist" aria-label="Filter notifications">
-          {filterTabs.map((tab) => (
-            <button
-              key={tab.key}
-              role="tab"
-              aria-selected={filter === tab.key}
-              className={`notif-tab-item ${filter === tab.key ? "notif-tab-item--active" : ""}`}
-              onClick={() => setFilter(tab.key)}
-            >
-              <span>{tab.label}</span>
-            </button>
-          ))}
-        </div>
-
         <div className="notif-search-bar-wrap">
           <Search size={15} className="notif-search-icon" />
           <input

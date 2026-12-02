@@ -842,7 +842,7 @@ export default function CodingPlatform() {
     location.state?.task?.isExpired ||
     (isDeadlinePassedVal && !hasSubmitted)
   );
-  const isCompilerLocked = (hasSubmitted || isTaskExpired) && !isRetakeActive;
+  const isCompilerLocked = hasSubmitted && !isRetakeActive;
 
   const handleLanguageChange = (newLang) => {
     if (isLanguageLocked && newLang !== assignedLangKey) {
@@ -860,11 +860,6 @@ export default function CodingPlatform() {
   
   const handleRun = async () => {
     if (isRunning || isSubmitting) return;
-    if (isTaskExpired) {
-      setConsoleStatus("error");
-      setConsoleOutput("🔒 Deadline Expired: The submission deadline for this task has ended. Code execution and submissions are closed.");
-      return;
-    }
     if (hasSubmitted && !isRetakeActive) {
       setConsoleStatus("error");
       setConsoleOutput(
@@ -961,11 +956,6 @@ export default function CodingPlatform() {
     const isAuto = opts?.isAutoSubmit === true;
 
     if (isSubmitting || isRunning) return;
-    if (isTaskExpired) {
-      setConsoleStatus("error");
-      setConsoleOutput("🔒 Deadline Expired: The submission deadline for this task has ended. Submissions are closed.");
-      return;
-    }
     if (hasSubmitted && !isAuto && !isRetakeActive) {
       setConsoleStatus("error");
       setConsoleOutput(
@@ -1370,9 +1360,7 @@ export default function CodingPlatform() {
               onClick={handleRun}
               disabled={!isModuleActive("codingCompiler") || isRunning || isSubmitting || isCompilerLocked}
               title={
-                isTaskExpired
-                  ? "Deadline Expired: Submissions and code execution are closed."
-                  : (hasSubmitted && !isRetakeActive)
+                (hasSubmitted && !isRetakeActive)
                   ? (isBatch 
                       ? "This batch task has been submitted. Compiler execution is locked." 
                       : "Maximum submission limit reached (3/3 attempts used).")
@@ -1380,9 +1368,7 @@ export default function CodingPlatform() {
               }
               style={(!isModuleActive("codingCompiler") || isCompilerLocked) ? { opacity: 0.55, cursor: "not-allowed" } : {}}
             >
-              {isTaskExpired ? (
-                <span>Run (Expired)</span>
-              ) : (hasSubmitted && !isRetakeActive) ? (
+              {(hasSubmitted && !isRetakeActive) ? (
                 <span>Run (Locked)</span>
               ) : isRunning ? (
                 <span>Running...</span>
@@ -1397,9 +1383,7 @@ export default function CodingPlatform() {
               onClick={handleSubmit}
               disabled={!isModuleActive("codingCompiler") || isSubmitting || isRunning || isCompilerLocked}
               title={
-                isTaskExpired
-                  ? "Deadline Expired: The submission deadline for this task has passed."
-                  : isRetakeActive
+                isRetakeActive
                   ? "Submit Code (Retake Attempt - 1 attempt remaining)"
                   : hasSubmitted 
                   ? (isBatch 
@@ -1407,20 +1391,22 @@ export default function CodingPlatform() {
                       : `Maximum submission limit reached (${Math.min(submissions.length || 3, 3)}/3 attempts used).`)
                   : (!isModuleActive("codingCompiler") 
                       ? "Code submission is currently disabled by administrator" 
+                      : isTaskExpired
+                      ? "Overdue: You can submit this task, but 0 points will be awarded."
                       : (isBatch 
                           ? "Submit Batch Task (Single Attempt Allowed)" 
                           : `Submit Code (${Math.max(0, 3 - submissions.length)} attempts remaining)`))
               }
               style={(!isModuleActive("codingCompiler") || isCompilerLocked) ? { opacity: 0.55, cursor: "not-allowed" } : {}}
             >
-              {isTaskExpired ? (
-                <><Lock size={14} /> <span>Deadline Expired</span></>
-              ) : isRetakeActive ? (
+              {isRetakeActive ? (
                 <><CheckCircle2 size={14} /> <span>Submit Retake (1 chance)</span></>
               ) : hasSubmitted ? (
                 <><CheckCircle2 size={14} /> <span>{isBatch ? "Submitted (Locked)" : `${Math.min(submissions.length || 3, 3)}/3 Submitted (Locked)`}</span></>
               ) : isSubmitting ? (
                 <span>Evaluating...</span>
+              ) : isTaskExpired ? (
+                <><CheckCircle2 size={14} /> <span>{isBatch ? "Submit Overdue (0 pts)" : "Submit Overdue (0 pts)"}</span></>
               ) : (
                 <><CheckCircle2 size={14} /> <span>{isModuleActive("codingCompiler") ? (isBatch ? "Submit Task" : `Submit (${Math.min(submissions.length, 3)}/3)`) : "Submit (Off)"}</span></>
               )}
@@ -1627,8 +1613,8 @@ export default function CodingPlatform() {
 
                   {taskData?.deadline && (
                     <div className="cp-deadline-notice" style={isTaskExpired ? { background: '#fef2f2', border: '1px solid #fecaca', color: '#991b1b' } : {}}>
-                      <span className="cp-deadline-label">{isTaskExpired ? 'Deadline (Expired):' : 'Submission Deadline:'}</span>
-                      <span className="cp-deadline-val">{taskData.deadline} {isTaskExpired && '(Closed)'}</span>
+                      <span className="cp-deadline-label">{isTaskExpired ? 'Deadline (Overdue):' : 'Submission Deadline:'}</span>
+                      <span className="cp-deadline-val">{taskData.deadline} {isTaskExpired && '(0 pts for late submission)'}</span>
                     </div>
                   )}
                 </>
@@ -1720,7 +1706,7 @@ export default function CodingPlatform() {
               }}>
                 <Lock size={15} color="#dc2626" />
                 <span>
-                  🔒 Deadline Expired ({taskData?.deadline || 'Past Due'}) — Submissions and compiler execution have ended.
+                  ⚠️ Overdue ({taskData?.deadline || 'Past Due'}) — You can still submit this task, but 0 points will be awarded.
                 </span>
               </div>
             ) : isRetakeActive ? (

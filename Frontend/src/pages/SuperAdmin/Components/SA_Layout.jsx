@@ -7,8 +7,7 @@ import RouteLoadingFallback from "../../../components/Common/RouteLoadingFallbac
 import FullNotificationModal from "../../../components/ui/FullNotificationModal";
 import NotificationDetailModal from "../../../components/ui/NotificationDetailModal";
 import ChangePasswordModal from '../../../components/ui/ChangePasswordModal';
-import DesktopNotificationToggle from '../../../components/Common/DesktopNotificationToggle';
-import { cleanSimpleTitle, formatNotificationTime } from '../../../utils/browserNotification';
+import NotificationDropdown from '../../../components/ui/NotificationDropdown';
 import AppTooltip from "../../../components/ui/AppTooltip";
 import "../Styles/SA_Layout.css";
 import { apiFetch, getApiBaseUrl, getAuthToken } from "../../../utils/api";
@@ -113,236 +112,6 @@ export const fetchSuperAdminNotifications = async () => {
     return [];
   }
 };
-
-function NotificationDropdown({ onClose, onUnreadChange, onOpenViewAll, notifications, setNotifications, onSelectNotification }) {
-  const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState("all");
-  const [expandedId, setExpandedId] = useState(null);
-
-  useEffect(() => {
-    fetchSuperAdminNotifications().then((items) => {
-      if (items && items.length > 0) {
-        setNotifications(items);
-      }
-    });
-  }, []);
-
-  const autoCloseTimerRef = useRef(null);
-
-  const startAutoCloseTimer = () => {
-    if (autoCloseTimerRef.current) clearTimeout(autoCloseTimerRef.current);
-    autoCloseTimerRef.current = setTimeout(() => {
-      if (onClose) onClose();
-    }, 5000);
-  };
-
-  const clearAutoCloseTimer = () => {
-    if (autoCloseTimerRef.current) clearTimeout(autoCloseTimerRef.current);
-  };
-
-  useEffect(() => {
-    startAutoCloseTimer();
-    return () => clearAutoCloseTimer();
-  }, []);
-
-  const unreadCount = notifications.filter((n) => n.unread).length;
-  const totalCount = notifications.length;
-
-  useEffect(() => {
-    if (onUnreadChange) {
-      onUnreadChange(unreadCount > 0);
-    }
-  }, [unreadCount, onUnreadChange]);
-
-  const handleMarkAllRead = () => {
-    setNotifications((prev) => prev.map((n) => ({ ...n, unread: false })));
-  };
-
-  const handleDeleteItem = (e, id) => {
-    e.stopPropagation();
-    setNotifications((prev) => prev.filter((n) => n.id !== id));
-  };
-
-  const handleClearAll = () => {
-    setNotifications([]);
-  };
-
-  const toggleSingleRead = (id) => {
-    setNotifications((prev) =>
-      prev.map((n) => (n.id === id ? { ...n, unread: false } : n))
-    );
-  };
-
-  const visibleNotifications = notifications.filter((n) => {
-    if (activeTab === "unread") return n.unread;
-    return true;
-  });
-
-  const getIcon = (n) => {
-    const type = (n.type || "").toLowerCase();
-    const titleLower = (n.title || "").toLowerCase();
-
-    if (titleLower.includes("secure code") || titleLower.includes("code request") || type === "key") {
-      return (
-        <div className="notif-colorful-icon-box notif-icon-blue">
-          <Key size={18} />
-        </div>
-      );
-    }
-    if (titleLower.includes("placement") || titleLower.includes("drive") || titleLower.includes("goldman") || type === "calendar") {
-      return (
-        <div className="notif-colorful-icon-box notif-icon-rose">
-          <Calendar size={18} />
-        </div>
-      );
-    }
-    if (titleLower.includes("quiz") || titleLower.includes("test") || titleLower.includes("ia-") || type === "quiz" || type === "document") {
-      return (
-        <div className="notif-colorful-icon-box notif-icon-blue">
-          <FileText size={18} />
-        </div>
-      );
-    }
-    if (type === "success" || titleLower.includes("success") || titleLower.includes("completed")) {
-      return (
-        <div className="notif-colorful-icon-box notif-icon-emerald">
-          <CheckCircle2 size={18} />
-        </div>
-      );
-    }
-    return (
-      <div className="notif-colorful-icon-box notif-icon-amber">
-        <AlertTriangle size={18} />
-      </div>
-    );
-  };
-
-  const renderTitle = (n) => {
-    const cleanTitle = cleanSimpleTitle(n.title || "");
-    return (
-      <div className="notif-card-title-text">
-        <span className="notif-title-main">{cleanTitle}</span>
-      </div>
-    );
-  };
-
-  return (
-    <div
-      className="notif-dropdown-box"
-      onMouseEnter={clearAutoCloseTimer}
-      onMouseLeave={startAutoCloseTimer}
-    >
-      {/* Header */}
-      <div className="notif-header">
-        <div className="notif-header-left">
-          <div className="notif-header-icon-wrap">
-            <Bell size={20} className="notif-header-bell" />
-            {unreadCount > 0 && <span className="notif-header-dot"></span>}
-          </div>
-          <div className="notif-header-text">
-            <div className="notif-header-title">Notifications</div>
-            <div className="notif-header-subtitle">
-              {unreadCount > 0 ? `${unreadCount} unread alert${unreadCount > 1 ? "s" : ""}` : "No unread alerts"}
-            </div>
-          </div>
-        </div>
-        <div className="notif-header-actions-right" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <DesktopNotificationToggle compact />
-          <button
-            className="notif-mark-read-btn"
-            onClick={handleMarkAllRead}
-            disabled={unreadCount === 0}
-            style={{ opacity: unreadCount === 0 ? 0.5 : 1, cursor: unreadCount === 0 ? "default" : "pointer" }}
-          >
-            <Check size={14} className="notif-check-icon" /> Mark read
-          </button>
-        </div>
-      </div>
-
-      {/* Pill Tabs */}
-      <div className="notif-tabs-pills">
-        <button
-          className={`notif-tab-pill ${activeTab === "all" ? "active" : ""}`}
-          onClick={() => setActiveTab("all")}
-        >
-          All ({totalCount})
-        </button>
-        <button
-          className={`notif-tab-pill ${activeTab === "unread" ? "active" : ""}`}
-          onClick={() => setActiveTab("unread")}
-        >
-          Unread ({unreadCount})
-        </button>
-      </div>
-
-      {/* List */}
-      <div className="notif-list-wrap">
-        {visibleNotifications.length === 0 ? (
-          <div style={{ padding: "24px", textAlign: "center", color: "#64748b", fontSize: "0.875rem" }}>
-            No notifications to display
-          </div>
-        ) : (
-          visibleNotifications.slice(0, 5).map((n) => {
-            const isExpanded = expandedId === n.id;
-            return (
-              <div
-                key={n.id}
-                className={`notif-list-card ${n.unread ? "unread" : ""}`}
-                onClick={() => {
-                  if (n.unread) toggleSingleRead(n.id);
-                  if (onClose) onClose();
-                  if (onSelectNotification) onSelectNotification(n);
-                }}
-              >
-                {getIcon(n)}
-
-                <div className="notif-card-main-content">
-                  <div className="notif-card-title-row">
-                    {renderTitle(n)}
-                  </div>
-
-                  <div className="notif-card-time-row">
-                    <Clock size={11} className="notif-time-icon" />
-                    <span>{formatNotificationTime(n.created_at || n.time)}</span>
-                  </div>
-                </div>
-
-                <button
-                  className="notif-delete-top-right"
-                  onClick={(e) => { e.stopPropagation(); handleDeleteItem(e, n.id); }}
-                  title="Delete notification"
-                >
-                  <Trash2 size={14} />
-                </button>
-              </div>
-            );
-          })
-        )}
-      </div>
-
-      {/* Footer */}
-      <div className="notif-footer-wrap">
-        <button
-          className="notif-view-all-btn"
-          onClick={() => {
-            if (onClose) onClose();
-            if (onOpenViewAll) onOpenViewAll();
-          }}
-        >
-          View all
-        </button>
-        <button
-          className="notif-clear-all-btn"
-          onClick={handleClearAll}
-          disabled={totalCount === 0}
-          style={{ opacity: totalCount === 0 ? 0.5 : 1, cursor: totalCount === 0 ? "default" : "pointer" }}
-        >
-          Clear all
-        </button>
-      </div>
-    </div>
-  );
-}
 
 export default function SuperAdminLayout() {
   const [collapsed, setCollapsed] = useState(false);
@@ -515,7 +284,12 @@ export default function SuperAdminLayout() {
                     aria-label="Notifications"
                     onClick={() => {
                       setProfileOpen(false);
-                      setNotifOpen((o) => !o);
+                      const willOpen = !notifOpen;
+                      setNotifOpen(willOpen);
+                      if (willOpen && hasUnreadNotif) {
+                        setNotifications((prev) => prev.map((n) => ({ ...n, unread: false })));
+                        apiFetch("/notifications/read-all", { method: "PUT" }).catch(() => {});
+                      }
                     }}
                     title="Notifications"
                   >

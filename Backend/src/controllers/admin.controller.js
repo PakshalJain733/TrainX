@@ -1509,8 +1509,8 @@ export const createAdminPracticeProblem = async (req, res, next) => {
       await createNotification({
         user_id: null,
         college_id: collegeId,
-        title: `New Coding Problem: ${title.trim()}`,
-        message: `A new coding practice problem "${title.trim()}" (${difficulty}) has been published for ${batch || 'All Students'}. Points: ${points || 100}.`,
+        title: `New Practice Problem: ${title.trim()}`,
+        message: `A new practice problem "${title.trim()}" (${difficulty}) has been published for ${batch || 'All Students'}. Points: ${points || 100}.`,
         type: 'practice',
         category: 'Practice',
         priority: 'Normal',

@@ -62,6 +62,7 @@ export async function initializeDatabase() {
       "status VARCHAR(50) DEFAULT 'Active'",
       "contact_email VARCHAR(255) NULL",
       "contact_phone VARCHAR(50) NULL",
+      "hours_per_session DECIMAL(4,1) DEFAULT 8.0",
     ];
     for (const c of colColumns) {
       try { await conn.query(`ALTER TABLE colleges ADD COLUMN ${c}`); } catch (_) { }

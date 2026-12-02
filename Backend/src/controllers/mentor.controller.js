@@ -2174,6 +2174,74 @@ export const createStudyMaterial = async (req, res, next) => {
       downloads: 0,
       created_at: new Date().toISOString()
     };
+    // Dispatch notification for newly uploaded learning content
+    try {
+      const collegeId = getCollegeId(req) || 1;
+      const matTitle = `New Learning Content: ${String(title).trim()}`;
+      const matMsg = `New ${type || 'study'} material "${String(title).trim()}" (${subject || 'General'}) has been uploaded for ${batchLabel}.`;
+      const creatorName = req.user?.name || 'Instructor';
+      const creatorRole = req.user?.role || 'Mentor';
+
+      let notifiedSpecific = false;
+      if (parsedBatchId) {
+        const stuRows = await query(
+          `SELECT DISTINCT u.id
+           FROM users u
+           LEFT JOIN student_batches sb ON sb.user_id = u.id
+           LEFT JOIN students s ON s.user_id = u.id
+           WHERE (sb.batch_id = ? OR s.batch_id = ?)
+             AND u.role = 'student'
+             AND COALESCE(u.is_active, 1) = 1`,
+          [parsedBatchId, parsedBatchId]
+        ).catch(() => []);
+
+        if (Array.isArray(stuRows) && stuRows.length > 0) {
+          notifiedSpecific = true;
+          for (const stu of stuRows) {
+            if (stu.id && Number(stu.id) !== Number(userId)) {
+              await createNotification({
+                user_id: stu.id,
+                actor_user_id: userId,
+                college_id: collegeId,
+                title: matTitle,
+                message: matMsg,
+                type: 'document',
+                category: 'Learning Content',
+                priority: 'Normal',
+                target: batchLabel,
+                created_by: userId,
+                created_by_name: creatorName,
+                sender_role: creatorRole,
+                action_url: '/student/learning',
+                action_label: 'Open Learning Content',
+                action_color: 'primary'
+              }).catch(() => {});
+            }
+          }
+        }
+      }
+
+      if (!notifiedSpecific) {
+        await createNotification({
+          user_id: null,
+          actor_user_id: userId,
+          college_id: collegeId,
+          title: matTitle,
+          message: matMsg,
+          type: 'document',
+          category: 'Learning Content',
+          priority: 'Normal',
+          target: batchLabel,
+          created_by: userId,
+          created_by_name: creatorName,
+          sender_role: creatorRole,
+          action_url: '/student/learning',
+          action_label: 'Open Learning Content',
+          action_color: 'primary'
+        }).catch(() => {});
+      }
+    } catch (_) {}
+
     return sendSuccess(res, 'Study material uploaded successfully', newMaterial, 201);
   } catch (error) {
     next(error);

@@ -935,11 +935,33 @@ export const getBatchTasks = async (req, res, next) => {
       [cleanId]
     );
 
+    // Also include practice_problems explicitly assigned to this specific batch (excluding universal 'All Batches')
+    let batchPracticeTasks = [];
+    try {
+      const pRows = await query(
+        `SELECT id, batch_id, title, category AS topic, difficulty, points,
+                DATE_FORMAT(due_date, '%Y-%m-%d') AS deadline,
+                DATE_FORMAT(created_at, '%Y-%m-%d') AS task_date,
+                description, language, test_cases
+         FROM practice_problems
+         WHERE (batch_id = ? OR LOWER(TRIM(COALESCE(batch_name, ''))) = LOWER(TRIM(?)))
+           AND LOWER(TRIM(COALESCE(batch_name, ''))) NOT IN ('', 'all', 'all batches', 'all students')
+         ORDER BY id ASC`,
+        [cleanId, batchRow.name || '']
+      );
+      if (Array.isArray(pRows)) {
+        const existingTitles = new Set((dbTasks || []).map(t => String(t.title || '').trim().toLowerCase()));
+        batchPracticeTasks = pRows.filter(p => !existingTitles.has(String(p.title || '').trim().toLowerCase()));
+      }
+    } catch (_) {}
+
+    const combinedTasks = [...(dbTasks || []), ...batchPracticeTasks];
+
     let studentSubmissions = new Map();
     let studentRetakes = new Set();
-    if (studentId && dbTasks && dbTasks.length > 0) {
+    if (studentId && combinedTasks.length > 0) {
       try {
-        const taskIds = dbTasks.map(t => t.id);
+        const taskIds = combinedTasks.map(t => t.id);
         const taskPlaceholders = taskIds.map(() => '?').join(',');
         const subRows = await query(
           `SELECT task_id, status, COALESCE(marks_obtained, score, 0) as marks_obtained, COALESCE(score, marks_obtained, 0) as score, feedback, attempt_number, is_retake
@@ -983,7 +1005,7 @@ export const getBatchTasks = async (req, res, next) => {
       return false;
     };
 
-    const formatted = (dbTasks || []).map(t => {
+    const formatted = combinedTasks.map(t => {
       const parsed = parseTaskRecord(t, isStudent);
       const sub = studentSubmissions.get(Number(t.id));
       let taskStatus = 'Pending';

@@ -188,7 +188,7 @@ export default function AdminBatches() {
   const [batchTasks, setBatchTasks] = useState([]);
   const [batchFeedback, setBatchFeedback] = useState({ type: "", message: "" });
   const [downloadingReport, setDownloadingReport] = useState(false);
-  const [taskForm, setTaskForm] = useState({
+  const getDefaultTaskForm = () => ({
     title: "",
     topic: "",
     difficulty: "Medium",
@@ -202,6 +202,15 @@ export default function AdminBatches() {
       { input: "", expectedOutput: "", isHidden: true },
     ],
   });
+  const [taskForm, setTaskForm] = useState(getDefaultTaskForm);
+  const taskTitleInputRef = useRef(null);
+
+  // AI Task Generator Modal state (matching Practice Problems workflow)
+  const [showAiTaskModal, setShowAiTaskModal] = useState(false);
+  const [isGeneratingAiTask, setIsGeneratingAiTask] = useState(false);
+  const [aiTaskTopic, setAiTaskTopic] = useState("");
+  const [aiTaskDifficulty, setAiTaskDifficulty] = useState("Medium");
+  const [aiTaskLanguage, setAiTaskLanguage] = useState("Java");
 
   // Task Submissions Modal state
   const [activeTaskForSubmissions, setActiveTaskForSubmissions] = useState(null);
@@ -605,20 +614,7 @@ export default function AdminBatches() {
 
     setBatchTasks((prev) => [newTaskObj, ...prev]);
 
-    const resetForm = {
-      title: "",
-      topic: "",
-      difficulty: "Medium",
-      points: 100,
-      taskDate: getLocalTodayISO(),
-      deadline: "",
-      desc: "",
-      language: "Java",
-      testCases: [
-        { input: "", expectedOutput: "", isHidden: false },
-        { input: "", expectedOutput: "", isHidden: true },
-      ],
-    };
+    const resetForm = getDefaultTaskForm();
 
     try {
       const res = await apiFetch(`/batches/${selectedBatch.id}/tasks`, {
@@ -643,6 +639,69 @@ export default function AdminBatches() {
       });
       fetchBatchTasks(selectedBatch.id);
     }
+  };
+
+  const handleGenerateTaskAI = async () => {
+    const topic = (aiTaskTopic || "").trim() || "Arrays & Hashing";
+    const difficulty = aiTaskDifficulty || "Medium";
+    const assignedLang = aiTaskLanguage || "Java";
+    setIsGeneratingAiTask(true);
+    try {
+      const res = await apiFetch("/admin/practice-problems/generate-ai", {
+        method: "POST",
+        body: JSON.stringify({ topic, difficulty }),
+      });
+      if (res && res.data) {
+        const d = res.data;
+        const mappedTestCases = Array.isArray(d.testCases) && d.testCases.length > 0
+          ? d.testCases.map((tc) => ({
+              input: tc.input ?? "",
+              expectedOutput: tc.expectedOutput ?? tc.expected_output ?? tc.output ?? "",
+              isHidden: Boolean(tc.isHidden ?? tc.is_hidden),
+            }))
+          : [
+              { input: "", expectedOutput: "", isHidden: false },
+              { input: "", expectedOutput: "", isHidden: true },
+            ];
+        const extraSample = [
+          d.sampleInput ? `\n\nSample Input:\n${d.sampleInput}` : "",
+          d.sampleOutput ? `\n\nSample Output:\n${d.sampleOutput}` : "",
+        ].join("");
+        setTaskForm((prev) => ({
+          ...prev,
+          title: d.title || "",
+          topic: d.category || d.topic || topic,
+          difficulty: d.difficulty || difficulty,
+          language: assignedLang,
+          points: d.points || (difficulty === "Easy" ? 50 : difficulty === "Medium" ? 100 : 150),
+          desc: `${d.description || ""}${extraSample}`.trim(),
+          testCases: mappedTestCases,
+        }));
+        setShowAiTaskModal(false);
+        setBatchTab("addTask");
+        setBatchFeedback({
+          type: "success",
+          message: "AI generated the coding task! Review the details, set a deadline if needed, and click 'Assign Task to Batch'.",
+        });
+      }
+    } catch (err) {
+      console.error("AI Task Generation failed:", err);
+      setBatchFeedback({
+        type: "error",
+        message: "Failed to generate AI coding task: " + (err?.message || "Unknown error"),
+      });
+    } finally {
+      setIsGeneratingAiTask(false);
+    }
+  };
+
+  const handleStartManualCodingProblem = () => {
+    setTaskForm(getDefaultTaskForm());
+    setBatchFeedback({ type: "", message: "" });
+    setBatchTab("addTask");
+    setTimeout(() => {
+      taskTitleInputRef.current?.focus();
+    }, 50);
   };
 
   const handleDeactivateBatch = async (batchId, batchName) => {
@@ -936,12 +995,33 @@ export default function AdminBatches() {
             <div className="batch-tab-section" style={{ width: "100%" }}>
               <div className="add-task-card-container">
                 <div className="add-task-header-banner">
-                  <div className="add-task-banner-icon">
-                    <Code2 size={24} />
+                  <div className="add-task-banner-left">
+                    <div className="add-task-banner-icon">
+                      <Code2 size={24} />
+                    </div>
+                    <div>
+                      <h3 className="add-task-banner-title">Assign Task to {selectedBatch.name}</h3>
+                      <p className="add-task-banner-sub">Create a new problem set or homework task specifically for all enrolled students in this batch.</p>
+                    </div>
                   </div>
-                  <div>
-                    <h3 className="add-task-banner-title">Assign Task to {selectedBatch.name}</h3>
-                    <p className="add-task-banner-sub">Create a new problem set or homework task specifically for all enrolled students in this batch.</p>
+                  <div className="add-task-banner-actions">
+                    <button
+                      type="button"
+                      className="add-task-btn-ai"
+                      onClick={() => {
+                        setAiTaskTopic("");
+                        setShowAiTaskModal(true);
+                      }}
+                    >
+                      <Sparkles size={16} /> Generate with AI
+                    </button>
+                    <button
+                      type="button"
+                      className="add-task-btn-problem"
+                      onClick={handleStartManualCodingProblem}
+                    >
+                      <Plus size={16} /> Add Coding Problem
+                    </button>
                   </div>
                 </div>
 
@@ -953,6 +1033,7 @@ export default function AdminBatches() {
                         <span>Task Title *</span>
                       </label>
                       <input
+                        ref={taskTitleInputRef}
                         type="text"
                         required
                         placeholder="e.g. Solve Binary Tree Traversal & Recursion"
@@ -2373,6 +2454,106 @@ export default function AdminBatches() {
               document.body
             );
           })()}
+
+          {/* AI Coding Task Generator Modal (Practice Problems workflow) */}
+          {showAiTaskModal && createPortal(
+            <div className="modal-overlay" style={{ zIndex: 10050 }} onClick={(e) => { if (e.target === e.currentTarget && !isGeneratingAiTask) setShowAiTaskModal(false); }}>
+              <div className="modal-dialog" style={{ maxWidth: "560px" }}>
+                <div className="modal-header">
+                  <div className="modal-header-left">
+                    <div className="modal-header-icon-wrap" style={{ background: "linear-gradient(135deg, #6366f1 0%, #a855f7 100%)", color: "#fff" }}>
+                      <Sparkles size={20} />
+                    </div>
+                    <div>
+                      <h2 className="modal-title">AI Coding Task Generator</h2>
+                      <p className="modal-subtitle">Generate complete algorithmic problems with test cases for this batch.</p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="modal-close-btn"
+                    onClick={() => !isGeneratingAiTask && setShowAiTaskModal(false)}
+                    title="Close Modal"
+                  >
+                    <X size={18} />
+                  </button>
+                </div>
+
+                <div className="modal-body" style={{ padding: "24px" }}>
+                  <div className="form-group-admin" style={{ marginBottom: "16px" }}>
+                    <label className="add-task-label">Algorithm / Topic *</label>
+                    <input
+                      type="text"
+                      placeholder="e.g. Dynamic Programming (0/1 Knapsack), Trie, Linked List Cycle"
+                      value={aiTaskTopic}
+                      onChange={(e) => setAiTaskTopic(e.target.value)}
+                      className="form-input-admin"
+                      autoFocus
+                    />
+                  </div>
+
+                  <div className="form-row-2" style={{ marginBottom: "16px" }}>
+                    <div className="form-group-admin">
+                      <label className="add-task-label">Difficulty Level</label>
+                      <AdminBatchSelect
+                        value={aiTaskDifficulty}
+                        onChange={(val) => setAiTaskDifficulty(val)}
+                        options={[
+                          { value: "Easy", label: "Easy (50 XP)" },
+                          { value: "Medium", label: "Medium (100 XP)" },
+                          { value: "Hard", label: "Hard (150 XP)" },
+                        ]}
+                      />
+                    </div>
+
+                    <div className="form-group-admin">
+                      <label className="add-task-label">Coding Language</label>
+                      <AdminBatchSelect
+                        value={aiTaskLanguage}
+                        onChange={(val) => setAiTaskLanguage(val)}
+                        options={[
+                          { value: "Java", label: "Java" },
+                          { value: "Python", label: "Python" },
+                          { value: "C++", label: "C++" },
+                          { value: "C", label: "C" },
+                          { value: "JavaScript", label: "JavaScript" },
+                          { value: "TypeScript", label: "TypeScript" },
+                          { value: "Go", label: "Go" },
+                          { value: "SQL", label: "SQL" },
+                          { value: "Any Language", label: "Any Language" },
+                        ]}
+                      />
+                    </div>
+                  </div>
+
+                  <div style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: "10px", padding: "12px 16px", fontSize: "12.5px", color: "#64748b", lineHeight: 1.5 }}>
+                    The AI will generate a complete problem specification, description, constraints, sample input/output, and test cases (including hidden edge cases). You will be able to review and edit everything before assigning it to {selectedBatch?.name || "this batch"}.
+                  </div>
+                </div>
+
+                <div className="modal-footer" style={{ display: "flex", justifyContent: "flex-end", gap: "10px", padding: "16px 24px", borderTop: "1px solid #f1f5f9" }}>
+                  <button
+                    type="button"
+                    className="btn-modal-cancel"
+                    onClick={() => setShowAiTaskModal(false)}
+                    disabled={isGeneratingAiTask}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    className="add-task-btn-ai"
+                    disabled={isGeneratingAiTask}
+                    onClick={handleGenerateTaskAI}
+                  >
+                    <Sparkles size={16} />
+                    {isGeneratingAiTask ? "Generating Task with AI..." : "Generate Task"}
+                  </button>
+                </div>
+              </div>
+            </div>,
+            document.body
+          )}
 
           {/* Grant Retake Modal for Coursework Tasks */}
           {retakeModalTarget && (

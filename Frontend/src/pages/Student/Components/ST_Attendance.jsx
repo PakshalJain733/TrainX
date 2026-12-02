@@ -53,6 +53,7 @@ const defaultAttendanceData = {
   attendedClasses: 0,
   missedClasses: 0,
   totalClasses: 0,
+  hoursPerSession: 8,
   requiredThreshold: 75,
   status: "Good",
   isLowAttendance: false,
@@ -134,12 +135,14 @@ export default function Attendance() {
         const present = Number(summary.present_count ?? summary.present ?? 0);
         const missed = Number(summary.absent_count ?? summary.absent ?? Math.max(0, total - present));
         const pct = Number(summary.attendance_percentage ?? summary.percentage ?? (total > 0 ? Math.round((present / total) * 100) : 0));
+        const hoursPerSession = Number(res.data.hoursPerSession ?? summary.hoursPerSession ?? 8) || 8;
 
         setData({
           overallPercentage: pct,
           attendedClasses: present,
           missedClasses: missed,
           totalClasses: total,
+          hoursPerSession,
           requiredThreshold: 75,
           status: pct >= 75 ? "Good" : "Low",
           isLowAttendance: pct < 75 && total > 0,
@@ -360,6 +363,10 @@ export default function Attendance() {
     }
     if (toDate && new Date(toDate) < new Date(fromDate)) {
       setLeaveError("End date (To Date) cannot be earlier than start date (From Date).");
+      return;
+    }
+    if (!attachedFileName) {
+      setLeaveError("Please upload a supporting document or proof.");
       return;
     }
 
@@ -611,21 +618,27 @@ export default function Attendance() {
           <div className="metric-box">
             <span className="metric-lbl">Classes Attended</span>
             <span className="metric-num">{displayAttended}</span>
-            <span className="metric-sub">Out of {data.totalClasses} total sessions</span>
+            <span className="metric-sub">
+              Out of {data.totalClasses} sessions ({Number((displayAttended * (data.hoursPerSession || 8)).toFixed(1))}h / {Number((data.totalClasses * (data.hoursPerSession || 8)).toFixed(1))}h)
+            </span>
           </div>
 
           {/* Classes Missed */}
           <div className="metric-box">
             <span className="metric-lbl">Classes Missed</span>
             <span className="metric-num">{displayMissed}</span>
-            <span className="metric-sub">Absences & unexcused sessions</span>
+            <span className="metric-sub">
+              {Number((displayMissed * (data.hoursPerSession || 8)).toFixed(1))}h missed ({data.hoursPerSession || 8}h/session)
+            </span>
           </div>
 
           {/* Total Classes */}
           <div className="metric-box">
             <span className="metric-lbl">Total Classes</span>
             <span className="metric-num">{data.totalClasses}</span>
-            <span className="metric-sub">Conducted so far</span>
+            <span className="metric-sub">
+              {Number((data.totalClasses * (data.hoursPerSession || 8)).toFixed(1))}h conducted ({data.hoursPerSession || 8}h/session)
+            </span>
           </div>
         </div>
       </div>
@@ -826,37 +839,7 @@ export default function Attendance() {
                     <div className="attendance-category-pills">
                       {[
                         { id: "Medical Leave", title: "Medical Leave", desc: "Illness, doctor checkup, recovery", icon: ShieldCheck },
-                        { id: "Academic / Duty", title: "Academics", desc: "Hackathons, symposium, sports", icon: Award },
-                        { id: "Casual / Personal", title: "Casual / Personal", desc: "Family emergency, urgent travel", icon: BookOpen },
-                      ].map((cat) => {
-                        const Icon = cat.icon;
-                        const isSelected = leaveCategory === cat.id;
-                        return (
-                          <div
-                            key={cat.id}
-                            className={`attendance-category-pill${isSelected ? " pill-active" : ""}`}
-                            onClick={() => setLeaveCategory(cat.id)}
-                            style={{ cursor: "pointer" }}
-                          >
-                            <Icon size={18} color={isSelected ? "#4f46e5" : "#64748b"} />
-                            <div>
-                              <div className="pill-title">{cat.title}</div>
-                              <div className="pill-desc">{cat.desc}</div>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* Date Grid */}
-                  {/* Category Selection */}
-                  <div className="attendance-stack-2">
-                    <Label className="attendance-label-bold">Select Leave Category *</Label>
-                    <div className="attendance-category-pills">
-                      {[
-                        { id: "Medical Leave", title: "Medical Leave", desc: "Illness, doctor checkup, recovery", icon: ShieldCheck },
-                        { id: "Academic / Duty", title: "Academic / On-Duty", desc: "Hackathons, symposium, sports", icon: Award },
+                        { id: "Academic / Duty", title: "Academics", desc: "Hackathons, workshops, sports", icon: Award },
                         { id: "Casual / Personal", title: "Casual / Personal", desc: "Family emergency, urgent travel", icon: BookOpen },
                       ].map((cat) => {
                         const Icon = cat.icon;
@@ -917,7 +900,7 @@ export default function Attendance() {
 
                   {/* Document Attachment Dropzone */}
                   <div className="attendance-stack-2">
-                    <Label className="attendance-label-bold">Supporting Document / Proof (Optional)</Label>
+                    <Label className="attendance-label-bold">Supporting Document / Proof *</Label>
                     <div className="attendance-file-dropzone">
                       <input
                         type="file"
@@ -1035,7 +1018,9 @@ export default function Attendance() {
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                       <span style={{ fontSize: '13px', color: '#64748b' }}>Total Conducted:</span>
-                      <span style={{ fontSize: '13px', fontWeight: 600, color: '#334155' }}>{data.totalClasses} Sessions</span>
+                      <span style={{ fontSize: '13px', fontWeight: 600, color: '#334155' }}>
+                        {data.totalClasses} Sessions ({Number((data.totalClasses * (data.hoursPerSession || 8)).toFixed(1))}h · {data.hoursPerSession || 8}h/session)
+                      </span>
                     </div>
                     <div style={{ padding: '8px 10px', borderRadius: '6px', background: '#eff6ff', border: '1px solid #bfdbfe', fontSize: '11.5px', color: '#1e40af' }}>
                       💡 Once approved by your mentor, excused leave dates will not count against your 75% threshold.

@@ -903,3 +903,50 @@ export const getSessionRoster = async (req, res, next) => {
     next(error);
   }
 };
+
+let hoursColEnsured = false;
+const ensureHoursPerSessionColumn = async () => {
+  if (hoursColEnsured) return;
+  try {
+    await query('ALTER TABLE colleges ADD COLUMN hours_per_session DECIMAL(4,1) DEFAULT 8.0');
+  } catch (_) {}
+  hoursColEnsured = true;
+};
+
+const resolveCollegeId = async (req) => {
+  const cid = req.user?.college_id || req.user?.collegeId || null;
+  if (cid) {
+    const check = await query('SELECT id FROM colleges WHERE id = ? LIMIT 1', [cid]);
+    if (check && check.length > 0) return check[0].id;
+  }
+  const first = await query('SELECT id FROM colleges ORDER BY id ASC LIMIT 1');
+  return first && first.length > 0 ? first[0].id : 1;
+};
+
+export const getAttendanceSettings = async (req, res, next) => {
+  try {
+    await ensureHoursPerSessionColumn();
+    const collegeId = await resolveCollegeId(req);
+    const rows = await query('SELECT hours_per_session FROM colleges WHERE id = ? LIMIT 1', [collegeId]);
+    const hoursPerSession = Number(rows?.[0]?.hours_per_session) || 8;
+    return sendSuccess(res, 'Attendance settings retrieved', { hoursPerSession });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const updateAttendanceSettings = async (req, res, next) => {
+  try {
+    await ensureHoursPerSessionColumn();
+    const collegeId = await resolveCollegeId(req);
+    const raw = Number(req.body?.hoursPerSession);
+    if (!Number.isFinite(raw) || raw < 0.5 || raw > 24) {
+      return sendError(res, 'Hours per session must be between 0.5 and 24', 400);
+    }
+    const hoursPerSession = Math.round(raw * 10) / 10;
+    await query('UPDATE colleges SET hours_per_session = ? WHERE id = ?', [hoursPerSession, collegeId]);
+    return sendSuccess(res, 'Attendance settings updated', { hoursPerSession });
+  } catch (error) {
+    next(error);
+  }
+};

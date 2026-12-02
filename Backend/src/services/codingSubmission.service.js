@@ -402,7 +402,7 @@ export const submitCodeAndSaveService = async ({ student_id, problem_id, code, l
     }
   }
 
-  // ── DEADLINE EXPIRATION CHECK: If deadline has passed, reject submission ──
+  // ── DEADLINE EXPIRATION CHECK: Allow overdue submissions, but award 0 points ──
   const isDeadlineExpired = (deadline) => {
     if (!deadline || typeof deadline !== 'string') return false;
     const clean = deadline.replace(/^Due\s+/i, '').trim();
@@ -417,22 +417,16 @@ export const submitCodeAndSaveService = async ({ student_id, problem_id, code, l
     return false;
   };
 
+  let isOverdueSubmission = false;
   if (isBatchTask && batchTaskRecord && batchTaskRecord.deadline) {
     if (isDeadlineExpired(batchTaskRecord.deadline)) {
-      const error = new Error(`The submission deadline (${batchTaskRecord.deadline}) for this task has passed. Submissions are closed.`);
-      error.statusCode = 403;
-      error.isExpired = true;
-      throw error;
+      isOverdueSubmission = true;
     }
   }
-
   if (problem && (problem.due_date || problem.deadline)) {
     const probDeadline = problem.due_date || problem.deadline;
     if (isDeadlineExpired(String(probDeadline))) {
-      const error = new Error(`The deadline for this problem has passed. Submissions are closed.`);
-      error.statusCode = 403;
-      error.isExpired = true;
-      throw error;
+      isOverdueSubmission = true;
     }
   }
 
@@ -591,6 +585,11 @@ export const submitCodeAndSaveService = async ({ student_id, problem_id, code, l
     }
   }
 
+  if (isOverdueSubmission) {
+    marks = 0;
+    score = 0;
+  }
+
   let submissionRecord = null;
 
   if (!isBatchTask) {
@@ -663,7 +662,7 @@ export const submitCodeAndSaveService = async ({ student_id, problem_id, code, l
     const detailLabel = (status === 'accepted' || status === 'passed')
       ? 'Passed'
       : (passedTests > 0 ? 'Partial' : (overallCompilationError ? 'Compilation Error' : (overallTimedOut ? 'Time Limit Exceeded' : 'Wrong Answer')));
-    const feedbackText = `${detailLabel}: Passed ${passedTests}/${totalTests} test cases (${percentage}%) - Score: ${score}/${problemTotalMarks} pts`;
+    const feedbackText = `${detailLabel}: Passed ${passedTests}/${totalTests} test cases (${percentage}%) - Score: ${score}/${problemTotalMarks} pts${isOverdueSubmission ? ' (Overdue submission - 0 pts awarded)' : ''}`;
 
     try {
       if (activeBatchRetake) {
@@ -813,6 +812,7 @@ export const submitCodeAndSaveService = async ({ student_id, problem_id, code, l
     timed_out: overallTimedOut,
     test_results: executed,
     submission: safeSubmission || null,
+    is_overdue: isOverdueSubmission,
     attempts_used: currentAttempts,
     attempts_remaining: remainingAttempts,
     max_attempts: 3,

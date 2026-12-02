@@ -892,6 +892,15 @@ export const getStudentAttendance = async (req, res, next) => {
 
     }
 
+    let hoursPerSession = 8;
+    try {
+      const targetCid = collegeId || req.user?.college_id || req.user?.collegeId || 1;
+      const cRows = await query('SELECT hours_per_session FROM colleges WHERE id = ? LIMIT 1', [targetCid]);
+      if (cRows?.[0]?.hours_per_session) {
+        hoursPerSession = Number(cRows[0].hours_per_session) || 8;
+      }
+    } catch (_) {}
+
     const percentage = totalClasses > 0 ? Math.round((presentClasses / totalClasses) * 100) : 0;
 
     const attendanceData = {
@@ -899,6 +908,7 @@ export const getStudentAttendance = async (req, res, next) => {
       attendedClasses: presentClasses,
       missedClasses: absentClasses,
       totalClasses: totalClasses,
+      hoursPerSession,
       requiredThreshold: 75,
       status: totalClasses === 0 ? 'No Data' : (percentage >= 75 ? 'Good' : 'Low'),
       isLowAttendance: totalClasses > 0 && percentage < 75,

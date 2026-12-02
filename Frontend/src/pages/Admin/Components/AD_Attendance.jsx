@@ -94,6 +94,10 @@ export default function AdminAttendance() {
   const [historyRecords, setHistoryRecords] = useState([]);
   const [selectedHistoryDetail, setSelectedHistoryDetail] = useState(null);
 
+  // QR Config state
+  const [hoursPerSession, setHoursPerSession] = useState(8);
+  const [sessionHoursSaved, setSessionHoursSaved] = useState(false);
+
   // Student Leave Applications state
   const [leaveModalOpen, setLeaveModalOpen] = useState(false);
   const [leaveRequests, setLeaveRequests] = useState([]);
@@ -480,6 +484,29 @@ export default function AdminAttendance() {
     }
     return () => { if (timer) clearInterval(timer); };
   }, [qrModalOpen, timeLeft, autoRefreshCount, maxRefreshCycles, generateNewQrCode]);
+
+  const handleSaveSessionHours = async () => {
+    const val = Math.min(24, Math.max(0.5, Number(hoursPerSession) || 8));
+    setHoursPerSession(val);
+    try {
+      await apiFetch("/attendance/settings", {
+        method: "PUT",
+        body: JSON.stringify({ hoursPerSession: val }),
+      });
+      setSessionHoursSaved(true);
+      setTimeout(() => setSessionHoursSaved(false), 2000);
+    } catch (_) {}
+  };
+
+  useEffect(() => {
+    apiFetch("/attendance/settings")
+      .then((res) => {
+        if (res?.data?.hoursPerSession) {
+          setHoursPerSession(Number(res.data.hoursPerSession) || 8);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   const openQrModal = () => {
     setAutoRefreshCount(0);
@@ -1167,6 +1194,40 @@ export default function AdminAttendance() {
                 value={maxRefreshCycles}
                 onChange={(e) => setMaxRefreshCycles(Math.max(1, parseInt(e.target.value, 10) || 1))}
               />
+            </div>
+
+            <div className="qr-config-field" title="Hours per attendance session (default 8h)">
+              <label className="qr-config-label">
+                <Clock size={13} />
+                <span>Session Hrs:</span>
+              </label>
+              <input
+                type="number"
+                min={0.5}
+                max={24}
+                step={0.5}
+                className="qr-config-input"
+                value={hoursPerSession}
+                onChange={(e) => setHoursPerSession(e.target.value)}
+                onKeyDown={(e) => { if (e.key === "Enter") handleSaveSessionHours(); }}
+              />
+              <button
+                type="button"
+                onClick={handleSaveSessionHours}
+                style={{
+                  marginLeft: "4px",
+                  padding: "3px 8px",
+                  borderRadius: "6px",
+                  border: "1px solid #cbd5e1",
+                  background: sessionHoursSaved ? "#dcfce7" : "#f8fafc",
+                  color: sessionHoursSaved ? "#15803d" : "#0f172a",
+                  fontSize: "11px",
+                  fontWeight: "600",
+                  cursor: "pointer"
+                }}
+              >
+                {sessionHoursSaved ? "Saved" : "Save"}
+              </button>
             </div>
           </div>
 

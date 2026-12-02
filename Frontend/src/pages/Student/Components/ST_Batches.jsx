@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
-import { Users, Calendar, Clock, BookOpen, ArrowUpRight, Code2, Database, Layers, CheckCircle2, ArrowLeft, FileText, Video, PlayCircle, Trophy, AlertCircle, Clock3, CalendarDays, CheckSquare, Square, Award, Flame, Check, Plus, X, KeyRound, Loader2, Sparkles, ArrowRight, Medal, Crown, Zap, RotateCcw } from "lucide-react";
+import { Users, Calendar, Clock, BookOpen, ArrowUpRight, Code2, Database, Layers, CheckCircle2, FileText, Video, PlayCircle, Trophy, AlertCircle, Clock3, CalendarDays, CheckSquare, Square, Award, Flame, Check, X, KeyRound, Loader2, Sparkles, ArrowRight, Medal, Crown, Zap, RotateCcw } from "lucide-react";
 import { Badge } from "../../../components/ui/Badge";
 import { getApiBaseUrl, getAuthToken } from "../../../utils/api.js";
 import "../Styles/ST_Batches.css";
@@ -28,24 +28,85 @@ const getStoredUserName = () => {
   }
 };
 
-const getInitials = (name) => {
-  if (!name || name.trim().length === 0) return "ST";
-  const parts = name.trim().split(" ");
-  if (parts.length >= 2) {
-    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+const AVATAR_GRADIENTS = [
+  "linear-gradient(135deg, #4f46e5 0%, #6366f1 100%)",
+  "linear-gradient(135deg, #059669 0%, #10b981 100%)",
+  "linear-gradient(135deg, #d97706 0%, #f59e0b 100%)",
+  "linear-gradient(135deg, #dc2626 0%, #ef4444 100%)",
+  "linear-gradient(135deg, #0284c7 0%, #38bdf8 100%)",
+  "linear-gradient(135deg, #7c3aed 0%, #a78bfa 100%)",
+  "linear-gradient(135deg, #db2777 0%, #f472b6 100%)",
+  "linear-gradient(135deg, #0d9488 0%, #2dd4bf 100%)",
+];
+
+const getAvatarGradient = (seed) => {
+  const str = String(seed || "user");
+  let hash = 0;
+  for (let i = 0; i < str.length; i++) {
+    hash = (hash * 31 + str.charCodeAt(i)) | 0;
   }
+  return AVATAR_GRADIENTS[Math.abs(hash) % AVATAR_GRADIENTS.length];
+};
+
+const getInitials = (name) => {
+  const clean = String(name || "").replace(/\s*\(You\)\s*$/i, "").trim();
+  if (!clean) return "S";
+  return clean.charAt(0).toUpperCase();
+};
+
+const parseDeadlineMs = (deadline) => {
+  if (!deadline) return null;
+  const clean = String(deadline).replace(/^due\s+/i, '').trim();
+  if (!clean || ['no deadline', 'none', 'flexible deadline'].includes(clean.toLowerCase())) return null;
+  const m = clean.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T\s](\d{2}):(\d{2}))?/);
+  if (m) {
+    const yr = parseInt(m[1], 10);
+    const mo = parseInt(m[2], 10) - 1;
+    const dy = parseInt(m[3], 10);
+    if (m[4] !== undefined && m[5] !== undefined) {
+      return new Date(yr, mo, dy, parseInt(m[4], 10), parseInt(m[5], 10), 0, 0).getTime();
+    }
+    return new Date(yr, mo, dy, 23, 59, 59, 999).getTime();
+  }
+  const d = new Date(clean);
+  if (isNaN(d.getTime())) return null;
+  return d.getTime();
+};
+
+const formatDateDMY = (raw) => {
+  if (!raw) return "";
+  const str = String(raw).trim();
+  const m = str.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (m) return `${m[3]}-${m[2]}-${m[1]}`;
+  const d = new Date(str);
+  if (isNaN(d.getTime())) return str;
+  return `${String(d.getDate()).padStart(2, "0")}-${String(d.getMonth() + 1).padStart(2, "0")}-${d.getFullYear()}`;
+};
+
+const formatDeadlineDMY = (raw) => {
+  if (!raw) return "No Deadline";
+  const clean = String(raw).replace(/^due\s+/i, "").trim();
+  if (!clean || ["no deadline", "none", "flexible deadline"].includes(clean.toLowerCase())) {
+    return "No Deadline";
+  }
+  const m = clean.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T\s](\d{2}):(\d{2}))?/);
+  if (m) {
+    const datePart = `${m[3]}-${m[2]}-${m[1]}`;
+    if (m[4] !== undefined && m[5] !== undefined) {
+      let hh = parseInt(m[4], 10);
+      const min = m[5];
+      const ampm = hh >= 12 ? "PM" : "AM";
+      hh = hh % 12 || 12;
+      return `Due ${datePart} till ${String(hh).padStart(2, "0")}:${min} ${ampm}`;
+    }
+    return `Due ${datePart}`;
+  }
+  return `Due ${clean}`;
 };
 
 const isDeadlinePassed = (deadline) => {
-  if (!deadline) return false;
-  const clean = String(deadline).replace(/^due\s+/i, '').trim();
-  if (!clean || clean.toLowerCase() === 'no deadline' || clean.toLowerCase() === 'none' || clean.toLowerCase() === 'flexible deadline') return false;
-  const d = new Date(clean);
-  if (isNaN(d.getTime())) return false;
-  if (!clean.includes(':') && !clean.includes('T')) {
-    d.setHours(23, 59, 59, 999);
-  }
-  return d.getTime() < Date.now();
+  const ms = parseDeadlineMs(deadline);
+  return ms !== null && ms < Date.now();
 };
 
 function mapApiBatch(b) {
@@ -81,6 +142,8 @@ function mapApiBatch(b) {
 export default function Batches() {
   const [selectedBatch, setSelectedBatch] = useState(null);
   const [enrolledBatches, setEnrolledBatches] = useState([]);
+  const [sessionHours, setSessionHours] = useState(8);
+  const [myAvatarUrl, setMyAvatarUrl] = useState(null);
   const [loading, setLoading] = useState(true);
 
   // Modal State
@@ -94,7 +157,16 @@ export default function Batches() {
   const fetchMyBatches = async () => {
     setLoading(true);
     try {
-      const res = await fetch(`${API_BASE}/batches/my-batches`, { headers: getAuthHeaders() });
+      const [res, settingsRes] = await Promise.all([
+        fetch(`${API_BASE}/batches/my-batches`, { headers: getAuthHeaders() }),
+        fetch(`${API_BASE}/attendance/settings`, { headers: getAuthHeaders() }).catch(() => null),
+      ]);
+      if (settingsRes) {
+        const sData = await settingsRes.json().catch(() => null);
+        if (sData?.data?.hoursPerSession) {
+          setSessionHours(Number(sData.data.hoursPerSession) || 8);
+        }
+      }
       const data = await res.json();
       if (data.success && Array.isArray(data.data)) {
         const activeOnly = data.data.filter(b => {
@@ -123,15 +195,26 @@ export default function Batches() {
       if (data.success && Array.isArray(data.data)) {
         const customTasks = data.data.map((t, idx) => {
           const isExpired = Boolean(t.isExpired) || (isDeadlinePassed(t.deadline) && !t.alreadySubmitted && (t.status || '').toLowerCase() !== 'completed');
-          const finalStatus = (t.status || '').toLowerCase() === 'completed' || t.alreadySubmitted ? 'Completed' : (isExpired ? 'Expired' : (t.status || 'Pending'));
+          const finalStatus = (t.status || '').toLowerCase() === 'completed' || t.alreadySubmitted ? 'Completed' : (isExpired ? 'Overdue' : (t.status || 'Pending'));
+          const deadlineMs = parseDeadlineMs(t.deadline);
+          const nowDate = new Date();
+          const endOfTodayMs = new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate(), 23, 59, 59, 999).getTime();
+          const rawTaskDate = t.task_date || t.taskDate || t.date || "";
+          const isNearDeadline = Boolean(
+            finalStatus !== 'Completed' &&
+            deadlineMs !== null &&
+            deadlineMs <= endOfTodayMs
+          );
           return {
             id: t.id,
             taskNumber: `Task ${String(idx + 1).padStart(2, "0")}`,
             title: t.title,
             type: `${t.difficulty || "Medium"} · ${t.topic || "Assignment"} (${t.points || 100} pts)`,
-            taskDate: t.task_date || t.taskDate || t.date || "",
-            due: t.deadline ? `Due ${t.deadline}` : "No Deadline",
+            taskDate: formatDateDMY(rawTaskDate),
+            due: formatDeadlineDMY(t.deadline),
             deadline: t.deadline || "",
+            deadlineMs,
+            urgent: isNearDeadline || finalStatus === 'Overdue',
             status: finalStatus,
             isExpired,
             platform: t.platform || "coding",
@@ -144,6 +227,17 @@ export default function Batches() {
             testCases: t.testCases || t.test_cases || [],
             batch_id: t.batch_id || batch.id,
           };
+        });
+
+        // Sort nearest pending deadlines to the top automatically
+        customTasks.sort((a, b) => {
+          const aDone = a.status === "Completed" ? 1 : 0;
+          const bDone = b.status === "Completed" ? 1 : 0;
+          if (aDone !== bDone) return aDone - bDone;
+          if (a.deadlineMs !== null && b.deadlineMs !== null) return a.deadlineMs - b.deadlineMs;
+          if (a.deadlineMs !== null) return -1;
+          if (b.deadlineMs !== null) return 1;
+          return 0;
         });
 
         // Batch XP calculates according to task marks obtained
@@ -191,6 +285,7 @@ export default function Batches() {
                 email: st.email || "",
                 xp: studentXp,
                 initials: getInitials(st.name || currentUserName),
+                avatar: st.avatar || st.avatar_url || (isSelf ? (myAvatarUrl || currentSessionUser?.avatar || currentSessionUser?.avatar_url || null) : null),
                 self: isSelf,
                 department: st.department || "COMPS",
                 rollNo: st.rollNo || st.roll_number || `STU-${idx + 1}`,
@@ -220,6 +315,7 @@ export default function Batches() {
                   email: myEmail,
                   xp: completedXp,
                   initials: getInitials(currentUserName),
+                  avatar: myAvatarUrl || currentSessionUser?.avatar || currentSessionUser?.avatar_url || null,
                   self: true,
                   department: currentSessionUser?.department || "Enrolled Student",
                   rollNo: currentSessionUser?.roll_number || "Self",
@@ -278,8 +374,20 @@ export default function Batches() {
             ...prev.stats,
             pendingTasks: customTasks.filter(t => t.status !== "Completed").length,
             completedTasks: customTasks.filter(t => t.status === "Completed").length,
-            urgentTaskNumber: customTasks.length > 0 ? customTasks[0].taskNumber : "None",
-            urgentTaskDeadline: customTasks.length > 0 ? customTasks[0].due : "No Deadline",
+            urgentTaskNumber: (() => {
+              const nextTask =
+                customTasks.find(t => t.status === "Pending" && t.deadlineMs !== null) ||
+                customTasks.find(t => t.status === "Overdue" && t.deadlineMs !== null) ||
+                customTasks.find(t => t.deadlineMs !== null);
+              return nextTask ? nextTask.taskNumber : "None";
+            })(),
+            urgentTaskDeadline: (() => {
+              const nextTask =
+                customTasks.find(t => t.status === "Pending" && t.deadlineMs !== null) ||
+                customTasks.find(t => t.status === "Overdue" && t.deadlineMs !== null) ||
+                customTasks.find(t => t.deadlineMs !== null);
+              return nextTask ? nextTask.due : "No Deadline";
+            })(),
           }
         }));
       }
@@ -294,6 +402,9 @@ export default function Batches() {
       .then((data) => {
         if (data.success && data.data) {
           sessionStorage.setItem("user", JSON.stringify(data.data));
+          if (data.data.avatar_url || data.data.avatar) {
+            setMyAvatarUrl(data.data.avatar_url || data.data.avatar);
+          }
         }
       })
       .catch(() => {})
@@ -301,11 +412,24 @@ export default function Batches() {
         fetchMyBatches();
       });
 
+    const syncSessionHours = () => {
+      fetch(`${API_BASE}/attendance/settings`, { headers: getAuthHeaders() })
+        .then((r) => r.json())
+        .then((sData) => {
+          if (sData?.data?.hoursPerSession) {
+            setSessionHours(Number(sData.data.hoursPerSession) || 8);
+          }
+        })
+        .catch(() => {});
+    };
+
     window.addEventListener("batchJoined", fetchMyBatches);
     window.addEventListener("portal_batch_updated", fetchMyBatches);
+    window.addEventListener("focus", syncSessionHours);
     return () => {
       window.removeEventListener("batchJoined", fetchMyBatches);
       window.removeEventListener("portal_batch_updated", fetchMyBatches);
+      window.removeEventListener("focus", syncSessionHours);
     };
   }, []);
 
@@ -364,51 +488,10 @@ export default function Batches() {
   };
 
   if (selectedBatch) {
-    const Icon = selectedBatch.icon;
     const batchTasksList = selectedBatch.apiTasks || selectedBatch.modules.flatMap(m => m.tasks);
     const totalBatchTasks = batchTasksList.length;
     return (
       <div className="student-page-inner coursework-view-container">
-        <button
-          type="button"
-          className="coursework-back-btn"
-          onClick={() => setSelectedBatch(null)}
-        >
-          <ArrowLeft size={16} />
-          <span>Back to My Batches</span>
-        </button>
-
-        {/* Coursework Banner */}
-        <div className="coursework-header-banner">
-          <div className="coursework-header-left">
-            <div
-              className="coursework-header-icon"
-              style={{ background: selectedBatch.bg, color: selectedBatch.color }}
-            >
-              <Icon size={28} />
-            </div>
-            <div>
-              <h2 className="coursework-header-title">{selectedBatch.title}</h2>
-              <p className="coursework-header-subtitle">
-                {selectedBatch.code} · Trainer: {selectedBatch.trainer} · {selectedBatch.timing}
-              </p>
-            </div>
-          </div>
-
-          <div className="coursework-header-meta">
-            <div className="coursework-meta-stat">
-              <span className="coursework-meta-stat-label">Syllabus Progress</span>
-              <span className="coursework-meta-stat-value">{selectedBatch.progress}%</span>
-            </div>
-            <div className="coursework-meta-stat">
-              <span className="coursework-meta-stat-label">Batch Status</span>
-              <Badge variant={selectedBatch.status === "Inactive" ? "destructive" : "primary"}>
-                {selectedBatch.status}
-              </Badge>
-            </div>
-          </div>
-        </div>
-
         {selectedBatch.status === "Inactive" && (
           <div style={{
             background: '#fff1f2',
@@ -462,21 +545,32 @@ export default function Batches() {
             </div>
           </div>
 
-          <div className="cw-stat-card">
-            <div className="cw-stat-icon-wrap cw-stat-icon--red">
-              <AlertCircle size={20} />
-            </div>
-            <div className="cw-stat-info-col">
-              <p className="cw-stat-label">
-                Next Deadline ({selectedBatch.stats.urgentTaskNumber})
-              </p>
-              <div className="cw-stat-due-wrapper">
-                <span className="cw-stat-due-text">
-                  {selectedBatch.stats.urgentTaskDeadline}
-                </span>
+          {(() => {
+            const deadlineVal = selectedBatch.stats.urgentTaskDeadline;
+            const taskNum = selectedBatch.stats.urgentTaskNumber;
+            const hasDeadline = Boolean(deadlineVal && deadlineVal !== "No Deadline");
+            const hasTaskNum = Boolean(taskNum && taskNum !== "None");
+            return (
+              <div className="cw-stat-card">
+                <div className={`cw-stat-icon-wrap ${hasDeadline ? "cw-stat-icon--red" : "cw-stat-icon--emerald"}`}>
+                  {hasDeadline ? <AlertCircle size={20} /> : <CheckCircle2 size={20} />}
+                </div>
+                <div className="cw-stat-info-col">
+                  <p className="cw-stat-label">
+                    Next Deadline{hasTaskNum ? ` (${taskNum})` : ""}
+                  </p>
+                  <div className="cw-stat-due-wrapper">
+                    <span
+                      className="cw-stat-due-text"
+                      style={{ color: hasDeadline ? "#ef4444" : "#059669" }}
+                    >
+                      {hasDeadline ? deadlineVal : "All Clear"}
+                    </span>
+                  </div>
+                </div>
               </div>
-            </div>
-          </div>
+            );
+          })()}
         </div>
 
         {/* Split Arena */}
@@ -529,8 +623,8 @@ export default function Batches() {
                             <span className="cw-task-num-badge">{task.taskNumber}</span>
                             {task.status === "Completed" ? (
                               <CheckCircle2 size={18} className="cw-item-icon-done" />
-                            ) : (task.status === "Expired" || task.status === "Failed") ? (
-                              <AlertCircle size={18} style={{ color: "#dc2626" }} />
+                            ) : (task.status === "Overdue" || task.status === "Expired" || task.status === "Failed") ? (
+                              <AlertCircle size={18} style={{ color: "#dc2626", flexShrink: 0 }} />
                             ) : (
                               <Clock3 size={18} className="cw-item-icon-pending" />
                             )}
@@ -545,7 +639,7 @@ export default function Batches() {
                                   </>
                                 )}
                                 <span>•</span>
-                                <span className={task.status === "Expired" ? "cw-item-due--urgent" : (task.urgent ? "cw-item-due--urgent" : "")}>
+                                <span className={(task.status === "Overdue" || task.status === "Expired" || task.urgent) ? "cw-item-due--urgent" : ""}>
                                   {task.due}
                                 </span>
                               </p>
@@ -572,7 +666,7 @@ export default function Batches() {
                               </span>
                             )}
                             {task.scoreObtained != null && (
-                              <span style={{ fontSize: "12px", fontWeight: 700, color: task.status === "Completed" ? "#16a34a" : "#d97706" }}>
+                              <span style={{ fontSize: "12px", fontWeight: 700, color: task.status === "Completed" ? "#16a34a" : "#d97706", whiteSpace: "nowrap" }}>
                                 {task.scoreObtained} / {task.points} pts
                               </span>
                             )}
@@ -580,7 +674,7 @@ export default function Batches() {
                               variant={
                                 task.status === "Completed"
                                   ? "success"
-                                  : (task.status === "Expired" || task.status === "Failed")
+                                  : (task.status === "Overdue" || task.status === "Expired" || task.status === "Failed")
                                   ? "danger"
                                   : task.status === "Partial"
                                   ? "warning"
@@ -610,7 +704,7 @@ export default function Batches() {
                   </div>
                   <div>
                     <h3 className="cw-section-title">Batch Leaderboard</h3>
-                    <p className="cw-section-subtitle">Real-time cohort ranking & XP</p>
+                    <p className="cw-section-subtitle">Real-time batch ranking & XP</p>
                   </div>
                 </div>
                 <div className="cw-top-performers-badge">
@@ -635,12 +729,21 @@ export default function Batches() {
                           <span className={`cw-lb-rank ${isTop1 ? "cw-lb-rank--1" : isTop2 ? "cw-lb-rank--2" : isTop3 ? "cw-lb-rank--3" : ""}`}>
                             {isTop1 ? "🥇" : isTop2 ? "🥈" : isTop3 ? "🥉" : `#${student.rank}`}
                           </span>
-                          <div className={`cw-lb-avatar ${student.self ? "cw-lb-avatar--self" : ""} ${isTop1 ? "cw-lb-avatar--gold" : ""}`}>
-                            {student.initials}
+                          <div
+                            className={`cw-lb-avatar ${student.self ? "cw-lb-avatar--self" : ""} ${isTop1 ? "cw-lb-avatar--gold" : ""}`}
+                            style={{ background: getAvatarGradient(student.rawName || student.name || student.id), color: "#ffffff" }}
+                          >
+                            {student.avatar ? (
+                              <img src={student.avatar} alt={student.name} style={{ width: "100%", height: "100%", borderRadius: "50%", objectFit: "cover" }} />
+                            ) : (
+                              <span style={{ color: "#ffffff", fontWeight: 700 }}>
+                                {getInitials(student.rawName || student.name)}
+                              </span>
+                            )}
                           </div>
                           <div className="cw-lb-student-meta">
                             <div className="cw-lb-name-row">
-                              <span className="cw-lb-name">{student.name}</span>
+                              <span className="cw-lb-name">{String(student.name || "").replace(/\s*\(You\)\s*$/i, "")}</span>
                               {student.self && (
                                 <span className="cw-lb-you-tag">YOU</span>
                               )}
@@ -667,29 +770,6 @@ export default function Batches() {
                   </div>
                 )}
               </div>
-
-              {/* Summary standing footer */}
-              {(() => {
-                const selfItem = selectedBatch.leaderboard?.find(s => s.self);
-                const totalStudents = selectedBatch.leaderboard?.length || 1;
-                return (
-                  <div className="cw-lb-footer-card">
-                    <div className="cw-lb-standing-info">
-                      <div className="cw-lb-standing-badge">
-                        <Award size={14} />
-                        <span>Your Standing</span>
-                      </div>
-                      <span className="cw-lb-standing-rank">
-                        Rank #{selfItem ? selfItem.rank : 1} of {totalStudents} {totalStudents === 1 ? "Student" : "Students"}
-                      </span>
-                    </div>
-                    <Link to="/student/leaderboard" className="cw-lb-full-link">
-                      <span>Full Campus Board</span>
-                      <ArrowRight size={13} />
-                    </Link>
-                  </div>
-                );
-              })()}
             </div>
           </div>
         </div>
@@ -706,15 +786,7 @@ export default function Batches() {
     return Math.round(totalProg / enrolledBatches.length);
   })();
 
-  const totalWeeklyHours = (() => {
-    if (!enrolledBatches || enrolledBatches.length === 0) return 0;
-    return enrolledBatches.reduce((acc, b) => {
-      const h = Number(b.weekly_hours || b.hours_per_week || b.weeklyHours || (b.status === "Active" ? 6 : 4));
-      return acc + (isNaN(h) ? 0 : h);
-    }, 0);
-  })();
-
-  const weeklyHoursText = totalWeeklyHours > 0 ? `${totalWeeklyHours} Hours / Wk` : "0 Hours";
+  const sessionHoursText = `${sessionHours} Hrs / Session`;
 
   return (
     <div className="student-page-inner batches-page-container">
@@ -758,8 +830,8 @@ export default function Batches() {
             <Clock size={22} />
           </div>
           <div>
-            <p className="batches-summary-label">Weekly Hours</p>
-            <h4 className="batches-summary-val">{weeklyHoursText}</h4>
+            <p className="batches-summary-label">Session Hours</p>
+            <h4 className="batches-summary-val">{sessionHoursText}</h4>
           </div>
         </div>
       </div>
@@ -886,17 +958,10 @@ export default function Batches() {
             role="button"
             tabIndex={0}
           >
-            <div>
-              <div className="batch-card-top">
-                <div className="batch-card-join-icon">
-                  <Plus size={22} />
-                </div>
-                <span className="batch-card-join-tag">New Cohort</span>
-              </div>
-
+            <div className="batch-card-join-header">
               <h3 className="batch-card-title">Join Another Batch</h3>
               <p className="batch-card-desc">
-                Have an access code for another cohort or training module? Enter your code to enroll in new coursework.
+                Have an access code for another batch or training module? Enter your code to enroll in new coursework.
               </p>
             </div>
 
@@ -920,7 +985,7 @@ export default function Batches() {
 
       {/* ─── Join Batch Flash Overlay Modal ───────────────────────── */}
       {showJoinModal && createPortal(
-        <div className="modal-overlay" onClick={(e) => { if (e.target === e.currentTarget) setShowJoinModal(false); }}>
+        <div className="modal-overlay join-batch-modal-overlay" onClick={(e) => { if (e.target === e.currentTarget) setShowJoinModal(false); }}>
           <div className="modal-dialog">
             <div className="modal-header">
               <div className="modal-header-left">
@@ -968,17 +1033,9 @@ export default function Batches() {
 
               <div className="modal-footer">
                 <button
-                  type="button"
-                  className="btn-modal-cancel"
-                  onClick={() => setShowJoinModal(false)}
-                  disabled={joining}
-                >
-                  Cancel
-                </button>
-                <button
                   type="submit"
                   className="btn-modal-submit"
-                  disabled={joining || !joinCodeInput.trim()}
+                  disabled={joining}
                 >
                   {joining ? (
                     <>
