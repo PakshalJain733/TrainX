@@ -1962,24 +1962,90 @@ export const getAdminPerformance = async (req, res, next) => {
   }
 };
 
+const parseNumericStudentId = (val) => {
+  if (val === null || val === undefined || val === '') return null;
+  const str = String(val).trim();
+  if (!/^(?:[us]-)?\d+$/i.test(str)) return null;
+  const n = parseInt(str.replace(/^[us]-/i, ''), 10);
+  return Number.isFinite(n) ? n : null;
+};
+
+const resolveStudentForMentor = async (entry, targetCollegeId = null, isSuperAdmin = false) => {
+  const isObj = entry && typeof entry === 'object' && !Array.isArray(entry);
+  const rawId = isObj ? (entry.userId ?? entry.user_id ?? entry.id ?? entry.studentId ?? '') : entry;
+  const rawRoll = isObj ? (entry.rollNumber ?? entry.roll_number ?? entry.rollNo ?? '') : '';
+
+  const parsedSid = parseNumericStudentId(rawId);
+  const cleanRoll = String(rawRoll || (parsedSid === null ? rawId : '') || '').trim();
+  const hasUsableRoll = Boolean(cleanRoll && !['n/a', 'na', '-', 'null', 'undefined'].includes(cleanRoll.toLowerCase()));
+
+  const baseSelect = `
+    SELECT u.id AS user_id, u.name AS student_name, u.email AS student_email, u.college_id,
+           s.id AS student_table_id, s.roll_number,
+           COALESCE(s.batch_id, (SELECT sb.batch_id FROM student_batches sb WHERE sb.user_id = u.id ORDER BY sb.id DESC LIMIT 1)) AS batch_id,
+           COALESCE(m_u.name, s.mentor_name, u.mentor_name) AS current_mentor_name,
+           COALESCE(m_u.id, msa.mentor_id, s.mentor_id, u.mentor_id) AS current_mentor_id
+    FROM users u
+    LEFT JOIN students s ON s.user_id = u.id
+    LEFT JOIN mentor_student_assignments msa ON msa.student_id = u.id
+    LEFT JOIN users m_u ON msa.mentor_id = m_u.id
+  `;
+
+  if (hasUsableRoll) {
+    const rollParams = [cleanRoll];
+    let collegeOrder = '';
+    if (targetCollegeId && !isSuperAdmin) {
+      collegeOrder = 'CASE WHEN u.college_id = ? THEN 0 ELSE 1 END, ';
+      rollParams.push(targetCollegeId);
+    }
+    const orderBy = parsedSid !== null
+      ? `ORDER BY ${collegeOrder}(CASE WHEN u.id = ? THEN 0 WHEN s.user_id = ? THEN 1 ELSE 2 END) ASC`
+      : `ORDER BY ${collegeOrder}u.id ASC`;
+    if (parsedSid !== null) rollParams.push(parsedSid, parsedSid);
+
+    const rollRows = await query(
+      `${baseSelect} WHERE LOWER(TRIM(s.roll_number)) = LOWER(TRIM(?)) ${orderBy} LIMIT 1`,
+      rollParams
+    );
+    if (rollRows && rollRows.length > 0) {
+      return rollRows[0];
+    }
+  }
+
+  if (parsedSid !== null) {
+    const idRows = await query(
+      `${baseSelect}
+       WHERE u.id = ? OR s.user_id = ? OR s.id = ?
+       ORDER BY (CASE WHEN u.id = ? THEN 0 WHEN s.user_id = ? THEN 1 ELSE 2 END) ASC
+       LIMIT 1`,
+      [parsedSid, parsedSid, parsedSid, parsedSid, parsedSid]
+    );
+    if (idRows && idRows.length > 0) {
+      return idRows[0];
+    }
+  }
+
+  return null;
+};
+
 /**
  * Assign Faculty Mentor to Students - Database Persistence
  */
 export const assignMentorToStudents = async (req, res, next) => {
   try {
-    const { mentorId, mentorName, mentorEmail, studentIds, isReassignment } = req.body;
+    const { mentorId, mentorName, mentorEmail, studentIds, students: studentEntries, isReassignment } = req.body;
+    const rawTargets = Array.isArray(studentEntries) && studentEntries.length > 0
+      ? studentEntries
+      : (Array.isArray(studentIds) ? studentIds : []);
+
     if (!mentorName && !mentorId) {
       return sendError(res, 'Mentor Name or ID is required', 400);
     }
-    if (!Array.isArray(studentIds) || studentIds.length === 0) {
+    if (rawTargets.length === 0) {
       return sendError(res, 'At least one student must be selected', 400);
     }
 
-    const parseId = (val) => {
-      if (val === null || val === undefined || val === '') return null;
-      const n = parseInt(String(val).replace(/^u-/i, '').replace(/^s-/i, ''), 10);
-      return Number.isFinite(n) ? n : null;
-    };
+    const parseId = parseNumericStudentId;
 
     // Multi-college isolation: identify caller's college
     let targetCollegeId = req.user?.collegeId || req.user?.college_id;
@@ -2049,33 +2115,23 @@ export const assignMentorToStudents = async (req, res, next) => {
 
     // 3. Pre-fetch and Validate All Target Students Before Modifying Any State
     const resolvedStudents = [];
-    for (const sid of studentIds) {
-      if (sid === null || sid === undefined || sid === '') continue;
+    const seenTargetUserIds = new Set();
+    const isSuperAdmin = isSuperAdminRole(req.user?.role);
 
-      const parsedSid = parseId(sid);
-      const sRows = await query(
-        `SELECT u.id AS user_id, u.name AS student_name, u.email AS student_email, u.college_id,
-                s.id AS student_table_id,
-                COALESCE(s.batch_id, (SELECT sb.batch_id FROM student_batches sb WHERE sb.user_id = u.id ORDER BY sb.id DESC LIMIT 1)) AS batch_id,
-                COALESCE(m_u.name, s.mentor_name, u.mentor_name) AS current_mentor_name,
-                COALESCE(m_u.id, msa.mentor_id, s.mentor_id, u.mentor_id) AS current_mentor_id
-         FROM users u
-         LEFT JOIN students s ON s.user_id = u.id
-         LEFT JOIN mentor_student_assignments msa ON msa.student_id = u.id
-         LEFT JOIN users m_u ON msa.mentor_id = m_u.id
-         WHERE u.id = ? OR s.id = ? OR s.user_id = ?
-         LIMIT 1`,
-        [sid, sid, sid]
-      );
+    for (const entry of rawTargets) {
+      if (entry === null || entry === undefined || entry === '') continue;
 
-      if (!sRows || sRows.length === 0) continue;
+      const row = await resolveStudentForMentor(entry, targetCollegeId, isSuperAdmin);
+      if (!row || !row.user_id) continue;
 
-      const row = sRows[0];
-      const targetStudentUserId = parseId(row.user_id) || parsedSid;
+      const targetStudentUserId = parseId(row.user_id);
+      if (!targetStudentUserId || seenTargetUserIds.has(targetStudentUserId)) continue;
+      seenTargetUserIds.add(targetStudentUserId);
+
       const studentBatchId = parseId(row.batch_id);
 
       // Enforce college-level isolation
-      if (targetCollegeId && row.college_id && row.college_id !== targetCollegeId && !isSuperAdminRole(req.user?.role)) {
+      if (targetCollegeId && row.college_id && row.college_id !== targetCollegeId && !isSuperAdmin) {
         return sendError(res, `Access denied: Student "${row.student_name}" belongs to another college`, 403);
       }
 
@@ -2107,7 +2163,6 @@ export const assignMentorToStudents = async (req, res, next) => {
       }
 
       resolvedStudents.push({
-        sid,
         targetStudentUserId,
         studentBatchId,
         studentName: row.student_name,
@@ -2126,7 +2181,7 @@ export const assignMentorToStudents = async (req, res, next) => {
     const reassignedStudents = [];
 
     for (const student of resolvedStudents) {
-      const { sid, targetStudentUserId, studentBatchId, studentName, existingMentorName, wasReassigned } = student;
+      const { targetStudentUserId, studentBatchId, studentName, existingMentorName, wasReassigned } = student;
 
       // In case of reassignment, clean previous records from mentor_student_assignments
       if (wasReassigned || isReassignment) {
@@ -2166,13 +2221,13 @@ export const assignMentorToStudents = async (req, res, next) => {
         );
       }
 
-      // 4c. Synchronize students & users tables
+      // 4c. Synchronize students & users tables strictly by resolved users.id (never collide with students.id)
       try {
         await query(
           `UPDATE students
            SET mentor_name = ?, mentor_id = ?
-           WHERE user_id = ? OR id = ?`,
-          [resolvedMentorName, resolvedMentorId || null, targetStudentUserId, sid]
+           WHERE user_id = ?`,
+          [resolvedMentorName, resolvedMentorId || null, targetStudentUserId]
         );
       } catch (e) {}
 
@@ -2217,40 +2272,44 @@ export const assignMentorToStudents = async (req, res, next) => {
  */
 export const unassignMentorFromStudents = async (req, res, next) => {
   try {
-    const { studentId, studentIds } = req.body;
-    const targetIds = Array.isArray(studentIds) ? studentIds : (studentId ? [studentId] : []);
-    const validIds = targetIds.filter((id) => id !== null && id !== undefined && id !== '');
+    const { studentId, studentIds, rollNumber, rollNo, students: studentEntries } = req.body;
+    const rawTargets = Array.isArray(studentEntries) && studentEntries.length > 0
+      ? studentEntries
+      : (Array.isArray(studentIds) ? studentIds : (studentId ? [{ id: studentId, rollNumber: rollNumber || rollNo || null }] : (rollNumber || rollNo ? [{ rollNumber: rollNumber || rollNo }] : [])));
+    const validTargets = rawTargets.filter((entry) => entry !== null && entry !== undefined && entry !== '');
 
-    if (validIds.length === 0) {
-      return sendError(res, 'At least one student ID is required to remove mentor assignment', 400);
+    if (validTargets.length === 0) {
+      return sendError(res, 'At least one student ID or roll number is required to remove mentor assignment', 400);
     }
 
-    const parseId = (val) => {
-      if (val === null || val === undefined || val === '') return null;
-      const n = parseInt(String(val).replace(/^u-/i, '').replace(/^s-/i, ''), 10);
-      return Number.isFinite(n) ? n : null;
-    };
+    const callerCollegeId = req.user?.collegeId || req.user?.college_id || null;
+    const isSuperAdmin = isSuperAdminRole(req.user?.role);
 
     let removedCount = 0;
-    for (const sid of validIds) {
-      const parsedSid = parseId(sid);
-      const strSid = String(parsedSid || sid);
+    const removedStudentIds = [];
+    for (const entry of validTargets) {
+      const resolved = await resolveStudentForMentor(entry, callerCollegeId, isSuperAdmin);
+      const fallbackId = parseNumericStudentId(typeof entry === 'object' ? (entry.userId ?? entry.id) : entry);
+      const targetUserId = resolved?.user_id ? Number(resolved.user_id) : fallbackId;
+      if (!targetUserId) continue;
+
+      const strUserId = String(targetUserId);
 
       // Clean from mentor_student_assignments
       try {
         await query(
           'DELETE FROM mentor_student_assignments WHERE student_id = ? OR student_id = ?',
-          [parsedSid || sid, strSid]
+          [targetUserId, strUserId]
         );
       } catch (e) {
         console.warn('[unassignMentorFromStudents msa]', e.message);
       }
 
-      // Clear from students table
+      // Clear from students table strictly by resolved user_id (never collide with students.id)
       try {
         await query(
-          'UPDATE students SET mentor_name = NULL, mentor_id = NULL WHERE user_id = ? OR id = ?',
-          [parsedSid || sid, sid]
+          'UPDATE students SET mentor_name = NULL, mentor_id = NULL WHERE user_id = ?',
+          [targetUserId]
         );
       } catch (e) {}
 
@@ -2258,16 +2317,17 @@ export const unassignMentorFromStudents = async (req, res, next) => {
       try {
         await query(
           'UPDATE users SET mentor_name = NULL, mentor_id = NULL WHERE id = ?',
-          [parsedSid || sid]
+          [targetUserId]
         );
       } catch (e) {}
 
+      removedStudentIds.push(targetUserId);
       removedCount++;
     }
 
     return sendSuccess(res, `Successfully removed ${removedCount} student(s) from mentor group`, {
       removedCount,
-      studentIds: validIds,
+      studentIds: removedStudentIds,
     });
   } catch (error) {
     next(error);

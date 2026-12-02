@@ -631,6 +631,7 @@ function AssignMentorModal({ isOpen, onClose, onSuccess, users = [] }) {
         method: "POST",
         body: JSON.stringify({
           studentId: student.id,
+          rollNumber: student.roll_number || student.rollNo || null,
         }),
       });
 
@@ -806,6 +807,15 @@ function AssignMentorModal({ isOpen, onClose, onSuccess, users = [] }) {
     const activeMentor = mentors.find((m) => m.name === selectedMentor);
     setIsSubmitting(true);
 
+    const selectedStudentsPayload = selectedStudentIds.map((sid) => {
+      const st = allStudents.find((s) => s.id === sid);
+      return {
+        id: sid,
+        userId: st?.user_id || sid,
+        rollNumber: st?.roll_number || st?.rollNo || null,
+      };
+    });
+
     try {
       const res = await apiFetch("/admin/assign-mentor", {
         method: "POST",
@@ -814,6 +824,7 @@ function AssignMentorModal({ isOpen, onClose, onSuccess, users = [] }) {
           mentorName: selectedMentor,
           mentorEmail: activeMentor?.email || null,
           studentIds: selectedStudentIds,
+          students: selectedStudentsPayload,
           isReassignment: false,
         }),
       });
@@ -874,6 +885,11 @@ function AssignMentorModal({ isOpen, onClose, onSuccess, users = [] }) {
           mentorName: reassignNewMentor,
           mentorEmail: activeMentor?.email || null,
           studentIds: [reassignStudent.id],
+          students: [{
+            id: reassignStudent.id,
+            userId: reassignStudent.user_id || reassignStudent.id,
+            rollNumber: reassignStudent.roll_number || reassignStudent.rollNo || null,
+          }],
           isReassignment: true,
         }),
       });

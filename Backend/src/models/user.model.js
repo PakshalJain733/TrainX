@@ -846,7 +846,7 @@ export const getAllUsersModel = async (collegeId = null, department = null) => {
       SELECT student_id, MAX(mentor_id) as mentor_id, MAX(mentor_name) as mentor_name, MAX(mentor_email) as mentor_email
       FROM mentor_assignments
       GROUP BY student_id
-    ) ma ON (ma.student_id COLLATE utf8mb4_unicode_ci = CAST(u.id AS CHAR) COLLATE utf8mb4_unicode_ci OR ma.student_id COLLATE utf8mb4_unicode_ci = CAST(s.id AS CHAR) COLLATE utf8mb4_unicode_ci)
+    ) ma ON (ma.student_id COLLATE utf8mb4_unicode_ci = CAST(u.id AS CHAR) COLLATE utf8mb4_unicode_ci)
     WHERE 1=1
   `;
   const params = [];
