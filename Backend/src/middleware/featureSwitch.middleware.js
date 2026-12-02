@@ -134,14 +134,21 @@ export const loadSwitchesFromDb = async () => {
     return { switches: cachedSwitches, messages: cachedMessages };
   }
   try {
-    const rows = await query('SELECT feature_key, is_active, notice_message FROM feature_switches');
+    let rows;
+    try {
+      rows = await query('SELECT feature_key, is_active, is_enabled, notice_message FROM feature_switches');
+    } catch (_) {
+      rows = await query('SELECT feature_key, is_active, notice_message FROM feature_switches');
+    }
     const switches = {};
     const messages = {};
     if (Array.isArray(rows)) {
       rows.forEach((r) => {
-        switches[r.feature_key] = Boolean(
-          r.is_active === 1 || r.is_active === true || String(r.is_active) === '1'
-        );
+        const isActive = r.is_active === 1 || r.is_active === true || String(r.is_active) === '1';
+        const isEnabled = r.is_enabled === undefined || r.is_enabled === null
+          ? true
+          : (r.is_enabled === 1 || r.is_enabled === true || String(r.is_enabled) === '1');
+        switches[r.feature_key] = isActive && isEnabled;
         if (r.notice_message) {
           messages[r.feature_key] = r.notice_message;
         }

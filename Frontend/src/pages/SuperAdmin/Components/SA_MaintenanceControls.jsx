@@ -158,6 +158,7 @@ export default function MaintenanceControls() {
   const {
     config,
     toggleModule,
+    toggleModuleEnabled,
     updateModuleMessage,
     toggleGlobalEmergencyMode,
     turnAllModulesOn,
@@ -196,7 +197,8 @@ export default function MaintenanceControls() {
   const modulesList = Object.values(config.modules);
 
   const filteredModules = modulesList.filter((mod) => {
-    const isModActive = mod.active && !config.globalEmergencyMode;
+    const isEnabled = mod.enabled !== false;
+    const isModActive = isEnabled && mod.active && !config.globalEmergencyMode;
     const matchesStatus =
       statusFilter === "all" ||
       (statusFilter === "on" && isModActive) ||
@@ -211,7 +213,7 @@ export default function MaintenanceControls() {
   });
 
   const totalModules = modulesList.length;
-  const activeCount = modulesList.filter((m) => m.active && !config.globalEmergencyMode).length;
+  const activeCount = modulesList.filter((m) => m.enabled !== false && m.active && !config.globalEmergencyMode).length;
   const maintenanceCount = totalModules - activeCount;
   const uspCount = modulesList.filter((m) => m.isUSP).length;
 
@@ -490,13 +492,15 @@ export default function MaintenanceControls() {
             <tbody>
               {filteredModules.map((mod) => {
                 const CategoryIcon = getCategoryIcon(mod.category);
-                const isCurrentlyActive = mod.active && !config.globalEmergencyMode;
+                const isEnabled = mod.enabled !== false;
+                const isInMaintenance = !mod.active || config.globalEmergencyMode;
+                const isCurrentlyActive = isEnabled && !isInMaintenance;
 
                 return (
                   <tr key={mod.key} className="maintenancecontrols-tr">
                     <td className="maintenancecontrols-td">
                       <div className="mc-module-info-wrap">
-                        <div className={`mc-module-icon-box ${isCurrentlyActive ? 'mc-module-icon-box--active' : 'mc-module-icon-box--maintenance'}`}>
+                        <div className={`mc-module-icon-box ${isCurrentlyActive ? 'mc-module-icon-box--active' : !isEnabled ? 'mc-module-icon-box--disabled' : 'mc-module-icon-box--maintenance'}`}>
                           <CategoryIcon size={18} />
                         </div>
                         <div>
@@ -526,7 +530,11 @@ export default function MaintenanceControls() {
                     </td>
 
                     <td className="maintenancecontrols-td">
-                      {isCurrentlyActive ? (
+                      {!isEnabled ? (
+                        <span className="mc-status-pill-disabled">
+                          <span className="mc-status-dot-disabled"></span> Switched Off
+                        </span>
+                      ) : isCurrentlyActive ? (
                         <span className="mc-status-pill-online">
                           <span className="mc-status-dot-online"></span> Online
                         </span>
@@ -539,21 +547,43 @@ export default function MaintenanceControls() {
 
                     <td className="maintenancecontrols-td-right">
                       <div className="mc-switch-actions-group">
-                        {/* Modern Standalone Sliding Toggle Switch */}
-                        <button
-                          type="button"
-                          onClick={() => toggleModule(mod.key)}
-                          className={`mc-toggle-slider-btn ${
-                            isCurrentlyActive
-                              ? 'mc-toggle-slider-btn--active'
-                              : 'mc-toggle-slider-btn--inactive'
-                          }`}
-                          title={isCurrentlyActive ? "Feature Enabled (Click to set into Maintenance Mode)" : "Feature Disabled (Click to Enable live)"}
-                        >
-                          <span className="mc-toggle-track">
-                            <span className="mc-toggle-knob" />
-                          </span>
-                        </button>
+                        {/* Toggle 1: Module Enable / Switch Off (not maintenance) */}
+                        <div className="mc-dual-toggle-item">
+                          <span className="mc-dual-toggle-label">Module</span>
+                          <button
+                            type="button"
+                            onClick={() => toggleModuleEnabled(mod.key)}
+                            className={`mc-toggle-slider-btn ${
+                              isEnabled
+                                ? 'mc-toggle-slider-btn--active'
+                                : 'mc-toggle-slider-btn--disabled'
+                            }`}
+                            title={isEnabled ? "Module Enabled (Click to switch OFF this module)" : "Module Switched Off (Click to Enable)"}
+                          >
+                            <span className="mc-toggle-track">
+                              <span className="mc-toggle-knob" />
+                            </span>
+                          </button>
+                        </div>
+
+                        {/* Toggle 2: Maintenance Mode */}
+                        <div className="mc-dual-toggle-item">
+                          <span className="mc-dual-toggle-label">Maint.</span>
+                          <button
+                            type="button"
+                            onClick={() => toggleModule(mod.key)}
+                            className={`mc-toggle-slider-btn ${
+                              !isInMaintenance
+                                ? 'mc-toggle-slider-btn--active'
+                                : 'mc-toggle-slider-btn--inactive'
+                            }`}
+                            title={!isInMaintenance ? "Live (Click to put into Maintenance Mode)" : "Under Maintenance (Click to end Maintenance)"}
+                          >
+                            <span className="mc-toggle-track">
+                              <span className="mc-toggle-knob" />
+                            </span>
+                          </button>
+                        </div>
 
                         <button
                           type="button"

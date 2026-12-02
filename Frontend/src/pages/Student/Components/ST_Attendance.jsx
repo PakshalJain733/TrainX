@@ -564,19 +564,16 @@ export default function Attendance() {
 
       {/* Task 3: Attendance Warning Banner */}
       {isLowAttendance && (
-        <div className="attendance-warning-banner">
-          <div className="warning-banner-icon">
-            <AlertTriangle size={24} color="#e11d48" />
-          </div>
+        <div className="attendance-warning-banner" role="alert">
+          <AlertTriangle size={18} className="warning-banner-icon" />
           <div className="warning-banner-body">
             <h4 className="warning-banner-title">
-              Attendance: <strong>{displayPercentage}%</strong> (Required: {data.requiredThreshold}%)
+              Low Attendance Alert (Required: {data.requiredThreshold}%)
             </h4>
             <p className="warning-banner-desc">
-              ⚠ Attendance is below the required level. You need to improve your attendance to remain eligible for examinations and campus placement drives.
+              Your attendance is currently below the required threshold. Regular attendance is needed to remain eligible for examinations and placement drives.
             </p>
           </div>
-          <div className="warning-banner-badge">Action Required</div>
         </div>
       )}
 

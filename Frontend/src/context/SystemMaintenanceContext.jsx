@@ -1378,6 +1378,7 @@ const SWITCH_STORAGE_KEY = "system_switch_states";
 function applySwitchState(baseConfig, savedState) {
   if (!savedState || typeof savedState !== "object") return baseConfig;
   const rawSwitches = savedState.switches || (savedState.modules ? {} : savedState);
+  const rawEnabledSwitches = savedState.enabledSwitches || {};
   const rawModules = savedState.modules || {};
   const messages = savedState.messages || {};
   const emergency = typeof savedState.emergency === "boolean"
@@ -1388,12 +1389,18 @@ function applySwitchState(baseConfig, savedState) {
   Object.keys(nextModules).forEach((k) => {
     // 1. Check direct key
     let sw = rawSwitches[k];
+    let en = rawEnabledSwitches[k];
 
     // 2. Check in modules object if present
     if (sw === undefined && rawModules[k]) {
       sw = typeof rawModules[k].active === "boolean"
         ? rawModules[k].active
         : (typeof rawModules[k].is_active === "boolean" ? rawModules[k].is_active : (rawModules[k].is_active === 0 ? false : undefined));
+    }
+    if (en === undefined && rawModules[k]) {
+      en = typeof rawModules[k].enabled === "boolean"
+        ? rawModules[k].enabled
+        : (typeof rawModules[k].is_enabled === "boolean" ? rawModules[k].is_enabled : (rawModules[k].is_enabled === 0 ? false : undefined));
     }
 
     // 3. Check alias keys
@@ -1405,12 +1412,21 @@ function applySwitchState(baseConfig, savedState) {
         }
       }
     }
+    if (en === undefined) {
+      for (const [aliasKey, targetKey] of Object.entries(KEY_ALIASES)) {
+        if (targetKey === k && rawEnabledSwitches[aliasKey] !== undefined) {
+          en = rawEnabledSwitches[aliasKey];
+          break;
+        }
+      }
+    }
 
     const msg = messages[k] || (rawModules[k]?.message);
-    if (typeof sw === "boolean" || sw === 0 || sw === 1 || msg !== undefined) {
+    if (typeof sw === "boolean" || sw === 0 || sw === 1 || typeof en === "boolean" || en === 0 || en === 1 || msg !== undefined) {
       nextModules[k] = {
         ...nextModules[k],
         ...(sw !== undefined ? { active: sw === 1 || sw === true || sw === 'true' } : {}),
+        ...(en !== undefined ? { enabled: en === 1 || en === true || en === 'true' } : {}),
         ...(msg !== undefined ? { message: msg } : {}),
       };
     }
@@ -1426,12 +1442,14 @@ function applySwitchState(baseConfig, savedState) {
 // Extracts only boolean switch states and custom messages (never module titles/descriptions)
 function extractSwitchState(cfg) {
   const switches = {};
+  const enabledSwitches = {};
   const messages = {};
   if (cfg && cfg.modules) {
     Object.keys(cfg.modules).forEach((k) => {
       const m = cfg.modules[k];
       if (m) {
         switches[k] = Boolean(m.active);
+        enabledSwitches[k] = m.enabled !== false;
         if (m.message) {
           messages[k] = m.message;
         }
@@ -1441,6 +1459,7 @@ function extractSwitchState(cfg) {
   return {
     emergency: Boolean(cfg?.globalEmergencyMode),
     switches,
+    enabledSwitches,
     messages,
   };
 }
@@ -1577,13 +1596,21 @@ export function SystemMaintenanceProvider({ children }) {
     };
   }, []);
 
-  // Module state checker helper
+  // Module state checker helper (true only if neither switched off nor in maintenance)
   const isModuleActive = (moduleKey) => {
     if (config.globalEmergencyMode) return false;
     if (!moduleKey) return true;
     const resolvedKey = KEY_ALIASES[moduleKey] || moduleKey;
     const mod = config.modules[resolvedKey] || config.modules[moduleKey];
-    return mod ? Boolean(mod.active) : true;
+    return mod ? Boolean(mod.active) && mod.enabled !== false : true;
+  };
+
+  // Module enabled checker (false only when explicitly switched off, independent of maintenance)
+  const isModuleEnabled = (moduleKey) => {
+    if (!moduleKey) return true;
+    const resolvedKey = KEY_ALIASES[moduleKey] || moduleKey;
+    const mod = config.modules[resolvedKey] || config.modules[moduleKey];
+    return mod ? mod.enabled !== false : true;
   };
 
   // Get module configuration details for maintenance screen
@@ -1603,7 +1630,47 @@ export function SystemMaintenanceProvider({ children }) {
     return mod;
   };
 
-  // Toggle single module ON (true in DB) or OFF (false in DB)
+  // Toggle single module ON or OFF (feature disabled, not maintenance)
+  const toggleModuleEnabled = (moduleKey) => {
+    const resolvedKey = KEY_ALIASES[moduleKey] || moduleKey;
+    const mod = config.modules[resolvedKey] || config.modules[moduleKey];
+    if (!mod) return;
+    const nextEnabled = mod.enabled === false ? true : false;
+    const nextConfig = {
+      ...config,
+      modules: {
+        ...config.modules,
+        [resolvedKey]: {
+          ...mod,
+          enabled: nextEnabled,
+          updatedAt: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        },
+      },
+    };
+    saveConfig(nextConfig);
+
+    try {
+      fetch(`${getApiBaseUrl()}/feature-switches/toggle`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          ...getAuthHeader(),
+        },
+        body: JSON.stringify({
+          feature_key: resolvedKey,
+          is_enabled: nextEnabled,
+          feature_name: mod.name,
+          category: mod.category,
+        })
+      })
+        .then(res => {
+          if (!res.ok) console.warn('Feature enabled toggle response not OK:', res.status);
+        })
+        .catch(err => console.warn('Failed to sync feature enabled switch to DB:', err));
+    } catch (_) {}
+  };
+
+  // Toggle single module Maintenance ON (active=false) or OFF (active=true)
   const toggleModule = (moduleKey) => {
     const resolvedKey = KEY_ALIASES[moduleKey] || moduleKey;
     const mod = config.modules[resolvedKey] || config.modules[moduleKey];
@@ -1706,6 +1773,7 @@ export function SystemMaintenanceProvider({ children }) {
       updatedModules[k] = {
         ...updatedModules[k],
         active: true,
+        enabled: true,
         updatedAt: "Just now",
       };
     });
@@ -1750,8 +1818,10 @@ export function SystemMaintenanceProvider({ children }) {
       value={{
         config,
         isModuleActive,
+        isModuleEnabled,
         getModuleConfig,
         toggleModule,
+        toggleModuleEnabled,
         updateModuleMessage,
         toggleGlobalEmergencyMode,
         turnAllModulesOn,

@@ -1,17 +1,112 @@
 import React, { useState, useEffect } from "react";
-import { Link } from "react-router-dom";
-import { Bell, CheckCheck, Sparkles, Award, Bot, Terminal, CalendarCheck, Clock, Trash2, Filter, ExternalLink, Info, CheckCircle2, Search, X } from "lucide-react";
-import { Badge } from "../../../components/ui/Badge";
+import {
+  Bell,
+  CheckCheck,
+  ClipboardList,
+  Video,
+  Code2,
+  FileText,
+  Trash2,
+  CheckCircle2,
+  Search,
+  X,
+  ArrowRight,
+} from "lucide-react";
 import { apiFetch } from "../../../utils/api";
 import { getSharedBroadcasts, EVENTS } from "../../../utils/sharedStore";
 import NotificationDetailModal from "../../../components/ui/NotificationDetailModal";
 import { cleanSimpleTitle, formatNotificationTime } from "../../../utils/browserNotification";
 import "../Styles/ST_Notifications.css";
 
-const defaultNotifications = [];
+function classifyNotification(item) {
+  const title = String(item.title || "").toLowerCase();
+  const cat = String(item.category || "").toLowerCase();
+  const type = String(item.type || "").toLowerCase();
+  const label = String(item.actionLabel || "").toLowerCase();
+
+  if (
+    title.includes("meeting") ||
+    title.includes("session") ||
+    title.includes("call") ||
+    type === "video" ||
+    type === "meeting" ||
+    cat.includes("meeting")
+  ) {
+    return {
+      group: "Meetings",
+      label: "Meeting",
+      Icon: Video,
+      tone: "emerald",
+      defaultActionLabel: "View Meeting",
+      defaultUrl: item.actionUrl || "/student/batches",
+    };
+  }
+
+  if (
+    title.includes("practice") ||
+    title.includes("coding") ||
+    title.includes("problem") ||
+    cat.includes("coding") ||
+    cat.includes("practice")
+  ) {
+    return {
+      group: "Practice",
+      label: "Practice",
+      Icon: Code2,
+      tone: "indigo",
+      defaultActionLabel: "Solve Problem",
+      defaultUrl: item.actionUrl || "/student/practice",
+    };
+  }
+
+  if (
+    title.includes("quiz") ||
+    title.includes("assessment") ||
+    title.includes("exam") ||
+    title.includes("test") ||
+    type === "quiz" ||
+    cat.includes("quiz")
+  ) {
+    return {
+      group: "Practice",
+      label: "Quiz",
+      Icon: FileText,
+      tone: "amber",
+      defaultActionLabel: "Open Quiz",
+      defaultUrl: item.actionUrl || "/student/quiz",
+    };
+  }
+
+  if (
+    title.includes("task") ||
+    title.includes("assignment") ||
+    title.includes("homework") ||
+    cat === "task" ||
+    type === "task" ||
+    label.includes("task")
+  ) {
+    return {
+      group: "Tasks",
+      label: "Task",
+      Icon: ClipboardList,
+      tone: "blue",
+      defaultActionLabel: "Open Task",
+      defaultUrl: item.actionUrl || "/student/batches",
+    };
+  }
+
+  return {
+    group: "Announcements",
+    label: "Announcement",
+    Icon: Bell,
+    tone: "slate",
+    defaultActionLabel: item.actionLabel || "View",
+    defaultUrl: item.actionUrl || null,
+  };
+}
 
 export default function Notifications() {
-  const [notifications, setNotifications] = useState(defaultNotifications);
+  const [notifications, setNotifications] = useState([]);
   const [filter, setFilter] = useState("All");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedNotifModal, setSelectedNotifModal] = useState(null);
@@ -22,15 +117,12 @@ export default function Notifications() {
       const sharedMapped = shared.map((s) => ({
         id: `shared-${s.id}`,
         title: s.title,
-        body: s.data?.message || s.description || '',
-        desc: s.data?.message || s.description || '',
-        message: s.data?.message || s.description || '',
+        body: s.data?.message || s.description || "",
+        desc: s.data?.message || s.description || "",
+        message: s.data?.message || s.description || "",
         time: s.created_at || new Date().toISOString(),
         created_at: s.created_at || new Date().toISOString(),
-        category: "Broadcast",
-        icon: Bell,
-        iconColor: "#7c3aed",
-        iconBg: "#f5f3ff",
+        category: "Announcement",
         unread: true,
         actionUrl: s.data?.action_url || s.action_url || s.actionUrl,
         actionLabel: s.data?.action_label || s.action_label || s.actionLabel,
@@ -41,20 +133,18 @@ export default function Notifications() {
         if (res && res.data && Array.isArray(res.data)) {
           const broadcastMapped = res.data.map((b) => ({
             id: b.id || `broadcast-${b.db_id || b.title}`,
-            title: b.title || 'Announcement',
-            body: b.body || b.message || b.desc || '',
-            desc: b.body || b.message || b.desc || '',
-            message: b.body || b.message || b.desc || '',
-            target: b.target || 'All Batches',
-            priority: b.priority || 'General Announcement',
-            created_by_name: b.created_by_name || 'Admin',
-            sender_role: b.sender_role || 'Admin',
+            title: b.title || "Notification",
+            body: b.body || b.message || b.desc || "",
+            desc: b.body || b.message || b.desc || "",
+            message: b.body || b.message || b.desc || "",
+            target: b.target || "",
+            priority: b.priority || "",
+            created_by_name: b.created_by_name || "",
+            sender_role: b.sender_role || "",
             time: b.time || b.created_at || "Recently",
             created_at: b.created_at || b.time,
-            category: b.category || "Broadcast",
-            icon: Bell,
-            iconColor: "#7c3aed",
-            iconBg: "#f5f3ff",
+            category: b.category || "Announcement",
+            type: b.type || "",
             unread: b.unread !== undefined ? Boolean(b.unread) : true,
             actionUrl: b.action_url || b.actionUrl,
             actionLabel: b.action_label || b.actionLabel,
@@ -105,23 +195,26 @@ export default function Notifications() {
 
   const unreadCount = notifications.filter((n) => n.unread).length;
 
-  const categories = ["All", "Unread", "Broadcast", "Important"];
+  const filterTabs = [
+    { key: "All", label: "All" },
+    { key: "Tasks", label: "Tasks" },
+    { key: "Meetings", label: "Meetings" },
+    { key: "Practice", label: "Practice & Quizzes" },
+    { key: "Announcements", label: "Announcements" },
+  ];
 
   const filteredNotifs = notifications.filter((n) => {
-    // 1. Tab filter
-    if (filter === "Unread" && !n.unread) return false;
-    if (filter === "Broadcast" && n.category !== "Broadcast" && !n.title?.toLowerCase().includes("broadcast")) return false;
-    if (filter === "Important" && !n.unread && n.category !== "Broadcast" && n.type !== "alert" && n.priority !== "Urgent Notice") return false;
+    const meta = classifyNotification(n);
 
-    // 2. Search filter
+    if (filter !== "All" && meta.group !== filter) return false;
+
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase().trim();
       const matchTitle = String(n.title || "").toLowerCase().includes(q);
       const matchBody = String(n.body || n.message || n.desc || "").toLowerCase().includes(q);
-      const matchCategory = String(n.category || "").toLowerCase().includes(q);
-      const matchTarget = String(n.target || "").toLowerCase().includes(q);
       const matchSender = String(n.created_by_name || "").toLowerCase().includes(q);
-      return matchTitle || matchBody || matchCategory || matchTarget || matchSender;
+      const matchLabel = meta.label.toLowerCase().includes(q);
+      return matchTitle || matchBody || matchSender || matchLabel;
     }
 
     return true;
@@ -129,31 +222,47 @@ export default function Notifications() {
 
   return (
     <div className="student-page-inner notif-page-container">
-      <div className="student-header-box" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+      <div className="notif-page-header">
         <div>
           <h2 className="student-header-title">
-            <Bell size={24} style={{ color: "var(--primary-color, #4f46e5)", flexShrink: 0, marginRight: "10px" }} />
+            <Bell size={22} className="notif-header-icon" />
             <span>Notifications</span>
           </h2>
-          <p className="student-header-desc">Stay updated with milestone progression, mentor scorecard dossiers, mock interview drill alerts, and system announcements.</p>
+          <p className="student-header-desc">
+            Updates on tasks, scheduled meetings, practice problems, quizzes, and announcements.
+          </p>
         </div>
-        <div className="notif-header-actions">
-          {unreadCount > 0 && (
-            <button className="notif-mark-all-btn" onClick={markAllRead}>
-              <CheckCheck size={16} /> Mark all read
-            </button>
-          )}
-        </div>
+
+        {unreadCount > 0 && (
+          <button className="notif-mark-all-btn" onClick={markAllRead}>
+            <CheckCheck size={15} />
+            <span>Mark all as read</span>
+          </button>
+        )}
       </div>
 
-      {/* Search and Filters Bar */}
-      <div className="notif-search-filter-container">
+      {/* Toolbar: Tabs + Search */}
+      <div className="notif-toolbar">
+        <div className="notif-tabs-bar" role="tablist" aria-label="Filter notifications">
+          {filterTabs.map((tab) => (
+            <button
+              key={tab.key}
+              role="tab"
+              aria-selected={filter === tab.key}
+              className={`notif-tab-item ${filter === tab.key ? "notif-tab-item--active" : ""}`}
+              onClick={() => setFilter(tab.key)}
+            >
+              <span>{tab.label}</span>
+            </button>
+          ))}
+        </div>
+
         <div className="notif-search-bar-wrap">
-          <Search size={18} className="notif-search-icon" />
+          <Search size={15} className="notif-search-icon" />
           <input
             type="text"
             className="notif-search-input"
-            placeholder="Search notifications by title, message, batch, sender..."
+            placeholder="Search notifications..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
           />
@@ -164,45 +273,26 @@ export default function Notifications() {
               onClick={() => setSearchQuery("")}
               title="Clear search"
             >
-              <X size={15} />
+              <X size={13} />
             </button>
           )}
         </div>
-
-        {/* Filter Tabs Pills */}
-        <div className="notif-filter-pills-bar">
-          {categories.map((c) => {
-            const count = c === "Unread" ? unreadCount : notifications.filter((n) => n.category === c).length;
-            return (
-              <button
-                key={c}
-                className={`notif-filter-pill ${filter === c ? "notif-filter-pill--active" : ""}`}
-                onClick={() => setFilter(c)}
-              >
-                <span>{c}</span>
-                {c === "Unread" && unreadCount > 0 && (
-                  <span className="notif-pill-counter notif-pill-counter--unread">{unreadCount}</span>
-                )}
-              </button>
-            );
-          })}
-        </div>
       </div>
 
-      {/* Notifications List Card */}
+      {/* Notifications List */}
       <div className="notif-list-container">
         {filteredNotifs.length === 0 ? (
           <div className="notif-empty-state">
             <div className="notif-empty-icon-wrap">
-              <CheckCircle2 size={36} />
+              <CheckCircle2 size={28} />
             </div>
             <h3 className="notif-empty-title">
-              {searchQuery ? "No matching notifications" : "All Caught Up!"}
+              {searchQuery ? "No matching notifications" : "You're all caught up"}
             </h3>
             <p className="notif-empty-desc">
               {searchQuery
-                ? `No notifications found matching "${searchQuery}". Try a different keyword.`
-                : `There are no ${filter !== "All" ? `"${filter}"` : ""} notifications pending your review.`}
+                ? `No notifications found matching "${searchQuery}".`
+                : "New tasks, meetings, practice problems, and announcements will appear here."}
             </p>
             {searchQuery && (
               <button
@@ -210,17 +300,23 @@ export default function Notifications() {
                 className="notif-clear-search-btn"
                 onClick={() => setSearchQuery("")}
               >
-                Clear Search
+                Clear search
               </button>
             )}
           </div>
         ) : (
           <div className="notif-items-stack">
             {filteredNotifs.map((item) => {
-              const Icon = item.icon || Bell;
-              const titleLower = String(item.title || '').toLowerCase();
-              const isTask = titleLower.includes('task') || String(item.category || '').toLowerCase() === 'task' || (item.actionLabel && String(item.actionLabel).toLowerCase().includes('task'));
-              const taskUrl = item.actionUrl || '/student/batches';
+              const meta = classifyNotification(item);
+              const Icon = meta.Icon;
+              const cleanTitle = cleanSimpleTitle(item.title);
+              const cleanBody = cleanSimpleTitle(item.body);
+              const senderText = item.created_by_name
+                ? `${item.created_by_name}${item.sender_role && item.sender_role.toLowerCase() !== item.created_by_name.toLowerCase() ? ` (${item.sender_role})` : ""}`
+                : "";
+              const metaLine = [meta.label, senderText].filter(Boolean).join(" · ");
+              const hasDirectAction = Boolean(item.actionUrl || meta.group === "Tasks" || meta.group === "Practice");
+              const targetUrl = item.actionUrl || meta.defaultUrl;
 
               return (
                 <div
@@ -231,55 +327,45 @@ export default function Notifications() {
                     setSelectedNotifModal(item);
                   }}
                 >
-                  <div
-                    className="notif-item-icon-box"
-                    style={{ background: item.iconBg, color: item.iconColor }}
-                  >
-                    <Icon size={20} />
+                  <div className={`notif-item-icon-box notif-tone--${meta.tone}`}>
+                    <Icon size={17} />
                   </div>
 
                   <div className="notif-item-content">
                     <div className="notif-item-top-row">
                       <div className="notif-item-title-group">
-                        <h4 className="notif-item-title">{cleanSimpleTitle(item.title)}</h4>
                         {item.unread && <span className="notif-unread-dot" title="Unread" />}
+                        <h4 className="notif-item-title">{cleanTitle}</h4>
                       </div>
-                      <span className="notif-item-time">{formatNotificationTime(item.created_at || item.time)}</span>
+                      <span className="notif-item-time">
+                        {formatNotificationTime(item.created_at || item.time)}
+                      </span>
                     </div>
 
-                    <p className="notif-item-body">{cleanSimpleTitle(item.body)}</p>
+                    {cleanBody && <p className="notif-item-body">{cleanBody}</p>}
 
                     <div className="notif-item-bottom-row">
-                      <div className="notif-item-tags-group">
-                        <Badge variant="outline" className="notif-category-chip">
-                          {item.category}
-                        </Badge>
-                        {item.target && (
-                          <span className="notif-meta-pill notif-meta-pill--target">
-                            For: {item.target}
-                          </span>
-                        )}
-                        {item.created_by_name && (
-                          <span className="notif-meta-pill notif-meta-pill--sender">
-                            By: {item.created_by_name}{item.sender_role ? ` • ${item.sender_role}` : ''}
-                          </span>
-                        )}
-                        {isTask && (
+                      <span className="notif-item-meta-line">{metaLine}</span>
+
+                      <div className="notif-item-actions-group">
+                        {hasDirectAction && targetUrl && (
                           <button
                             type="button"
-                            className="notif-solve-task-btn"
+                            className="notif-inline-action-btn"
                             onClick={(e) => {
                               e.stopPropagation();
                               if (item.unread) markSingleRead(item.id);
-                              window.location.assign(taskUrl);
+                              if (targetUrl.startsWith("http")) {
+                                window.open(targetUrl, "_blank", "noopener,noreferrer");
+                              } else {
+                                window.location.assign(targetUrl);
+                              }
                             }}
                           >
-                            Solve Task
+                            <span>{item.actionLabel || meta.defaultActionLabel}</span>
+                            <ArrowRight size={13} />
                           </button>
                         )}
-                      </div>
-
-                      <div className="notif-item-actions-group">
                         <button
                           type="button"
                           className="notif-dismiss-btn"
@@ -289,7 +375,7 @@ export default function Notifications() {
                             deleteNotif(item.id);
                           }}
                         >
-                          <Trash2 size={15} />
+                          <Trash2 size={14} />
                         </button>
                       </div>
                     </div>
@@ -309,7 +395,7 @@ export default function Notifications() {
         onNavigate={(path) => {
           setSelectedNotifModal(null);
           if (path.startsWith("http")) {
-            window.open(path, "_blank");
+            window.open(path, "_blank", "noopener,noreferrer");
           } else {
             window.location.assign(path);
           }

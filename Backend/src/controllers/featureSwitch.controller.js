@@ -46,10 +46,21 @@ const ensureTableExists = async () => {
         feature_name VARCHAR(255) NOT NULL,
         category VARCHAR(100) DEFAULT 'General',
         is_active TINYINT(1) NOT NULL DEFAULT 1,
+        is_enabled TINYINT(1) NOT NULL DEFAULT 1,
         notice_message TEXT NULL,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
     `);
+
+    try {
+      const colRows = await query(
+        `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'feature_switches' AND COLUMN_NAME = 'is_enabled'`
+      );
+      if (!colRows || colRows.length === 0) {
+        await query(`ALTER TABLE feature_switches ADD COLUMN is_enabled TINYINT(1) NOT NULL DEFAULT 1 AFTER is_active`);
+      }
+    } catch (_) {}
 
     // Seed missing default feature switches without overriding existing active states
     for (const f of DEFAULT_FEATURES) {
@@ -77,8 +88,9 @@ const ensureTableExists = async () => {
 export const getFeatureSwitches = async (req, res, next) => {
   try {
     await ensureTableExists();
-    const rows = await query(`SELECT feature_key, feature_name, category, is_active, notice_message FROM feature_switches`);
+    const rows = await query(`SELECT feature_key, feature_name, category, is_active, is_enabled, notice_message FROM feature_switches`);
     const switches = {};
+    const enabledSwitches = {};
     const messages = {};
     let globalEmergencyMode = false;
 
@@ -87,6 +99,7 @@ export const getFeatureSwitches = async (req, res, next) => {
         globalEmergencyMode = Boolean(row.is_active);
       } else {
         switches[row.feature_key] = Boolean(row.is_active);
+        enabledSwitches[row.feature_key] = row.is_enabled === undefined || row.is_enabled === null ? true : Boolean(row.is_enabled);
         if (row.notice_message) {
           messages[row.feature_key] = row.notice_message;
         }
@@ -95,6 +108,7 @@ export const getFeatureSwitches = async (req, res, next) => {
 
     return sendSuccess(res, 'Feature switches retrieved successfully', {
       switches,
+      enabledSwitches,
       messages,
       globalEmergencyMode,
       total: Object.keys(switches).length,
@@ -106,23 +120,27 @@ export const getFeatureSwitches = async (req, res, next) => {
 
 /**
  * PUT /api/v1/feature-switches/toggle
- * Toggles a single feature switch ON (true / 1) or OFF (false / 0) in the database
+ * Toggles a single feature switch's maintenance (is_active) or module availability (is_enabled) in the database
  */
 export const toggleFeatureSwitch = async (req, res, next) => {
   try {
     await ensureTableExists();
-    const { feature_key, is_active, notice_message, feature_name, category } = req.body;
+    const { feature_key, is_active, is_enabled, notice_message, feature_name, category } = req.body;
     if (!feature_key) {
       return sendError(res, 'feature_key is required', 400);
     }
 
-    const activeVal = is_active === false || is_active === 0 || is_active === 'false' ? 0 : 1;
+    const hasActive = is_active !== undefined;
+    const hasEnabled = is_enabled !== undefined;
+    const activeVal = hasActive ? (is_active === false || is_active === 0 || is_active === 'false' ? 0 : 1) : 1;
+    const enabledVal = hasEnabled ? (is_enabled === false || is_enabled === 0 || is_enabled === 'false' ? 0 : 1) : 1;
 
     await query(`
-      INSERT INTO feature_switches (feature_key, feature_name, category, is_active, notice_message)
-      VALUES (?, ?, ?, ?, ?)
+      INSERT INTO feature_switches (feature_key, feature_name, category, is_active, is_enabled, notice_message)
+      VALUES (?, ?, ?, ?, ?, ?)
       ON DUPLICATE KEY UPDATE
-        is_active = VALUES(is_active),
+        is_active = IF(?, VALUES(is_active), is_active),
+        is_enabled = IF(?, VALUES(is_enabled), is_enabled),
         notice_message = COALESCE(VALUES(notice_message), notice_message),
         updated_at = CURRENT_TIMESTAMP
     `, [
@@ -130,7 +148,10 @@ export const toggleFeatureSwitch = async (req, res, next) => {
       feature_name || feature_key,
       category || 'General',
       activeVal,
+      enabledVal,
       notice_message || null,
+      hasActive ? 1 : 0,
+      hasEnabled ? 1 : 0,
     ]);
 
     // Also sync shared_content maintenance record if it exists
@@ -138,16 +159,18 @@ export const toggleFeatureSwitch = async (req, res, next) => {
       const existing = await query(`SELECT id, data_json FROM shared_content WHERE type = 'maintenance' ORDER BY id DESC LIMIT 1`);
       if (existing && existing.length > 0) {
         const cur = JSON.parse(existing[0].data_json || '{}');
-        const updatedSwitches = { ...(cur.switches || {}), [feature_key]: Boolean(activeVal) };
+        const updatedSwitches = hasActive ? { ...(cur.switches || {}), [feature_key]: Boolean(activeVal) } : (cur.switches || {});
+        const updatedEnabled = hasEnabled ? { ...(cur.enabledSwitches || {}), [feature_key]: Boolean(enabledVal) } : (cur.enabledSwitches || {});
         const updatedModules = { ...(cur.modules || {}) };
         if (updatedModules[feature_key]) {
           updatedModules[feature_key] = {
             ...updatedModules[feature_key],
-            active: Boolean(activeVal),
+            ...(hasActive ? { active: Boolean(activeVal) } : {}),
+            ...(hasEnabled ? { enabled: Boolean(enabledVal) } : {}),
           };
         }
         await query(`UPDATE shared_content SET data_json = ? WHERE id = ?`, [
-          JSON.stringify({ ...cur, switches: updatedSwitches, modules: updatedModules }),
+          JSON.stringify({ ...cur, switches: updatedSwitches, enabledSwitches: updatedEnabled, modules: updatedModules }),
           existing[0].id,
         ]);
       }
@@ -156,10 +179,10 @@ export const toggleFeatureSwitch = async (req, res, next) => {
     // Invalidate in-memory switch cache so backend immediately respects change
     clearFeatureCache();
 
-    // If Approve Users switch is turned OFF (activeVal === 0), auto-approve all existing pending users
+    // If Approve Users switch is turned OFF, auto-approve all existing pending users
     if (
       (feature_key === 'adminApproveUsers' || feature_key === 'superAdminApproveUsers' || feature_key === 'approveUsers') &&
-      activeVal === 0
+      ((hasActive && activeVal === 0) || (hasEnabled && enabledVal === 0))
     ) {
       try {
         await query(`
@@ -174,9 +197,10 @@ export const toggleFeatureSwitch = async (req, res, next) => {
       }
     }
 
-    return sendSuccess(res, `Feature ${feature_key} is now ${activeVal === 1 ? 'ON (true)' : 'OFF (false)'}`, {
+    return sendSuccess(res, `Feature ${feature_key} updated`, {
       feature_key,
-      is_active: Boolean(activeVal),
+      ...(hasActive ? { is_active: Boolean(activeVal) } : {}),
+      ...(hasEnabled ? { is_enabled: Boolean(enabledVal) } : {}),
     });
   } catch (err) {
     next(err);
@@ -216,7 +240,7 @@ export const toggleEmergencyMode = async (req, res, next) => {
  */
 export const restoreAllFeatureSwitches = async (req, res, next) => {
   try {
-    await query(`UPDATE feature_switches SET is_active = 1 WHERE feature_key != '__global_emergency_mode'`);
+    await query(`UPDATE feature_switches SET is_active = 1, is_enabled = 1 WHERE feature_key != '__global_emergency_mode'`);
     await query(`
       INSERT INTO feature_switches (feature_key, feature_name, category, is_active)
       VALUES ('__global_emergency_mode', 'Global Emergency Lockout', 'System', 0)

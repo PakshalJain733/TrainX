@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, Suspense } from "react";
 import { createPortal } from "react-dom";
 import { Outlet, useNavigate, useLocation, Link } from "react-router-dom";
-import { Bell, PanelLeft, UserCog, LogOut, CheckCheck, Trash2, Calendar, AlertTriangle, CheckCircle2, FileText, Check, ExternalLink, Key, Clock, User, Video } from "lucide-react";
+import { Bell, PanelLeft, UserCog, LogOut, CheckCheck, Trash2, Calendar, AlertTriangle, CheckCircle2, FileText, Check, ExternalLink, Key, Clock, User, Video, ClipboardList, Code2 } from "lucide-react";
 import { StudentSidebar } from "./ST_Sidebar";
 import GlobalHeaderSearch from "../../../components/Common/GlobalHeaderSearch";
 import RouteLoadingFallback from "../../../components/Common/RouteLoadingFallback";
@@ -12,15 +12,12 @@ import "../Styles/ST_Layout.css";
 import BroadcastToast from "../../../components/ui/BroadcastToast";
 import FullNotificationModal from "../../../components/ui/FullNotificationModal";
 import NotificationDetailModal from "../../../components/ui/NotificationDetailModal";
-import DesktopNotificationToggle from "../../../components/Common/DesktopNotificationToggle";
 import { cleanSimpleTitle, formatNotificationTime } from "../../../utils/browserNotification";
 import AppTooltip from "../../../components/ui/AppTooltip";
 import { getShortDept } from "../../../utils/departmentHelper";
 
 function NotificationDropdown({ onClose, onUnreadChange, onOpenViewAll, notifications, setNotifications, onSelectNotification }) {
   const navigate = useNavigate();
-
-  const [activeTab, setActiveTab] = useState("all");
 
   const autoCloseTimerRef = useRef(null);
 
@@ -49,11 +46,6 @@ function NotificationDropdown({ onClose, onUnreadChange, onOpenViewAll, notifica
     }
   }, [unreadCount, onUnreadChange]);
 
-  const handleMarkAllRead = async () => {
-    setNotifications((prev) => prev.map((n) => ({ ...n, unread: false })));
-    await apiFetch("/notifications/read-all", { method: "PUT" }).catch(() => {});
-  };
-
   const handleDeleteItem = async (e, id) => {
     e.stopPropagation();
     setNotifications((prev) => prev.filter((n) => n.id !== id));
@@ -76,46 +68,65 @@ function NotificationDropdown({ onClose, onUnreadChange, onOpenViewAll, notifica
     await apiFetch(`/notifications/${id}/read`, { method: "PUT" }).catch(() => {});
   };
 
-  const visibleNotifications = notifications.filter((n) => {
-    if (activeTab === "unread") return n.unread;
-    return true;
-  });
+  const visibleNotifications = notifications;
 
   const getIcon = (n) => {
     const type = (n.type || "").toLowerCase();
     const titleLower = (n.title || "").toLowerCase();
+    const catLower = (n.category || "").toLowerCase();
 
-    if (titleLower.includes("placement") || titleLower.includes("drive") || titleLower.includes("goldman") || type === "calendar") {
+    if (titleLower.includes("meeting") || titleLower.includes("session") || titleLower.includes("call") || type === "video" || type === "meeting") {
       return (
-        <div className="notif-colorful-icon-box notif-icon-rose">
-          <Calendar size={18} />
+        <div className="notif-colorful-icon-box notif-icon-emerald">
+          <Video size={17} />
         </div>
       );
     }
-    if (titleLower.includes("quiz") || titleLower.includes("test") || titleLower.includes("ia-") || type === "quiz" || type === "document") {
+    if (titleLower.includes("practice") || titleLower.includes("coding") || titleLower.includes("problem") || catLower.includes("coding")) {
       return (
         <div className="notif-colorful-icon-box notif-icon-blue">
-          <FileText size={18} />
+          <Code2 size={17} />
+        </div>
+      );
+    }
+    if (titleLower.includes("task") || titleLower.includes("assignment") || catLower === "task" || type === "task") {
+      return (
+        <div className="notif-colorful-icon-box notif-icon-blue">
+          <ClipboardList size={17} />
+        </div>
+      );
+    }
+    if (titleLower.includes("quiz") || titleLower.includes("test") || titleLower.includes("assessment") || type === "quiz" || type === "document") {
+      return (
+        <div className="notif-colorful-icon-box notif-icon-amber">
+          <FileText size={17} />
+        </div>
+      );
+    }
+    if (titleLower.includes("placement") || titleLower.includes("drive") || type === "calendar") {
+      return (
+        <div className="notif-colorful-icon-box notif-icon-rose">
+          <Calendar size={17} />
         </div>
       );
     }
     if (type === "success" || titleLower.includes("success") || titleLower.includes("completed")) {
       return (
         <div className="notif-colorful-icon-box notif-icon-emerald">
-          <CheckCircle2 size={18} />
+          <CheckCircle2 size={17} />
         </div>
       );
     }
-    if (titleLower.includes("meeting") || titleLower.includes("call") || type === "video" || type === "meeting") {
+    if (type === "alert" || titleLower.includes("warning") || titleLower.includes("urgent")) {
       return (
-        <div className="notif-colorful-icon-box notif-icon-emerald">
-          <Video size={18} />
+        <div className="notif-colorful-icon-box notif-icon-amber">
+          <AlertTriangle size={17} />
         </div>
       );
     }
     return (
-      <div className="notif-colorful-icon-box notif-icon-amber">
-        <AlertTriangle size={18} />
+      <div className="notif-colorful-icon-box notif-icon-blue">
+        <Bell size={17} />
       </div>
     );
   };
@@ -144,38 +155,8 @@ function NotificationDropdown({ onClose, onUnreadChange, onOpenViewAll, notifica
           </div>
           <div className="notif-header-text">
             <div className="notif-header-title">Notifications</div>
-            <div className="notif-header-subtitle">
-              {unreadCount > 0 ? `${unreadCount} unread alert${unreadCount > 1 ? "s" : ""}` : "No unread alerts"}
-            </div>
           </div>
         </div>
-        <div className="notif-header-actions-right" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <DesktopNotificationToggle compact />
-          <button
-            className="notif-mark-read-btn"
-            onClick={handleMarkAllRead}
-            disabled={unreadCount === 0}
-            style={{ opacity: unreadCount === 0 ? 0.5 : 1, cursor: unreadCount === 0 ? "default" : "pointer" }}
-          >
-            <Check size={14} className="notif-check-icon" /> Mark read
-          </button>
-        </div>
-      </div>
-
-      {/* Pill Tabs */}
-      <div className="notif-tabs-pills">
-        <button
-          className={`notif-tab-pill ${activeTab === "all" ? "active" : ""}`}
-          onClick={() => setActiveTab("all")}
-        >
-          All ({totalCount})
-        </button>
-        <button
-          className={`notif-tab-pill ${activeTab === "unread" ? "active" : ""}`}
-          onClick={() => setActiveTab("unread")}
-        >
-          Unread ({unreadCount})
-        </button>
       </div>
 
       {/* List - Small Form Preview Cards */}
@@ -186,10 +167,6 @@ function NotificationDropdown({ onClose, onUnreadChange, onOpenViewAll, notifica
           </div>
         ) : (
           visibleNotifications.slice(0, 5).map((n) => {
-            const titleLower = String(n.title || '').toLowerCase();
-            const isTask = titleLower.includes('task') || String(n.category || '').toLowerCase() === 'task' || String(n.type || '').toLowerCase() === 'task' || (n.actionLabel && String(n.actionLabel).toLowerCase().includes('task'));
-            const taskUrl = n.actionUrl || '/student/batches';
-
             return (
               <div
                 key={n.id}
@@ -211,46 +188,6 @@ function NotificationDropdown({ onClose, onUnreadChange, onOpenViewAll, notifica
                     <Clock size={11} className="notif-time-icon" />
                     <span>{formatNotificationTime(n.created_at || n.time)}</span>
                   </div>
-
-                  {isTask && (
-                    <div style={{ marginTop: '6px' }}>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          if (n.unread) toggleSingleRead(n.id);
-                          if (onClose) onClose();
-                          navigate(taskUrl);
-                        }}
-                        style={{
-                          background: '#f1f5f9',
-                          color: '#1e293b',
-                          border: '1px solid #cbd5e1',
-                          borderRadius: '6px',
-                          padding: '3px 10px',
-                          fontSize: '11px',
-                          fontWeight: 700,
-                          cursor: 'pointer',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '4px',
-                          transition: 'all 0.15s ease'
-                        }}
-                        onMouseEnter={(e) => {
-                          e.currentTarget.style.background = '#2563eb';
-                          e.currentTarget.style.color = '#ffffff';
-                          e.currentTarget.style.borderColor = '#2563eb';
-                        }}
-                        onMouseLeave={(e) => {
-                          e.currentTarget.style.background = '#f1f5f9';
-                          e.currentTarget.style.color = '#1e293b';
-                          e.currentTarget.style.borderColor = '#cbd5e1';
-                        }}
-                      >
-                        Solve Task
-                      </button>
-                    </div>
-                  )}
                 </div>
 
                 <button
@@ -694,7 +631,12 @@ export default function StudentLayout() {
                       aria-label="Notifications"
                       onClick={() => {
                         setProfileOpen(false);
-                        setNotifOpen((o) => !o);
+                        const willOpen = !notifOpen;
+                        setNotifOpen(willOpen);
+                        if (willOpen && hasUnreadNotif) {
+                          setNotifications((prev) => prev.map((n) => ({ ...n, unread: false })));
+                          apiFetch("/notifications/read-all", { method: "PUT" }).catch(() => {});
+                        }
                       }}
                       title="Notifications"
                     >

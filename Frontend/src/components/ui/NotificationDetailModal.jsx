@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { createPortal } from "react-dom";
 import {
   X, Bell, Calendar, FileText, CheckCircle2,
-  AlertTriangle, Trash2, Check, ExternalLink, Clock, User, Video, Copy
+  AlertTriangle, Check, ExternalLink, Video, Copy, ClipboardList, Code2
 } from "lucide-react";
 import "./NotificationDetailModal.css";
 import { cleanSimpleTitle, formatNotificationTime } from "../../utils/browserNotification";
@@ -22,6 +22,27 @@ export default function NotificationDetailModal({
     const t = (type || "").toLowerCase();
     const titleLower = title.toLowerCase();
 
+    if (titleLower.includes("meeting") || titleLower.includes("session") || titleLower.includes("call") || t === "video" || t === "meeting") {
+      return (
+        <div className="notif-modal-icon-box notif-icon-emerald">
+          <Video size={22} />
+        </div>
+      );
+    }
+    if (titleLower.includes("practice") || titleLower.includes("coding") || titleLower.includes("problem")) {
+      return (
+        <div className="notif-modal-icon-box notif-icon-blue">
+          <Code2 size={22} />
+        </div>
+      );
+    }
+    if (titleLower.includes("task") || titleLower.includes("assignment") || t === "task") {
+      return (
+        <div className="notif-modal-icon-box notif-icon-blue">
+          <ClipboardList size={22} />
+        </div>
+      );
+    }
     if (titleLower.includes("placement") || titleLower.includes("drive") || t === "calendar") {
       return (
         <div className="notif-modal-icon-box notif-icon-rose">
@@ -29,9 +50,9 @@ export default function NotificationDetailModal({
         </div>
       );
     }
-    if (titleLower.includes("quiz") || titleLower.includes("test") || t === "quiz" || t === "document") {
+    if (titleLower.includes("quiz") || titleLower.includes("test") || titleLower.includes("assessment") || t === "quiz" || t === "document") {
       return (
-        <div className="notif-modal-icon-box notif-icon-blue">
+        <div className="notif-modal-icon-box notif-icon-amber">
           <FileText size={22} />
         </div>
       );
@@ -43,16 +64,16 @@ export default function NotificationDetailModal({
         </div>
       );
     }
-    if (titleLower.includes("meeting") || titleLower.includes("call") || t === "video" || t === "meeting") {
+    if (t === "alert" || titleLower.includes("warning") || titleLower.includes("urgent")) {
       return (
-        <div className="notif-modal-icon-box notif-icon-emerald">
-          <Video size={22} />
+        <div className="notif-modal-icon-box notif-icon-amber">
+          <AlertTriangle size={22} />
         </div>
       );
     }
     return (
-      <div className="notif-modal-icon-box notif-icon-amber">
-        <AlertTriangle size={22} />
+      <div className="notif-modal-icon-box notif-icon-blue">
+        <Bell size={22} />
       </div>
     );
   };
@@ -115,6 +136,12 @@ export default function NotificationDetailModal({
     }
   }
 
+  const metaParts = [
+    notification.created_by_name || null,
+    formatNotificationTime(notification.created_at || notification.time),
+    notification.target || null,
+  ].filter(Boolean);
+
   return createPortal(
     <div className="notif-modal-overlay" onClick={onClose}>
       <div className="notif-modal-card" role="dialog" aria-modal="true" aria-labelledby="notif-modal-heading" onClick={(e) => e.stopPropagation()}>
@@ -123,42 +150,20 @@ export default function NotificationDetailModal({
           <div className="notif-modal-header-left">
             {getIcon(notification.type, notification.title)}
             <div className="notif-modal-title-area">
-              <div className="notif-modal-badge-row">
-                {notification.unread ? (
-                  <span className="notif-modal-badge unread">Unread</span>
-                ) : (
-                  <span className="notif-modal-badge read">Read</span>
-                )}
-                {notification.priority && (
-                  <span className="notif-modal-pill priority">{notification.priority}</span>
-                )}
-                {notification.target && (
-                  <span className="notif-modal-pill target">{notification.target}</span>
-                )}
-              </div>
               <h3 id="notif-modal-heading" className="notif-modal-title">{cleanSimpleTitle(notification.title)}</h3>
+              <div className="notif-modal-subtitle-line">
+                {notification.unread && <span className="notif-modal-unread-dot" title="Unread" />}
+                <span>{metaParts.join(" · ")}</span>
+              </div>
             </div>
           </div>
           <button className="notif-modal-close-btn" onClick={onClose} title="Close" aria-label="Close notification dialog">
-            <X size={18} />
+            <X size={16} />
           </button>
         </div>
 
         {/* Content */}
         <div className="notif-modal-body">
-          <div className="notif-modal-meta-bar">
-            <div className="notif-meta-item">
-              <Clock size={13} />
-              <span>Received: {formatNotificationTime(notification.created_at || notification.time)}</span>
-            </div>
-            {notification.created_by_name && (
-              <div className="notif-meta-item">
-                <User size={13} />
-                <span>Source: {notification.created_by_name}</span>
-              </div>
-            )}
-          </div>
-
           {extractedMeetUrl && (
             <div className="notif-meet-highlight-box">
               <div className="notif-meet-top-row">
@@ -199,73 +204,48 @@ export default function NotificationDetailModal({
             </div>
           )}
 
-          <div className="notif-modal-message-box">
-            <h4 className="notif-message-heading">Notification Message</h4>
-            <p className="notif-message-text" style={{ whiteSpace: 'pre-line' }}>
-              {notification.message || notification.desc || notification.desc_text || notification.body || notification.description || "No additional detailed message provided for this alert."}
-            </p>
-          </div>
+          <p className="notif-message-text" style={{ whiteSpace: 'pre-line' }}>
+            {notification.message || notification.desc || notification.desc_text || notification.body || notification.description || "No additional details provided."}
+          </p>
         </div>
 
-        {/* Actions Footer */}
-        <div className="notif-modal-footer">
-          <div className="notif-modal-footer-left">
-            <button
-              className="notif-modal-btn notif-modal-btn-secondary"
-              onClick={() => {
-                if (onMarkRead) onMarkRead(notification.id);
-              }}
-            >
-              <Check size={14} /> {notification.unread ? "Mark as Read" : "Mark as Unread"}
-            </button>
-
-            <button
-              className="notif-modal-btn notif-modal-btn-danger"
-              onClick={() => {
-                if (onDelete) onDelete(notification.id);
-                onClose();
-              }}
-            >
-              <Trash2 size={14} /> Delete
-            </button>
+        {/* Actions Footer (only when there is a primary navigation action) */}
+        {(((taskUrl || notification.actionUrl) && onNavigate) || (isSupportTicket && !notification.actionUrl && onNavigate)) && (
+          <div className="notif-modal-footer">
+            <div className="notif-modal-footer-right">
+              {(taskUrl || notification.actionUrl) && onNavigate && (
+                <button
+                  className="notif-modal-btn notif-modal-btn-primary"
+                  onClick={() => {
+                    if (notification.unread && onMarkRead) onMarkRead(notification.id);
+                    onClose();
+                    const target = normalizeActionTarget(taskUrl || notification.actionUrl);
+                    onNavigate(target);
+                  }}
+                  style={{
+                    background: notification.actionColor || '#2563eb',
+                    borderColor: notification.actionColor || '#2563eb',
+                    color: '#ffffff'
+                  }}
+                >
+                  <ExternalLink size={14} /> {isTask ? "Solve Task" : (notification.actionLabel || 'Review & Take Action')}
+                </button>
+              )}
+              {isSupportTicket && !notification.actionUrl && onNavigate && (
+                <button
+                  className="notif-modal-btn notif-modal-btn-primary"
+                  onClick={() => {
+                    if (notification.unread && onMarkRead) onMarkRead(notification.id);
+                    onClose();
+                    onNavigate(getTicketRouteForActiveRole());
+                  }}
+                >
+                  <ExternalLink size={14} /> View Tickets
+                </button>
+              )}
+            </div>
           </div>
-
-          <div className="notif-modal-footer-right">
-            {(taskUrl || notification.actionUrl) && onNavigate && (
-              <button
-                className="notif-modal-btn notif-modal-btn-primary"
-                onClick={() => {
-                  if (notification.unread && onMarkRead) onMarkRead(notification.id);
-                  onClose();
-                  const target = normalizeActionTarget(taskUrl || notification.actionUrl);
-                  onNavigate(target);
-                }}
-                style={{
-                  background: notification.actionColor || '#2563eb',
-                  borderColor: notification.actionColor || '#2563eb',
-                  color: '#ffffff'
-                }}
-              >
-                <ExternalLink size={14} /> {isTask ? "Solve Task" : (notification.actionLabel || 'Review & Take Action')}
-              </button>
-            )}
-            {isSupportTicket && !notification.actionUrl && onNavigate && (
-              <button
-                className="notif-modal-btn notif-modal-btn-primary"
-                onClick={() => {
-                  if (notification.unread && onMarkRead) onMarkRead(notification.id);
-                  onClose();
-                  onNavigate(getTicketRouteForActiveRole());
-                }}
-              >
-                <ExternalLink size={14} /> View Tickets
-              </button>
-            )}
-            <button className="notif-modal-btn notif-modal-btn-ghost" onClick={onClose}>
-              Close
-            </button>
-          </div>
-        </div>
+        )}
       </div>
     </div>,
     document.body

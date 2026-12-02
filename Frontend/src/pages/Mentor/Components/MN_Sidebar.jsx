@@ -72,18 +72,18 @@ const footerNavItems = [
 
 export function MentorSidebar({ collapsed, mobileOpen, onClose }) {
   const { pathname } = useLocation();
-  const { isModuleActive } = useSystemMaintenance();
+  const { isModuleEnabled } = useSystemMaintenance();
   const userInfo = useMobileDrawer(mobileOpen, onClose, "Mentor");
 
   const visibleGroups = navGroups
     .map((group) => ({
       ...group,
-      items: group.items.filter((item) => !item.moduleKey || isModuleActive(item.moduleKey)),
+      items: group.items.filter((item) => !item.moduleKey || isModuleEnabled(item.moduleKey)),
     }))
     .filter((group) => group.items.length > 0);
 
   const visibleFooterItems = footerNavItems.filter(
-    (item) => !item.moduleKey || isModuleActive(item.moduleKey)
+    (item) => !item.moduleKey || isModuleEnabled(item.moduleKey)
   );
 
   const isActive = (url, exact) =>
