@@ -207,7 +207,12 @@ function NotificationDropdown({ onClose, onUnreadChange, onOpenViewAll, notifica
                     {renderTitle(n)}
                   </div>
 
- 
+                  <div className="notif-card-time-row">
+                    <Clock size={11} className="notif-time-icon" />
+                    <span>{formatNotificationTime(n.created_at || n.time)}</span>
+                  </div>
+
+                  {isTask && (
                     <div style={{ marginTop: '6px' }}>
                       <button
                         type="button"
