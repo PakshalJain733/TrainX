@@ -223,7 +223,7 @@ export default function CodingPlatform() {
   const [submissions, setSubmissions] = useState([]);
   const [submissionsLoading, setSubmissionsLoading] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(() => Boolean(document.fullscreenElement));
-  const [isProctorActive, setIsProctorActive] = useState(() => Boolean(document.fullscreenElement));
+  const [isProctorActive, setIsProctorActive] = useState(false);
   const [proctorTerminated, setProctorTerminated] = useState(false);
   const [terminationReason, setTerminationReason] = useState("");
   const [clipboardWarning, setClipboardWarning] = useState("");
@@ -329,6 +329,7 @@ export default function CodingPlatform() {
   // - If this is a genuinely new task or practice attempt (navigation), reset stale strikes to zero.
   // - Do not reset strikes merely because React re-renders or the component remounts during the same attempt.
   useEffect(() => {
+    setIsProctorActive(false);
     if (isProctoredSession) {
       proctorViolationsRef.current = getStoredProctorStrikes();
     }
@@ -561,7 +562,7 @@ export default function CodingPlatform() {
     let armTimer = null;
     // For batch coursework tasks, arm proctoring after initialization even if browser is not native fullscreen.
     // For practice sessions, keep fullscreen-based arming.
-    if (isFullscreen || isBatchCoursework) {
+    if (isProctorActive && (isFullscreen || isBatchCoursework)) {
       armTimer = setTimeout(() => {
         proctorArmedRef.current = true;
       }, 1500);
@@ -1866,7 +1867,7 @@ export default function CodingPlatform() {
         )}
 
         {/* ── Proctored Full-Screen Gate Overlay ── */}
-        {isProctoredSession && !hasSubmitted && !isFullscreen && !proctorTerminated && (
+        {isProctoredSession && !hasSubmitted && (!isProctorActive || !isFullscreen) && !proctorTerminated && (
           <div className="proctor-fullscreen-gate-overlay">
             <div className="proctor-gate-card">
               <div className="proctor-gate-badge">

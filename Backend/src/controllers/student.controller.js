@@ -291,9 +291,13 @@ export const getStudentDashboard = async (req, res, next) => {
 
     // Build real leaderboard across all batches
     let realLeaderboard = [];
+    let callerLeaderboardEntry = null;
     try {
       const overallData = await getOverallLeaderboard({ college_id: collegeId });
       if (overallData && Array.isArray(overallData) && overallData.length > 0) {
+        callerLeaderboardEntry = overallData.find(
+          (s) => Number(s.id) === Number(callerId) || Number(s.student_id) === Number(callerId) || Number(s.user_id) === Number(callerId)
+        ) || null;
         realLeaderboard = overallData.map((s) => {
           const cleanName = formatStudentName(s.name, s.email);
           return {
@@ -547,11 +551,44 @@ export const getStudentDashboard = async (req, res, next) => {
       }
     } catch (e) { }
 
-    // Calculate real Earned XP
-    const earnedCodingXp = solvedCount * 100;
-    const earnedQuizXp = quizCompletedCount * 50 + Math.round(quizScoreAvg * 2);
-    const earnedAttXp = Math.round(attendancePercentage * 2);
-    const totalEarnedXp = earnedCodingXp + earnedQuizXp + earnedAttXp;
+    // Calculate real Earned XP (matches Leaderboard total_points: coding + task + quiz marks)
+    let totalEarnedXp = 0;
+    if (callerLeaderboardEntry && callerLeaderboardEntry.total_points !== undefined) {
+      totalEarnedXp = Math.round(Number(callerLeaderboardEntry.total_points) || 0);
+    } else {
+      try {
+        const [codingPtsRow, taskPtsRow, quizPtsRow] = await Promise.all([
+          query(
+            `SELECT COALESCE(SUM(max_score), 0) AS pts FROM (
+               SELECT MAX(COALESCE(marks, score, 0)) AS max_score
+               FROM coding_submissions
+               WHERE student_id = ?
+               GROUP BY problem_id
+             ) t`,
+            [callerId]
+          ),
+          query(
+            `SELECT COALESCE(SUM(COALESCE(marks_obtained, score, 0)), 0) AS pts
+             FROM task_submissions
+             WHERE user_id = ?`,
+            [callerId]
+          ),
+          query(
+            `SELECT COALESCE(SUM(COALESCE(marks_obtained, score, 0)), 0) AS pts
+             FROM assessment_attempts
+             WHERE user_id = ? AND status IN ('completed', 'finished', 'passed')`,
+            [callerId]
+          ),
+        ]);
+        const cPts = Number(codingPtsRow?.[0]?.pts) || 0;
+        const tPts = Number(taskPtsRow?.[0]?.pts) || 0;
+        const qPts = Number(quizPtsRow?.[0]?.pts) || 0;
+        totalEarnedXp = Math.round(cPts + tPts + qPts);
+      } catch (xpErr) {
+        console.warn('[getStudentDashboard earned XP fallback warning]', xpErr.message);
+        totalEarnedXp = 0;
+      }
+    }
 
     // Calculate real activity-driven progress percentage (0 - 100%)
     let progressComponents = [];

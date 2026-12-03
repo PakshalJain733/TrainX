@@ -607,17 +607,6 @@ export default function Batches() {
                           state={{ task: { ...task, retakeAvailable: Boolean(task.retakeAvailable) }, batchTasks: batchTasksList, batchId: selectedBatch?.id, fromBatchCoursework: true, enterFullscreen: true, isRetake: Boolean(task.retakeAvailable) }}
                           key={idx}
                           className={`cw-item-row ${task.urgent ? "cw-item-row--urgent" : ""}`}
-                          onClick={async () => {
-                            if (platform === "coding" || platform === "submission") {
-                              try {
-                                if (!document.fullscreenElement) {
-                                  await document.documentElement.requestFullscreen?.();
-                                }
-                              } catch (err) {
-                                console.warn("Fullscreen request error on coursework click:", err);
-                              }
-                            }
-                          }}
                         >
                           <div className="cw-item-left">
                             <span className="cw-task-num-badge">{task.taskNumber}</span>
@@ -916,7 +905,7 @@ export default function Batches() {
 
                 <div className="batch-progress-section">
                   <div className="batch-progress-top">
-                    <span className="batch-progress-label">Syllabus Progress</span>
+                    <span className="batch-progress-label">Task Completion Rate</span>
                     <span className="batch-progress-pct">{b.progress}%</span>
                   </div>
                   <div className="batch-progress-bar-bg">

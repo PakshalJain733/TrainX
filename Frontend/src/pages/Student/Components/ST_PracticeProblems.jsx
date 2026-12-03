@@ -428,21 +428,14 @@ export default function PracticeProblems() {
                           <Button
                             size="sm"
                             className="solve-btn"
-                            onClick={async () => {
-                              try {
-                                if (!document.fullscreenElement) {
-                                  await document.documentElement.requestFullscreen?.();
+                            onClick={() => {
+                              navigate(`/student/coding-platform/practice-${prob.id}`, {
+                                state: {
+                                  task: { ...prob, isExpired, retakeAvailable: true },
+                                  source: 'practice',
+                                  isRetake: true,
+                                  enterFullscreen: true
                                 }
-                              } catch (err) {
-                                console.warn("Fullscreen request error on retake click:", err);
-                              }
-                              navigate(`/student/coding-platform/practice-${prob.id}`, { 
-                                state: { 
-                                  task: { ...prob, isExpired, retakeAvailable: true }, 
-                                  source: 'practice', 
-                                  isRetake: true, 
-                                  enterFullscreen: true 
-                                } 
                               });
                             }}
                             style={{ background: '#4f46e5', color: '#ffffff', borderColor: '#4338ca', fontWeight: 700 }}
@@ -454,17 +447,10 @@ export default function PracticeProblems() {
                             size="sm"
                             className="solve-btn"
                           disabled={attemptsExhausted}
-                            onClick={async () => {
+                            onClick={() => {
                             if (attemptsExhausted) return;
-                            try {
-                              if (!document.fullscreenElement) {
-                                await document.documentElement.requestFullscreen?.();
-                              }
-                            } catch (err) {
-                              console.warn("Fullscreen request error on solve click:", err);
-                            }
-                            navigate(`/student/coding-platform/practice-${prob.id}`, { 
-                              state: { task: { ...prob, isExpired }, source: 'practice', enterFullscreen: true } 
+                            navigate(`/student/coding-platform/practice-${prob.id}`, {
+                              state: { task: { ...prob, isExpired }, source: 'practice', enterFullscreen: true }
                             });
                           }}
                             style={
