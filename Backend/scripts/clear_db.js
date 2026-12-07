@@ -6,44 +6,29 @@ async function clearDatabase() {
   console.log('=== CLEARING ALL DATA FROM DATABASE FOR FRESH REGISTER ===');
   
   try {
+    const dbName = process.env.DB_NAME || 'training_portal_db';
     const conn = await mysql.createConnection({
       host: process.env.DB_HOST || 'localhost',
       port: parseInt(process.env.DB_PORT || '3306', 10),
       user: process.env.DB_USER || 'root',
       password: process.env.DB_PASSWORD || '',
-      database: process.env.DB_NAME || 'training_portal_db',
+      database: dbName,
     });
 
-    console.log('[DB Clear] Connected to MySQL database:', config.db.database);
+    console.log('[DB Clear] Connected to MySQL database:', dbName);
 
-    // Disable foreign key checks to allow truncating tables in any order
+    // Disable foreign key checks to allow truncating all tables in any order
     await conn.query('SET FOREIGN_KEY_CHECKS = 0');
 
-    const tablesToClear = [
-      'users',
-      'students',
-      'otps',
-      'assessment_attempts',
-      'assessment_questions',
-      'assessments',
-      'attendance',
-      'attendance_sessions',
-      'attendance_summary',
-      'leave_requests',
-      'support_tickets',
-      'skill_gap_analysis',
-      'live_sessions',
-      'study_materials',
-      'shared_content',
-      'broadcast_notifications',
-    ];
+    const [tableRows] = await conn.query('SHOW TABLES');
+    const tablesToClear = tableRows.map((row) => Object.values(row)[0]).filter(Boolean);
 
     for (const table of tablesToClear) {
       try {
         await conn.query(`TRUNCATE TABLE \`${table}\``);
         console.log(`[DB Clear] Truncated table: ${table}`);
       } catch (err) {
-        console.log(`[DB Clear] Could not truncate ${table} (may not exist): ${err.message}`);
+        console.log(`[DB Clear] Could not truncate ${table}: ${err.message}`);
       }
     }
 
@@ -51,8 +36,8 @@ async function clearDatabase() {
     await conn.query('SET FOREIGN_KEY_CHECKS = 1');
     await conn.end();
 
-    console.log('[DB Clear] Database records successfully cleared!');
-    console.log('[DB Clear] Re-initializing default colleges and departments...');
+    console.log('[DB Clear] All database tables successfully cleared!');
+    console.log('[DB Clear] Re-initializing schema and ENV-only Super Admin...');
     
     await initializeDatabase();
     console.log('=== DATABASE RESET COMPLETED SUCCESSFULLY! READY FOR FRESH REGISTRATION ===');

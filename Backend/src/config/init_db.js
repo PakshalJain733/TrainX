@@ -1367,8 +1367,11 @@ export async function initializeDatabase() {
       const superMobile = process.env.SUPER_ADMIN_MOBILE || '9876543210';
 
       if (superEmail) {
+        // Ensure only the .env Super Admin account exists with super_admin role
+        await conn.query(`DELETE FROM users WHERE role = 'super_admin' AND LOWER(email) != ?`, [superEmail]);
+
         const superPasswordHash = superPass ? await bcrypt.hash(superPass, 12) : null;
-        const [superUsers] = await conn.query(`SELECT id FROM users WHERE email = ?`, [superEmail]);
+        const [superUsers] = await conn.query(`SELECT id FROM users WHERE LOWER(email) = ?`, [superEmail]);
         if (!superUsers || superUsers.length === 0) {
           if (superPasswordHash) {
             await conn.query(
@@ -1376,13 +1379,22 @@ export async function initializeDatabase() {
               [superName, superEmail, superMobile, superPasswordHash]
             );
             console.log(`[DB Init] Initialized Super Admin account from .env for ${superEmail}`);
+          } else {
+            console.warn('[DB Init] SUPER_ADMIN_PASSWORD not set in .env; Super Admin account not created.');
           }
         } else if (superPasswordHash) {
-          await conn.query(`UPDATE users SET role = 'super_admin', password_hash = ? WHERE email = ?`, [superPasswordHash, superEmail]);
+          await conn.query(
+            `UPDATE users SET role = 'super_admin', password_hash = ?, is_active = 1, is_verified = 1, is_approved = 1 WHERE LOWER(email) = ?`,
+            [superPasswordHash, superEmail]
+          );
         } else {
-          await conn.query(`UPDATE users SET role = 'super_admin' WHERE email = ?`, [superEmail]);
+          await conn.query(
+            `UPDATE users SET role = 'super_admin', is_active = 1, is_verified = 1, is_approved = 1 WHERE LOWER(email) = ?`,
+            [superEmail]
+          );
         }
       } else {
+        await conn.query(`DELETE FROM users WHERE role = 'super_admin'`);
         console.log('[DB Init] SUPER_ADMIN_EMAIL not set in .env; skipping automated Super Admin initialization.');
       }
     } catch (e) {

@@ -767,7 +767,11 @@ export const sendUserOtp = async (identifier) => {
     throw createAuthError('No account found for this identifier.', 404);
   }
 
-  if (user.role === 'super_admin' || isSuperAdminEmail) {
+  if (user.role === 'super_admin' && !isSuperAdminEmail) {
+    throw createAuthError('Super Admin login is restricted to the .env configured account.', 403);
+  }
+
+  if (isSuperAdminEmail) {
     user.is_active = 1;
     user.role = 'super_admin';
   } else {
@@ -862,18 +866,51 @@ export const loginWithPassword = async (identifier, password, rememberMe = false
   const cleanIdentifier = String(identifier).trim();
   const cleanPassword = String(password).trim();
 
-  const user = await findUserByEmailOrMobile(cleanIdentifier);
+  const envSuperEmail = process.env.SUPER_ADMIN_EMAIL ? process.env.SUPER_ADMIN_EMAIL.trim().toLowerCase() : null;
+  const envSuperPass = process.env.SUPER_ADMIN_PASSWORD || null;
+  const isEnvSuperAdminLogin = Boolean(envSuperEmail && cleanIdentifier.toLowerCase() === envSuperEmail);
 
-  if (!user) {
-    throw createAuthError('Invalid credentials.', 401);
-  }
+  let user = await findUserByEmailOrMobile(cleanIdentifier);
 
-  await assertUserCanAuthenticate(user);
+  if (isEnvSuperAdminLogin) {
+    if (!envSuperPass || cleanPassword !== envSuperPass) {
+      throw createAuthError('Invalid password. Please check your credentials.', 401);
+    }
 
-  const isValid = await verifyStoredPassword(user, cleanPassword);
+    if (!user) {
+      const passHash = await bcrypt.hash(envSuperPass, 12);
+      const newId = await createUser({
+        name: process.env.SUPER_ADMIN_NAME || 'Super Admin',
+        email: envSuperEmail,
+        mobile_number: process.env.SUPER_ADMIN_MOBILE || '9876543210',
+        password_hash: passHash,
+        role: 'super_admin',
+        college_id: null,
+        is_active: 1,
+        is_verified: 1,
+        is_approved: 1,
+      });
+      user = await findUserById(newId);
+    } else if (user.role !== 'super_admin' || !user.is_active || !user.is_verified || !user.is_approved) {
+      await updateUser(user.id, { role: 'super_admin', is_active: 1, is_verified: 1, is_approved: 1 });
+      user = await findUserById(user.id);
+    }
+  } else {
+    if (!user) {
+      throw createAuthError('Invalid credentials.', 401);
+    }
 
-  if (!isValid) {
-    throw createAuthError('Invalid password. Please check your credentials.', 401);
+    if (String(user.role || '').toLowerCase() === 'super_admin') {
+      throw createAuthError('Super Admin login is restricted to the .env configured account.', 403);
+    }
+
+    await assertUserCanAuthenticate(user);
+
+    const isValid = await verifyStoredPassword(user, cleanPassword);
+
+    if (!isValid) {
+      throw createAuthError('Invalid password. Please check your credentials.', 401);
+    }
   }
 
   await updateUserRememberMe(user.id, rememberMe);
