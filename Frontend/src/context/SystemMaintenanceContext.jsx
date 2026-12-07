@@ -31,7 +31,7 @@ const initialMaintenanceConfig = {
       category: "Auth & Security",
       active: true,
       role: "All Roles",
-      description: "Brevo API email dispatch gateway for registration 6-digit OTPs, instant verification code validation, login codes, password resets, and system notifications",
+      description: "SMTP email dispatch gateway for registration 6-digit OTPs, instant verification code validation, login codes, password resets, and system notifications",
       message: "Email delivery & 6-digit OTP verification system is currently disabled by Super Admin maintenance policy.",
       updatedAt: "Just now",
     },

@@ -1,4 +1,3 @@
-import { BrevoClient } from '@getbrevo/brevo';
 import dotenv from 'dotenv';
 import path from 'path';
 import dns from 'dns';
@@ -26,11 +25,8 @@ if (dns.setDefaultResultOrder) {
 dotenv.config({ path: path.resolve(process.cwd(), 'Backend/.env') });
 dotenv.config({ path: path.resolve(process.cwd(), '.env') });
 
-let brevoClient = null;
 let smtpTransporter = null;
 let cachedIpv4Host = null;
-let lastSmtpFailureTime = 0;
-const SMTP_CIRCUIT_BREAKER_TTL = 10 * 60 * 1000; // 10 minutes cache when SMTP network is unreachable
 
 export const getPrimaryFrontendUrl = () => {
   const raw = process.env.FRONTEND_URL || 'https://trainingportal.getflytechnologies.com';
@@ -55,7 +51,7 @@ const getResolvedIpv4Host = async (host) => {
 const createTransporterInstance = async (port, isSecure) => {
   const nm = await getNodemailer();
   if (!nm) {
-    throw new Error('Nodemailer package is not installed. Please configure Brevo or install nodemailer.');
+    throw new Error('Nodemailer package is not installed. Please install nodemailer to send SMTP emails.');
   }
 
   const host = process.env.SMTP_HOST || 'smtp.gmail.com';
@@ -94,21 +90,6 @@ const getSmtpTransporter = async (alternatePort = false) => {
 };
 
 /**
- * Get or initialize Brevo Client instance
- */
-const getBrevoClient = () => {
-  const apiKey = process.env.BREVO_API_KEY;
-  if (!apiKey) {
-    console.warn('[Brevo Warning] BREVO_API_KEY is not set in environment variables.');
-    return null;
-  }
-  if (!brevoClient) {
-    brevoClient = new BrevoClient({ apiKey });
-  }
-  return brevoClient;
-};
-
-/**
  * Helper to check if email system or email OTP is disabled by Super Admin Feature Switches
  */
 export const isEmailSystemDisabled = async () => {
@@ -126,7 +107,7 @@ export const isEmailSystemDisabled = async () => {
 };
 
 /**
- * Centralized function to send emails via SMTP or Brevo API
+ * Centralized function to send emails via SMTP
  */
 export const sendEmail = async ({ to, toName = '', subject, htmlContent, textContent, templateId, params }) => {
   if (await isEmailSystemDisabled()) {
@@ -134,131 +115,48 @@ export const sendEmail = async ({ to, toName = '', subject, htmlContent, textCon
     throw new Error('Email delivery system is currently disabled by Super Admin maintenance policy.');
   }
 
-  const provider = (process.env.EMAIL_PROVIDER || 'smtp').trim().toLowerCase();
   const smtpUser = (process.env.SMTP_USER || '').trim();
   const smtpPass = (process.env.SMTP_PASS || '').trim();
   const hasSmtpConfig = Boolean(smtpUser && smtpPass);
-  const isSmtpCircuitOpen = (Date.now() - lastSmtpFailureTime) < SMTP_CIRCUIT_BREAKER_TTL;
 
   const nm = await getNodemailer();
 
-  // SMTP is attempted when configured, not overridden to brevo, circuit breaker is not tripped, and nodemailer is installed
-  if (provider !== 'brevo' && hasSmtpConfig && !isSmtpCircuitOpen && nm) {
-    const senderEmail = (process.env.SMTP_FROM_EMAIL || smtpUser || 'admin@trainingportal.com').trim();
-    const senderName = (process.env.SMTP_FROM_NAME || 'TrainX').trim();
-    const mailPayload = {
-      from: `"${senderName}" <${senderEmail}>`,
-      to: toName ? `"${toName}" <${to}>` : to,
-      subject,
-      text: textContent || '',
-      html: htmlContent || textContent || '',
-    };
-
-    // Attempt 1: Primary SMTP port (default 465 SSL, forced IPv4)
-    try {
-      const transporter = await getSmtpTransporter(false);
-      const info = await transporter.sendMail(mailPayload);
-      console.log(`[SMTP Primary] Email successfully delivered to ${to} (Message ID: ${info.messageId})`);
-      return info;
-    } catch (smtpErr1) {
-      console.warn(`[SMTP Primary Warning] Delivery via primary port failed for ${to}: ${smtpErr1.message}. Trying alternate SMTP port...`);
-      smtpTransporter = null;
-
-      // Attempt 2: Alternate SMTP port (port 587 STARTTLS)
-      try {
-        const altTransporter = await getSmtpTransporter(true);
-        const info2 = await altTransporter.sendMail(mailPayload);
-        console.log(`[SMTP Alternate] Email successfully delivered to ${to} via alternate port (Message ID: ${info2.messageId})`);
-        return info2;
-      } catch (smtpErr2) {
-        console.error(`[SMTP Error] Both SMTP attempts failed for ${to}: ${smtpErr2.message}`);
-        lastSmtpFailureTime = Date.now();
-        console.warn('[SMTP Fallback] Engaging Brevo as backup delivery to ensure OTP delivery...');
-      }
-    }
-  } else if (isSmtpCircuitOpen && hasSmtpConfig) {
-    console.info(`[SMTP Circuit Active] Direct SMTP previously unreachable. Fast-routing ${to} directly to Brevo HTTPS API.`);
-  }
-
-  const apiKey = (process.env.BREVO_API_KEY || '').trim().replace(/^["']|["']$/g, '');
-  if (!apiKey) {
-    console.warn('[Email Warning] Neither SMTP nor BREVO_API_KEY is configured. Email logged locally.');
+  if (!hasSmtpConfig || !nm) {
+    console.warn('[Email Warning] SMTP is not configured or nodemailer is unavailable. Email logged locally.');
     console.log(`📧 [Email Dispatch Fallback] To: ${to} | Subject: ${subject}`);
     return { messageId: `fallback_${Date.now()}`, fallback: true };
   }
 
-  const senderEmail = (process.env.BREVO_SENDER_EMAIL || 'admin@trainingportal.com').trim().replace(/^["']|["']$/g, '');
-  const senderName = (process.env.BREVO_SENDER_NAME || 'Campus Training Portal').trim().replace(/^["']|["']$/g, '');
-
-  const sendOptions = {
-    sender: {
-      email: senderEmail,
-      name: senderName,
-    },
-    replyTo: {
-      email: senderEmail,
-      name: senderName,
-    },
-    to: [
-      {
-        email: to,
-        ...(toName ? { name: toName } : {}),
-      },
-    ],
+  const senderEmail = (process.env.SMTP_FROM_EMAIL || smtpUser || 'admin@trainingportal.com').trim();
+  const senderName = (process.env.SMTP_FROM_NAME || 'TrainX').trim();
+  const mailPayload = {
+    from: `"${senderName}" <${senderEmail}>`,
+    to: toName ? `"${toName}" <${to}>` : to,
     subject,
+    text: textContent || '',
+    html: htmlContent || textContent || '',
   };
 
-  if (templateId) {
-    sendOptions.templateId = parseInt(templateId, 10);
-    if (params && typeof params === 'object') {
-      sendOptions.params = params;
-    }
-  } else {
-    if (htmlContent) sendOptions.htmlContent = htmlContent;
-    if (textContent) sendOptions.textContent = textContent;
-  }
-
-  // 1. Try Direct Native HTTPS REST API Call (Fastest & Most Reliable across all hosting environments)
+  // Attempt 1: Primary SMTP port (default 465 SSL, forced IPv4)
   try {
-    const res = await fetch('https://api.brevo.com/v3/smtp/email', {
-      method: 'POST',
-      headers: {
-        'accept': 'application/json',
-        'api-key': apiKey,
-        'content-type': 'application/json',
-      },
-      body: JSON.stringify(sendOptions),
-    });
+    const transporter = await getSmtpTransporter(false);
+    const info = await transporter.sendMail(mailPayload);
+    console.log(`[SMTP Primary] Email successfully delivered to ${to} (Message ID: ${info.messageId})`);
+    return info;
+  } catch (smtpErr1) {
+    console.warn(`[SMTP Primary Warning] Delivery via primary port failed for ${to}: ${smtpErr1.message}. Trying alternate SMTP port...`);
+    smtpTransporter = null;
 
-    const data = await res.json().catch(() => ({}));
-    if (res.ok) {
-      const messageId = data?.messageId || `brevo_${Date.now()}`;
-      console.log(`[Brevo HTTPS API] Transactional email sent to ${to} (Message ID: ${messageId})`);
-      return data;
+    // Attempt 2: Alternate SMTP port (port 587 STARTTLS / 465 SSL)
+    try {
+      const altTransporter = await getSmtpTransporter(true);
+      const info2 = await altTransporter.sendMail(mailPayload);
+      console.log(`[SMTP Alternate] Email successfully delivered to ${to} via alternate port (Message ID: ${info2.messageId})`);
+      return info2;
+    } catch (smtpErr2) {
+      console.error(`[SMTP Error] Both SMTP attempts failed for ${to}: ${smtpErr2.message}`);
+      throw smtpErr2;
     }
-
-    // If HTTP error returned from Brevo API
-    const errorMsg = data?.message || data?.code || `HTTP ${res.status}`;
-    const maskedKey = apiKey ? (apiKey.slice(0, 12) + '...' + apiKey.slice(-6)) : 'EMPTY';
-    console.warn(`[Brevo HTTPS API Warning] Direct API returned ${res.status}: ${errorMsg}. (Key loaded: ${maskedKey}, Length: ${apiKey.length})`);
-  } catch (httpError) {
-    console.warn(`[Brevo HTTPS API Warning] Direct HTTPS fetch failed (${httpError.message}). Trying SDK fallback...`);
-  }
-
-  // 2. SDK Fallback
-  try {
-    const client = getBrevoClient();
-    if (!client) {
-      throw new Error('Brevo API client is not configured');
-    }
-    const response = await client.transactionalEmails.sendTransacEmail(sendOptions);
-    const messageId = response?.messageId || response?.body?.messageId || `brevo_${Date.now()}`;
-    console.log(`[Brevo SDK] Transactional email sent to ${to} (Message ID: ${messageId})`);
-    return response;
-  } catch (error) {
-    const errorMsg = error?.response?.data?.message || error?.body?.message || error?.message || 'Unknown Brevo API error';
-    console.error(`[Brevo Error] Failed to send email to ${to}:`, errorMsg);
-    throw error;
   }
 };
 
@@ -508,7 +406,7 @@ const renderBaseTemplate = ({ title, subtitle, contentHtml, footerNote = '' }) =
 };
 
 /**
- * Send an OTP Verification Email via Brevo
+ * Send an OTP Verification Email via SMTP
  */
 export const sendOtpEmail = async ({ to, otp, name = 'Student' }) => {
   try {
@@ -566,7 +464,7 @@ export const sendOtpEmail = async ({ to, otp, name = 'Student' }) => {
 };
 
 /**
- * Send a Welcome Email upon account creation via Brevo
+ * Send a Welcome Email upon account creation via SMTP
  */
 export const sendWelcomeEmail = async ({
   to,
@@ -1122,7 +1020,7 @@ export const sendAdminRegistrationCodeEmail = async ({
 };
 
 /**
- * Send Generic Email wrapped in standard Portal Template via Brevo
+ * Send Generic Email wrapped in standard Portal Template via SMTP
  */
 export const sendGenericEmail = async ({ to, subject, html, text }) => {
   try {
