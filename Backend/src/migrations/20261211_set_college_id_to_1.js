@@ -1,8 +1,8 @@
 import mysql from 'mysql2/promise';
 
 /**
- * Ensures the single existing college (e.g. id = 4) is moved to id = 2
- * along with all college_id references in base tables, and sets career_gateway_college_id = '2'.
+ * One-time migration to move the existing college (e.g. id = 2 or 4) to id = 1
+ * along with all college_id references in base tables.
  */
 export async function up() {
   const dbName = process.env.DB_NAME || 'training_portal_db';
@@ -24,13 +24,13 @@ export async function up() {
       return;
     }
 
-    const alreadyHas2 = colleges.some((c) => Number(c.id) === 2);
-    const target = alreadyHas2
-      ? colleges.find((c) => Number(c.id) === 2)
+    const alreadyHas1 = colleges.some((c) => Number(c.id) === 1);
+    const target = alreadyHas1
+      ? colleges.find((c) => Number(c.id) === 1)
       : colleges[0];
 
     const oldId = Number(target.id);
-    const newId = 2;
+    const newId = 1;
 
     await conn.query('SET FOREIGN_KEY_CHECKS = 0');
 
@@ -52,6 +52,8 @@ export async function up() {
 
       await conn.query('UPDATE colleges SET id = ? WHERE id = ?', [newId, oldId]);
       console.log(`[Migration] Updated college '${target.name}' ID from ${oldId} to ${newId}.`);
+    } else {
+      console.log(`[Migration] College '${target.name}' already has ID ${newId}.`);
     }
 
     const [cgCol] = await conn.query(
@@ -62,10 +64,10 @@ export async function up() {
          AND COLUMN_NAME = 'career_gateway_college_id'`
     );
     if (cgCol[0]?.cnt > 0) {
-      await conn.query(`UPDATE colleges SET career_gateway_college_id = '2' WHERE id = ?`, [newId]);
+      await conn.query(`UPDATE colleges SET career_gateway_college_id = '1' WHERE id = ?`, [newId]);
     }
 
-    await conn.query('ALTER TABLE colleges AUTO_INCREMENT = 3');
+    await conn.query('ALTER TABLE colleges AUTO_INCREMENT = 2');
   } finally {
     await conn.query('SET FOREIGN_KEY_CHECKS = 1').catch(() => {});
     await conn.end();
