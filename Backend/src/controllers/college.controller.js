@@ -32,6 +32,7 @@ async function ensureCollegeTable() {
       "contact_phone VARCHAR(50) NULL",
       "admin_name VARCHAR(255) NULL",
       "domain VARCHAR(255) NULL",
+      "career_gateway_college_id VARCHAR(120) NULL",
     ];
     for (const c of cols) {
       try { await query(`ALTER TABLE colleges ADD COLUMN ${c}`); } catch (err) { }
@@ -117,6 +118,7 @@ export const getColleges = async (req, res, next) => {
         status: normalizedStatus,
         adminEmail: c.adminEmail || c.contact_email || '',
         adminName: c.adminName || c.admin_name || '',
+        careerGatewayCollegeId: c.career_gateway_college_id || '',
       };
     });
     return sendSuccess(res, 'Colleges retrieved successfully', formatted);
@@ -128,13 +130,14 @@ export const getColleges = async (req, res, next) => {
 export const createCollege = async (req, res, next) => {
   try {
     await ensureCollegeTable();
-    const { name, code, location, city, type, contactEmail, contactPhone, adminName, adminEmail, domain } = req.body;
+    const { name, code, location, city, type, contactEmail, contactPhone, adminName, adminEmail, domain, careerGatewayCollegeId, career_gateway_college_id } = req.body;
     const cleanName = String(name || '').trim();
     const cleanCode = String(code || '').trim().toUpperCase();
     const cleanLocation = String(location || city || '').trim();
     const cleanAdminName = String(adminName || '').trim();
     const cleanAdminEmail = String(adminEmail || contactEmail || '').trim();
     const cleanDomain = String(domain || '').trim().toLowerCase();
+    const cleanCgCollegeId = String(careerGatewayCollegeId ?? career_gateway_college_id ?? '').trim() || null;
 
     const validation = validateCollegeForm({
       name: cleanName,
@@ -172,8 +175,8 @@ export const createCollege = async (req, res, next) => {
 
     try {
       const result = await query(
-        `INSERT INTO colleges (name, code, location, city, type, contact_email, contact_phone, admin_name, domain, status)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Active')
+        `INSERT INTO colleges (name, code, location, city, type, contact_email, contact_phone, admin_name, domain, career_gateway_college_id, status)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Active')
          ON DUPLICATE KEY UPDATE
            name = VALUES(name),
            location = VALUES(location),
@@ -182,6 +185,7 @@ export const createCollege = async (req, res, next) => {
            contact_email = VALUES(contact_email),
            admin_name = VALUES(admin_name),
            domain = VALUES(domain),
+           career_gateway_college_id = COALESCE(VALUES(career_gateway_college_id), career_gateway_college_id),
            status = 'Active'`,
         [
           cleanName,
@@ -193,6 +197,7 @@ export const createCollege = async (req, res, next) => {
           contactPhone || '+91 90000 00000',
           finalAdminName,
           derivedDomain,
+          cleanCgCollegeId,
         ]
       );
 
@@ -225,6 +230,7 @@ export const createCollege = async (req, res, next) => {
       ...newCollege,
       adminEmail: newCollege?.contact_email || finalEmail,
       adminName: newCollege?.admin_name || finalAdminName,
+      careerGatewayCollegeId: newCollege?.career_gateway_college_id || cleanCgCollegeId || '',
     };
 
     return sendSuccess(res, 'College registered successfully', formattedCollege, 201);
@@ -240,10 +246,14 @@ export const updateCollege = async (req, res, next) => {
   try {
     await ensureCollegeTable();
     const { id } = req.params;
-    const { name, code, location, city, type, status, contactEmail, contactPhone, adminName, adminEmail, domain } = req.body;
+    const { name, code, location, city, type, status, contactEmail, contactPhone, adminName, adminEmail, domain, careerGatewayCollegeId, career_gateway_college_id } = req.body;
 
     const email = (contactEmail || adminEmail || '').trim();
     const admin = (adminName || '').trim();
+    const hasCgField = careerGatewayCollegeId !== undefined || career_gateway_college_id !== undefined;
+    const cleanCgCollegeId = hasCgField
+      ? (String(careerGatewayCollegeId ?? career_gateway_college_id ?? '').trim() || null)
+      : undefined;
 
     if (code) {
       const existingCode = await query('SELECT id FROM colleges WHERE LOWER(code) = LOWER(?) AND id != ? LIMIT 1', [code.trim(), id]);
@@ -269,8 +279,11 @@ export const updateCollege = async (req, res, next) => {
            contact_phone = COALESCE(?, contact_phone),
            admin_name = COALESCE(?, admin_name),
            domain = COALESCE(?, domain)
+           ${hasCgField ? ', career_gateway_college_id = ?' : ''}
        WHERE id = ?`,
-      [name, code, location, city, type, status, email || null, contactPhone, admin || null, derivedDomain, id]
+      hasCgField
+        ? [name, code, location, city, type, status, email || null, contactPhone, admin || null, derivedDomain, cleanCgCollegeId, id]
+        : [name, code, location, city, type, status, email || null, contactPhone, admin || null, derivedDomain, id]
     );
 
     const [updated] = await query('SELECT * FROM colleges WHERE id = ?', [id]);
@@ -282,6 +295,7 @@ export const updateCollege = async (req, res, next) => {
       ...updated,
       adminEmail: updated.contact_email || email,
       adminName: updated.admin_name || admin,
+      careerGatewayCollegeId: updated.career_gateway_college_id || '',
     };
 
     return sendSuccess(res, 'College updated successfully', formatted);

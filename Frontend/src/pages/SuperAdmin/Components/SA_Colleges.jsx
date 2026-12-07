@@ -322,7 +322,7 @@ export default function Colleges() {
 
   // Form states
   const [collegeForm, setCollegeForm] = useState({
-    name: '', code: '', location: '', adminName: '', adminEmail: '', domain: '', departmentsCount: 0, studentsCount: 0,
+    name: '', code: '', location: '', adminName: '', adminEmail: '', domain: '', careerGatewayCollegeId: '', departmentsCount: 0, studentsCount: 0,
   });
   const [deptForm, setDeptForm] = useState({
     name: '', code: '', hodName: '', hodEmail: '',
@@ -370,6 +370,7 @@ export default function Colleges() {
         adminName: collegeForm.adminName.trim(),
         adminEmail: collegeForm.adminEmail.trim().toLowerCase(),
         domain: collegeForm.domain.trim().toLowerCase(),
+        careerGatewayCollegeId: (collegeForm.careerGatewayCollegeId || '').trim() || null,
       });
       if (created) {
         setColleges([created, ...colleges.filter(c => c.id !== created.id)]);
@@ -379,7 +380,7 @@ export default function Colleges() {
       }
       window.dispatchEvent(new CustomEvent(EVENTS.COLLEGE_UPDATED));
       setIsAddCollegeModalOpen(false);
-      setCollegeForm({ name: '', code: '', location: '', adminName: '', adminEmail: '', domain: '', departmentsCount: 0, studentsCount: 0 });
+      setCollegeForm({ name: '', code: '', location: '', adminName: '', adminEmail: '', domain: '', careerGatewayCollegeId: '', departmentsCount: 0, studentsCount: 0 });
     } catch (err) {
       console.error("Failed to save college to backend:", err);
       setFormErrors(prev => ({ ...prev, _general: err.message || "Failed to save college. The college code might already exist. Please enter a unique college code." }));
@@ -956,6 +957,17 @@ export default function Colleges() {
                     )}
                   </div>
                 </div>
+
+                <div className="form-group-admin">
+                  <label>Career Gateway College ID (Optional)</label>
+                  <input
+                    type="text"
+                    className="form-input-admin"
+                    placeholder="e.g. 2 or col_pvppcoe_01"
+                    value={collegeForm.careerGatewayCollegeId || ''}
+                    onChange={(e) => setCollegeForm({ ...collegeForm, careerGatewayCollegeId: e.target.value })}
+                  />
+                </div>
               </div>
 
               <div className="modal-footer">
@@ -1015,6 +1027,7 @@ export default function Colleges() {
                   adminEmail: (editCollege.adminEmail || '').trim().toLowerCase() || null,
                   adminName: (editCollege.adminName || '').trim() || null,
                   domain: (editCollege.domain || '').trim().toLowerCase() || null,
+                  careerGatewayCollegeId: (editCollege.careerGatewayCollegeId ?? editCollege.career_gateway_college_id ?? '').trim() || null,
                 });
                 if (updated) {
                   setColleges(prev => prev.map(c => c.id === editCollege.id ? {
@@ -1023,6 +1036,7 @@ export default function Colleges() {
                     adminEmail: updated.adminEmail || updated.contact_email || editCollege.adminEmail,
                     adminName: updated.adminName || updated.admin_name || editCollege.adminName,
                     domain: updated.domain || editCollege.domain,
+                    careerGatewayCollegeId: updated.careerGatewayCollegeId ?? updated.career_gateway_college_id ?? '',
                   } : c));
                 }
                 setEditCollege(null);
@@ -1163,16 +1177,28 @@ export default function Colleges() {
                   </div>
                 </div>
 
-                <div className="form-group-admin">
-                  <label>Status</label>
-                  <CollegeSelect
-                    value={editCollege.status || 'Active'}
-                    options={[
-                      { value: 'Active', label: 'Active' },
-                      { value: 'Inactive', label: 'Inactive' }
-                    ]}
-                    onChange={(val) => setEditCollege({ ...editCollege, status: val })}
-                  />
+                <div className="form-row-2">
+                  <div className="form-group-admin">
+                    <label>Status</label>
+                    <CollegeSelect
+                      value={editCollege.status || 'Active'}
+                      options={[
+                        { value: 'Active', label: 'Active' },
+                        { value: 'Inactive', label: 'Inactive' }
+                      ]}
+                      onChange={(val) => setEditCollege({ ...editCollege, status: val })}
+                    />
+                  </div>
+                  <div className="form-group-admin">
+                    <label>Career Gateway College ID (Optional)</label>
+                    <input
+                      type="text"
+                      className="form-input-admin"
+                      placeholder="e.g. 2 or col_pvppcoe_01"
+                      value={editCollege.careerGatewayCollegeId ?? editCollege.career_gateway_college_id ?? ''}
+                      onChange={(e) => setEditCollege({ ...editCollege, careerGatewayCollegeId: e.target.value })}
+                    />
+                  </div>
                 </div>
               </div>
 
