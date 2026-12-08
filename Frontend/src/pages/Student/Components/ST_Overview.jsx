@@ -306,24 +306,52 @@ export default function Overview() {
   })();
 
   const studentName = (() => {
+    const isPlaceholder = (val) => {
+      if (!val || typeof val !== "string") return true;
+      const trimmed = val.trim().toLowerCase();
+      return !trimmed || trimmed === "student" || trimmed === "user";
+    };
+
     const rawDashName = dashboard.personalDetails?.name;
-    if (rawDashName && rawDashName !== "Student" && typeof rawDashName === "string" && rawDashName.trim()) {
+    if (!isPlaceholder(rawDashName)) {
       return rawDashName.trim();
     }
     const rawStored = storedUser.name || storedUser.fullName || storedUser.full_name;
-    if (rawStored && rawStored !== "Student" && typeof rawStored === "string" && rawStored.trim()) {
+    if (!isPlaceholder(rawStored)) {
       return rawStored.trim();
     }
     const hName = getStoredUserName();
-    if (hName && hName !== "Student" && typeof hName === "string" && hName.trim()) {
+    if (!isPlaceholder(hName)) {
       return hName.trim();
     }
+
+    // Derive name from email only if it's not a college ID / roll-number style prefix
     const email = storedUser.email || dashboard.personalDetails?.email || "";
     if (email && email.includes("@")) {
-      const derived = email.split("@")[0].replace(/[0-9_.-]+/g, " ").trim().split(" ").filter(Boolean).map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(" ");
-      if (derived && derived !== "Student") return derived;
+      const localPart = email.split("@")[0].trim();
+      const hasCollegeIdPattern =
+        /^\d/.test(localPart) ||
+        /\d{4,}/.test(localPart) ||
+        (/\d/.test(localPart) &&
+          localPart
+            .replace(/[0-9_.-]+/g, " ")
+            .trim()
+            .split(/\s+/)
+            .every((w) => w.length <= 2));
+
+      if (!hasCollegeIdPattern) {
+        const derived = localPart
+          .replace(/[0-9_.-]+/g, " ")
+          .trim()
+          .split(/\s+/)
+          .filter(Boolean)
+          .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
+          .join(" ");
+        if (!isPlaceholder(derived)) return derived;
+      }
     }
-    return "Student";
+
+    return "";
   })();
   const dept = dashboard.personalDetails.department || storedUser.department || storedUser.dept || storedUser.studentProfile?.department || "";
   const sem = dashboard.academicOverview.semester || storedUser.semester || storedUser.sem || storedUser.current_semester || storedUser.studentProfile?.semester || "";
@@ -368,14 +396,14 @@ export default function Overview() {
       <div className="overview-hero-card-student">
         <div className="overview-hero-left">
           <div className="overview-hero-avatar">
-            {getInitials(studentName)}
+            {getInitials(studentName || "User")}
           </div>
           <div>
             <div className="overview-hero-eyebrow">
               <Sparkles size={13} /> STUDENT WORKSPACE DASHBOARD
             </div>
             <h1 className="overview-hero-title">
-              Welcome back, {studentName}!
+              {studentName ? `Welcome back, ${studentName}!` : "Hello User!"}
             </h1>
             <p className="overview-hero-desc">
               {[
