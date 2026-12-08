@@ -84,7 +84,6 @@ const MentorStudyMaterial = lazy(() => import('./pages/Mentor/Components/MN_Stud
 const MentorWeeklyReports = lazy(() => import('./pages/Mentor/Components/MN_WeeklyReports'));
 const MentorAssignments = lazy(() => import('./pages/Mentor/Components/MN_Assignments'));
 const MentorLiveSessions = lazy(() => import('./pages/Mentor/Components/MN_LiveSessions'));
-const MentorNotifications = lazy(() => import('./pages/Mentor/Components/MN_Notifications'));
 const MentorProfilePage = lazy(() => import('./pages/Mentor/Components/MN_ProfilePage'));
 const MentorHelp = lazy(() => import('./pages/Mentor/Components/MN_Help'));
 const MentorQuizzes = lazy(() => import('./pages/Mentor/Components/MN_Quizzes'));
@@ -105,7 +104,6 @@ const CoordinatorMentors = lazy(() => import('./pages/Coordinator/Components/CO_
 const CoordinatorAttendance = lazy(() => import('./pages/Coordinator/Components/CO_Attendance'));
 const CoordinatorPlacement = lazy(() => import('./pages/Coordinator/Components/CO_Placement'));
 const CoordinatorRequests = lazy(() => import('./pages/Coordinator/Components/CO_Requests'));
-const CoordinatorNotifications = lazy(() => import('./pages/Coordinator/Components/CO_Notifications'));
 const CoordinatorProfilePage = lazy(() => import('./pages/Coordinator/Components/CO_ProfilePage'));
 const CoordinatorQuizAndCodes = lazy(() => import('./pages/Coordinator/Components/CO_QuizzesAndCodes'));
 const CoordinatorPerformances = lazy(() => import('./pages/Coordinator/Components/CO_Performances'));
@@ -194,7 +192,7 @@ function App() {
               <Route path="practice" element={<MaintenanceGuard moduleKey="adminPracticeProblems"><AdminPracticeProblems /></MaintenanceGuard>} />
               <Route path="coding-practice" element={<MaintenanceGuard moduleKey="adminPracticeProblems"><AdminPracticeProblems /></MaintenanceGuard>} />
               <Route path="broadcast" element={<MaintenanceGuard moduleKey="adminBroadcast"><AdminBroadcast /></MaintenanceGuard>} />
-              <Route path="notifications" element={<MaintenanceGuard moduleKey="adminBroadcast"><AdminBroadcast /></MaintenanceGuard>} />
+              <Route path="notifications" element={<MaintenanceGuard moduleKey="adminBroadcast"><Notifications apiEndpoint="/notifications" rolePrefix="/admin" /></MaintenanceGuard>} />
               <Route path="progress" element={<MaintenanceGuard moduleKey="adminProgress"><AdminProgress /></MaintenanceGuard>} />
               <Route path="leaderboard" element={<MaintenanceGuard moduleKey="adminLeaderboard"><AdminLeaderboard /></MaintenanceGuard>} />
               <Route path="weekly-reports" element={<MaintenanceGuard moduleKey="adminWeeklyReports"><AdminWeeklyReports /></MaintenanceGuard>} />
@@ -231,7 +229,7 @@ function App() {
               <Route path="batches" element={<MaintenanceGuard moduleKey="mentorBatches"><MentorBatches /></MaintenanceGuard>} />
               <Route path="assignments" element={<MaintenanceGuard moduleKey="mentorAssignments"><MentorAssignments /></MaintenanceGuard>} />
               <Route path="sessions" element={<MaintenanceGuard moduleKey="mentorSessions"><MentorLiveSessions /></MaintenanceGuard>} />
-              <Route path="notifications" element={<MaintenanceGuard moduleKey="mentorNotifications"><MentorNotifications /></MaintenanceGuard>} />
+              <Route path="notifications" element={<MaintenanceGuard moduleKey="mentorNotifications"><Notifications apiEndpoint="/mentor/notifications" rolePrefix="/mentor" /></MaintenanceGuard>} />
               <Route path="broadcast" element={<MaintenanceGuard moduleKey="mentorBroadcast"><MentorBroadcast /></MaintenanceGuard>} />
               <Route path="profile" element={<MaintenanceGuard moduleKey="mentorProfile"><MentorProfilePage /></MaintenanceGuard>} />
               <Route path="settings" element={<MaintenanceGuard moduleKey="mentorProfile"><MentorProfilePage /></MaintenanceGuard>} />
@@ -261,7 +259,7 @@ function App() {
               <Route path="mentors" element={<MaintenanceGuard moduleKey="coordinatorMentors"><CoordinatorMentors /></MaintenanceGuard>} />
               <Route path="requests" element={<MaintenanceGuard moduleKey="coordinatorRequests"><CoordinatorRequests /></MaintenanceGuard>} />
               <Route path="placement" element={<MaintenanceGuard moduleKey="coordinatorPlacement"><CoordinatorPlacement /></MaintenanceGuard>} />
-              <Route path="notifications" element={<MaintenanceGuard moduleKey="coordinatorNotifications"><CoordinatorNotifications /></MaintenanceGuard>} />
+              <Route path="notifications" element={<MaintenanceGuard moduleKey="coordinatorNotifications"><Notifications apiEndpoint="/coordinator/notifications" rolePrefix="/coordinator" /></MaintenanceGuard>} />
               <Route path="broadcast" element={<MaintenanceGuard moduleKey="coordinatorBroadcast"><CoordinatorBroadcast /></MaintenanceGuard>} />
               <Route path="support" element={<MaintenanceGuard moduleKey="coordinatorHelp"><CoordinatorHelp /></MaintenanceGuard>} />
               <Route path="help" element={<MaintenanceGuard moduleKey="coordinatorHelp"><CoordinatorHelp /></MaintenanceGuard>} />
@@ -286,6 +284,7 @@ function App() {
               <Route path="submissions" element={<TrainerSubmissions />} />
               <Route path="leaderboard" element={<TrainerLeaderboard />} />
               <Route path="profile" element={<TrainerProfile />} />
+              <Route path="notifications" element={<Notifications apiEndpoint="/notifications" rolePrefix="/trainer" />} />
               <Route path="help" element={<MentorHelp />} />
             </Route>
 
@@ -317,7 +316,7 @@ function App() {
               <Route path="ai-roadmaps" element={<MaintenanceGuard moduleKey="superAdminPerformance"><SuperAdminPerformancePage /></MaintenanceGuard>} />
               <Route path="ai-interviews" element={<MaintenanceGuard moduleKey="superAdminPerformance"><SuperAdminPerformancePage /></MaintenanceGuard>} />
               <Route path="health" element={<MaintenanceGuard moduleKey="superAdminSystemHealth"><SuperAdminSystemHealth /></MaintenanceGuard>} />
-              <Route path="notifications" element={<MaintenanceGuard moduleKey="superAdminBroadcast"><AdminBroadcast /></MaintenanceGuard>} />
+              <Route path="notifications" element={<MaintenanceGuard moduleKey="superAdminBroadcast"><Notifications apiEndpoint="/notifications" rolePrefix="/super-admin" /></MaintenanceGuard>} />
               <Route path="weekly-reports" element={<MaintenanceGuard moduleKey="adminWeeklyReports"><AdminWeeklyReports /></MaintenanceGuard>} />
               <Route path="profile" element={<MaintenanceGuard moduleKey="superAdminProfile"><SuperAdminProfilePage /></MaintenanceGuard>} />
             </Route>

@@ -107,12 +107,74 @@ export const isEmailSystemDisabled = async () => {
 };
 
 /**
- * Centralized function to send emails via SMTP
+ * Send transactional email via Brevo HTTPS API (port 443, used on Render when configured)
+ */
+const sendViaBrevoHttps = async ({ to, toName = '', subject, htmlContent, textContent, templateId, params }) => {
+  const apiKey = (process.env.BREVO_API_KEY || '').trim().replace(/^["']|["']$/g, '');
+  if (!apiKey) {
+    throw new Error('BREVO_API_KEY is not configured.');
+  }
+
+  const senderEmail = (process.env.BREVO_SENDER_EMAIL || process.env.SMTP_FROM_EMAIL || 'admin@trainingportal.com')
+    .trim()
+    .replace(/^["']|["']$/g, '');
+  const senderName = (process.env.BREVO_SENDER_NAME || process.env.SMTP_FROM_NAME || 'TrainX')
+    .trim()
+    .replace(/^["']|["']$/g, '');
+
+  const payload = {
+    sender: { email: senderEmail, name: senderName },
+    replyTo: { email: senderEmail, name: senderName },
+    to: [{ email: to, ...(toName ? { name: toName } : {}) }],
+    subject,
+  };
+
+  if (templateId) {
+    payload.templateId = parseInt(templateId, 10);
+    if (params && typeof params === 'object') payload.params = params;
+  } else {
+    if (htmlContent) payload.htmlContent = htmlContent;
+    if (textContent) payload.textContent = textContent;
+  }
+
+  const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+    method: 'POST',
+    headers: {
+      accept: 'application/json',
+      'api-key': apiKey,
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify(payload),
+  });
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const errMsg = data?.message || data?.code || `HTTP ${res.status}`;
+    throw new Error(`Brevo API error (${res.status}): ${errMsg}`);
+  }
+
+  const messageId = data?.messageId || `brevo_${Date.now()}`;
+  console.log(`[Brevo HTTPS API] Email successfully delivered to ${to} (Message ID: ${messageId})`);
+  return data;
+};
+
+/**
+ * Centralized function to send emails:
+ * - Uses Brevo HTTPS API when EMAIL_PROVIDER=brevo (or on Render when BREVO_API_KEY is set)
+ * - Uses strict SMTP (nodemailer) everywhere else (Getfly VPS / localhost)
  */
 export const sendEmail = async ({ to, toName = '', subject, htmlContent, textContent, templateId, params }) => {
   if (await isEmailSystemDisabled()) {
     console.warn(`[Email Service Warning] Blocked attempt to send email to ${to}: Email system is currently toggled OFF in Feature Switches.`);
     throw new Error('Email delivery system is currently disabled by Super Admin maintenance policy.');
+  }
+
+  const provider = (process.env.EMAIL_PROVIDER || 'smtp').trim().toLowerCase();
+  const hasBrevoKey = Boolean((process.env.BREVO_API_KEY || '').trim());
+  const isRenderEnv = String(process.env.RENDER || '').toLowerCase() === 'true';
+
+  if (hasBrevoKey && (provider === 'brevo' || isRenderEnv)) {
+    return await sendViaBrevoHttps({ to, toName, subject, htmlContent, textContent, templateId, params });
   }
 
   const smtpUser = (process.env.SMTP_USER || '').trim();
@@ -122,6 +184,9 @@ export const sendEmail = async ({ to, toName = '', subject, htmlContent, textCon
   const nm = await getNodemailer();
 
   if (!hasSmtpConfig || !nm) {
+    if (hasBrevoKey) {
+      return await sendViaBrevoHttps({ to, toName, subject, htmlContent, textContent, templateId, params });
+    }
     console.warn('[Email Warning] SMTP is not configured or nodemailer is unavailable. Email logged locally.');
     console.log(`📧 [Email Dispatch Fallback] To: ${to} | Subject: ${subject}`);
     return { messageId: `fallback_${Date.now()}`, fallback: true };
@@ -154,6 +219,10 @@ export const sendEmail = async ({ to, toName = '', subject, htmlContent, textCon
       console.log(`[SMTP Alternate] Email successfully delivered to ${to} via alternate port (Message ID: ${info2.messageId})`);
       return info2;
     } catch (smtpErr2) {
+      if (hasBrevoKey) {
+        console.warn(`[SMTP Fallback] Both SMTP ports failed (${smtpErr2.message}). Falling back to Brevo HTTPS API...`);
+        return await sendViaBrevoHttps({ to, toName, subject, htmlContent, textContent, templateId, params });
+      }
       console.error(`[SMTP Error] Both SMTP attempts failed for ${to}: ${smtpErr2.message}`);
       throw smtpErr2;
     }

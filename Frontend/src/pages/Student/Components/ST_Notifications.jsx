@@ -18,7 +18,17 @@ import NotificationDetailModal from "../../../components/ui/NotificationDetailMo
 import { cleanSimpleTitle, formatNotificationTime } from "../../../utils/browserNotification";
 import "../Styles/ST_Notifications.css";
 
-function classifyNotification(item) {
+const ROLE_FALLBACK_ROUTES = {
+  "/student": { batches: "/student/batches", practice: "/student/practice", quiz: "/student/quiz" },
+  "/admin": { batches: "/admin/batches", practice: "/admin/practice", quiz: "/admin/quiz" },
+  "/mentor": { batches: "/mentor/batches", practice: "/mentor/coding-practice", quiz: "/mentor/quizzes" },
+  "/coordinator": { batches: "/coordinator/batches", practice: "/coordinator/practice", quiz: "/coordinator/quizzes-and-codes" },
+  "/trainer": { batches: "/trainer/batches", practice: "/trainer/tasks", quiz: "/trainer/tasks" },
+  "/super-admin": { batches: "/super-admin/batches", practice: "/super-admin/coding-practice", quiz: "/super-admin" },
+};
+
+function classifyNotification(item, rolePrefix = "/student") {
+  const routes = ROLE_FALLBACK_ROUTES[rolePrefix] || ROLE_FALLBACK_ROUTES["/student"];
   const title = String(item.title || "").toLowerCase();
   const cat = String(item.category || "").toLowerCase();
   const type = String(item.type || "").toLowerCase();
@@ -38,7 +48,7 @@ function classifyNotification(item) {
       Icon: Video,
       tone: "emerald",
       defaultActionLabel: "View Meeting",
-      defaultUrl: item.actionUrl || "/student/batches",
+      defaultUrl: item.actionUrl || routes.batches,
     };
   }
 
@@ -55,7 +65,7 @@ function classifyNotification(item) {
       Icon: Code2,
       tone: "indigo",
       defaultActionLabel: "Solve Problem",
-      defaultUrl: item.actionUrl || "/student/practice",
+      defaultUrl: item.actionUrl || routes.practice,
     };
   }
 
@@ -73,7 +83,7 @@ function classifyNotification(item) {
       Icon: FileText,
       tone: "amber",
       defaultActionLabel: "Open Quiz",
-      defaultUrl: item.actionUrl || "/student/quiz",
+      defaultUrl: item.actionUrl || routes.quiz,
     };
   }
 
@@ -91,7 +101,7 @@ function classifyNotification(item) {
       Icon: ClipboardList,
       tone: "blue",
       defaultActionLabel: "Open Task",
-      defaultUrl: item.actionUrl || "/student/batches",
+      defaultUrl: item.actionUrl || routes.batches,
     };
   }
 
@@ -105,7 +115,11 @@ function classifyNotification(item) {
   };
 }
 
-export default function Notifications() {
+export default function Notifications({
+  apiEndpoint = "/student/notifications",
+  rolePrefix = "/student",
+  subtitle = "Updates on tasks, scheduled meetings, practice problems, quizzes, and announcements.",
+} = {}) {
   const [notifications, setNotifications] = useState([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedNotifModal, setSelectedNotifModal] = useState(null);
@@ -128,7 +142,7 @@ export default function Notifications() {
       }));
 
       try {
-        const res = await apiFetch("/student/notifications");
+        const res = await apiFetch(apiEndpoint);
         if (res && res.data && Array.isArray(res.data)) {
           const broadcastMapped = res.data.map((b) => ({
             id: b.id || `broadcast-${b.db_id || b.title}`,
@@ -173,7 +187,7 @@ export default function Notifications() {
       window.removeEventListener("new_broadcast_notification", handleNewBroadcast);
       window.removeEventListener(EVENTS.BROADCAST_UPDATED, handleNewBroadcast);
     };
-  }, []);
+  }, [apiEndpoint]);
 
   const markAllRead = async () => {
     setNotifications((prev) => prev.map((item) => ({ ...item, unread: false })));
@@ -195,7 +209,7 @@ export default function Notifications() {
   const unreadCount = notifications.filter((n) => n.unread).length;
 
   const filteredNotifs = notifications.filter((n) => {
-    const meta = classifyNotification(n);
+    const meta = classifyNotification(n, rolePrefix);
 
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase().trim();
@@ -210,15 +224,15 @@ export default function Notifications() {
   });
 
   return (
-    <div className="student-page-inner notif-page-container">
+    <div className="notif-page-container">
       <div className="notif-page-header">
         <div>
-          <h2 className="student-header-title">
+          <h2 className="notif-header-title">
             <Bell size={22} className="notif-header-icon" />
             <span>Notifications</span>
           </h2>
-          <p className="student-header-desc">
-            Updates on tasks, scheduled meetings, practice problems, quizzes, and announcements.
+          <p className="notif-header-desc">
+            {subtitle}
           </p>
         </div>
 
@@ -282,7 +296,7 @@ export default function Notifications() {
         ) : (
           <div className="notif-items-stack">
             {filteredNotifs.map((item) => {
-              const meta = classifyNotification(item);
+              const meta = classifyNotification(item, rolePrefix);
               const Icon = meta.Icon;
               const cleanTitle = cleanSimpleTitle(item.title);
               const cleanBody = cleanSimpleTitle(item.body);

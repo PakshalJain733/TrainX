@@ -227,7 +227,10 @@ export function TrainerLayout() {
                     <NotificationDropdown
                       onClose={() => setNotifOpen(false)}
                       onUnreadChange={() => {}}
-                      onOpenViewAll={() => setFullNotifOpen(true)}
+                      onOpenViewAll={() => {
+                        setNotifOpen(false);
+                        navigate("/trainer/notifications");
+                      }}
                       notifications={notifications}
                       setNotifications={setNotifications}
                       onSelectNotification={(n) => setSelectedNotifModal(n)}
