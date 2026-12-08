@@ -1,5 +1,5 @@
 import { sendSuccess, sendError } from '../utils/response.js';
-import { query } from '../config/db.js';
+import { pool, query } from '../config/db.js';
 import { validateCollegeForm } from '../utils/collegeValidation.js';
 import { getRelatedCollegeIds } from '../models/user.model.js';
 import { revokeUserAuthInCache } from '../middleware/auth.middleware.js';
@@ -174,32 +174,59 @@ export const createCollege = async (req, res, next) => {
     let newCollege = null;
 
     try {
-      const result = await query(
-        `INSERT INTO colleges (name, code, location, city, type, contact_email, contact_phone, admin_name, domain, career_gateway_college_id, status)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Active')
-         ON DUPLICATE KEY UPDATE
-           name = VALUES(name),
-           location = VALUES(location),
-           city = VALUES(city),
-           type = VALUES(type),
-           contact_email = VALUES(contact_email),
-           admin_name = VALUES(admin_name),
-           domain = VALUES(domain),
-           career_gateway_college_id = COALESCE(VALUES(career_gateway_college_id), career_gateway_college_id),
-           status = 'Active'`,
-        [
-          cleanName,
-          cleanCode,
-          location || 'Main Campus',
-          city || location || 'Metropolis',
-          type || 'Autonomous',
-          finalEmail,
-          contactPhone || '+91 90000 00000',
-          finalAdminName,
-          derivedDomain,
-          cleanCgCollegeId,
-        ]
-      );
+      const requestedId = cleanCgCollegeId && /^\d+$/.test(cleanCgCollegeId)
+        ? parseInt(cleanCgCollegeId, 10)
+        : null;
+      let useExplicitId = false;
+      if (requestedId && requestedId > 0) {
+        const existingId = await query('SELECT id FROM colleges WHERE id = ? LIMIT 1', [requestedId]);
+        useExplicitId = !existingId || existingId.length === 0;
+      }
+
+      const result = useExplicitId
+        ? await query(
+            `INSERT INTO colleges (id, name, code, location, city, type, contact_email, contact_phone, admin_name, domain, career_gateway_college_id, status)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Active')`,
+            [
+              requestedId,
+              cleanName,
+              cleanCode,
+              location || 'Main Campus',
+              city || location || 'Metropolis',
+              type || 'Autonomous',
+              finalEmail,
+              contactPhone || '+91 90000 00000',
+              finalAdminName,
+              derivedDomain,
+              cleanCgCollegeId,
+            ]
+          )
+        : await query(
+            `INSERT INTO colleges (name, code, location, city, type, contact_email, contact_phone, admin_name, domain, career_gateway_college_id, status)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Active')
+             ON DUPLICATE KEY UPDATE
+               name = VALUES(name),
+               location = VALUES(location),
+               city = VALUES(city),
+               type = VALUES(type),
+               contact_email = VALUES(contact_email),
+               admin_name = VALUES(admin_name),
+               domain = VALUES(domain),
+               career_gateway_college_id = COALESCE(VALUES(career_gateway_college_id), career_gateway_college_id),
+               status = 'Active'`,
+            [
+              cleanName,
+              cleanCode,
+              location || 'Main Campus',
+              city || location || 'Metropolis',
+              type || 'Autonomous',
+              finalEmail,
+              contactPhone || '+91 90000 00000',
+              finalAdminName,
+              derivedDomain,
+              cleanCgCollegeId,
+            ]
+          );
 
       const rows = await query('SELECT * FROM colleges WHERE LOWER(code) = LOWER(?) OR id = ? LIMIT 1', [cleanCode, result?.insertId || 0]);
       if (rows && rows.length > 0) {
@@ -242,10 +269,62 @@ export const createCollege = async (req, res, next) => {
   }
 };
 
+async function reassignCollegePrimaryId(oldId, newId) {
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    await conn.query('SET FOREIGN_KEY_CHECKS = 0');
+
+    // Update all tables with a formal FK referencing colleges(id) OR a college_id column
+    const [refColumns] = await conn.query(
+      `SELECT DISTINCT k.TABLE_NAME, k.COLUMN_NAME
+       FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE k
+       INNER JOIN INFORMATION_SCHEMA.TABLES t
+         ON t.TABLE_SCHEMA = k.TABLE_SCHEMA AND t.TABLE_NAME = k.TABLE_NAME
+       WHERE k.TABLE_SCHEMA = DATABASE()
+         AND k.REFERENCED_TABLE_NAME = 'colleges'
+         AND k.REFERENCED_COLUMN_NAME = 'id'
+         AND k.TABLE_NAME != 'colleges'
+         AND t.TABLE_TYPE = 'BASE TABLE'
+       UNION
+       SELECT DISTINCT c.TABLE_NAME, c.COLUMN_NAME
+       FROM INFORMATION_SCHEMA.COLUMNS c
+       INNER JOIN INFORMATION_SCHEMA.TABLES t
+         ON t.TABLE_SCHEMA = c.TABLE_SCHEMA AND t.TABLE_NAME = c.TABLE_NAME
+       WHERE c.TABLE_SCHEMA = DATABASE()
+         AND c.COLUMN_NAME = 'college_id'
+         AND c.TABLE_NAME != 'colleges'
+         AND t.TABLE_TYPE = 'BASE TABLE'`
+    );
+
+    for (const row of refColumns) {
+      await conn.query(
+        `UPDATE \`${row.TABLE_NAME}\` SET \`${row.COLUMN_NAME}\` = ? WHERE \`${row.COLUMN_NAME}\` = ?`,
+        [newId, oldId]
+      );
+    }
+
+    await conn.query('UPDATE colleges SET id = ? WHERE id = ?', [newId, oldId]);
+
+    await conn.query('SET FOREIGN_KEY_CHECKS = 1');
+    await conn.commit();
+
+    // Run DDL after commit so it never causes an implicit commit mid-transaction
+    await conn.query('ALTER TABLE colleges AUTO_INCREMENT = 1');
+  } catch (err) {
+    await conn.query('SET FOREIGN_KEY_CHECKS = 1').catch(() => {});
+    await conn.rollback().catch(() => {});
+    throw err;
+  } finally {
+    conn.release();
+  }
+}
+
 export const updateCollege = async (req, res, next) => {
   try {
     await ensureCollegeTable();
     const { id } = req.params;
+    const currentId = parseInt(id, 10);
     const { name, code, location, city, type, status, contactEmail, contactPhone, adminName, adminEmail, domain, careerGatewayCollegeId, career_gateway_college_id } = req.body;
 
     const email = (contactEmail || adminEmail || '').trim();
@@ -254,6 +333,17 @@ export const updateCollege = async (req, res, next) => {
     const cleanCgCollegeId = hasCgField
       ? (String(careerGatewayCollegeId ?? career_gateway_college_id ?? '').trim() || null)
       : undefined;
+
+    const requestedNewId = hasCgField && cleanCgCollegeId && /^\d+$/.test(cleanCgCollegeId)
+      ? parseInt(cleanCgCollegeId, 10)
+      : null;
+
+    if (requestedNewId && requestedNewId > 0 && requestedNewId !== currentId) {
+      const collision = await query('SELECT id, name FROM colleges WHERE id = ? LIMIT 1', [requestedNewId]);
+      if (collision && collision.length > 0) {
+        return sendError(res, `College ID ${requestedNewId} is already assigned to "${collision[0].name}".`, 400);
+      }
+    }
 
     if (code) {
       const existingCode = await query('SELECT id FROM colleges WHERE LOWER(code) = LOWER(?) AND id != ? LIMIT 1', [code.trim(), id]);
@@ -286,7 +376,13 @@ export const updateCollege = async (req, res, next) => {
         : [name, code, location, city, type, status, email || null, contactPhone, admin || null, derivedDomain, id]
     );
 
-    const [updated] = await query('SELECT * FROM colleges WHERE id = ?', [id]);
+    let finalCollegeId = currentId;
+    if (requestedNewId && requestedNewId > 0 && requestedNewId !== currentId) {
+      await reassignCollegePrimaryId(currentId, requestedNewId);
+      finalCollegeId = requestedNewId;
+    }
+
+    const [updated] = await query('SELECT * FROM colleges WHERE id = ?', [finalCollegeId]);
     if (!updated) {
       return sendError(res, 'College not found', 404);
     }
