@@ -222,9 +222,23 @@ export const getAdminUsers = async (req, res, next) => {
 
     if (department && department !== 'all') {
       const d = department.trim().toLowerCase();
+      const matchedDepts = await query(
+        `SELECT id, code, name FROM departments
+         WHERE (? IS NULL OR college_id = ?)
+           AND (LOWER(TRIM(code)) = ? OR LOWER(TRIM(name)) = ?)`,
+        [collegeId || null, collegeId || null, d, d]
+      );
+      const validIds = new Set((matchedDepts || []).map((m) => Number(m.id)));
+      const validLabels = new Set([d]);
+      for (const m of (matchedDepts || [])) {
+        if (m.code) validLabels.add(String(m.code).trim().toLowerCase());
+        if (m.name) validLabels.add(String(m.name).trim().toLowerCase());
+      }
+
       users = users.filter((u) => {
+        if (u.department_id && validIds.has(Number(u.department_id))) return true;
         const ud = String(u.department || '').trim().toLowerCase();
-        return ud === d || ud.includes(d) || d.includes(ud);
+        return ud !== '' && validLabels.has(ud);
       });
     }
 

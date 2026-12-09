@@ -2309,12 +2309,24 @@ export default function AdminUsers() {
           return !r.includes('admin');
         });
 
-        // Strict department filter on client as well
+        // Strict department filter on client matching exact code/name/id (no substring matching)
         if (departmentFilter.trim() && departmentFilter !== "all") {
           const targetDept = departmentFilter.trim().toLowerCase();
-          nonAdmins = nonAdmins.filter(u => {
-            const ud = String(u.department || '').trim().toLowerCase();
-            return ud === targetDept || ud.includes(targetDept) || targetDept.includes(ud);
+          const matchedDeptObj = (departments || []).find(
+            (d) =>
+              String(d.code || "").trim().toLowerCase() === targetDept ||
+              String(d.name || "").trim().toLowerCase() === targetDept
+          );
+          const validLabels = new Set([targetDept]);
+          if (matchedDeptObj?.code) validLabels.add(String(matchedDeptObj.code).trim().toLowerCase());
+          if (matchedDeptObj?.name) validLabels.add(String(matchedDeptObj.name).trim().toLowerCase());
+
+          nonAdmins = nonAdmins.filter((u) => {
+            if (matchedDeptObj?.id && u.department_id && Number(u.department_id) === Number(matchedDeptObj.id)) {
+              return true;
+            }
+            const ud = String(u.department || "").trim().toLowerCase();
+            return ud !== "" && validLabels.has(ud);
           });
         }
 
