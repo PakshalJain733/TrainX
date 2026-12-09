@@ -131,11 +131,14 @@ export async function apiFetch(endpoint, options = {}) {
       const message = errorData.message || `Request failed with status ${res.status}`;
       console.warn(`[apiFetch] ${endpoint}: ${message}`);
 
-      // Handle invalid or dead session tokens ONLY if the token itself is genuinely expired
+      // Auto-logout on any 401 from non-auth endpoints (expired token, deleted account, or deactivated session)
       if (res.status === 401 && token) {
-        const isAuthEndpoint = endpoint.includes('/auth/login') || endpoint.includes('/auth/verify-otp') || endpoint.includes('/auth/register');
-        const tokenIsExpired = isTokenExpired(token);
-        if (!isAuthEndpoint && tokenIsExpired) {
+        const isAuthEndpoint =
+          endpoint.includes('/auth/login') ||
+          endpoint.includes('/auth/verify-otp') ||
+          endpoint.includes('/auth/register') ||
+          endpoint.includes('/auth/activate');
+        if (!isAuthEndpoint) {
           sessionStorage.removeItem("token");
           sessionStorage.removeItem("authToken");
           sessionStorage.removeItem("auth_token");
@@ -149,12 +152,13 @@ export async function apiFetch(endpoint, options = {}) {
 
           if (
             typeof window !== "undefined" &&
+            window.location.pathname !== "/" &&
             !window.location.pathname.startsWith("/login") &&
             !window.location.pathname.startsWith("/activate-account") &&
             !window.location.pathname.startsWith("/register") &&
             !window.location.pathname.startsWith("/setup-institution")
           ) {
-            window.location.href = "/login?session_expired=1";
+            window.location.href = "/?session_expired=1";
           }
         }
       }
