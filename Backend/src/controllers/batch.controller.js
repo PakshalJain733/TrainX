@@ -605,9 +605,73 @@ export const deleteBatch = async (req, res, next) => {
     await ensureTables();
     const { id } = req.params;
     const cleanId = String(id).replace(/[^0-9]/g, '') || id;
-    await query("UPDATE batches SET status = 'inactive' WHERE id = ? OR id = ? OR code = ? OR join_code = ?", [id, cleanId, id, id]);
-    await query("DELETE FROM student_batches WHERE batch_id = ? OR batch_id = ?", [id, cleanId]);
-    return sendSuccess(res, 'Batch marked as inactive and removed from student dashboards');
+    const isPermanent =
+      String(req.query?.permanent || '').toLowerCase() === 'true' ||
+      req.body?.permanent === true;
+
+    const batchRows = await query(
+      "SELECT id, college_id, name FROM batches WHERE id = ? OR id = ? OR code = ? OR join_code = ? LIMIT 1",
+      [id, cleanId, id, id]
+    );
+    if (!batchRows || batchRows.length === 0) {
+      return sendError(res, 'Batch not found', 404);
+    }
+
+    const targetBatch = batchRows[0];
+    const targetBatchId = targetBatch.id;
+
+    // Multi-tenant authorization check: only Super Admin or owning college can delete
+    const callerRole = String(req.user?.role || '').toLowerCase();
+    const isSuper = callerRole === 'super_admin' || callerRole === 'superadmin';
+    const callerCollegeId = req.user?.collegeId || req.user?.college_id || null;
+    if (!isSuper && callerCollegeId && targetBatch.college_id && Number(callerCollegeId) !== Number(targetBatch.college_id)) {
+      return sendError(res, 'Access forbidden: Cannot delete batches from another college', 403);
+    }
+
+    if (!isPermanent) {
+      await query("UPDATE batches SET status = 'inactive' WHERE id = ?", [targetBatchId]);
+      await query("DELETE FROM student_batches WHERE batch_id = ?", [targetBatchId]);
+      return sendSuccess(res, 'Batch marked as inactive and removed from student dashboards');
+    }
+
+    const safeExec = async (sql, params = []) => {
+      try {
+        await query(sql, params);
+      } catch (err) {
+        // Ignore missing optional/legacy tables, rethrow unexpected errors
+        if (err?.code !== 'ER_NO_SUCH_TABLE' && err?.code !== 'ER_BAD_FIELD_ERROR') {
+          throw err;
+        }
+      }
+    };
+
+    // Permanently remove all dependent batch mappings, tasks, and submissions
+    await safeExec(
+      `DELETE ts FROM task_submissions ts
+       INNER JOIN batch_tasks bt ON ts.task_id = bt.id
+       WHERE bt.batch_id = ?`,
+      [targetBatchId]
+    );
+    await safeExec("DELETE FROM batch_tasks WHERE batch_id = ?", [targetBatchId]);
+    await safeExec("DELETE FROM batch_daily_topics WHERE batch_id = ?", [targetBatchId]);
+    await safeExec("DELETE FROM student_batches WHERE batch_id = ?", [targetBatchId]);
+    await safeExec("DELETE FROM trainer_batches WHERE batch_id = ?", [targetBatchId]);
+    await safeExec("DELETE FROM mentor_batches WHERE batch_id = ?", [targetBatchId]);
+    await safeExec("DELETE FROM batch_mentors WHERE batch_id = ?", [targetBatchId]);
+    await safeExec("DELETE FROM mentor_assignments WHERE batch_id = ?", [targetBatchId]);
+    await safeExec("DELETE FROM mentor_student_assignments WHERE batch_id = ?", [targetBatchId]);
+
+    // Unlink nullable batch_id references so student accounts & historical records remain intact
+    await safeExec("UPDATE students SET batch_id = NULL WHERE batch_id = ?", [targetBatchId]);
+    await safeExec("UPDATE attendance SET batch_id = NULL WHERE batch_id = ?", [targetBatchId]);
+    await safeExec("UPDATE assessments SET batch_id = NULL WHERE batch_id = ?", [targetBatchId]);
+    await safeExec("UPDATE practice_problems SET batch_id = NULL WHERE batch_id = ?", [targetBatchId]);
+    await safeExec("UPDATE shared_content SET batch_id = NULL WHERE batch_id = ?", [targetBatchId]);
+    await safeExec("UPDATE live_sessions SET batch_id = NULL WHERE batch_id = ?", [targetBatchId]);
+
+    await query("DELETE FROM batches WHERE id = ?", [targetBatchId]);
+
+    return sendSuccess(res, `Batch '${targetBatch.name}' permanently deleted from the database`);
   } catch (error) {
     next(error);
   }
