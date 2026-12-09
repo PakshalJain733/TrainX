@@ -15,7 +15,7 @@ export const activationRateLimiter = rateLimit({
   validate: { default: false, xForwardedForHeader: false },
   skip: (req) => req.method === 'OPTIONS',
   keyGenerator: (req) => {
-    const identifier = req.body?.activation_token || req.body?.email || req.ip;
+    const identifier = req.body?.token || req.body?.activation_token || req.body?.email || req.ip;
     return `act_${String(identifier || req.ip).trim().toLowerCase()}`;
   },
   handler: (req, res, next, options) => {
@@ -28,7 +28,7 @@ export const activationRateLimiter = rateLimit({
 
 export const m2mProvisioningRateLimiter = rateLimit({
   windowMs: 5 * 60 * 1000, // 5 minutes
-  max: 600, // Up to 600 M2M calls per 5 minutes to accommodate bulk student synchronization
+  max: 2000, // Up to 2000 M2M calls per 5 minutes to accommodate 500+ bulk student synchronization
   standardHeaders: true,
   legacyHeaders: false,
   validate: { default: false, xForwardedForHeader: false },

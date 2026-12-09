@@ -40,7 +40,7 @@ export const options = {
 export function setup() {
   validateEnvironmentSafety();
   console.log(`[SETUP] Initializing 400-Student Journey Test against: ${ENV.BASE_URL}`);
-  const token = login('aarav.patil@pvppcoe.ac.in', ENV.DEFAULT_TEST_PASSWORD);
+  const token = login(ENV.DEFAULT_STUDENT_EMAIL, ENV.DEFAULT_TEST_PASSWORD);
   if (!token) {
     throw new Error('Authentication failed in setup for Full Student Journey.');
   }

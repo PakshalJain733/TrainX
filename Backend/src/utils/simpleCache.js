@@ -5,8 +5,9 @@
  */
 
 class MemoryCache {
-  constructor(defaultTtlMs = 60000, maxEntries = 500) {
+  constructor(defaultTtlMs = 60000, maxEntries = 2000) {
     this.cache = new Map();
+    this.inFlight = new Map();
     this.defaultTtlMs = defaultTtlMs;
     this.maxEntries = maxEntries;
   }
@@ -56,11 +57,25 @@ class MemoryCache {
       return cached;
     }
 
-    const fresh = await fetchFn();
-    if (fresh !== null && fresh !== undefined) {
-      this.set(key, fresh, ttlSeconds);
+    // Coalesce concurrent misses for the same key to prevent cache stampedes at 500+ concurrency
+    if (this.inFlight.has(key)) {
+      return this.inFlight.get(key);
     }
-    return fresh;
+
+    const promise = (async () => {
+      try {
+        const fresh = await fetchFn();
+        if (fresh !== null && fresh !== undefined) {
+          this.set(key, fresh, ttlSeconds);
+        }
+        return fresh;
+      } finally {
+        this.inFlight.delete(key);
+      }
+    })();
+
+    this.inFlight.set(key, promise);
+    return promise;
   }
 }
 

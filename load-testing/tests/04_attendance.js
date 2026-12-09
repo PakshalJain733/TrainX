@@ -36,7 +36,7 @@ export const options = {
 export function setup() {
   validateEnvironmentSafety();
   console.log(`[SETUP] Authenticating student for Attendance Load Test...`);
-  const token = login('aarav.patil@pvppcoe.ac.in', ENV.DEFAULT_TEST_PASSWORD);
+  const token = login(ENV.DEFAULT_STUDENT_EMAIL, ENV.DEFAULT_TEST_PASSWORD);
   if (!token) {
     throw new Error('Authentication failed for attendance load test.');
   }

@@ -21,27 +21,37 @@ export async function handleProvisionStudents(req, res, next) {
       return sendError(res, 'Invalid request: No student data provided', 400);
     }
 
-    const results = [];
+    const results = new Array(students.length);
     let successCount = 0;
     let failureCount = 0;
     let firstFailureStatusCode = 400;
 
-    for (const student of students) {
-      try {
-        const result = await provisionStudentFromCareerGateway(student);
-        results.push(result);
-        successCount++;
-      } catch (err) {
-        const code = err.statusCode || 400;
-        if (failureCount === 0) firstFailureStatusCode = code;
-        results.push({
-          student_id: student.student_id || student.id || null,
-          status: 'failed',
-          statusCode: code,
-          error: err.message,
-        });
-        failureCount++;
-      }
+    // Process in controlled parallel chunks so 500+ student batches finish fast without exhausting DB connections
+    const CHUNK_SIZE = 10;
+    for (let i = 0; i < students.length; i += CHUNK_SIZE) {
+      const chunk = students.slice(i, i + CHUNK_SIZE);
+      const settled = await Promise.allSettled(
+        chunk.map((student) => provisionStudentFromCareerGateway(student))
+      );
+      settled.forEach((outcome, offset) => {
+        const idx = i + offset;
+        const student = chunk[offset];
+        if (outcome.status === 'fulfilled') {
+          results[idx] = outcome.value;
+          successCount++;
+        } else {
+          const err = outcome.reason;
+          const code = err?.statusCode || 400;
+          if (failureCount === 0) firstFailureStatusCode = code;
+          results[idx] = {
+            student_id: student?.student_id || student?.id || null,
+            status: 'failed',
+            statusCode: code,
+            error: err?.message || 'Provisioning failed',
+          };
+          failureCount++;
+        }
+      });
     }
 
     const firstSuccessful = results.find((r) => r.status !== 'failed' && r.trainx_user_id);

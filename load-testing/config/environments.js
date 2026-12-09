@@ -21,8 +21,9 @@ export const ENV = {
   // Explicit Confirmation Flag for approved production testing
   CONFIRM_PRODUCTION: __ENV.CONFIRM_PRODUCTION === 'true',
 
-  // Default test user password (used when querying test accounts)
-  DEFAULT_TEST_PASSWORD: __ENV.TEST_USER_PASSWORD || '12345678',
+  // Default test user credentials (overridable via -e TEST_STUDENT_EMAIL / TEST_USER_PASSWORD)
+  DEFAULT_STUDENT_EMAIL: __ENV.TEST_STUDENT_EMAIL || 'dummystudent@kjs12.ac.in',
+  DEFAULT_TEST_PASSWORD: __ENV.TEST_USER_PASSWORD || 'Student@123',
 
   // Safe rate-limit pacing delay between requests per virtual user (seconds)
   USER_THINK_TIME_MIN: parseFloat(__ENV.THINK_TIME_MIN || '1'),

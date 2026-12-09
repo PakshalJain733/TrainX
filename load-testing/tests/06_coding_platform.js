@@ -88,7 +88,7 @@ export function setup() {
     console.warn(`[NOTICE] Docker code execution is ENABLED in an isolated scenario capped at a hard maximum of 2 VUs.`);
   }
 
-  const token = login('aarav.patil@pvppcoe.ac.in', ENV.DEFAULT_TEST_PASSWORD);
+  const token = login(ENV.DEFAULT_STUDENT_EMAIL, ENV.DEFAULT_TEST_PASSWORD);
   if (!token) {
     throw new Error('Authentication failed for coding platform load test.');
   }

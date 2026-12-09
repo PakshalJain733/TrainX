@@ -28,6 +28,30 @@ dotenv.config({ path: path.resolve(process.cwd(), '.env') });
 let smtpTransporter = null;
 let cachedIpv4Host = null;
 
+// Concurrency limiter for outbound email dispatch (prevents socket exhaustion during 500+ bulk imports)
+const MAX_CONCURRENT_EMAILS = Math.max(1, parseInt(process.env.EMAIL_MAX_CONCURRENT || '5', 10));
+let activeEmailDispatches = 0;
+const emailDispatchWaiters = [];
+
+const acquireEmailSlot = () =>
+  new Promise((resolve) => {
+    if (activeEmailDispatches < MAX_CONCURRENT_EMAILS) {
+      activeEmailDispatches += 1;
+      resolve();
+    } else {
+      emailDispatchWaiters.push(resolve);
+    }
+  });
+
+const releaseEmailSlot = () => {
+  activeEmailDispatches = Math.max(0, activeEmailDispatches - 1);
+  const next = emailDispatchWaiters.shift();
+  if (next) {
+    activeEmailDispatches += 1;
+    next();
+  }
+};
+
 export const getPrimaryFrontendUrl = () => {
   const raw = process.env.FRONTEND_URL || 'https://trainingportal.getflytechnologies.com';
   // If multiple URLs are provided (comma-separated, e.g. for CORS allowlists), take the primary URL
@@ -168,6 +192,16 @@ export const sendEmail = async ({ to, toName = '', subject, htmlContent, textCon
     console.warn(`[Email Service Warning] Blocked attempt to send email to ${to}: Email system is currently toggled OFF in Feature Switches.`);
     throw new Error('Email delivery system is currently disabled by Super Admin maintenance policy.');
   }
+
+  await acquireEmailSlot();
+  try {
+    return await executeEmailDispatch({ to, toName, subject, htmlContent, textContent, templateId, params });
+  } finally {
+    releaseEmailSlot();
+  }
+};
+
+const executeEmailDispatch = async ({ to, toName = '', subject, htmlContent, textContent, templateId, params }) => {
 
   const provider = (process.env.EMAIL_PROVIDER || 'smtp').trim().toLowerCase();
   const hasBrevoKey = Boolean((process.env.BREVO_API_KEY || '').trim());
