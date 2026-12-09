@@ -299,8 +299,12 @@ export const registerInstitution = async (req, res) => {
     if (!collegeName || !email) {
       return sendError(res, 'College Name and Email are required', 400);
     }
-    const code = collegeName.substring(0, 3).toUpperCase() + Math.random().toString(36).substring(2, 6).toUpperCase();
-    await pool.query('INSERT INTO colleges (name, code, contact_email, contact_phone, status) VALUES (?, ?, ?, ?, ?)', [collegeName, code, email, phone || null, 'Pending']);
+    const cleanEmail = String(email).trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return sendError(res, 'Please provide a valid institution email address', 400);
+    }
+    const code = String(collegeName).replace(/[^a-zA-Z0-9]/g, '').substring(0, 3).toUpperCase() + Math.random().toString(36).substring(2, 6).toUpperCase();
+    await pool.query('INSERT INTO colleges (name, code, contact_email, contact_phone, status) VALUES (?, ?, ?, ?, ?)', [String(collegeName).trim().slice(0, 200), code, cleanEmail, phone || null, 'Pending']);
     return sendSuccess(res, 'Institution request submitted successfully');
   } catch (error) {
     console.error('Register Institution error:', error);

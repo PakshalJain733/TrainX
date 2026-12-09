@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { executeDailyTrainingSync } from '../modules/integrations/careerGateway/services/dailyTrainingSync.worker.js';
 import { getIntegrationStatus } from '../modules/integrations/careerGateway/controllers/careerGatewayMonitoring.controller.js';
 import { sendSuccess, sendError } from '../utils/response.js';
@@ -489,7 +490,7 @@ export const resendStaffActivationAdmin = async (req, res, next) => {
       if (!codeToUse) {
         const prefix = userRole === 'coordinator' ? 'CO' : (['college_admin', 'admin'].includes(userRole) ? 'ADM' : (userRole === 'trainer' ? 'TRN' : 'FAC'));
         const year = new Date().getFullYear();
-        const randomDigits = Math.floor(1000 + Math.random() * 9000);
+        const randomDigits = crypto.randomInt(100000, 1000000);
         codeToUse = `${prefix}-${year}-${randomDigits}`;
 
         await createSecureCode({
@@ -724,7 +725,7 @@ export const createUserAdmin = async (req, res, next) => {
     if (isStaffRole && !isSuperAdminAddingAdmin) {
       if (!targetSecureCode) {
         const prefix = canonicalRole === ROLES.COORDINATOR ? 'CO' : (canonicalRole === ROLES.MENTOR ? 'FAC' : (canonicalRole === ROLES.TRAINER ? 'TRN' : 'ADM'));
-        const randomHex = Math.random().toString(36).substring(2, 6).toUpperCase();
+        const randomHex = crypto.randomBytes(3).toString('hex').toUpperCase();
         targetSecureCode = `${prefix}-${randomHex}`;
       }
 
@@ -767,7 +768,7 @@ export const createUserAdmin = async (req, res, next) => {
     const rawPassword = (password || '').trim();
     let finalPassword = rawPassword;
     if (!finalPassword && isSuperAdminAddingAdmin) {
-      finalPassword = 'Admin@' + Math.floor(1000 + Math.random() * 9000) + '!';
+      finalPassword = 'Admin@' + crypto.randomBytes(6).toString('base64url') + '!';
     }
 
     const approvalRequired = await isApprovalFeatureActive();

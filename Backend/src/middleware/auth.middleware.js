@@ -7,6 +7,15 @@ import { query } from '../config/db.js';
 // Structure: Map<userId, { exists: boolean, isActive: boolean, role: string, collegeId: any, expiresAt: number }>
 const userActiveCache = new Map();
 const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes bounded window to prevent DB query storms
+const MAX_AUTH_CACHE_ENTRIES = 5000;
+
+function setUserActiveCache(numId, entry) {
+  if (userActiveCache.size >= MAX_AUTH_CACHE_ENTRIES && !userActiveCache.has(numId)) {
+    const oldestKey = userActiveCache.keys().next().value;
+    if (oldestKey !== undefined) userActiveCache.delete(oldestKey);
+  }
+  userActiveCache.set(numId, entry);
+}
 
 /**
  * Immediately invalidates cached authentication status for a user by evicting
@@ -28,7 +37,7 @@ export function revokeUserAuthInCache(userId) {
   if (!userId) return;
   const numId = Number(userId);
   userActiveCache.delete(numId);
-  userActiveCache.set(numId, {
+  setUserActiveCache(numId, {
     exists: true,
     isActive: false,
     role: null,
@@ -64,7 +73,7 @@ export async function verifyUserIsActive(userId) {
     );
 
     if (!rows || rows.length === 0) {
-      userActiveCache.set(numId, {
+      setUserActiveCache(numId, {
         exists: false,
         isActive: false,
         role: null,
@@ -88,7 +97,7 @@ export async function verifyUserIsActive(userId) {
       } catch (_) {}
     }
 
-    userActiveCache.set(numId, {
+    setUserActiveCache(numId, {
       exists: true,
       isActive,
       role: dbUser.role,
@@ -100,7 +109,7 @@ export async function verifyUserIsActive(userId) {
   } catch (err) {
     console.error(`[Auth] Database check error for user ${numId}:`, err.message);
     if (cached && cached.exists) return Boolean(cached.isActive);
-    return true; // Fallback to cryptographically valid token on transient DB error
+    return false; // Fail-closed on database error when no cached status exists
   }
 }
 
@@ -172,7 +181,7 @@ export const authenticateToken = async (req, res, next) => {
       );
 
       if (!rows || rows.length === 0) {
-        userActiveCache.set(userId, {
+        setUserActiveCache(userId, {
           exists: false,
           isActive: false,
           role: null,
@@ -192,21 +201,11 @@ export const authenticateToken = async (req, res, next) => {
         collegeId: dbUser.college_id,
         expiresAt: Date.now() + (isActive ? CACHE_TTL_MS : 5 * 60 * 1000),
       };
-      userActiveCache.set(userId, userStatus);
+      setUserActiveCache(userId, userStatus);
     } catch (dbErr) {
       console.error(`[Auth Middleware] Database error checking active status for user ${userId}:`, dbErr.message);
       if (cached && cached.exists && cached.isActive) {
         userStatus = cached;
-      } else if (decodedUser && decodedUser.role) {
-        req.user = {
-          ...decodedUser,
-          id: userId,
-          userId: userId,
-          collegeId: decodedUser.collegeId || decodedUser.college_id || null,
-          college_id: decodedUser.collegeId || decodedUser.college_id || null,
-          role: decodedUser.role,
-        };
-        return next();
       } else {
         return sendError(res, 'Database temporarily unavailable. Please retry in a moment.', 503);
       }

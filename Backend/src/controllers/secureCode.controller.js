@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import {
   getAllSecureCodes,
   createSecureCode,
@@ -44,7 +45,7 @@ export const generateCode = async (req, res, next) => {
     let finalCode = code;
     if (!finalCode) {
       const prefix = (normalizedRole || 'ROLE').toUpperCase().substring(0, 4);
-      const randomDigits = Math.floor(1000 + Math.random() * 9000);
+      const randomDigits = crypto.randomInt(100000, 1000000);
       const year = new Date().getFullYear();
       finalCode = `${prefix}-${year}-${randomDigits}`;
     }

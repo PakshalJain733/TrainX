@@ -1,7 +1,9 @@
 import fs from 'fs';
 import path from 'path';
+import crypto from 'crypto';
 import { fileURLToPath } from 'url';
 import { query } from '../config/db.js';
+import { getJwtSecret } from '../config/jwt.js';
 import { parseDurationMinutes, parseScheduleDateTime, PORTAL_TIMEZONE } from './dateTime.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -206,9 +208,43 @@ function isGoogleCalendarConfigured() {
   };
 }
 
+const OAUTH_STATE_TTL_MS = 15 * 60 * 1000;
+
+function signOAuthState(stateData = {}) {
+  const payloadObj = {
+    ...(stateData || {}),
+    iat: Date.now(),
+    nonce: crypto.randomBytes(12).toString('hex'),
+  };
+  const payloadB64 = Buffer.from(JSON.stringify(payloadObj)).toString('base64url');
+  const sig = crypto.createHmac('sha256', getJwtSecret()).update(payloadB64).digest('base64url');
+  return `${payloadB64}.${sig}`;
+}
+
+function verifyOAuthState(rawState) {
+  if (!rawState || typeof rawState !== 'string' || !rawState.includes('.')) {
+    throw new Error('Invalid or unsigned OAuth state parameter.');
+  }
+  const [payloadB64, providedSig] = rawState.split('.');
+  if (!payloadB64 || !providedSig) {
+    throw new Error('Malformed OAuth state parameter.');
+  }
+  const expectedSig = crypto.createHmac('sha256', getJwtSecret()).update(payloadB64).digest('base64url');
+  const a = Buffer.from(providedSig, 'utf8');
+  const b = Buffer.from(expectedSig, 'utf8');
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+    throw new Error('OAuth state signature verification failed.');
+  }
+  const parsed = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf-8'));
+  if (!parsed.iat || Date.now() - Number(parsed.iat) > OAUTH_STATE_TTL_MS) {
+    throw new Error('OAuth authorization session expired. Please try connecting again.');
+  }
+  return parsed;
+}
+
 /**
  * Generates an authorization URL for a specific user to visit
- * Uses `state` to carry the mentor's user ID and return path
+ * Uses HMAC-signed `state` to carry the mentor's user ID and return path securely
  */
 async function getAuthUrl(stateData = {}) {
   const client = await createOAuthClient();
@@ -216,7 +252,7 @@ async function getAuthUrl(stateData = {}) {
     throw new Error('Google OAuth credentials not configured in .env or credentials.json');
   }
 
-  const encodedState = Buffer.from(JSON.stringify(stateData || {})).toString('base64');
+  const encodedState = signOAuthState(stateData);
 
   return client.generateAuthUrl({
     access_type: 'offline',
@@ -235,17 +271,10 @@ async function handleAuthCallback(code, rawState = null) {
     throw new Error('OAuth2 client not initialized. Check your credentials in .env.');
   }
 
+  const stateObj = verifyOAuthState(rawState);
+
   const { tokens } = await client.getToken(code);
   client.setCredentials(tokens);
-
-  let stateObj = {};
-  if (rawState) {
-    try {
-      stateObj = JSON.parse(Buffer.from(rawState, 'base64').toString('utf-8'));
-    } catch (e) {
-      console.warn('Could not parse OAuth state:', e.message);
-    }
-  }
 
   const userId = stateObj.userId ? parseInt(stateObj.userId, 10) : null;
   const returnTo = stateObj.returnTo || '/mentor/live-sessions';

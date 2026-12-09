@@ -93,8 +93,8 @@ app.use((req, res, next) => {
   next();
 });
 
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+app.use(express.json({ limit: '5mb' }));
+app.use(express.urlencoded({ extended: true, limit: '5mb' }));
 app.use(apiMetricsMiddleware);
 
 // Security Rate Limiters (skip preflight OPTIONS and preserve CORS headers on 429)
@@ -113,8 +113,8 @@ export const authLimiter = rateLimit({
     // Never rate limit GET, HEAD, or OPTIONS requests (e.g. /auth/me, /colleges, /broadcast)
     if (req.method === 'OPTIONS' || req.method === 'GET' || req.method === 'HEAD') return true;
     const url = req.originalUrl || req.path || '';
-    // Only throttle actual authentication attempt endpoints
-    const isAuthAttempt = /\/(login|login-password|send-otp|verify-otp|verify-email-otp|reset-password-otp|register\/send-otp)/i.test(url);
+    // Only throttle actual authentication & institution-request attempt endpoints
+    const isAuthAttempt = /\/(login|login-password|send-otp|verify-otp|verify-email-otp|reset-password-otp|register\/send-otp|register-institution)/i.test(url);
     return !isAuthAttempt;
   },
   handler: (req, res, next, options) => {
@@ -127,7 +127,13 @@ export const authLimiter = rateLimit({
 
 export const aiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 500, // Limit each client IP to 500 AI operations per windowMs
+  max: 500, // Limit each authenticated user (or IP fallback) to 500 AI operations per windowMs
+  keyGenerator: (req) => {
+    const userId = req.user?.userId || req.user?.id;
+    if (userId) return `ai_user_${userId}`;
+    if (req.headers.authorization) return `ai_tok_${req.headers.authorization.slice(-24)}`;
+    return `ai_ip_${req.ip}`;
+  },
   validate: { default: false, xForwardedForHeader: false },
   standardHeaders: true,
   legacyHeaders: false,
@@ -212,7 +218,7 @@ const handleUploadsFile = (req, res, next) => {
 
 const uploadHeadersMiddleware = (req, res, next) => {
   res.removeHeader('X-Frame-Options');
-  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader(
     'Content-Security-Policy',
     "frame-ancestors 'self' https://*.getflytechnologies.com https://getflytechnologies.com https://*.vercel.app http://localhost:* http://127.0.0.1:*"

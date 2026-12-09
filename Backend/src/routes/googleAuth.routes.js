@@ -96,7 +96,11 @@ router.post('/disconnect', authenticateToken, async (req, res) => {
  */
 router.get('/login', async (req, res) => {
   try {
-    const userId = req.query.userId || null;
+    const rawUserId = req.query.userId;
+    const userId = rawUserId !== undefined && rawUserId !== null && rawUserId !== '' ? parseInt(rawUserId, 10) : null;
+    if (rawUserId !== undefined && rawUserId !== '' && (!userId || isNaN(userId) || userId <= 0)) {
+      return res.status(400).send('Invalid userId parameter.');
+    }
     const returnTo = sanitizeReturnTo(req.query.returnTo);
 
     const url = await getAuthUrl({ userId, returnTo });

@@ -143,7 +143,7 @@ export const compilerUnavailableError = () => {
 const MAX_CONCURRENT_RUNS = Math.max(1, parseInt(process.env.CODE_RUNNER_MAX_CONCURRENT || '12', 10));
 let activeRuns = 0;
 const runWaiters = [];
-const MAX_WAITING_RUNS = Math.max(50, parseInt(process.env.CODE_RUNNER_MAX_QUEUE || '200', 10));
+const MAX_WAITING_RUNS = Math.max(50, parseInt(process.env.CODE_RUNNER_MAX_QUEUE || '600', 10));
 
 const acquireRunSlot = () =>
   new Promise((resolve, reject) => {
@@ -267,8 +267,14 @@ const runCodeInSandboxUnlimited = async ({ language, code, stdin = '', timeoutSe
     try {
       return await runDockerSandbox({ langKey, code: executableCode, stdin, execTimeout });
     } catch (dockerErr) {
-      console.warn(`[Code Executor] Docker sandbox failed (${dockerErr.message}). Engaging isolated host runner fallback.`);
+      console.warn(`[Code Executor] Docker sandbox failed (${dockerErr.message}).`);
+      if (process.env.NODE_ENV === 'production' && process.env.ALLOW_UNSAFE_HOST_SANDBOX !== 'true') {
+        throw compilerUnavailableError();
+      }
+      console.warn('[Code Executor] Engaging isolated host runner fallback (non-production / explicitly enabled).');
     }
+  } else if (process.env.NODE_ENV === 'production' && process.env.ALLOW_UNSAFE_HOST_SANDBOX !== 'true') {
+    throw compilerUnavailableError();
   }
 
   return await runLocalSandbox({ langKey, code: executableCode, userCode: code, stdin, execTimeout });
@@ -427,7 +433,8 @@ const DANGEROUS_PATTERNS = [
   /\bprocess\s*\.\s*(env|kill|abort|chdir|binding|dlopen)\b/i,
   /\brequire\s*\(\s*['"`](child_process|net|dgram|http|https|tls|dns|cluster|worker_threads|vm|v8)['"`]\s*\)/i,
   /\bimport\s+.*['"`](child_process|net|dgram|http|https|tls|dns|cluster|worker_threads|vm|v8)['"`]/i,
-  /\bfs\s*\.\s*(writeFile|writeFileSync|appendFile|appendFileSync|unlink|unlinkSync|rm|rmSync|rmdir|mkdir|chmod|chown|truncate|rename|copyFile)\b/i,
+  /\bfs\s*\.\s*(readFile|readFileSync|readdir|readdirSync|stat|statSync|access|accessSync|promises|writeFile|writeFileSync|appendFile|appendFileSync|unlink|unlinkSync|rm|rmSync|rmdir|mkdir|chmod|chown|truncate|rename|copyFile)\b/i,
+  /\b(fetch|XMLHttpRequest|WebSocket)\s*\(/i,
   /\b(eval|Function)\s*\(/i,
   /\b(globalThis|global)\s*\[/i,
   // Python dangerous patterns (allow import sys for sys.stdin / sys.stdout reading)
@@ -436,6 +443,7 @@ const DANGEROUS_PATTERNS = [
   /\b(import\s+shutil|from\s+shutil\s+import)\b/i,
   /\b(import\s+socket|from\s+socket\s+import)\b/i,
   /\b(import\s+pty|from\s+pty\s+import)\b/i,
+  /\b(import\s+(importlib|pathlib|ctypes|urllib|requests|http)|from\s+(importlib|pathlib|ctypes|urllib|requests|http)\s+import)\b/i,
   /\b(__import__|__builtins__|builtins)\b/i,
   /\b(open|file)\s*\(/i,
   /\b(eval|exec|compile)\s*\(/i,
@@ -443,12 +451,12 @@ const DANGEROUS_PATTERNS = [
   /\bjava\s*\.\s*lang\s*\.\s*Runtime\b/i,
   /\bRuntime\s*\.\s*getRuntime\b/i,
   /\bProcessBuilder\b/i,
-  /\bjava\s*\.\s*io\s*\.\s*(File|FileInputStream|FileOutputStream)\b/i,
+  /\bjava\s*\.\s*(io|nio)\s*\.\s*(File|FileInputStream|FileOutputStream|file\.Files)\b/i,
   /\bjava\s*\.\s*net\b/i,
-  /\bSystem\s*\.\s*(exit|load|loadLibrary)\b/i,
+  /\bSystem\s*\.\s*(exit|load|loadLibrary|getenv)\b/i,
   // C / C++ dangerous patterns
-  /#\s*include\s*[<"](sys\/|windows\.h|winsock|unistd\.h)[>"]/i,
-  /\b(system|popen|fork|execl|execv|execvp)\s*\(/i,
+  /#\s*include\s*[<"](sys\/|windows\.h|winsock|unistd\.h|fcntl\.h)[>"]/i,
+  /\b(system|popen|fork|execl|execv|execvp|fopen|freopen|getenv)\s*\(/i,
   /\b(remove|rename|unlink|rmdir)\s*\(/i,
 ];
 
@@ -620,7 +628,13 @@ const executeLocalProcess = (cmd, args, cwd, stdin, timeoutSeconds, startedAt) =
     let stderr = '';
     let settled = false;
 
-    const child = spawn(cmd, args, { cwd, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+    // Strip server environment variables (JWT_SECRET, DB_PASSWORD, API keys) from child process
+    const sanitizedEnv = {
+      PATH: process.env.PATH || '',
+      LANG: 'C.UTF-8',
+      ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
+    };
+    const child = spawn(cmd, args, { cwd, env: sanitizedEnv, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
 
     const timer = setTimeout(() => {
       if (settled) return;

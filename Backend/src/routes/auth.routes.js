@@ -26,6 +26,8 @@ import {
 } from '../controllers/auth.controller.js';
 import { validateRequestBody } from '../middleware/validation.middleware.js';
 import { authenticateToken } from '../middleware/auth.middleware.js';
+import { authorizeRoles } from '../middleware/role.middleware.js';
+import { ROLES } from '../utils/constants.js';
 
 const router = Router();
 
@@ -41,10 +43,11 @@ router.post('/register/verify-email-otp', validateRequestBody(['email', 'otp']),
 router.post('/register/verify-otp', validateRequestBody(['email']), verifyRegisterOtp);
 router.post('/request-secure-code', requestSecureCode);
 // Admin & Super Admin protected management of secure code requests
-router.get('/secure-code-requests', authenticateToken, getSecureCodeRequests);
-router.patch('/secure-code-requests/:id', authenticateToken, resolveSecureCodeRequest);
-router.delete('/secure-code-requests/:id', authenticateToken, deleteSecureCodeRequest);
-router.delete('/secure-code-requests/by-email/:email', authenticateToken, deleteSecureCodeRequestByEmail);
+const secureCodeAdminOnly = [authenticateToken, authorizeRoles(ROLES.SUPER_ADMIN, ROLES.COLLEGE_ADMIN)];
+router.get('/secure-code-requests', ...secureCodeAdminOnly, getSecureCodeRequests);
+router.patch('/secure-code-requests/:id', ...secureCodeAdminOnly, resolveSecureCodeRequest);
+router.delete('/secure-code-requests/:id', ...secureCodeAdminOnly, deleteSecureCodeRequest);
+router.delete('/secure-code-requests/by-email/:email', ...secureCodeAdminOnly, deleteSecureCodeRequestByEmail);
 
 // Private Institution Setup (Option 1: Private Email Invitation Link)
 router.get('/verify-institution-token', verifyInstitutionTokenHandler);
