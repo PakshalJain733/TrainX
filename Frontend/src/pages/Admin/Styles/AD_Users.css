@@ -833,7 +833,7 @@ textarea.form-input-admin:focus,
 
 /* Table and modal helpers */
 .th-actions-right {
-  text-align: right;
+  text-align: center !important;
 }
 
 .user-dept-student {
@@ -856,7 +856,7 @@ textarea.form-input-admin:focus,
 }
 
 .action-btns-right {
-  justify-content: flex-end;
+  justify-content: center;
 }
 
 .modal-feedback-alert {

@@ -2,7 +2,7 @@ import * as XLSX from 'xlsx';
 import { sendSuccess, sendError } from '../utils/response.js';
 import { ROLES } from '../utils/constants.js';
 import { getRelatedCollegeIds } from '../models/user.model.js';
-import { query } from '../config/db.js';
+import { pool, query } from '../config/db.js';
 import { getMentorAssignedBatchIds } from './mentor.controller.js';
 import { createNotification } from '../services/notification.service.js';
 import { getISTDateString } from '../utils/dateTime.js';
@@ -601,15 +601,80 @@ export const regenerateBatchCode = async (req, res, next) => {
 };
 
 export const deleteBatch = async (req, res, next) => {
+  let conn;
   try {
     await ensureTables();
     const { id } = req.params;
     const cleanId = String(id).replace(/[^0-9]/g, '') || id;
-    await query("UPDATE batches SET status = 'inactive' WHERE id = ? OR id = ? OR code = ? OR join_code = ?", [id, cleanId, id, id]);
-    await query("DELETE FROM student_batches WHERE batch_id = ? OR batch_id = ?", [id, cleanId]);
-    return sendSuccess(res, 'Batch marked as inactive and removed from student dashboards');
+
+    const batchRows = await query(
+      'SELECT id, name FROM batches WHERE id = ? OR id = ? OR code = ? OR join_code = ? LIMIT 1',
+      [id, cleanId, id, id]
+    );
+    if (!batchRows || batchRows.length === 0) {
+      return sendError(res, 'Batch not found', 404);
+    }
+    const targetBatchId = batchRows[0].id;
+
+    conn = await pool.getConnection();
+    await conn.beginTransaction();
+    await conn.query('SET FOREIGN_KEY_CHECKS = 0');
+
+    // Clean up nested child records tied to batch tasks / attendance sessions
+    try {
+      await conn.query(
+        'DELETE FROM task_submissions WHERE task_id IN (SELECT id FROM batch_tasks WHERE batch_id = ?)',
+        [targetBatchId]
+      );
+    } catch (_) {}
+    try {
+      await conn.query(
+        'DELETE FROM attendance WHERE session_id IN (SELECT id FROM attendance_sessions WHERE batch_id = ?)',
+        [targetBatchId]
+      );
+    } catch (_) {}
+    try {
+      await conn.query(
+        'DELETE FROM attendance_scans WHERE session_id IN (SELECT id FROM attendance_sessions WHERE batch_id = ?)',
+        [targetBatchId]
+      );
+    } catch (_) {}
+
+    // Unlink students' primary batch_id without deleting student accounts
+    try {
+      await conn.query('UPDATE students SET batch_id = NULL WHERE batch_id = ?', [targetBatchId]);
+    } catch (_) {}
+
+    // Delete batch-scoped records across all other base tables with a batch_id column
+    const [batchRefTables] = await conn.query(
+      `SELECT DISTINCT c.TABLE_NAME
+       FROM INFORMATION_SCHEMA.COLUMNS c
+       INNER JOIN INFORMATION_SCHEMA.TABLES t
+         ON t.TABLE_SCHEMA = c.TABLE_SCHEMA AND t.TABLE_NAME = c.TABLE_NAME
+       WHERE c.TABLE_SCHEMA = DATABASE()
+         AND c.COLUMN_NAME = 'batch_id'
+         AND c.TABLE_NAME NOT IN ('batches', 'students')
+         AND t.TABLE_TYPE = 'BASE TABLE'`
+    );
+
+    for (const row of batchRefTables) {
+      await conn.query(`DELETE FROM \`${row.TABLE_NAME}\` WHERE batch_id = ?`, [targetBatchId]);
+    }
+
+    await conn.query('DELETE FROM batches WHERE id = ?', [targetBatchId]);
+
+    await conn.query('SET FOREIGN_KEY_CHECKS = 1');
+    await conn.commit();
+
+    return sendSuccess(res, 'Batch and all associated records permanently deleted');
   } catch (error) {
+    if (conn) {
+      await conn.query('SET FOREIGN_KEY_CHECKS = 1').catch(() => {});
+      await conn.rollback().catch(() => {});
+    }
     next(error);
+  } finally {
+    if (conn) conn.release();
   }
 };
 
