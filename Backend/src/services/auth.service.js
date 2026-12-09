@@ -31,7 +31,6 @@ import { findSecureCode, findSecureCodeByCodeOnly, markCodeAsUsed } from '../mod
 import { findCollegeById } from '../models/college.model.js';
 import { pool, query } from '../config/db.js';
 import { isApprovalFeatureActive } from '../middleware/featureSwitch.middleware.js';
-import { createNotification } from './notification.service.js';
 
 const BCRYPT_HASH_PATTERN = /^\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}$/;
 
@@ -664,20 +663,7 @@ export const registerUser = async (data) => {
         console.warn(`[AUTH] Pending registration email notification skipped: ${error.message}`);
       });
 
-      // 2. Insert In-App Notification in broadcast_notifications for College Admin
-      try {
-        pool.query(
-          `INSERT INTO broadcast_notifications (college_id, title, desc_text, type, unread)
-           VALUES (?, ?, ?, 'alert', 1)`,
-          [
-            user.college_id || 1,
-            `New ${String(user.role).toUpperCase()} Registration: ${user.name}`,
-            `${user.name} (${user.email || user.mobile_number || 'N/A'}) has registered as ${String(user.role).toUpperCase()} and is awaiting administrator approval in Approve Users.`,
-          ]
-        ).catch(() => {});
-      } catch (_) {}
-
-      // 3. Notify College Administrator via email
+      // 2. Notify College Administrator via email
       try {
         pool.query(
           `SELECT email, name FROM users WHERE college_id = ? AND role = 'college_admin' AND is_approved = 1 LIMIT 1`,
@@ -1273,77 +1259,6 @@ export const activateWithSecureCode = async ({ email, code, password, confirmPas
 
   // Invalidate activation code
   await markCodeAsUsed(codeRecord.id, finalUserId);
-
-  // In-App Notification (Part 2 & Part 4)
-  const roleDisplay = targetRole === 'college_admin' ? 'Admin' : targetRole.charAt(0).toUpperCase() + targetRole.slice(1).replace(/_/g, ' ');
-  const formattedDateTime = new Date().toLocaleString('en-IN', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: true,
-    timeZone: 'Asia/Kolkata',
-  });
-
-  if (targetRole === 'college_admin') {
-    // Notify Super Admins
-    try {
-      const [superAdmins] = await pool.query(
-        `SELECT id FROM users WHERE role = 'super_admin' AND is_active = 1`
-      );
-      for (const sa of (superAdmins || [])) {
-        await createNotification({
-          user_id: sa.id,
-          title: 'New Admin Account Approval Request',
-          message: `A new Admin (${finalUserName}, ${cleanEmail}) has successfully activated their TrainX account on ${formattedDateTime} and is waiting for your approval.`,
-          type: 'alert',
-          priority: 'Urgent',
-          category: 'Account Approval',
-          action_url: '/superadmin/users',
-          action_label: 'Review & Approve',
-        });
-      }
-    } catch (saNotifErr) {
-      console.warn('[Activation Notification Warning]', saNotifErr.message);
-    }
-  } else {
-    // Notify College Admin who created the code or College Admin of that college
-    try {
-      const creatorId = codeRecord.created_by;
-      if (creatorId) {
-        await createNotification({
-          user_id: creatorId,
-          title: `New ${roleDisplay} Account Approval Request`,
-          message: `A new ${roleDisplay} (${finalUserName}, ${cleanEmail}) has successfully activated their TrainX account on ${formattedDateTime} and is waiting for your approval.`,
-          type: 'alert',
-          priority: 'High',
-          category: 'Staff Approval',
-          action_url: '/admin/approve-users',
-          action_label: 'Review & Approve',
-        });
-      } else if (targetCollegeId) {
-        const [colAdmins] = await pool.query(
-          `SELECT id FROM users WHERE college_id = ? AND role = 'college_admin' AND is_active = 1`,
-          [targetCollegeId]
-        );
-        for (const ca of (colAdmins || [])) {
-          await createNotification({
-            user_id: ca.id,
-            title: `New ${roleDisplay} Account Approval Request`,
-            message: `A new ${roleDisplay} (${finalUserName}, ${cleanEmail}) has successfully activated their TrainX account on ${formattedDateTime} and is waiting for your approval.`,
-            type: 'alert',
-            priority: 'High',
-            category: 'Staff Approval',
-            action_url: '/admin/approve-users',
-            action_label: 'Review & Approve',
-          });
-        }
-      }
-    } catch (staffNotifErr) {
-      console.warn('[Staff Activation Notification Warning]', staffNotifErr.message);
-    }
-  }
 
   return {
     success: true,
