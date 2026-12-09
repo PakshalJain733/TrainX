@@ -2757,9 +2757,31 @@ export default function AdminBatches() {
                   <div className="batch-header-text" style={{ flex: 1 }}>
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
                       <CardTitle className="batch-name">{b.name}</CardTitle>
-                      <Badge variant={isInactive ? "destructive" : "primary"}>
-                        {isInactive ? "Inactive" : "Active"}
-                      </Badge>
+                      {isInactive ? (
+                        <button
+                          type="button"
+                          onClick={() => handlePermanentDeleteBatch(b.id, b.name)}
+                          title="Delete Batch Permanently"
+                          aria-label="Delete Batch Permanently"
+                          style={{
+                            width: "28px",
+                            height: "28px",
+                            display: "inline-flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            background: "#fef2f2",
+                            color: "#dc2626",
+                            border: "1px solid #fecaca",
+                            borderRadius: "8px",
+                            cursor: "pointer",
+                            transition: "all 0.15s ease",
+                          }}
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      ) : (
+                        <Badge variant="primary">Active</Badge>
+                      )}
                     </div>
                     <p className="batch-mentor">Trainer: {b.trainer || b.mentor || "Not Assigned"}</p>
                   </div>
@@ -2851,52 +2873,28 @@ export default function AdminBatches() {
                     </Button>
 
                     {isInactive ? (
-                      <div style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}>
-                        <button
-                          type="button"
-                          onClick={() => handleReactivateBatch(b.id, b.name)}
-                          title="Reactivate Batch"
-                          style={{
-                            display: "inline-flex",
-                            alignItems: "center",
-                            justifyContent: "center",
-                            gap: "6px",
-                            padding: "10px 14px",
-                            background: "#ecfdf5",
-                            color: "#059669",
-                            border: "1px solid #a7f3d0",
-                            borderRadius: "10px",
-                            fontWeight: 600,
-                            fontSize: "13px",
-                            cursor: "pointer",
-                            transition: "all 0.2s ease"
-                          }}
-                        >
-                          <RefreshCw size={14} /> Reactivate
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handlePermanentDeleteBatch(b.id, b.name)}
-                          title="Delete Batch Permanently"
-                          style={{
-                            display: "inline-flex",
-                            alignItems: "center",
-                            justifyContent: "center",
-                            gap: "6px",
-                            padding: "10px 14px",
-                            background: "#fef2f2",
-                            color: "#dc2626",
-                            border: "1px solid #fecaca",
-                            borderRadius: "10px",
-                            fontWeight: 600,
-                            fontSize: "13px",
-                            cursor: "pointer",
-                            transition: "all 0.2s ease"
-                          }}
-                        >
-                          <Trash2 size={14} /> Delete
-                        </button>
-                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleReactivateBatch(b.id, b.name)}
+                        title="Reactivate Batch"
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          gap: "6px",
+                          padding: "10px 14px",
+                          background: "#ecfdf5",
+                          color: "#059669",
+                          border: "1px solid #a7f3d0",
+                          borderRadius: "10px",
+                          fontWeight: 600,
+                          fontSize: "13px",
+                          cursor: "pointer",
+                          transition: "all 0.2s ease"
+                        }}
+                      >
+                        <RefreshCw size={14} /> Reactivate
+                      </button>
                     ) : (
                       <button
                         type="button"

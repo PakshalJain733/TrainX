@@ -2456,9 +2456,9 @@ export default function AdminUsers() {
       role: "student",
       roll_number: "",
       department: firstDept,
-      year: "FE",
+      year: "SE",
       division: "A",
-      semester: "1",
+      semester: "3",
       is_active: 0,
     });
     setGeneratedCode('');
@@ -3522,9 +3522,18 @@ export default function AdminUsers() {
                           <input
                             type="text"
                             className="form-input-admin"
-                            placeholder="e.g. Semester 5"
+                            placeholder="e.g. Semester 3"
                             value={formData.semester}
-                            onChange={(e) => setFormData({ ...formData, semester: e.target.value })}
+                            onChange={(e) => {
+                              const nextSem = e.target.value;
+                              const match = String(nextSem).match(/([1-8])/);
+                              let derivedYear = formData.year;
+                              if (match) {
+                                const semNum = parseInt(match[1], 10);
+                                derivedYear = semNum <= 2 ? "FE" : semNum <= 4 ? "SE" : semNum <= 6 ? "TE" : "BE";
+                              }
+                              setFormData({ ...formData, semester: nextSem, year: derivedYear });
+                            }}
                           />
                         </div>
                       </div>
