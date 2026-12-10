@@ -1423,23 +1423,11 @@ function AssignMentorModal({ isOpen, onClose, onSuccess, users = [], departments
                                 </button>
                                 <button
                                   type="button"
+                                  className="btn-portal-remove"
                                   onClick={() => handleRemoveStudentFromMentor(student)}
-                                  style={{
-                                    display: "inline-flex",
-                                    alignItems: "center",
-                                    gap: "3px",
-                                    padding: "5px 8px",
-                                    borderRadius: "8px",
-                                    background: "#fee2e2",
-                                    border: "1px solid #fecaca",
-                                    color: "#dc2626",
-                                    fontSize: "11px",
-                                    fontWeight: 700,
-                                    cursor: "pointer",
-                                  }}
                                   title={`Remove ${student.name} from ${assignedMentor}'s group`}
                                 >
-                                  <UserMinus size={11} /> Remove
+                                  <UserMinus size={12} /> Remove
                                 </button>
                               </div>
                             ) : isChecked ? (

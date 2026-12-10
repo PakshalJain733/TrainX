@@ -2885,7 +2885,9 @@ textarea.form-input-admin:focus,
 .btn-portal-reassign {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 5px;
+  height: 28px;
   background: #ffffff;
   color: #4f46e5;
   border: 1px solid #c7d2fe;
@@ -2904,6 +2906,32 @@ textarea.form-input-admin:focus,
   color: #4338ca;
   transform: translateY(-1px);
   box-shadow: 0 2px 6px rgba(79, 70, 229, 0.12);
+}
+
+.btn-portal-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 28px;
+  background: #ffffff;
+  color: #dc2626;
+  border: 1px solid #fecaca;
+  padding: 4px 10px;
+  font-size: 11.5px;
+  font-weight: 700;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+.btn-portal-remove:hover {
+  background: #fef2f2;
+  border-color: #f87171;
+  color: #b91c1c;
+  transform: translateY(-1px);
+  box-shadow: 0 2px 6px rgba(220, 38, 38, 0.12);
 }
 
 .btn-portal-select {
