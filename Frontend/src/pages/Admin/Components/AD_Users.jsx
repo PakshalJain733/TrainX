@@ -2117,6 +2117,20 @@ export default function AdminUsers() {
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState(() => searchParams.get("role") || "all");
   const [userStatusFilter, setUserStatusFilter] = useState("all");
+  const [statusFilterOpen, setStatusFilterOpen] = useState(false);
+  const statusFilterRef = useRef(null);
+
+  useEffect(() => {
+    const handleOutsideClick = (e) => {
+      if (statusFilterRef.current && !statusFilterRef.current.contains(e.target)) {
+        setStatusFilterOpen(false);
+      }
+    };
+    if (statusFilterOpen) {
+      document.addEventListener("mousedown", handleOutsideClick);
+    }
+    return () => document.removeEventListener("mousedown", handleOutsideClick);
+  }, [statusFilterOpen]);
   const [departmentFilter, setDepartmentFilter] = useState(() => searchParams.get("department") || searchParams.get("dept") || "");
   const [stats, setStats] = useState({ totalUsers: 0, students: 0, trainers: 0, mentors: 0, coordinators: 0 });
   const [departments, setDepartments] = useState([]);
@@ -2672,6 +2686,110 @@ export default function AdminUsers() {
     return name.slice(0, 2).toUpperCase();
   };
 
+  const filteredUsersList = useMemo(() => {
+    return users.filter((u) => {
+      if (userStatusFilter === "all") return true;
+      const isPendingActivation =
+        u.is_active === 0 ||
+        u.is_active === false ||
+        String(u.is_active) === "0" ||
+        !u.is_verified;
+      const isApproved =
+        u.is_approved === 1 ||
+        u.is_approved === true ||
+        String(u.is_approved) === "1" ||
+        !isModuleActive("adminApproveUsers");
+      const isActive =
+        u.is_active === 1 ||
+        u.is_active === true ||
+        String(u.is_active) === "1" ||
+        u.is_active === undefined;
+      if (userStatusFilter === "pending_activation") {
+        return isPendingActivation;
+      }
+      if (userStatusFilter === "pending") {
+        return (
+          !isPendingActivation &&
+          (!isApproved ||
+            !isActive ||
+            String(u.approval_status || "").toLowerCase() === "pending")
+        );
+      }
+      return true;
+    });
+  }, [users, userStatusFilter, isModuleActive]);
+
+  const handleGenerateReport = () => {
+    if (!filteredUsersList || filteredUsersList.length === 0) {
+      setActionToast({ type: "error", message: "No users available to export for the current filter." });
+      return;
+    }
+
+    const rows = filteredUsersList.map((u, idx) => {
+      const isPendingActivation =
+        u.is_active === 0 ||
+        u.is_active === false ||
+        String(u.is_active) === "0" ||
+        !u.is_verified;
+      const isApproved =
+        u.is_approved === 1 ||
+        u.is_approved === true ||
+        String(u.is_approved) === "1" ||
+        !isModuleActive("adminApproveUsers");
+      const isActive =
+        u.is_active === 1 ||
+        u.is_active === true ||
+        String(u.is_active) === "1" ||
+        u.is_active === undefined;
+      const statusLabel = isPendingActivation
+        ? "Pending Activation"
+        : isApproved && isActive
+        ? "Active"
+        : "Inactive";
+
+      return {
+        "Sr. No": idx + 1,
+        "User ID": u.id ?? "",
+        "Full Name": u.name || "",
+        "Email": u.email || "",
+        "Mobile Number": u.mobile_number || "",
+        "Role": u.role ? u.role.replace("_", " ") : "student",
+        "Status": statusLabel,
+        "Account Active": isActive ? "Yes" : "No",
+        "Email Verified": u.is_verified ? "Yes" : "No",
+        "Admin Approved": isApproved ? "Yes" : "No",
+        "Roll Number / PRN": u.roll_number || "",
+        "Department": u.department || "",
+        "Year": u.year || "",
+        "Division": u.division || "",
+        "Semester": u.semester || "",
+        "CGPA": u.cgpa ?? "",
+        "Skills": u.skills || "",
+        "Target Track": u.target_track || "",
+        "Gender": u.gender || "",
+        "City": u.city || "",
+        "Emergency Contact": u.emergency_contact || "",
+        "Assigned Mentor": u.mentor_name || "",
+        "Mentor Email": u.mentor_email || "",
+        "Mentor Assignment": u.mentor_assignment_status || "",
+        "College": u.college_name || "",
+        "Profile Updated": u.is_profile_updated ? "Yes" : "No",
+        "Registered At": u.created_at ? new Date(u.created_at).toLocaleString() : "",
+      };
+    });
+
+    const worksheet = XLSX.utils.json_to_sheet(rows);
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, "Users Report");
+    const dateTag = getLocalTodayISO();
+    const filterTag = userStatusFilter !== "all" ? `_${userStatusFilter}` : roleFilter !== "all" ? `_${roleFilter}` : "";
+    XLSX.writeFile(workbook, `TrainX_Users_Report${filterTag}_${dateTag}.xlsx`);
+    setActionToast({
+      type: "success",
+      message: `Generated report with ${rows.length} user(s) and all details.`,
+    });
+  };
+
   const getRoleBadgeClass = (role) => {
     const r = (role || "").toLowerCase();
     if (r.includes("student")) return "role-badge--student";
@@ -2722,6 +2840,15 @@ export default function AdminUsers() {
             </button>
             <button className="admin-btn-secondary" onClick={() => setIsAssignMentorOpen(true)}>
               <UserCheck size={16} /> Assign Mentor
+            </button>
+            <button
+              type="button"
+              className="admin-btn-secondary"
+              style={{ borderColor: '#059669', color: '#047857', fontWeight: 650, display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+              onClick={handleGenerateReport}
+              title="Download full Excel report of all currently filtered users"
+            >
+              <Download size={16} /> Generate Report
             </button>
           </div>
         </div>
@@ -2834,17 +2961,85 @@ export default function AdminUsers() {
           >
             Coordinators ({stats.coordinators})
           </button>
-          <select
-            aria-label="Filter by account status"
-            className={`admin-filter-pill ${userStatusFilter !== "all" ? "admin-filter-pill--active" : ""}`}
-            value={userStatusFilter}
-            onChange={(e) => setUserStatusFilter(e.target.value)}
-            style={{ cursor: "pointer", paddingRight: "12px" }}
-          >
-            <option value="all" style={{ color: "#0f172a", background: "#ffffff" }}>All Statuses</option>
-            <option value="pending" style={{ color: "#0f172a", background: "#ffffff" }}>Pending</option>
-            <option value="pending_activation" style={{ color: "#0f172a", background: "#ffffff" }}>Pending Activation</option>
-          </select>
+          <div ref={statusFilterRef} style={{ position: "relative", display: "inline-flex" }}>
+            <button
+              type="button"
+              aria-label="Filter by account status"
+              title="Filter by status (Pending / Pending Activation)"
+              className={`admin-filter-pill ${userStatusFilter !== "all" ? "admin-filter-pill--active" : ""}`}
+              onClick={() => setStatusFilterOpen((prev) => !prev)}
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: "6px",
+                padding: userStatusFilter !== "all" ? "8px 12px" : "8px 10px",
+                position: "relative",
+              }}
+            >
+              <Filter size={15} />
+              {userStatusFilter !== "all" && (
+                <span style={{ fontSize: "12px", fontWeight: 600 }}>
+                  {userStatusFilter === "pending_activation" ? "Pending Activation" : "Pending"}
+                </span>
+              )}
+            </button>
+            {statusFilterOpen && (
+              <div
+                style={{
+                  position: "absolute",
+                  top: "calc(100% + 6px)",
+                  right: 0,
+                  minWidth: "185px",
+                  background: "#ffffff",
+                  border: "1px solid #e2e8f0",
+                  borderRadius: "12px",
+                  boxShadow: "0 10px 25px rgba(15, 23, 42, 0.12)",
+                  padding: "6px",
+                  zIndex: 50,
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "2px",
+                }}
+              >
+                {[
+                  { value: "all", label: "All Statuses" },
+                  { value: "pending", label: "Pending" },
+                  { value: "pending_activation", label: "Pending Activation" },
+                ].map((opt) => {
+                  const active = userStatusFilter === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => {
+                        setUserStatusFilter(opt.value);
+                        setStatusFilterOpen(false);
+                      }}
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        width: "100%",
+                        padding: "8px 10px",
+                        border: "none",
+                        borderRadius: "8px",
+                        background: active ? "#eef2ff" : "transparent",
+                        color: active ? "#4f46e5" : "#334155",
+                        fontSize: "13px",
+                        fontWeight: active ? 600 : 500,
+                        cursor: "pointer",
+                        textAlign: "left",
+                      }}
+                    >
+                      <span>{opt.label}</span>
+                      {active && <Check size={14} />}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
@@ -2927,39 +3122,8 @@ export default function AdminUsers() {
               </tr>
             </thead>
             <tbody>
-              {(() => {
-                const filteredUsersList = users.filter((u) => {
-                  if (userStatusFilter === "all") return true;
-                  const isPendingActivation =
-                    u.is_active === 0 ||
-                    u.is_active === false ||
-                    String(u.is_active) === "0" ||
-                    !u.is_verified;
-                  const isApproved =
-                    u.is_approved === 1 ||
-                    u.is_approved === true ||
-                    String(u.is_approved) === "1" ||
-                    !isModuleActive("adminApproveUsers");
-                  const isActive =
-                    u.is_active === 1 ||
-                    u.is_active === true ||
-                    String(u.is_active) === "1" ||
-                    u.is_active === undefined;
-                  if (userStatusFilter === "pending_activation") {
-                    return isPendingActivation;
-                  }
-                  if (userStatusFilter === "pending") {
-                    return (
-                      !isPendingActivation &&
-                      (!isApproved ||
-                        !isActive ||
-                        String(u.approval_status || "").toLowerCase() === "pending")
-                    );
-                  }
-                  return true;
-                });
-                return filteredUsersList.length > 0 ? (
-                  filteredUsersList.map((u) => (
+              {filteredUsersList.length > 0 ? (
+                filteredUsersList.map((u) => (
                   <tr key={u.id}>
                     <td>
                       <div className="user-cell">
@@ -3115,8 +3279,7 @@ export default function AdminUsers() {
                     </div>
                   </td>
                 </tr>
-              );
-              })()}
+              )}
             </tbody>
           </table>
         </div>
