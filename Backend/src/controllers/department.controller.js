@@ -79,17 +79,20 @@ export const getDepartments = async (req, res, next) => {
           SELECT COUNT(DISTINCT u.id) AS count
           FROM users u
           JOIN students s ON u.id = s.user_id
-          WHERE u.role = 'student'
-            AND (u.college_id = ? OR u.college_id IS NULL OR ? IS NULL)
+          WHERE LOWER(u.role) = 'student'
+            AND (? IS NULL OR u.college_id = ?)
             AND (
               s.department_id = ?
-              OR LOWER(TRIM(s.department)) = LOWER(TRIM(?))
-              OR LOWER(TRIM(s.department)) = LOWER(TRIM(?))
-              OR LOWER(TRIM(?)) LIKE CONCAT('%', LOWER(TRIM(s.department)), '%')
-              OR LOWER(TRIM(s.department)) LIKE CONCAT('%', LOWER(TRIM(?)), '%')
+              OR (
+                NULLIF(TRIM(s.department), '') IS NOT NULL
+                AND (
+                  LOWER(TRIM(s.department)) = LOWER(TRIM(?))
+                  OR LOWER(TRIM(s.department)) = LOWER(TRIM(?))
+                )
+              )
             )
-        `, [d.college_id, d.college_id, d.id, d.code, d.name, d.name, d.code]);
-        studentsCount = sc[0]?.count || 0;
+        `, [d.college_id, d.college_id, d.id, d.code || '', d.name || '']);
+        studentsCount = Number(sc[0]?.count || 0);
       } catch (err) {
         console.warn('Error counting students for dept:', d.id, err.message);
       }
@@ -115,10 +118,13 @@ export const getDepartments = async (req, res, next) => {
               AND (u.college_id = ? OR u.college_id IS NULL OR ? IS NULL)
               AND (
                 s.department_id = ?
-                OR LOWER(TRIM(s.department)) = LOWER(TRIM(?))
-                OR LOWER(TRIM(s.department)) = LOWER(TRIM(?))
-                OR LOWER(TRIM(?)) LIKE CONCAT('%', LOWER(TRIM(s.department)), '%')
-                OR LOWER(TRIM(s.department)) LIKE CONCAT('%', LOWER(TRIM(?)), '%')
+                OR (
+                  NULLIF(TRIM(s.department), '') IS NOT NULL
+                  AND (
+                    LOWER(TRIM(s.department)) = LOWER(TRIM(?))
+                    OR LOWER(TRIM(s.department)) = LOWER(TRIM(?))
+                  )
+                )
               )
 
             UNION
@@ -127,22 +133,25 @@ export const getDepartments = async (req, res, next) => {
             FROM students s
             JOIN batches b ON s.batch_id = b.id
             JOIN users u ON u.id = s.user_id
-            WHERE u.role = 'student'
+            WHERE LOWER(u.role) = 'student'
               AND s.batch_id IS NOT NULL
               AND (b.status IS NULL OR LOWER(b.status) != 'inactive')
               AND (u.college_id = ? OR u.college_id IS NULL OR ? IS NULL)
               AND (
                 s.department_id = ?
-                OR LOWER(TRIM(s.department)) = LOWER(TRIM(?))
-                OR LOWER(TRIM(s.department)) = LOWER(TRIM(?))
-                OR LOWER(TRIM(?)) LIKE CONCAT('%', LOWER(TRIM(s.department)), '%')
-                OR LOWER(TRIM(s.department)) LIKE CONCAT('%', LOWER(TRIM(?)), '%')
+                OR (
+                  NULLIF(TRIM(s.department), '') IS NOT NULL
+                  AND (
+                    LOWER(TRIM(s.department)) = LOWER(TRIM(?))
+                    OR LOWER(TRIM(s.department)) = LOWER(TRIM(?))
+                  )
+                )
               )
           ) AS dept_batches
         `, [
           d.id,
-          d.college_id, d.college_id, d.id, d.code, d.name, d.name, d.code,
-          d.college_id, d.college_id, d.id, d.code, d.name, d.name, d.code
+          d.college_id, d.college_id, d.id, d.code || '', d.name || '',
+          d.college_id, d.college_id, d.id, d.code || '', d.name || ''
         ]);
         batchesCount = bc[0]?.count || 0;
       } catch (err) {
