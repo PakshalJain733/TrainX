@@ -606,67 +606,73 @@ export const deleteBatch = async (req, res, next) => {
     await ensureTables();
     const { id } = req.params;
     const cleanId = String(id).replace(/[^0-9]/g, '') || id;
+    const isPermanent =
+      String(req.query?.permanent || '').toLowerCase() === 'true' ||
+      req.body?.permanent === true;
 
     const batchRows = await query(
-      'SELECT id, name FROM batches WHERE id = ? OR id = ? OR code = ? OR join_code = ? LIMIT 1',
+      "SELECT id, college_id, name FROM batches WHERE id = ? OR id = ? OR code = ? OR join_code = ? LIMIT 1",
       [id, cleanId, id, id]
     );
     if (!batchRows || batchRows.length === 0) {
       return sendError(res, 'Batch not found', 404);
     }
-    const targetBatchId = batchRows[0].id;
 
-    conn = await pool.getConnection();
-    await conn.beginTransaction();
-    await conn.query('SET FOREIGN_KEY_CHECKS = 0');
+    const targetBatch = batchRows[0];
+    const targetBatchId = targetBatch.id;
 
-    // Clean up nested child records tied to batch tasks / attendance sessions
-    try {
-      await conn.query(
-        'DELETE FROM task_submissions WHERE task_id IN (SELECT id FROM batch_tasks WHERE batch_id = ?)',
-        [targetBatchId]
-      );
-    } catch (_) {}
-    try {
-      await conn.query(
-        'DELETE FROM attendance WHERE session_id IN (SELECT id FROM attendance_sessions WHERE batch_id = ?)',
-        [targetBatchId]
-      );
-    } catch (_) {}
-    try {
-      await conn.query(
-        'DELETE FROM attendance_scans WHERE session_id IN (SELECT id FROM attendance_sessions WHERE batch_id = ?)',
-        [targetBatchId]
-      );
-    } catch (_) {}
-
-    // Unlink students' primary batch_id without deleting student accounts
-    try {
-      await conn.query('UPDATE students SET batch_id = NULL WHERE batch_id = ?', [targetBatchId]);
-    } catch (_) {}
-
-    // Delete batch-scoped records across all other base tables with a batch_id column
-    const [batchRefTables] = await conn.query(
-      `SELECT DISTINCT c.TABLE_NAME
-       FROM INFORMATION_SCHEMA.COLUMNS c
-       INNER JOIN INFORMATION_SCHEMA.TABLES t
-         ON t.TABLE_SCHEMA = c.TABLE_SCHEMA AND t.TABLE_NAME = c.TABLE_NAME
-       WHERE c.TABLE_SCHEMA = DATABASE()
-         AND c.COLUMN_NAME = 'batch_id'
-         AND c.TABLE_NAME NOT IN ('batches', 'students')
-         AND t.TABLE_TYPE = 'BASE TABLE'`
-    );
-
-    for (const row of batchRefTables) {
-      await conn.query(`DELETE FROM \`${row.TABLE_NAME}\` WHERE batch_id = ?`, [targetBatchId]);
+    // Multi-tenant authorization check: only Super Admin or owning college can delete
+    const callerRole = String(req.user?.role || '').toLowerCase();
+    const isSuper = callerRole === 'super_admin' || callerRole === 'superadmin';
+    const callerCollegeId = req.user?.collegeId || req.user?.college_id || null;
+    if (!isSuper && callerCollegeId && targetBatch.college_id && Number(callerCollegeId) !== Number(targetBatch.college_id)) {
+      return sendError(res, 'Access forbidden: Cannot delete batches from another college', 403);
     }
 
-    await conn.query('DELETE FROM batches WHERE id = ?', [targetBatchId]);
+    if (!isPermanent) {
+      await query("UPDATE batches SET status = 'inactive' WHERE id = ?", [targetBatchId]);
+      await query("DELETE FROM student_batches WHERE batch_id = ?", [targetBatchId]);
+      return sendSuccess(res, 'Batch marked as inactive and removed from student dashboards');
+    }
 
-    await conn.query('SET FOREIGN_KEY_CHECKS = 1');
-    await conn.commit();
+    const safeExec = async (sql, params = []) => {
+      try {
+        await query(sql, params);
+      } catch (err) {
+        // Ignore missing optional/legacy tables, rethrow unexpected errors
+        if (err?.code !== 'ER_NO_SUCH_TABLE' && err?.code !== 'ER_BAD_FIELD_ERROR') {
+          throw err;
+        }
+      }
+    };
 
-    return sendSuccess(res, 'Batch and all associated records permanently deleted');
+    // Permanently remove all dependent batch mappings, tasks, and submissions
+    await safeExec(
+      `DELETE ts FROM task_submissions ts
+       INNER JOIN batch_tasks bt ON ts.task_id = bt.id
+       WHERE bt.batch_id = ?`,
+      [targetBatchId]
+    );
+    await safeExec("DELETE FROM batch_tasks WHERE batch_id = ?", [targetBatchId]);
+    await safeExec("DELETE FROM batch_daily_topics WHERE batch_id = ?", [targetBatchId]);
+    await safeExec("DELETE FROM student_batches WHERE batch_id = ?", [targetBatchId]);
+    await safeExec("DELETE FROM trainer_batches WHERE batch_id = ?", [targetBatchId]);
+    await safeExec("DELETE FROM mentor_batches WHERE batch_id = ?", [targetBatchId]);
+    await safeExec("DELETE FROM batch_mentors WHERE batch_id = ?", [targetBatchId]);
+    await safeExec("DELETE FROM mentor_assignments WHERE batch_id = ?", [targetBatchId]);
+    await safeExec("DELETE FROM mentor_student_assignments WHERE batch_id = ?", [targetBatchId]);
+
+    // Unlink nullable batch_id references so student accounts & historical records remain intact
+    await safeExec("UPDATE students SET batch_id = NULL WHERE batch_id = ?", [targetBatchId]);
+    await safeExec("UPDATE attendance SET batch_id = NULL WHERE batch_id = ?", [targetBatchId]);
+    await safeExec("UPDATE assessments SET batch_id = NULL WHERE batch_id = ?", [targetBatchId]);
+    await safeExec("UPDATE practice_problems SET batch_id = NULL WHERE batch_id = ?", [targetBatchId]);
+    await safeExec("UPDATE shared_content SET batch_id = NULL WHERE batch_id = ?", [targetBatchId]);
+    await safeExec("UPDATE live_sessions SET batch_id = NULL WHERE batch_id = ?", [targetBatchId]);
+
+    await query("DELETE FROM batches WHERE id = ?", [targetBatchId]);
+
+    return sendSuccess(res, `Batch '${targetBatch.name}' permanently deleted from the database`);
   } catch (error) {
     if (conn) {
       await conn.query('SET FOREIGN_KEY_CHECKS = 1').catch(() => {});

@@ -737,15 +737,15 @@ export default function AdminBatches() {
   };
 
   const handlePermanentDeleteBatch = async (batchId, batchName) => {
-    if (!window.confirm(`Are you sure you want to permanently delete batch "${batchName}" and all its records? This action cannot be undone.`)) {
+    if (!window.confirm(`Are you sure you want to permanently delete batch "${batchName}"? This will remove it completely from everywhere and cannot be undone.`)) {
       return;
     }
     try {
-      await apiFetch(`/batches/${batchId}`, { method: "DELETE" });
+      await apiFetch(`/batches/${batchId}?permanent=true`, { method: "DELETE" });
       setBatches((prev) => prev.filter((b) => b.id !== batchId));
     } catch (err) {
       console.error("Failed to permanently delete batch:", err);
-      alert(err?.message || "Failed to delete batch. Please try again.");
+      window.alert(err?.message || "Failed to permanently delete batch.");
     }
   };
 
@@ -2873,28 +2873,52 @@ export default function AdminBatches() {
                     </Button>
 
                     {isInactive ? (
-                      <button
-                        type="button"
-                        onClick={() => handleReactivateBatch(b.id, b.name)}
-                        title="Reactivate Batch"
-                        style={{
-                          display: "inline-flex",
-                          alignItems: "center",
-                          justifyContent: "center",
-                          gap: "6px",
-                          padding: "10px 14px",
-                          background: "#ecfdf5",
-                          color: "#059669",
-                          border: "1px solid #a7f3d0",
-                          borderRadius: "10px",
-                          fontWeight: 600,
-                          fontSize: "13px",
-                          cursor: "pointer",
-                          transition: "all 0.2s ease"
-                        }}
-                      >
-                        <RefreshCw size={14} /> Reactivate
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => handleReactivateBatch(b.id, b.name)}
+                          title="Reactivate Batch"
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            gap: "6px",
+                            padding: "10px 14px",
+                            background: "#ecfdf5",
+                            color: "#059669",
+                            border: "1px solid #a7f3d0",
+                            borderRadius: "10px",
+                            fontWeight: 600,
+                            fontSize: "13px",
+                            cursor: "pointer",
+                            transition: "all 0.2s ease"
+                          }}
+                        >
+                          <RefreshCw size={14} /> Reactivate
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handlePermanentDeleteBatch(b.id, b.name)}
+                          title="Delete Batch Permanently"
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            gap: "6px",
+                            padding: "10px 14px",
+                            background: "#fef2f2",
+                            color: "#dc2626",
+                            border: "1px solid #fecaca",
+                            borderRadius: "10px",
+                            fontWeight: 600,
+                            fontSize: "13px",
+                            cursor: "pointer",
+                            transition: "all 0.2s ease"
+                          }}
+                        >
+                          <Trash2 size={14} /> Delete
+                        </button>
+                      </>
                     ) : (
                       <button
                         type="button"

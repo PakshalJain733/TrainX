@@ -1,6 +1,7 @@
 import React from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { User, LogOut } from "lucide-react";
+import { logoutAndClearAuth } from "../../utils/api";
 
 /**
  * Shared responsive footer rendered inside mobile navigation drawers (<= 768px).
@@ -10,22 +11,9 @@ export default function MobileDrawerFooter({ userInfo, profileUrl, onClose }) {
   const navigate = useNavigate();
 
   const handleLogout = () => {
-    try {
-      sessionStorage.removeItem("token");
-      sessionStorage.removeItem("authToken");
-      sessionStorage.removeItem("auth_token");
-      sessionStorage.removeItem("user");
-      sessionStorage.removeItem("role");
-      localStorage.removeItem("token");
-      localStorage.removeItem("authToken");
-      localStorage.removeItem("auth_token");
-      localStorage.removeItem("user");
-      localStorage.removeItem("role");
-    } catch {
-      // Ignore storage access failure
-    }
+    logoutAndClearAuth();
     if (onClose) onClose();
-    navigate("/");
+    navigate("/login", { replace: true });
   };
 
   return (

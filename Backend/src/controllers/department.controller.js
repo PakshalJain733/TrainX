@@ -104,15 +104,18 @@ export const getDepartments = async (req, res, next) => {
             SELECT b.id AS b_id
             FROM batches b
             WHERE b.department_id = ?
+              AND (b.status IS NULL OR LOWER(b.status) != 'inactive')
 
             UNION
 
             SELECT sb.batch_id AS b_id
             FROM student_batches sb
+            JOIN batches b ON sb.batch_id = b.id
             JOIN students s ON sb.user_id = s.user_id
             JOIN users u ON u.id = s.user_id
-            WHERE LOWER(u.role) = 'student'
-              AND (? IS NULL OR u.college_id = ?)
+            WHERE u.role = 'student'
+              AND (b.status IS NULL OR LOWER(b.status) != 'inactive')
+              AND (u.college_id = ? OR u.college_id IS NULL OR ? IS NULL)
               AND (
                 s.department_id = ?
                 OR (
@@ -128,10 +131,12 @@ export const getDepartments = async (req, res, next) => {
 
             SELECT s.batch_id AS b_id
             FROM students s
+            JOIN batches b ON s.batch_id = b.id
             JOIN users u ON u.id = s.user_id
             WHERE LOWER(u.role) = 'student'
               AND s.batch_id IS NOT NULL
-              AND (? IS NULL OR u.college_id = ?)
+              AND (b.status IS NULL OR LOWER(b.status) != 'inactive')
+              AND (u.college_id = ? OR u.college_id IS NULL OR ? IS NULL)
               AND (
                 s.department_id = ?
                 OR (
