@@ -5,7 +5,7 @@ import { Bell, PanelLeft, UserCog, LogOut, CheckCheck, Trash2, Calendar, AlertTr
 import { StudentSidebar } from "./ST_Sidebar";
 import GlobalHeaderSearch from "../../../components/Common/GlobalHeaderSearch";
 import RouteLoadingFallback from "../../../components/Common/RouteLoadingFallback";
-import { apiFetch } from "../../../utils/api";
+import { apiFetch, logoutAndClearAuth } from "../../../utils/api";
 import ChangePasswordModal from "../../../components/ui/ChangePasswordModal";
 import "../Styles/ST_Layout.css";
 
@@ -504,14 +504,8 @@ export default function StudentLayout() {
                             className="student-header__profile-item student-header__profile-item--danger"
                             onClick={() => {
                               setProfileOpen(false);
-                              sessionStorage.removeItem("token");
-                              sessionStorage.removeItem("authToken");
-                              sessionStorage.removeItem("user");
-                              sessionStorage.removeItem("role");
-                              sessionStorage.removeItem("st_flash_skipped_session");
-                              sessionStorage.removeItem("st_flash_skipped_current");
-                              sessionStorage.removeItem("st_first_login_dismissed");
-                              navigate("/login");
+                              logoutAndClearAuth();
+                              navigate("/login", { replace: true });
                             }}
                           >
                             <LogOut size={15} />

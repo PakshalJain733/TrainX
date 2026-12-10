@@ -2116,6 +2116,7 @@ export default function AdminUsers() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState(() => searchParams.get("role") || "all");
+  const [userStatusFilter, setUserStatusFilter] = useState("all");
   const [departmentFilter, setDepartmentFilter] = useState(() => searchParams.get("department") || searchParams.get("dept") || "");
   const [stats, setStats] = useState({ totalUsers: 0, students: 0, trainers: 0, mentors: 0, coordinators: 0 });
   const [departments, setDepartments] = useState([]);
@@ -2814,6 +2815,17 @@ export default function AdminUsers() {
           >
             Coordinators ({stats.coordinators})
           </button>
+          <select
+            aria-label="Filter by account status"
+            className={`admin-filter-pill ${userStatusFilter !== "all" ? "admin-filter-pill--active" : ""}`}
+            value={userStatusFilter}
+            onChange={(e) => setUserStatusFilter(e.target.value)}
+            style={{ cursor: "pointer", paddingRight: "12px" }}
+          >
+            <option value="all" style={{ color: "#0f172a", background: "#ffffff" }}>All Statuses</option>
+            <option value="pending" style={{ color: "#0f172a", background: "#ffffff" }}>Pending</option>
+            <option value="pending_activation" style={{ color: "#0f172a", background: "#ffffff" }}>Pending Activation</option>
+          </select>
         </div>
       </div>
 
@@ -2896,8 +2908,39 @@ export default function AdminUsers() {
               </tr>
             </thead>
             <tbody>
-              {users.length > 0 ? (
-                users.map((u) => (
+              {(() => {
+                const filteredUsersList = users.filter((u) => {
+                  if (userStatusFilter === "all") return true;
+                  const isPendingActivation =
+                    u.is_active === 0 ||
+                    u.is_active === false ||
+                    String(u.is_active) === "0" ||
+                    !u.is_verified;
+                  const isApproved =
+                    u.is_approved === 1 ||
+                    u.is_approved === true ||
+                    String(u.is_approved) === "1" ||
+                    !isModuleActive("adminApproveUsers");
+                  const isActive =
+                    u.is_active === 1 ||
+                    u.is_active === true ||
+                    String(u.is_active) === "1" ||
+                    u.is_active === undefined;
+                  if (userStatusFilter === "pending_activation") {
+                    return isPendingActivation;
+                  }
+                  if (userStatusFilter === "pending") {
+                    return (
+                      !isPendingActivation &&
+                      (!isApproved ||
+                        !isActive ||
+                        String(u.approval_status || "").toLowerCase() === "pending")
+                    );
+                  }
+                  return true;
+                });
+                return filteredUsersList.length > 0 ? (
+                  filteredUsersList.map((u) => (
                   <tr key={u.id}>
                     <td>
                       <div className="user-cell">
@@ -3022,7 +3065,8 @@ export default function AdminUsers() {
                     </div>
                   </td>
                 </tr>
-              )}
+              );
+              })()}
             </tbody>
           </table>
         </div>

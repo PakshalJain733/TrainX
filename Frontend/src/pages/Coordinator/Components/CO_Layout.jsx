@@ -4,7 +4,7 @@ import { Bell, PanelLeft, UserCog, LogOut, Check, Calendar, AlertTriangle, Check
 import { CoordinatorSidebar } from "./CO_Sidebar";
 import GlobalHeaderSearch from "../../../components/Common/GlobalHeaderSearch";
 import RouteLoadingFallback from "../../../components/Common/RouteLoadingFallback";
-import { apiFetch } from "../../../utils/api";
+import { apiFetch, logoutAndClearAuth } from "../../../utils/api";
 import ChangePasswordModal from "../../../components/ui/ChangePasswordModal";
 import BroadcastToast from "../../../components/ui/BroadcastToast";
 import FullNotificationModal from "../../../components/ui/FullNotificationModal";
@@ -333,10 +333,8 @@ export default function CoordinatorLayout() {
                         className="coordinator-header__profile-item coordinator-header__profile-item--danger"
                         onClick={() => {
                           setProfileOpen(false);
-                          sessionStorage.removeItem("user");
-                          sessionStorage.removeItem("token");
-                          sessionStorage.removeItem("authToken");
-                          navigate("/");
+                          logoutAndClearAuth();
+                          navigate("/login", { replace: true });
                         }}
                       >
                         <LogOut size={15} />

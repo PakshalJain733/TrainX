@@ -11,7 +11,7 @@ import FullNotificationModal from "../../../components/ui/FullNotificationModal"
 import NotificationDetailModal from "../../../components/ui/NotificationDetailModal";
 import NotificationDropdown from "../../../components/ui/NotificationDropdown";
 import AppTooltip from "../../../components/ui/AppTooltip";
-import { apiFetch, getApiBaseUrl, getAuthToken } from "../../../utils/api";
+import { apiFetch, getApiBaseUrl, getAuthToken, logoutAndClearAuth } from "../../../utils/api";
 
 const defaultNotificationsList = [];
 
@@ -466,7 +466,8 @@ export default function AdminLayout() {
                           className="admin-header__profile-item admin-header__profile-item--danger"
                           onClick={() => {
                             setProfileOpen(false);
-                            navigate("/");
+                            logoutAndClearAuth();
+                            navigate("/login", { replace: true });
                           }}
                         >
                           <LogOut size={15} />

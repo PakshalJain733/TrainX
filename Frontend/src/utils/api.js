@@ -170,5 +170,28 @@ export async function apiFetch(endpoint, options = {}) {
   }
 }
 
+export const logoutAndClearAuth = () => {
+  const keysToClear = [
+    "token",
+    "authToken",
+    "auth_token",
+    "user",
+    "authUser",
+    "role",
+    "adminProfile",
+    "st_flash_skipped_session",
+    "st_flash_skipped_current",
+    "st_first_login_dismissed",
+  ];
+  try {
+    keysToClear.forEach((k) => {
+      sessionStorage.removeItem(k);
+      localStorage.removeItem(k);
+    });
+  } catch {
+    // Ignore storage access errors
+  }
+};
+
 export default apiFetch;
 

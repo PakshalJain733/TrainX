@@ -10,7 +10,7 @@ import ChangePasswordModal from '../../../components/ui/ChangePasswordModal';
 import NotificationDropdown from '../../../components/ui/NotificationDropdown';
 import AppTooltip from "../../../components/ui/AppTooltip";
 import "../Styles/SA_Layout.css";
-import { apiFetch, getApiBaseUrl, getAuthToken } from "../../../utils/api";
+import { apiFetch, getApiBaseUrl, getAuthToken, logoutAndClearAuth } from "../../../utils/api";
 
 const defaultNotificationsList = [];
 
@@ -237,11 +237,8 @@ export default function SuperAdminLayout() {
   };
 
   const handleLogout = () => {
-    sessionStorage.removeItem('token');
-    sessionStorage.removeItem('authToken');
-    sessionStorage.removeItem('user');
-    sessionStorage.removeItem('role');
-    navigate('/login');
+    logoutAndClearAuth();
+    navigate('/login', { replace: true });
   };
 
   return (

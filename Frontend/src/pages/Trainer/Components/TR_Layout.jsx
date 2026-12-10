@@ -18,7 +18,7 @@ import {
 import { TrainerSidebar } from "./TR_Sidebar";
 import GlobalHeaderSearch from "../../../components/Common/GlobalHeaderSearch";
 import RouteLoadingFallback from "../../../components/Common/RouteLoadingFallback";
-import { apiFetch } from "../../../utils/api";
+import { apiFetch, logoutAndClearAuth } from "../../../utils/api";
 import ChangePasswordModal from "../../../components/ui/ChangePasswordModal";
 import FullNotificationModal from "../../../components/ui/FullNotificationModal";
 import NotificationDetailModal from "../../../components/ui/NotificationDetailModal";
@@ -159,11 +159,8 @@ export function TrainerLayout() {
   };
 
   const handleLogout = () => {
-    sessionStorage.clear();
-    localStorage.removeItem("user");
-    localStorage.removeItem("token");
-    localStorage.removeItem("role");
-    navigate("/");
+    logoutAndClearAuth();
+    navigate("/login", { replace: true });
   };
 
   return (
