@@ -41,9 +41,9 @@ export default function CustomSelect({
     const viewportHeight = window.innerHeight;
     const viewportWidth = window.innerWidth;
 
-    // Detect enclosing form or modal container (for first vs last entity detection)
+    // Detect enclosing modal/dialog container (page-level <form>s shouldn't force upward flips when viewport has space)
     const container = dropdownRef.current.closest(
-      ".modal-body, .modal-dialog, .modal-content, .admin-modal-box, .admin-qr-modal-box, .mentor-leave-modal-box, .ui-modal-box, .sa-modal-box, .ad-modal-box, dialog, [role='dialog'], form"
+      ".modal-body, .modal-dialog, .modal-content, .admin-modal-box, .admin-qr-modal-box, .mentor-leave-modal-box, .ui-modal-box, .sa-modal-box, .ad-modal-box, dialog, [role='dialog']"
     );
 
     // Show up to 7 items on page-level dropdowns (5 inside modals), capped by available space
