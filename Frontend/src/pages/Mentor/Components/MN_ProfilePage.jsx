@@ -22,7 +22,6 @@ import {
   Database,
   AlertCircle,
   Calendar,
-  Star,
   Video,
 } from "lucide-react";
 import { Badge } from "../../../components/ui/Badge";
@@ -36,9 +35,7 @@ const yearOptions = [
   { value: "1st Year (FE)", label: "1st Year (FE)" },
   { value: "2nd Year (SE)", label: "2nd Year (SE)" },
   { value: "3rd Year (TE)", label: "3rd Year (TE)" },
-  { value: "Final Year (BE 2026)", label: "Final Year (BE 2026)" },
-  { value: "Academic Year 2025-2026", label: "Academic Year 2025-2026" },
-  { value: "Academic Year 2026-2027", label: "Academic Year 2026-2027" },
+  { value: "4th Year (BE)", label: "4th Year (BE)" },
 ];
 
 // ── Area of Expertise Options ──
@@ -370,12 +367,6 @@ function MN_ProfilePage() {
               <div className="profile-stat-mini-card">
                 <span className="profile-stat-mini-num">{form.totalStudents || 0}</span>
                 <span className="profile-stat-mini-label">Students</span>
-              </div>
-              <div className="profile-stat-mini-card">
-                <span className="profile-stat-mini-num" style={{ color: '#d97706', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}>
-                  <Star size={13} fill="#f59e0b" color="#f59e0b" /> {form.rating || 4.9}
-                </span>
-                <span className="profile-stat-mini-label">Rating</span>
               </div>
             </div>
           </div>
