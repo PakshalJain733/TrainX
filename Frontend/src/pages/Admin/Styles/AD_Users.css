@@ -2377,6 +2377,9 @@ textarea.form-input-admin:focus,
   border-radius: 6px;
   border: 1px solid #bfdbfe;
   display: inline-block;
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -2850,6 +2853,7 @@ textarea.form-input-admin:focus,
   border-radius: 6px;
   border: 1px solid #c7d2fe;
   max-width: fit-content;
+  white-space: nowrap;
 }
 
 .fs-portal-status-pill--available {

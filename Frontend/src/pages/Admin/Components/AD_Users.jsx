@@ -1307,12 +1307,12 @@ function AssignMentorModal({ isOpen, onClose, onSuccess, users = [], departments
                           title="Select / Deselect Available Visible Students"
                         />
                       </th>
-                      <th style={{ width: "140px" }}>College ID / Roll No</th>
+                      <th style={{ width: "135px" }}>College ID / Roll No</th>
                       <th>Student Details</th>
-                      <th style={{ width: "130px" }}>Department</th>
-                      <th style={{ width: "95px", textAlign: "center" }}>Year/Div</th>
-                      <th style={{ width: "140px", textAlign: "center" }}>Mentor Status</th>
-                      <th style={{ width: "120px", textAlign: "center" }}>Action</th>
+                      <th style={{ width: "100px" }}>Department</th>
+                      <th style={{ width: "85px", textAlign: "center" }}>Year/Div</th>
+                      <th style={{ width: "135px", textAlign: "center" }}>Mentor Status</th>
+                      <th style={{ width: "185px", textAlign: "center" }}>Action</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -2152,22 +2152,28 @@ export default function AdminUsers() {
   const [feedback, setFeedback] = useState({ type: "", message: "" });
   const [sendingEmailId, setSendingEmailId] = useState(null);
   const [openActionMenuId, setOpenActionMenuId] = useState(null);
+  const [actionMenuCoords, setActionMenuCoords] = useState({ top: 0, right: 0 });
 
   useEffect(() => {
     if (!openActionMenuId) return;
     const handleClose = (e) => {
-      if (!e.target.closest(".user-action-menu-wrap")) {
+      if (!e.target.closest(".user-action-menu-wrap") && !e.target.closest(".user-action-menu-dropdown")) {
         setOpenActionMenuId(null);
       }
     };
     const handleKey = (e) => {
       if (e.key === "Escape") setOpenActionMenuId(null);
     };
+    const handleScrollOrResize = () => setOpenActionMenuId(null);
     document.addEventListener("mousedown", handleClose);
     document.addEventListener("keydown", handleKey);
+    window.addEventListener("scroll", handleScrollOrResize, true);
+    window.addEventListener("resize", handleScrollOrResize);
     return () => {
       document.removeEventListener("mousedown", handleClose);
       document.removeEventListener("keydown", handleKey);
+      window.removeEventListener("scroll", handleScrollOrResize, true);
+      window.removeEventListener("resize", handleScrollOrResize);
     };
   }, [openActionMenuId]);
   const [sentEmailIds, setSentEmailIds] = useState({});
@@ -2987,7 +2993,18 @@ export default function AdminUsers() {
                             title="Actions"
                             aria-haspopup="menu"
                             aria-expanded={openActionMenuId === u.id}
-                            onClick={() => setOpenActionMenuId(openActionMenuId === u.id ? null : u.id)}
+                            onClick={(e) => {
+                              if (openActionMenuId === u.id) {
+                                setOpenActionMenuId(null);
+                                return;
+                              }
+                              const rect = e.currentTarget.getBoundingClientRect();
+                              setActionMenuCoords({
+                                top: rect.bottom + 6,
+                                right: Math.max(12, window.innerWidth - rect.right),
+                              });
+                              setOpenActionMenuId(u.id);
+                            }}
                           >
                             {sendingEmailId === u.id ? (
                               <RefreshCw size={15} className="animate-spin" />
@@ -2996,8 +3013,17 @@ export default function AdminUsers() {
                             )}
                           </button>
 
-                          {openActionMenuId === u.id && (
-                            <div className="user-action-menu-dropdown" role="menu">
+                          {openActionMenuId === u.id && createPortal(
+                            <div
+                              className="user-action-menu-dropdown"
+                              role="menu"
+                              style={{
+                                position: "fixed",
+                                top: `${actionMenuCoords.top}px`,
+                                right: `${actionMenuCoords.right}px`,
+                                zIndex: 9999,
+                              }}
+                            >
                               {(u.is_active === 0 || !u.is_verified) && u.email && (
                                 <button
                                   type="button"
@@ -3053,7 +3079,8 @@ export default function AdminUsers() {
                                 <Trash2 size={14} />
                                 <span>Delete User</span>
                               </button>
-                            </div>
+                            </div>,
+                            document.body
                           )}
                         </div>
                       </div>

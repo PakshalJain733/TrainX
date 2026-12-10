@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import "./GlobalTooltipManager.css";
 
@@ -11,6 +11,7 @@ import "./GlobalTooltipManager.css";
 export default function GlobalTooltipManager() {
   const [activeTooltip, setActiveTooltip] = useState(null);
   const currentTargetRef = useRef(null);
+  const tooltipRef = useRef(null);
   const timerRef = useRef(null);
 
   useEffect(() => {
@@ -89,6 +90,8 @@ export default function GlobalTooltipManager() {
           top,
           left,
           position,
+          arrowShift: 0,
+          clamped: false,
         });
       }, 95);
     };
@@ -138,17 +141,51 @@ export default function GlobalTooltipManager() {
     };
   }, []);
 
+  useLayoutEffect(() => {
+    if (!activeTooltip || activeTooltip.clamped || !tooltipRef.current) return;
+    const tRect = tooltipRef.current.getBoundingClientRect();
+    const margin = 12;
+    let deltaX = 0;
+    if (tRect.right > window.innerWidth - margin) {
+      deltaX = window.innerWidth - margin - tRect.right;
+    } else if (tRect.left < margin) {
+      deltaX = margin - tRect.left;
+    }
+    if (Math.abs(deltaX) > 0.5) {
+      setActiveTooltip((prev) =>
+        prev
+          ? {
+              ...prev,
+              left: prev.left + deltaX,
+              arrowShift: -deltaX,
+              clamped: true,
+            }
+          : null
+      );
+    }
+  }, [activeTooltip]);
+
   if (!activeTooltip || !activeTooltip.text) return null;
+
+  const isVertical = activeTooltip.position === "top" || activeTooltip.position === "bottom";
 
   return createPortal(
     <div
+      ref={tooltipRef}
       className={`global-floating-tooltip global-floating-tooltip--${activeTooltip.position}`}
       style={{
         top: `${activeTooltip.top}px`,
         left: `${activeTooltip.left}px`,
       }}
     >
-      <div className="global-floating-tooltip__arrow" />
+      <div
+        className="global-floating-tooltip__arrow"
+        style={
+          isVertical && activeTooltip.arrowShift
+            ? { left: `calc(50% + ${activeTooltip.arrowShift}px)` }
+            : undefined
+        }
+      />
       <span>{activeTooltip.text}</span>
     </div>,
     document.body
