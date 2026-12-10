@@ -2,7 +2,7 @@ import * as XLSX from 'xlsx';
 import { sendSuccess, sendError } from '../utils/response.js';
 import { ROLES } from '../utils/constants.js';
 import { getRelatedCollegeIds } from '../models/user.model.js';
-import { query } from '../config/db.js';
+import { pool, query } from '../config/db.js';
 import { getMentorAssignedBatchIds } from './mentor.controller.js';
 import { createNotification } from '../services/notification.service.js';
 import { getISTDateString } from '../utils/dateTime.js';
@@ -601,6 +601,7 @@ export const regenerateBatchCode = async (req, res, next) => {
 };
 
 export const deleteBatch = async (req, res, next) => {
+  let conn;
   try {
     await ensureTables();
     const { id } = req.params;
@@ -673,7 +674,13 @@ export const deleteBatch = async (req, res, next) => {
 
     return sendSuccess(res, `Batch '${targetBatch.name}' permanently deleted from the database`);
   } catch (error) {
+    if (conn) {
+      await conn.query('SET FOREIGN_KEY_CHECKS = 1').catch(() => {});
+      await conn.rollback().catch(() => {});
+    }
     next(error);
+  } finally {
+    if (conn) conn.release();
   }
 };
 

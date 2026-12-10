@@ -2757,9 +2757,31 @@ export default function AdminBatches() {
                   <div className="batch-header-text" style={{ flex: 1 }}>
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
                       <CardTitle className="batch-name">{b.name}</CardTitle>
-                      <Badge variant={isInactive ? "destructive" : "primary"}>
-                        {isInactive ? "Inactive" : "Active"}
-                      </Badge>
+                      {isInactive ? (
+                        <button
+                          type="button"
+                          onClick={() => handlePermanentDeleteBatch(b.id, b.name)}
+                          title="Delete Batch Permanently"
+                          aria-label="Delete Batch Permanently"
+                          style={{
+                            width: "28px",
+                            height: "28px",
+                            display: "inline-flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            background: "#fef2f2",
+                            color: "#dc2626",
+                            border: "1px solid #fecaca",
+                            borderRadius: "8px",
+                            cursor: "pointer",
+                            transition: "all 0.15s ease",
+                          }}
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      ) : (
+                        <Badge variant="primary">Active</Badge>
+                      )}
                     </div>
                     <p className="batch-mentor">Trainer: {b.trainer || b.mentor || "Not Assigned"}</p>
                   </div>

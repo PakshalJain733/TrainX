@@ -350,48 +350,7 @@ export const getUserNotifications = async (user = {}) => {
   } catch (_) {}
 
   // 4. Role-specific real-time action alerts
-  if (role === 'admin' || role === 'college_admin') {
-    // Pending user approvals
-    try {
-      const pendingUsers = await query(
-        `SELECT id, name, email, role, department, created_at FROM users 
-         WHERE (college_id = ? OR college_id IS NULL)
-           AND is_approved = 0
-           AND COALESCE(is_verified, 0) = 1
-           AND (password_hash IS NOT NULL AND password_hash != '')
-           AND LOWER(COALESCE(role, 'student')) NOT IN ('super_admin', 'college_admin', 'admin', 'hod')
-           AND LOWER(COALESCE(role, 'student')) NOT LIKE '%admin%'
-         ORDER BY id DESC`,
-        [collegeId]
-      );
-      if (Array.isArray(pendingUsers)) {
-        for (const u of pendingUsers) {
-          const idKey = `pending-user-${u.id}`;
-          const state = userStates.get(idKey);
-          if (state?.is_deleted) continue;
-
-          const uIsoTime = toIso(u.created_at);
-          resultItems.push({
-            id: idKey,
-            title: `Approval Needed: ${u.name} (${String(u.role || 'student').toUpperCase()})`,
-            desc: `${u.name} has completed registration and is awaiting account approval.`,
-            message: `${u.name} (${u.email || 'N/A'}) registered as ${u.role}. Review and approve this account.`,
-            type: 'alert',
-            category: 'Approval',
-            priority: 'High Priority',
-            target: 'Campus Users',
-            created_by_name: u.name,
-            actionUrl: '/admin/approve-users',
-            actionLabel: 'Review & Approve →',
-            actionColor: '#2563eb',
-            unread: state ? !state.is_read : true,
-            time: uIsoTime || 'Action Required',
-            created_at: uIsoTime,
-          });
-        }
-      }
-    } catch (_) {}
-  } else if (role === 'student') {
+  if (role === 'student') {
     // Student leave request updates
     try {
       const leaves = await query(

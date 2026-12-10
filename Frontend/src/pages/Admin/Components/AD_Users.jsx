@@ -1,7 +1,7 @@
 import React, { useMemo, useState, useEffect, useRef, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { useSearchParams } from "react-router-dom";
-import { Users, UserPlus, Search, Filter, Edit2, Edit3, Zap, User, Trash2, Copy, CheckCircle2, XCircle, Sparkles, Shield, GraduationCap, Briefcase, UserCheck, RefreshCw, X, AlertCircle, ChevronDown, UserCog, BookOpenCheck, FileSpreadsheet, UploadCloud, Download, Check, History, Clock, KeyRound, Building2, ShieldAlert, Repeat, UserX, UserMinus, Plus, Mail } from "lucide-react";
+import { Users, UserPlus, Search, Filter, Edit2, Edit3, Zap, User, Trash2, Copy, CheckCircle2, XCircle, Sparkles, Shield, GraduationCap, Briefcase, UserCheck, RefreshCw, X, AlertCircle, ChevronDown, UserCog, BookOpenCheck, FileSpreadsheet, UploadCloud, Download, Check, History, Clock, KeyRound, Building2, ShieldAlert, Repeat, UserX, UserMinus, Plus, Mail, MoreVertical } from "lucide-react";
 import * as XLSX from "xlsx";
 import { Card, CardContent } from "../../../components/ui/Card";
 import { Badge } from "../../../components/ui/Badge";
@@ -2152,6 +2152,25 @@ export default function AdminUsers() {
   const [actionLoading, setActionLoading] = useState(false);
   const [feedback, setFeedback] = useState({ type: "", message: "" });
   const [sendingEmailId, setSendingEmailId] = useState(null);
+  const [openActionMenuId, setOpenActionMenuId] = useState(null);
+
+  useEffect(() => {
+    if (!openActionMenuId) return;
+    const handleClose = (e) => {
+      if (!e.target.closest(".user-action-menu-wrap")) {
+        setOpenActionMenuId(null);
+      }
+    };
+    const handleKey = (e) => {
+      if (e.key === "Escape") setOpenActionMenuId(null);
+    };
+    document.addEventListener("mousedown", handleClose);
+    document.addEventListener("keydown", handleKey);
+    return () => {
+      document.removeEventListener("mousedown", handleClose);
+      document.removeEventListener("keydown", handleKey);
+    };
+  }, [openActionMenuId]);
   const [sentEmailIds, setSentEmailIds] = useState({});
   const [actionToast, setActionToast] = useState(null);
   const [isSyncingCG, setIsSyncingCG] = useState(false);
@@ -2438,9 +2457,9 @@ export default function AdminUsers() {
       role: "student",
       roll_number: "",
       department: firstDept,
-      year: "FE",
+      year: "SE",
       division: "A",
-      semester: "1",
+      semester: "3",
       is_active: 0,
     });
     setGeneratedCode('');
@@ -3004,51 +3023,82 @@ export default function AdminUsers() {
                     </td>
                     <td>
                       <div className="action-btns-row action-btns-right">
-                        {(u.is_active === 0 || !u.is_verified) && u.email && (
+                        <div className="user-action-menu-wrap">
                           <button
-                            className="btn-table-action"
-                            style={{
-                              color: sentEmailIds[u.id] ? "#10b981" : "#4f46e5",
-                              borderColor: sentEmailIds[u.id] ? "#a7f3d0" : "#c7d2fe",
-                              backgroundColor: sentEmailIds[u.id] ? "#ecfdf5" : undefined,
-                              cursor: sendingEmailId === u.id ? "wait" : "pointer"
-                            }}
-                            title={sentEmailIds[u.id] ? "Activation email sent!" : (sendingEmailId === u.id ? "Sending activation email..." : "Resend Activation Email")}
-                            disabled={sendingEmailId === u.id}
-                            onClick={() => handleResendActivation(u)}
+                            type="button"
+                            className={`btn-table-action user-action-menu-trigger ${openActionMenuId === u.id ? "is-open" : ""}`}
+                            title="Actions"
+                            aria-haspopup="menu"
+                            aria-expanded={openActionMenuId === u.id}
+                            onClick={() => setOpenActionMenuId(openActionMenuId === u.id ? null : u.id)}
                           >
                             {sendingEmailId === u.id ? (
-                              <RefreshCw size={14} className="animate-spin" />
-                            ) : sentEmailIds[u.id] ? (
-                              <Check size={14} style={{ color: "#10b981" }} />
+                              <RefreshCw size={15} className="animate-spin" />
                             ) : (
-                              <Mail size={14} />
+                              <MoreVertical size={15} />
                             )}
                           </button>
-                        )}
-                        {isModuleActive("adminApproveUsers") && !(u.is_approved === 1 || u.is_approved === true || String(u.is_approved) === "1") && (
-                          <button
-                            className="btn-table-action btn-table-action--approve"
-                            title="Approve User Registration"
-                            onClick={() => handleQuickApprove(u)}
-                          >
-                            <Check size={14} />
-                          </button>
-                        )}
-                        <button
-                          className="btn-table-action"
-                          title="Edit User"
-                          onClick={() => handleOpenEdit(u)}
-                        >
-                          <Edit2 size={14} />
-                        </button>
-                        <button
-                          className="btn-table-action btn-table-action--delete"
-                          title="Delete User"
-                          onClick={() => handleOpenDelete(u)}
-                        >
-                          <Trash2 size={14} />
-                        </button>
+
+                          {openActionMenuId === u.id && (
+                            <div className="user-action-menu-dropdown" role="menu">
+                              {(u.is_active === 0 || !u.is_verified) && u.email && (
+                                <button
+                                  type="button"
+                                  className={`user-action-menu-item user-action-menu-item--mail ${sentEmailIds[u.id] ? "is-sent" : ""}`}
+                                  disabled={sendingEmailId === u.id}
+                                  onClick={() => {
+                                    setOpenActionMenuId(null);
+                                    handleResendActivation(u);
+                                  }}
+                                >
+                                  {sendingEmailId === u.id ? (
+                                    <RefreshCw size={14} className="animate-spin" />
+                                  ) : sentEmailIds[u.id] ? (
+                                    <Check size={14} />
+                                  ) : (
+                                    <Mail size={14} />
+                                  )}
+                                  <span>{sentEmailIds[u.id] ? "Activation Email Sent" : "Resend Activation Email"}</span>
+                                </button>
+                              )}
+                              {isModuleActive("adminApproveUsers") && !(u.is_approved === 1 || u.is_approved === true || String(u.is_approved) === "1") && (
+                                <button
+                                  type="button"
+                                  className="user-action-menu-item user-action-menu-item--approve"
+                                  onClick={() => {
+                                    setOpenActionMenuId(null);
+                                    handleQuickApprove(u);
+                                  }}
+                                >
+                                  <Check size={14} />
+                                  <span>Approve User</span>
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                className="user-action-menu-item"
+                                onClick={() => {
+                                  setOpenActionMenuId(null);
+                                  handleOpenEdit(u);
+                                }}
+                              >
+                                <Edit2 size={14} />
+                                <span>Edit User</span>
+                              </button>
+                              <button
+                                type="button"
+                                className="user-action-menu-item user-action-menu-item--danger"
+                                onClick={() => {
+                                  setOpenActionMenuId(null);
+                                  handleOpenDelete(u);
+                                }}
+                              >
+                                <Trash2 size={14} />
+                                <span>Delete User</span>
+                              </button>
+                            </div>
+                          )}
+                        </div>
                       </div>
                     </td>
                   </tr>
@@ -3516,9 +3566,18 @@ export default function AdminUsers() {
                           <input
                             type="text"
                             className="form-input-admin"
-                            placeholder="e.g. Semester 5"
+                            placeholder="e.g. Semester 3"
                             value={formData.semester}
-                            onChange={(e) => setFormData({ ...formData, semester: e.target.value })}
+                            onChange={(e) => {
+                              const nextSem = e.target.value;
+                              const match = String(nextSem).match(/([1-8])/);
+                              let derivedYear = formData.year;
+                              if (match) {
+                                const semNum = parseInt(match[1], 10);
+                                derivedYear = semNum <= 2 ? "FE" : semNum <= 4 ? "SE" : semNum <= 6 ? "TE" : "BE";
+                              }
+                              setFormData({ ...formData, semester: nextSem, year: derivedYear });
+                            }}
                           />
                         </div>
                       </div>

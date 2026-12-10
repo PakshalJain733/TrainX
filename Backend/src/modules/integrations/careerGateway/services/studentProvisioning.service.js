@@ -203,13 +203,25 @@ export async function provisionStudentFromCareerGateway(studentData, options = {
       ? String(studentData.roll_number || studentData.roll_no).trim()
       : null;
 
+function deriveYearFromSemester(semesterVal) {
+  if (!semesterVal) return '';
+  const match = String(semesterVal).match(/([1-8])/);
+  if (!match) return '';
+  const semNum = parseInt(match[1], 10);
+  if (semNum <= 2) return 'FE';
+  if (semNum <= 4) return 'SE';
+  if (semNum <= 6) return 'TE';
+  return 'BE';
+}
+
     const requestedBatch = studentData.batch || null;
     const name = String(studentData.name || email.split('@')[0]).trim();
     const mobile = studentData.mobile ? String(studentData.mobile).trim() : null;
     const departmentName = studentData.department || studentData.branch || 'General';
     const division = studentData.division || 'A';
-    const year = studentData.year || studentData.degree_year || 'TE';
-    const semester = studentData.semester || 'Semester 5';
+    const semester = studentData.semester ? String(studentData.semester).trim() : '';
+    const rawYear = studentData.year || studentData.degree_year || '';
+    const year = String(rawYear).trim() || deriveYearFromSemester(semester) || 'SE';
     const cgpa = studentData.cgpa ? parseFloat(studentData.cgpa) : 8.5;
     const liveKt = parseInt(studentData.live_kt, 10) || 0;
     const deadKt = parseInt(studentData.dead_kt, 10) || 0;

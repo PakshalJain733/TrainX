@@ -35,6 +35,8 @@ import { createAccountActivation } from '../modules/integrations/careerGateway/s
 import { findSecureCode, createSecureCode } from '../models/secureCode.model.js';
 import { createNotification } from '../services/notification.service.js';
 import { isApprovalFeatureActive } from '../middleware/featureSwitch.middleware.js';
+import { revokeUserAuthInCache } from '../middleware/auth.middleware.js';
+import { disconnectUserSockets } from '../socket/interview.socket.js';
 
 const isFlagEnabled = (val) => val === 1 || val === true || String(val) === '1';
 
@@ -1439,6 +1441,8 @@ export const deleteUserAdmin = async (req, res, next) => {
     }
 
     await deleteUserModel(id);
+    revokeUserAuthInCache(id);
+    disconnectUserSockets(id, 'Account deleted by administrator');
     return sendSuccess(res, 'User deleted successfully');
   } catch (error) {
     next(error);

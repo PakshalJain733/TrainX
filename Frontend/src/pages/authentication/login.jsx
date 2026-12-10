@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import LogoMain from "../../assets/Logo.png";
 import Logo from "../../assets/Logo2.png";
 import TrainXLogo from "../../assets/TrainX.png";
-import { getApiBaseUrl, getAuthToken } from "../../utils/api";
+import { getApiBaseUrl, getAuthToken, isTokenExpired } from "../../utils/api";
 import { dashboardPathForRole, roleFromAccessToken } from "../../utils/authRole";
 import { useSystemMaintenance } from "../../context/SystemMaintenanceContext";
 import { requestNotificationPermission } from "../../utils/browserNotification";
@@ -81,18 +81,13 @@ function FieldLabel({ icon, children, htmlFor }) {
 }
 
 // ── Auth token storage helper ────────────────────────────
-// rememberMe=true  → localStorage   (persists across browser restarts)
-// rememberMe=false → sessionStorage (cleared when tab/browser closes)
-function storeAuthToken(token, remember) {
+// Store in both sessionStorage and localStorage so any new tab/window
+// in the same browser stays logged in automatically.
+function storeAuthToken(token) {
   sessionStorage.setItem("token", token);
   sessionStorage.setItem("authToken", token);
-  if (remember) {
-    localStorage.setItem("token", token);
-    localStorage.setItem("authToken", token);
-  } else {
-    localStorage.removeItem("token");
-    localStorage.removeItem("authToken");
-  }
+  localStorage.setItem("token", token);
+  localStorage.setItem("authToken", token);
 }
 
 function Login() {
@@ -100,13 +95,13 @@ function Login() {
   const [authMode, setAuthMode] = useState("password"); // "password" | "otp" | "forgot"
   const [step, setStep] = useState("email"); // "email" | "otp" | "new_password"
   const [email, setEmail] = useState(() => {
-    if (sessionStorage.getItem("tx_remember_me") !== "true") return "";
-    return sessionStorage.getItem("tx_remembered_identifier") || sessionStorage.getItem("tx_remembered_email") || "";
+    if (localStorage.getItem("tx_remember_me") !== "true") return "";
+    return localStorage.getItem("tx_remembered_identifier") || localStorage.getItem("tx_remembered_email") || "";
   });
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(
-    () => sessionStorage.getItem("tx_remember_me") === "true"
+    () => localStorage.getItem("tx_remember_me") === "true"
   );
   // Preserve rememberMe across authentication
   const rememberMeRef = useRef(rememberMe);
@@ -122,10 +117,27 @@ function Login() {
   const API_BASE_URL = `${getApiBaseUrl()}/auth`;
 
   useEffect(() => {
-    // Clear legacy sessionStorage credentials if any exist
-    sessionStorage.removeItem("tx_remember_me");
-    sessionStorage.removeItem("tx_remembered_email");
+    // Auto-redirect if already logged in with a valid, non-expired token (e.g. opened in a new window/tab)
+    const existingToken = getAuthToken();
+    if (existingToken && !isTokenExpired(existingToken)) {
+      try {
+        const rawUser = sessionStorage.getItem("user") || localStorage.getItem("user");
+        const parsedUser = rawUser ? JSON.parse(rawUser) : {};
+        const resolvedRole =
+          parsedUser?.role ||
+          sessionStorage.getItem("role") ||
+          localStorage.getItem("role") ||
+          roleFromAccessToken(existingToken);
+        if (resolvedRole) {
+          navigate(dashboardPathForRole(resolvedRole), { replace: true });
+          return;
+        }
+      } catch (_) {}
+    }
+
+    // Clear any legacy plaintext password keys if present
     sessionStorage.removeItem("tx_remembered_password");
+    localStorage.removeItem("tx_remembered_password");
 
     const params = new URLSearchParams(window.location.search);
     if (params.get("registered") === "true") {
@@ -133,14 +145,13 @@ function Login() {
     }
 
     try {
-      const storedUser = JSON.parse(sessionStorage.getItem("user") || "{}");
+      const storedUser = JSON.parse(sessionStorage.getItem("user") || localStorage.getItem("user") || "{}");
       if (storedUser.remember_me || storedUser.rememberMe) {
         setRememberMe(true);
-        if (storedUser.email) setEmail(storedUser.email);
+        rememberMeRef.current = true;
+        if (storedUser.email) setEmail((prev) => prev || storedUser.email);
       }
     } catch (_) { }
-
-    sessionStorage.removeItem("tx_remembered_password");
 
   }, []);
 
@@ -148,6 +159,10 @@ function Login() {
     setRememberMe(checked);
     rememberMeRef.current = checked;
     if (!checked) {
+      localStorage.removeItem("tx_remember_me");
+      localStorage.removeItem("tx_remembered_identifier");
+      localStorage.removeItem("tx_remembered_email");
+      localStorage.removeItem("tx_remembered_password");
       sessionStorage.removeItem("tx_remember_me");
       sessionStorage.removeItem("tx_remembered_identifier");
       sessionStorage.removeItem("tx_remembered_email");
@@ -156,16 +171,16 @@ function Login() {
   };
 
   const persistRememberedIdentifier = () => {
-    if (rememberMe) {
-      sessionStorage.setItem("tx_remember_me", "true");
-      sessionStorage.setItem("tx_remembered_identifier", email.trim());
-      sessionStorage.removeItem("tx_remembered_email");
-      sessionStorage.removeItem("tx_remembered_password");
+    if (rememberMeRef.current || rememberMe) {
+      localStorage.setItem("tx_remember_me", "true");
+      localStorage.setItem("tx_remembered_identifier", email.trim());
+      localStorage.removeItem("tx_remembered_email");
+      localStorage.removeItem("tx_remembered_password");
     } else {
-      sessionStorage.removeItem("tx_remember_me");
-      sessionStorage.removeItem("tx_remembered_identifier");
-      sessionStorage.removeItem("tx_remembered_email");
-      sessionStorage.removeItem("tx_remembered_password");
+      localStorage.removeItem("tx_remember_me");
+      localStorage.removeItem("tx_remembered_identifier");
+      localStorage.removeItem("tx_remembered_email");
+      localStorage.removeItem("tx_remembered_password");
     }
 
   };
@@ -313,13 +328,11 @@ function Login() {
     }
 
     sessionStorage.setItem("user", JSON.stringify(mergedUser));
+    localStorage.setItem("user", JSON.stringify(mergedUser));
     if (mergedUser.role) {
-      sessionStorage.setItem("role", String(mergedUser.role).toLowerCase());
-    }
-    if (rememberMeRef.current || rememberMe) {
-      localStorage.setItem("user", JSON.stringify(mergedUser));
-    } else {
-      localStorage.removeItem("user");
+      const normalizedRole = String(mergedUser.role).toLowerCase();
+      sessionStorage.setItem("role", normalizedRole);
+      localStorage.setItem("role", normalizedRole);
     }
 
     // Set flag for First Login Profile Update Alert
