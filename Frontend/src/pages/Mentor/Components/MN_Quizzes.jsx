@@ -560,7 +560,7 @@ export default function MentorQuizzes() {
   const saveQuizToDB = async (questionsList, quizType) => {
     const batchObj = availableBatches.find(b => b.name === batch);
     const qCount = questionsList.length;
-    const marks = parseInt(totalMarks) || qCount * 10;
+    const marks = parseInt(totalMarks) || qCount;
     const pass = parseInt(passMarks) || Math.round(marks * 0.6);
 
     const res = await fetch(`${API_BASE}/assessments`, {

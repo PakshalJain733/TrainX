@@ -246,6 +246,10 @@
   border: none !important;
 }
 
+.overview-btn-mobile-only {
+  display: none !important;
+}
+
 .overview-btn-secondary {
   background: rgba(255, 255, 255, 0.15) !important;
   color: #ffffff !important;
@@ -853,6 +857,14 @@
     justify-content: center !important;
     padding: 8px 14px !important;
     box-sizing: border-box !important;
+  }
+
+  .overview-btn-desktop-only {
+    display: none !important;
+  }
+
+  .overview-btn-mobile-only {
+    display: inline-flex !important;
   }
 
   .overview-grid-4 {

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link, useNavigate } from "react-router-dom";
-import { CalendarCheck, TrendingUp, Clock, Trophy, ArrowUpRight, Flame, Users, CalendarDays, ChevronRight, Sparkles, Info, BookOpen, UserCheck, ArrowRight, Plus, X, KeyRound, Loader2, UserCog, GraduationCap, Award, BadgeCheck, Activity, Layers, Zap } from "lucide-react";
+import { CalendarCheck, TrendingUp, Clock, Trophy, ArrowUpRight, Flame, Users, CalendarDays, ChevronRight, Sparkles, Info, BookOpen, UserCheck, ArrowRight, Plus, X, KeyRound, Loader2, UserCog, GraduationCap, Award, BadgeCheck, Activity, Layers, Zap, QrCode } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../../../components/ui/Card";
 import { Badge } from "../../../components/ui/Badge";
 import { Button } from "../../../components/ui/Button";
@@ -418,7 +418,7 @@ export default function Overview() {
 
         <div className="overview-hero-actions">
           <Button
-            className="overview-btn-primary"
+            className="overview-btn-primary overview-btn-desktop-only"
             onClick={() => {
               setModalError("");
               setModalSuccess("");
@@ -426,6 +426,12 @@ export default function Overview() {
             }}
           >
             <Plus size={16} className="overview-btn-icon" /> Join Batch
+          </Button>
+          <Button
+            className="overview-btn-primary overview-btn-mobile-only"
+            onClick={() => navigate("/student/attendance?scan=1")}
+          >
+            <QrCode size={16} className="overview-btn-icon" /> Scan QR Attendance
           </Button>
         </div>
       </div>

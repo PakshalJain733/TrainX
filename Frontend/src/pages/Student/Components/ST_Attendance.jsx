@@ -73,8 +73,10 @@ export default function Attendance() {
   const [subjectFilter, setSubjectFilter] = useState("All");
   const [statusFilter, setStatusFilter] = useState("All");
 
-  // QR Modal State
-  const [qrModalOpen, setQrModalOpen] = useState(false);
+  // QR Modal State (auto-open if navigated with ?scan=1)
+  const [qrModalOpen, setQrModalOpen] = useState(
+    () => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("scan") === "1"
+  );
   const [cameraStatus, setCameraStatus] = useState("idle");
   const [scanResult, setScanResult] = useState("");
   const [cameraError, setCameraError] = useState("");

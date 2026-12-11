@@ -103,9 +103,9 @@ export default function CustomSelect({
 
     const computedStyle = {
       position: "fixed",
-      width: container ? `${targetWidth}px` : "max-content",
+      width: "max-content",
       minWidth: `${targetWidth}px`,
-      maxWidth: `${container ? targetWidth : maxMenuWidth}px`,
+      maxWidth: `${maxMenuWidth}px`,
       maxHeight: `${maxHeight}px`,
       overflowY: "auto",
       zIndex: 2147483647,
@@ -271,7 +271,7 @@ export default function CustomSelect({
       >
         <div className="custom-select-left">
           {Icon && <Icon className="custom-select-icon" size={16} />}
-          <span className="custom-select-label" title={selectedOption ? selectedOption.label : placeholder}>
+          <span className="custom-select-label" title={!isOpen ? (selectedOption ? selectedOption.label : placeholder) : undefined}>
             {selectedOption ? (
               selectedOption.label
             ) : (
@@ -325,7 +325,7 @@ export default function CustomSelect({
                   >
                     <div className="custom-select-option-left">
                       {OptIcon && <OptIcon size={15} className="custom-select-opt-icon" />}
-                      <span title={opt.label}>{opt.label}</span>
+                      <span>{opt.label}</span>
                     </div>
                     {isSelected && <Check size={15} className="custom-select-check" />}
                   </div>

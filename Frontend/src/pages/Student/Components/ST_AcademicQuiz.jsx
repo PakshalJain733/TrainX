@@ -909,8 +909,8 @@ function QuizPlatform({ quiz = {}, mode, onExit }) {
 
           {!isReview && !submitted && (
             <div className={`qp-timer ${timeLeft <= 120 ? "qp-timer--urgent" : ""}`}>
-              <Timer size={15} />
-              {timeDisplay}
+              <Timer size={18} />
+              <span>{timeDisplay}</span>
             </div>
           )}
 
@@ -1012,7 +1012,7 @@ function QuizPlatform({ quiz = {}, mode, onExit }) {
               <div className="qp-question-meta">
                 <div>
                   <span className="qp-question-num">Question {current + 1} of {questions.length}</span>
-                  <span className="qp-question-pts">2 pts</span>
+                  <span className="qp-question-pts">1 pt</span>
                 </div>
                 {!submitted && !isReview && (
                   <button 

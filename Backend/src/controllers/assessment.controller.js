@@ -196,10 +196,12 @@ export const createAssessment = async (req, res, next) => {
     try {
       const collegeId = req.user?.collegeId || req.user?.college_id || null;
       const userId = req.user?.userId || req.user?.id || null;
+      const resolvedTotalMarks = total_marks || (Array.isArray(questions) && questions.length > 0 ? questions.length : 10);
+      const resolvedPassMarks = pass_marks || Math.max(1, Math.ceil(resolvedTotalMarks * 0.6));
       const result = await query(
         `INSERT INTO assessments (title, description, category, college_id, batch_id, created_by, duration_minutes, total_marks, pass_marks, status)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [title, description || '', category || 'Manual', collegeId, batch_id || null, userId, duration_minutes || 30, total_marks || 100, pass_marks || 60, status || 'published']
+        [title, description || '', category || 'Manual', collegeId, batch_id || null, userId, duration_minutes || 30, resolvedTotalMarks, resolvedPassMarks, status || 'published']
       );
       if (result && result.insertId) insertId = result.insertId;
 
@@ -212,7 +214,7 @@ export const createAssessment = async (req, res, next) => {
           const optC = q.options?.c || q.option_c || '';
           const optD = q.options?.d || q.option_d || '';
           const correctOpt = (q.correct || q.correct_option || q.correctOptionVerified || 'a').toLowerCase();
-          const marks = q.marks || 10;
+          const marks = q.marks || 1;
 
           if (qText && optA && optB) {
             let qId = Date.now() + i;
@@ -261,8 +263,8 @@ export const createAssessment = async (req, res, next) => {
       description: description || '',
       status: status || 'published',
       is_published: true,
-      total_marks: total_marks || (savedQuestions.length * 10) || 100,
-      pass_marks: pass_marks || 60,
+      total_marks: total_marks || savedQuestions.length || 10,
+      pass_marks: pass_marks || Math.max(1, Math.ceil((total_marks || savedQuestions.length || 10) * 0.6)),
       duration_minutes: duration_minutes || 30,
       questions: savedQuestions
     };
@@ -275,7 +277,7 @@ export const createAssessment = async (req, res, next) => {
       const creatorRole = (req.user?.role || req.user?.role_name || '').toLowerCase();
       const creatorName = req.user?.name || 'Instructor';
       const cleanBatchId = batch_id ? parseInt(String(batch_id).replace(/[^0-9]/g, ''), 10) : null;
-      const marksDisplay = total_marks || (savedQuestions.length * 10) || 100;
+      const marksDisplay = total_marks || savedQuestions.length || 10;
       const durationDisplay = duration_minutes || 30;
       const quizNoticeTitle = `New Quiz: ${title.trim()}`;
       const targetLabel = batch_name || 'All Batches';
@@ -500,7 +502,7 @@ export const verifyAIQuestions = async (req, res, next) => {
 export const addAssessmentQuestion = async (req, res, next) => {
   try {
     const { id } = req.params;
-    const { question_text, option_a, option_b, option_c, option_d, correct_option, marks = 10 } = req.body;
+    const { question_text, option_a, option_b, option_c, option_d, correct_option, marks = 1 } = req.body;
 
     let insertId = Date.now();
     try {
@@ -722,8 +724,8 @@ export const submitAssessment = async (req, res, next) => {
       });
     }
 
-    // Determine actual total marks from assessment definition if present
-    let assessmentTotalMarks = totalQuestions * 10;
+    // Determine actual total marks from assessment definition if present (1 mark = 1 XP per question)
+    let assessmentTotalMarks = totalQuestions;
     try {
       if (targetAssessmentId) {
         const aRows = await query('SELECT total_marks FROM assessments WHERE id = ?', [targetAssessmentId]);

@@ -408,7 +408,7 @@ export default function AdminQuizzes() {
         description: description && description.trim() ? description.trim() : `${quizType} quiz for ${batch}`,
         status: "published",
         is_published: true,
-        total_marks: questionsList.length * 10,
+        total_marks: questionsList.length,
         duration_minutes: parseInt(timeLimit, 10) || Math.max(10, questionsList.length * 2),
         questions: questionsList,
       }),
@@ -431,7 +431,7 @@ export default function AdminQuizzes() {
             option_c: q.options?.c !== "N/A" ? (q.options?.c || q.option_c) : null,
             option_d: q.options?.d !== "N/A" ? (q.options?.d || q.option_d) : null,
             correct_option: q.correct || q.correct_option || 'a',
-            marks: 10,
+            marks: 1,
           }),
         });
       }
