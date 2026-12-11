@@ -66,3 +66,9 @@ Backend/scripts/tests_and_logs/
 
 # Nested clones/backups
 Training Portal/
+
+# Cleanup staging & generated k6 reports
+_cleanup_trash/
+load-testing/reports/*.html
+load-testing/reports/*.json
+!load-testing/reports/.gitkeep

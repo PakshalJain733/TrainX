@@ -240,3 +240,15 @@ npm run dev
 - **Environment Secrets**: Never commit `.env` or API keys to repository.
 - **Git History**: Ensure `.env` is ignored by `.gitignore` across all branches.
 - **Authentication**: JWT tokens are transmitted via Bearer headers and validated on protected endpoints.
+
+---
+
+## 📚 Additional Project Folders & Local Setup Quick Reference
+
+- **Folders**: `Frontend/` (React + Vite), `Backend/` (Express + MySQL), `database/` (schemas, migrations, seeds), `docs/` (architecture, API collection, Career Gateway guides), `load-testing/` (k6 test suite), `scripts/` (deployment scripts).
+- **Documentation**: See [`docs/`](./docs/) (including [`docs/PROJECT_OVERVIEW_DOCUMENTATION.md`](./docs/PROJECT_OVERVIEW_DOCUMENTATION.md) and [`docs/CAREER_GATEWAY_INTEGRATION_GUIDE.md`](./docs/CAREER_GATEWAY_INTEGRATION_GUIDE.md)).
+- **Local Setup Commands** (from `package.json`):
+  - Install all: `npm run install:all`
+  - Run both servers: `npm run dev`
+  - Frontend build & test: `cd Frontend && npm run build && npm run test`
+  - Backend start: `cd Backend && npm start` (or `npm run dev`)
