@@ -400,13 +400,13 @@
 
 /* ── QR Viewport ── */
 .qr-scanner-viewport {
-  background: radial-gradient(circle at center, #1e293b 0%, #0f172a 100%);
+  background: radial-gradient(circle at center, #1e293b 0%, #0b1120 100%);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 16px;
-  padding: 24px 20px;
+  gap: 14px;
+  padding: 24px 18px 20px;
   position: relative;
   flex-shrink: 0;
 }
@@ -414,28 +414,31 @@
 /* Live video container & overlay sit perfectly centered */
 .qr-video-container {
   position: relative;
-  width: 250px;
-  height: 250px;
+  width: min(290px, 74vw);
+  aspect-ratio: 1 / 1;
+  height: auto;
   margin: 0 auto;
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 20px;
+  border-radius: 22px;
   overflow: hidden;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5), inset 0 0 0 2px rgba(255, 255, 255, 0.1);
-  background: #000000;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.14);
+  background: #020617;
 }
 
 .qr-video-container--hidden {
   display: none;
 }
 
-/* Live video element fills video container */
+/* Live video element fills video container without stretching */
 .qr-video-feed {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
-  border-radius: 20px;
+  border-radius: 22px;
   display: block;
 }
 
@@ -445,40 +448,41 @@
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
-  width: 210px;
-  height: 210px;
+  width: 76%;
+  height: 76%;
   pointer-events: none;
   z-index: 10;
 }
 
 .qr-corner {
   position: absolute;
-  width: 32px;
-  height: 32px;
-  border-color: #6366f1;
+  width: 28px;
+  height: 28px;
+  border-color: #818cf8;
   border-style: solid;
-  filter: drop-shadow(0 0 6px rgba(99, 102, 241, 0.8));
+  filter: drop-shadow(0 0 8px rgba(99, 102, 241, 0.85));
 }
 
-.qr-corner--tl { top: 0; left: 0; border-width: 4px 0 0 4px; border-radius: 8px 0 0 0; }
-.qr-corner--tr { top: 0; right: 0; border-width: 4px 4px 0 0; border-radius: 0 8px 0 0; }
-.qr-corner--bl { bottom: 0; left: 0; border-width: 0 0 4px 4px; border-radius: 0 0 0 8px; }
-.qr-corner--br { bottom: 0; right: 0; border-width: 0 4px 4px 0; border-radius: 0 0 8px 0; }
+.qr-corner--tl { top: 0; left: 0; border-width: 3.5px 0 0 3.5px; border-radius: 10px 0 0 0; }
+.qr-corner--tr { top: 0; right: 0; border-width: 3.5px 3.5px 0 0; border-radius: 0 10px 0 0; }
+.qr-corner--bl { bottom: 0; left: 0; border-width: 0 0 3.5px 3.5px; border-radius: 0 0 0 10px; }
+.qr-corner--br { bottom: 0; right: 0; border-width: 0 3.5px 3.5px 0; border-radius: 0 0 10px 0; }
 
 .qr-scan-line {
   position: absolute;
-  left: 10px;
-  right: 10px;
-  height: 3px;
+  left: 8px;
+  right: 8px;
+  height: 2.5px;
+  border-radius: 999px;
   background: linear-gradient(90deg, transparent, #818cf8, #38bdf8, #818cf8, transparent);
-  box-shadow: 0 0 14px #818cf8, 0 0 20px #38bdf8;
+  box-shadow: 0 0 14px #818cf8, 0 0 22px #38bdf8;
   animation: scanMove 2.2s ease-in-out infinite;
 }
 
 @keyframes scanMove {
-  0%   { top: 12px; opacity: 1; }
-  50%  { top: 195px; opacity: 1; }
-  100% { top: 12px; opacity: 1; }
+  0%   { top: 8%; opacity: 0.95; }
+  50%  { top: 90%; opacity: 1; }
+  100% { top: 8%; opacity: 0.95; }
 }
 
 .qr-scanner-hint {
@@ -545,7 +549,8 @@
 .qr-modal-footer {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
+  gap: 12px;
   padding: 14px 20px;
   border-top: 1px solid #f1f5f9;
   flex-shrink: 0;
@@ -1498,11 +1503,6 @@
   font-size: 12px;
   word-break: break-all;
   margin-top: 4px;
-}
-
-.qr-video-container {
-  position: relative;
-  display: block;
 }
 
 .qr-video-container--hidden {
