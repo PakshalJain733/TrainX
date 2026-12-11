@@ -3814,6 +3814,21 @@
   }
 }
 
+@media (max-width: 640px) {
+  .ai-modal-container {
+    max-width: 95vw;
+    max-height: 90vh;
+    max-height: 90dvh;
+  }
+
+  .ai-proctoring-modal-overlay {
+    width: 100% !important;
+    height: 100vh !important;
+    height: 100dvh !important;
+    padding: 12px;
+  }
+}
+
 
 
 

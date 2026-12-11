@@ -779,3 +779,19 @@
   border: 1px solid #bfdbfe;
 }
 
+@media (max-width: 640px) {
+  .mentor-modal-overlay {
+    width: 100%;
+    height: 100vh;
+    height: 100dvh;
+    padding: 12px;
+  }
+
+  .mentor-meet-modal {
+    width: 100%;
+    max-width: 95vw;
+    max-height: 90vh;
+    max-height: 90dvh;
+  }
+}
+

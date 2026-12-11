@@ -459,3 +459,14 @@
   margin: 0 auto 16px auto;
   display: block;
 }
+
+@media (max-width: 640px) {
+  .weekly-section-box {
+    padding: 12px;
+  }
+
+  .weekly-gap-tag {
+    max-width: 100%;
+    word-break: break-word;
+  }
+}

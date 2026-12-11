@@ -831,6 +831,10 @@
 }
 
 @media (max-width: 640px) {
+  .sa-approve-search-box {
+    width: 100%;
+  }
+
   .sa-approve-card {
     padding: 16px;
   }

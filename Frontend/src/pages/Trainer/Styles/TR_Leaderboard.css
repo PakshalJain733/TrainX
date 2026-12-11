@@ -67,6 +67,15 @@
     flex: 1;
     max-width: none;
   }
+  .trainer-lb-filter-group {
+    width: 100%;
+    flex-wrap: wrap;
+    white-space: normal;
+  }
+  .trainer-lb-search-box input {
+    min-width: 0 !important;
+    width: 100%;
+  }
 }
 
 .trainer-lb-filter-group {

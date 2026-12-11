@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 
+export const MOBILE_DRAWER_BREAKPOINT = 1024;
+
 /**
- * Manages mobile drawer scroll locking, Escape key dismissal, and user display metadata.
+ * Manages mobile drawer scroll locking, Escape key dismissal, resize auto-close, and user display metadata.
  */
 export function useMobileDrawer(mobileOpen, onClose, fallbackRole = "User") {
   const [userInfo, setUserInfo] = useState({ name: fallbackRole, role: fallbackRole, initials: fallbackRole.slice(0, 2).toUpperCase() });
@@ -37,11 +39,18 @@ export function useMobileDrawer(mobileOpen, onClose, fallbackRole = "User") {
         onClose();
       }
     };
+    const handleResize = () => {
+      if (window.innerWidth > MOBILE_DRAWER_BREAKPOINT && onClose) {
+        onClose();
+      }
+    };
     window.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("resize", handleResize);
 
     return () => {
       document.body.classList.remove("mobile-drawer-open");
       window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("resize", handleResize);
     };
   }, [mobileOpen, onClose]);
 

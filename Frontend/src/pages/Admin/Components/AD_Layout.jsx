@@ -12,6 +12,7 @@ import NotificationDetailModal from "../../../components/ui/NotificationDetailMo
 import NotificationDropdown from "../../../components/ui/NotificationDropdown";
 import AppTooltip from "../../../components/ui/AppTooltip";
 import { apiFetch, getApiBaseUrl, getAuthToken, logoutAndClearAuth } from "../../../utils/api";
+import { MOBILE_DRAWER_BREAKPOINT } from "../../../hooks/useMobileDrawer";
 
 const defaultNotificationsList = [];
 
@@ -322,7 +323,7 @@ export default function AdminLayout() {
   }, [pathname]);
 
   const toggleSidebar = () => {
-    if (window.innerWidth <= 768) {
+    if (window.innerWidth <= MOBILE_DRAWER_BREAKPOINT) {
       setMobileOpen((o) => !o);
     } else {
       setCollapsed((c) => !c);

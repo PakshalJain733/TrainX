@@ -726,3 +726,15 @@
     flex-wrap: wrap;
   }
 }
+
+@media (max-width: 640px) {
+  .mn-ai-modal-overlay {
+    padding: 12px !important;
+  }
+
+  .mn-ai-modal-card {
+    max-width: 95vw !important;
+    max-height: 90vh !important;
+    max-height: 90dvh !important;
+  }
+}

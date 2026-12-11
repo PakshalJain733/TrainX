@@ -4228,4 +4228,14 @@
     align-items: flex-start !important;
     gap: 10px !important;
   }
+
+  .roadmap-compiler-overlay,
+  .roadmap-compiler-modal,
+  .roadmap-video-modal-overlay {
+    width: 100% !important;
+    max-width: 100% !important;
+    height: 100vh !important;
+    height: 100dvh !important;
+    max-height: 100dvh !important;
+  }
 }

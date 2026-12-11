@@ -205,6 +205,11 @@
 }
 
 @media (max-width: 640px) {
+  .msg-page-header__left {
+    min-width: 0;
+    width: 100%;
+  }
+
   .msg-kpi-grid {
     grid-template-columns: 1fr;
   }

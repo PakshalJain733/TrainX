@@ -2576,8 +2576,11 @@ input::-ms-clear {
 
 @media (max-width: 768px) {
   .login-page {
+    width: 100% !important;
     height: auto !important;
+    min-height: 100vh !important;
     min-height: 100dvh !important;
+    overflow-x: hidden !important;
     overflow-y: auto !important;
   }
 }

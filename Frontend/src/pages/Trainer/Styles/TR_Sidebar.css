@@ -46,7 +46,7 @@
 }
 
 /* Mobile drawer mode */
-@media (max-width: 768px) {
+@media (max-width: 1024px) {
   .trainer-sidebar {
     position: fixed !important;
     top: 0 !important;

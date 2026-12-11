@@ -1074,5 +1074,12 @@
   .cg-sync-header {
     flex-direction: column;
   }
+  .cg-modal--fullscreen {
+    width: 100% !important;
+    max-width: 100% !important;
+    height: 100vh !important;
+    height: 100dvh !important;
+    max-height: 100dvh !important;
+  }
 }
 

@@ -760,6 +760,14 @@
 }
 
 @media (max-width: 640px) {
+  .mentor-report-modal-box--fullscreen {
+    max-width: 100% !important;
+    width: 100% !important;
+    height: 100vh !important;
+    height: 100dvh !important;
+    max-height: 100dvh !important;
+  }
+
   .week-cal-days-grid {
     gap: 4px;
   }

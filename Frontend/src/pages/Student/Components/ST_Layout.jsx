@@ -6,6 +6,7 @@ import { StudentSidebar } from "./ST_Sidebar";
 import GlobalHeaderSearch from "../../../components/Common/GlobalHeaderSearch";
 import RouteLoadingFallback from "../../../components/Common/RouteLoadingFallback";
 import { apiFetch, logoutAndClearAuth } from "../../../utils/api";
+import { MOBILE_DRAWER_BREAKPOINT } from "../../../hooks/useMobileDrawer";
 import ChangePasswordModal from "../../../components/ui/ChangePasswordModal";
 import "../Styles/ST_Layout.css";
 
@@ -360,7 +361,7 @@ export default function StudentLayout() {
   }, [pathname]);
 
   const toggleSidebar = () => {
-    if (window.innerWidth <= 768) {
+    if (window.innerWidth <= MOBILE_DRAWER_BREAKPOINT) {
       setMobileOpen((o) => !o);
     } else {
       setCollapsed((c) => !c);

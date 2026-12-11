@@ -312,7 +312,7 @@
   z-index: 90;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 1024px) {
   .sa-sidebar {
     position: fixed;
     top: 0;

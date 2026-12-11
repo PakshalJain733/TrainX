@@ -201,9 +201,12 @@
 
 @media (max-width: 600px) {
     .form-grid-student-row1,
-    .form-grid-student-row3 {
-        grid-template-columns: 1fr;
-        gap: 8px;
+    .form-grid-student-row3,
+    .form-grid-2,
+    .form-grid-3,
+    .form-grid-student-mobile-yr-div {
+        grid-template-columns: minmax(0, 1fr) !important;
+        gap: 8px !important;
     }
 }
 
@@ -812,13 +815,17 @@
         padding: 10px;
         align-items: center;
         justify-content: center;
-        height: 100vh;
-        width: 100vw;
-        overflow: hidden;
+        height: auto;
+        min-height: 100vh;
+        min-height: 100dvh;
+        width: 100%;
+        overflow-x: hidden;
+        overflow-y: auto;
     }
 
     .register-card {
         padding: 16px 18px;
+        max-height: none;
         border-radius: 16px;
         box-shadow: 0 8px 24px rgba(0, 50, 150, 0.08);
     }
@@ -855,14 +862,6 @@
     .role-select-container label {
         margin-bottom: 4px;
         font-size: 12px;
-    }
-
-    .form-grid-2 {
-        gap: 6px;
-    }
-
-    .form-grid-3 {
-        gap: 6px;
     }
 
     .input-group {
@@ -1973,7 +1972,14 @@
 @media (max-width: 640px) {
   .register-page,
   .register-container {
+    width: 100%;
+    min-height: 100vh;
     min-height: 100dvh;
+    overflow-y: auto;
+  }
+
+  .reg-select-trigger {
+    min-height: 44px;
   }
 }
 

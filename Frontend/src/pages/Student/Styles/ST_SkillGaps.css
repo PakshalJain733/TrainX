@@ -795,7 +795,13 @@
 
 @media (max-width: 640px) {
   .skillgaps-factors-grid {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .skillgaps-analysis-card,
+  .skillgaps-recommendation-card {
+    padding: 16px;
+    border-radius: 14px;
   }
 }
 

@@ -19,6 +19,7 @@ import { TrainerSidebar } from "./TR_Sidebar";
 import GlobalHeaderSearch from "../../../components/Common/GlobalHeaderSearch";
 import RouteLoadingFallback from "../../../components/Common/RouteLoadingFallback";
 import { apiFetch, logoutAndClearAuth } from "../../../utils/api";
+import { MOBILE_DRAWER_BREAKPOINT } from "../../../hooks/useMobileDrawer";
 import ChangePasswordModal from "../../../components/ui/ChangePasswordModal";
 import FullNotificationModal from "../../../components/ui/FullNotificationModal";
 import NotificationDetailModal from "../../../components/ui/NotificationDetailModal";
@@ -151,7 +152,7 @@ export function TrainerLayout() {
   const userInitials = getInitials(user?.name);
 
   const toggleSidebar = () => {
-    if (window.innerWidth <= 768) {
+    if (window.innerWidth <= MOBILE_DRAWER_BREAKPOINT) {
       setMobileOpen((o) => !o);
     } else {
       setCollapsed((c) => !c);

@@ -994,7 +994,7 @@
 }
 
 @media (max-width: 640px) {
-  .qpr-stats-row { grid-template-columns: repeat(2, 1fr); }
+  .qpr-stats-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .qpr-pct { font-size: 2.5rem; }
   .qpr-hero { padding: 28px 20px; }
 }

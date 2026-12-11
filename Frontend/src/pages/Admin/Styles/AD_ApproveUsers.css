@@ -823,6 +823,10 @@
   .sa-modal-details-grid {
     grid-template-columns: 1fr !important;
   }
+
+  .approve-search-box {
+    width: 100%;
+  }
 }
 
 .sa-modal-detail-item {

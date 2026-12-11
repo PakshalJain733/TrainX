@@ -546,11 +546,14 @@
 
 @media (max-width: 520px) {
   .activate-account-page {
+    width: 100%;
+    min-height: 100vh;
     min-height: 100dvh;
     padding: 16px 10px;
   }
   .activate-account-card {
     padding: 20px 14px;
+    max-height: none;
   }
   .activate-criteria-list {
     grid-template-columns: 1fr;

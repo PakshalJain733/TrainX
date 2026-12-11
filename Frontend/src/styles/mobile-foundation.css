@@ -245,22 +245,8 @@ body.mobile-drawer-open .student-main {
   color: #b91c1c;
 }
 
-/* ── Tablet & Mobile Breakpoint (<= 768px) ── */
-@media (max-width: 768px) {
-  /* Consistent z-index stacking across ALL 6 dashboards (higher specificity beats lazy route CSS) */
-  body .sa-header,
-  body .superadmin-header,
-  body .admin-header,
-  body .mentor-header,
-  body .coordinator-header,
-  body .trainer-header,
-  body .student-header {
-    z-index: var(--z-sticky-header) !important;
-    padding: 0 12px !important;
-    height: 58px !important;
-    min-height: 58px !important;
-  }
-
+/* ── Tablet & Mobile Off-Canvas Drawer Breakpoint (<= 1024px) ── */
+@media (max-width: 1024px) {
   body .sidebar-backdrop {
     z-index: var(--z-drawer-backdrop) !important;
     background: rgba(15, 23, 42, 0.52) !important;
@@ -372,7 +358,7 @@ body.mobile-drawer-open .student-main {
     display: flex;
   }
 
-  /* Layout Content Shells: Zero Horizontal Bleed */
+  /* Layout Content Shells: Zero Horizontal Bleed & Zero Left Margin on Tablet/Mobile */
   .sa-content,
   .superadmin-content,
   .admin-content,
@@ -380,10 +366,26 @@ body.mobile-drawer-open .student-main {
   .coordinator-content,
   .trainer-content,
   .student-content {
+    margin-left: 0 !important;
     padding: 0 !important;
     width: 100% !important;
-    max-width: 100vw !important;
+    max-width: 100% !important;
     overflow-x: hidden !important;
+  }
+
+  /* Header children & search shrink cleanly on tablets (769-1024px) as well as mobile */
+  body .sa-header > *,
+  body .admin-header > *,
+  body .mentor-header > *,
+  body .coordinator-header > *,
+  body .trainer-header > *,
+  body .student-header > * {
+    min-width: 0 !important;
+  }
+
+  body .global-header-search-wrap {
+    max-width: 100% !important;
+    min-width: 0 !important;
   }
 
   .sa-page-card,
@@ -395,7 +397,35 @@ body.mobile-drawer-open .student-main {
   .student-page-card {
     border-radius: 0 !important;
     border: none !important;
-    max-width: 100vw !important;
+    max-width: 100% !important;
+  }
+}
+
+/* ── Mobile Header, Card Padding & Table Breakpoint (<= 768px) ── */
+@media (max-width: 768px) {
+  body .sa-header,
+  body .superadmin-header,
+  body .admin-header,
+  body .mentor-header,
+  body .coordinator-header,
+  body .trainer-header,
+  body .student-header {
+    z-index: var(--z-sticky-header) !important;
+    padding: 0 12px !important;
+    height: 58px !important;
+    min-height: 58px !important;
+  }
+
+  .sa-page-card,
+  .superadmin-page-card,
+  .admin-page-card,
+  .mentor-page-card,
+  .coordinator-page-card,
+  .trainer-page-card,
+  .student-page-card {
+    border-radius: 0 !important;
+    border: none !important;
+    max-width: 100% !important;
   }
 
   .sa-card-body,
@@ -455,7 +485,8 @@ body.mobile-drawer-open .student-main {
   [class*="-table-responsive"],
   [class*="-table-wrapper"],
   [class*="-table-card"],
-  div:has(> table) {
+  div:has(> table):not(.admin-users-table-responsive):not(:has(.user-action-menu-dropdown)),
+  div[style*="overflow: hidden"]:has(> table) {
     width: 100% !important;
     max-width: 100% !important;
     overflow-x: auto !important;
@@ -494,8 +525,13 @@ body.mobile-drawer-open .student-main {
   .modal-backdrop,
   .trainings-modal-backdrop,
   .coord-cp-modal-backdrop,
-  .msg-modal-backdrop {
-    padding: 14px 12px !important;
+  .msg-modal-backdrop,
+  .admin-qr-modal-backdrop,
+  .cp-modal-overlay,
+  .notif-modal-overlay,
+  .cg-modal-overlay,
+  .coord-perf-modal-backdrop {
+    padding: 12px !important;
     align-items: center !important;
   }
 
@@ -508,14 +544,25 @@ body.mobile-drawer-open .student-main {
   .mc-modal-card,
   .bulk-modal-dialog,
   .cp-modal-card,
+  .cp-modal-dialog,
   .proctor-gate-card,
   .modal-dialog,
+  .modal-dialog-MN,
+  .modal-content,
+  .quiz-modal-content,
+  .coord-cp-modal-window,
+  .admin-qr-modal-box,
+  .notif-modal-card,
+  .help-modal-card,
   .trainings-modal-dialog,
   .coord-cp-modal-card,
-  .msg-modal-card {
+  .msg-modal-card,
+  .coord-perf-modal-content,
+  .trainer-modal-box {
     width: 100% !important;
-    max-width: 100vw !important;
-    max-height: min(88dvh, 720px) !important;
+    max-width: 95vw !important;
+    max-height: 90vh !important;
+    max-height: 90dvh !important;
     border-radius: 16px !important;
     display: flex !important;
     flex-direction: column !important;
@@ -524,6 +571,7 @@ body.mobile-drawer-open .student-main {
   }
 
   .modal-dialog > form,
+  .modal-dialog-MN > form,
   .trainings-modal-dialog > form,
   .sa-modal-card > form,
   .admin-modal-card > form,
@@ -543,7 +591,15 @@ body.mobile-drawer-open .student-main {
   .mc-modal-body,
   .modal-body,
   .trainings-modal-body,
-  .coord-cp-modal-body {
+  .coord-cp-modal-body,
+  .quiz-modal-body,
+  .modal-body-MN,
+  .cp-modal-body,
+  .coord-cp-modal-body,
+  .notif-modal-body,
+  .admin-qr-modal-body,
+  .coord-perf-modal-body,
+  .trainer-modal-body {
     overflow-y: auto !important;
     -webkit-overflow-scrolling: touch !important;
     flex: 1 1 auto !important;
@@ -552,14 +608,27 @@ body.mobile-drawer-open .student-main {
     padding: 13px 16px !important;
   }
 
+  /* Ensure modal-content / quiz-modal-content without explicit body wrapper can still scroll */
+  .modal-content,
+  .quiz-modal-content {
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch !important;
+  }
+
   .sa-modal-header,
   .admin-modal-header,
   .mentor-modal-header,
   .mc-modal-header,
   .modal-header,
+  .modal-header-MN,
+  .cp-modal-header,
+  .notif-modal-header,
+  .admin-qr-modal-header,
   .trainings-modal-header,
   .coord-cp-modal-header,
-  .msg-modal-header {
+  .msg-modal-header,
+  .coord-perf-modal-header,
+  .trainer-modal-header {
     padding: 13px 16px !important;
     gap: 10px !important;
     flex-shrink: 0 !important;
@@ -576,10 +645,15 @@ body.mobile-drawer-open .student-main {
   .mentor-modal-footer,
   .mc-modal-footer,
   .modal-footer,
+  .modal-footer-MN,
+  .cp-modal-footer,
+  .notif-modal-footer,
   .modal-footer-users,
   .trainings-modal-footer,
+  .verify-modal-footer,
   .coord-cp-form-footer,
-  .msg-modal-footer {
+  .msg-modal-footer,
+  .trainer-modal-footer {
     padding: 12px 16px max(12px, env(safe-area-inset-bottom)) 16px !important;
     flex-direction: column-reverse !important;
     gap: 8px !important;
@@ -591,11 +665,31 @@ body.mobile-drawer-open .student-main {
   .mentor-modal-footer button,
   .mc-modal-footer button,
   .modal-footer button,
+  .modal-footer-MN button,
+  .cp-modal-footer button,
+  .notif-modal-footer button,
   .modal-footer-users button,
-  .trainings-modal-footer button {
+  .trainings-modal-footer button,
+  .verify-modal-footer button {
     width: 100% !important;
     min-height: 40px !important;
     justify-content: center !important;
+  }
+
+  .modal-content form .modal-footer {
+    position: sticky;
+    bottom: -24px;
+    background: #ffffff;
+    border-top: 1px solid #e2e8f0;
+    margin: 0 -24px -24px -24px;
+    z-index: 5;
+  }
+
+  .quiz-modal-content .quiz-submit-btn,
+  .quiz-modal-content .add-quiz-btn {
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
   }
 
   /* Universal Smart 2-Col Mobile Form Grid System (360px - 640px) */
@@ -710,10 +804,10 @@ body.mobile-drawer-open .student-main {
   .trainer-code-close-btn,
   .sg-close-btn,
   .modal-close {
-    width: 34px !important;
-    height: 34px !important;
-    min-width: 34px !important;
-    min-height: 34px !important;
+    width: 44px !important;
+    height: 44px !important;
+    min-width: 44px !important;
+    min-height: 44px !important;
     border-radius: 10px !important;
     flex-shrink: 0 !important;
     padding: 0 !important;
@@ -952,7 +1046,7 @@ body.mobile-drawer-open .student-main {
   html,
   body,
   #root {
-    max-width: 100vw !important;
+    max-width: 100% !important;
     overflow-x: hidden !important;
   }
 
@@ -995,7 +1089,7 @@ body.mobile-drawer-open .student-main {
   }
 
   /* Prevent iOS Safari auto-zoom on form inputs on mobile without changing desktop */
-  body input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+  body input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([maxlength="1"]),
   body select,
   body textarea {
     font-size: 16px !important;
@@ -1079,5 +1173,64 @@ body.mobile-drawer-open .student-main {
   body .trainer-header__profile-meta,
   body .sa-header__profile-meta {
     display: none !important;
+  }
+
+  /* Step 3: Override inline minWidth/flex-basis >= 260px inside page bodies without JSX edits */
+  body .admin-users-search-wrap,
+  body .mentor-users-search-wrap-MN,
+  body .mq-search-box,
+  body [class*="-card-body"] div[style*="min-width"],
+  body [class*="-card-body"] div[style*="flex: 1 1 320px"] {
+    min-width: 0 !important;
+    max-width: 100% !important;
+  }
+
+  /* Step 3: Dropdowns, pickers & toast containment at 320px */
+  body .custom-select-dropdown,
+  body .global-header-search-dropdown,
+  body .notification-dropdown,
+  body .notif-dropdown-panel,
+  body .notif-dropdown-box {
+    min-width: 0 !important;
+    max-width: calc(100vw - 20px) !important;
+    max-height: 65dvh !important;
+    overflow-y: auto !important;
+  }
+
+  body .custom-select-option {
+    min-height: 44px !important;
+  }
+
+  body .broadcast-toast-container {
+    z-index: 9000 !important;
+  }
+
+  body .broadcast-toast-container,
+  body .meeting-reminder-dock {
+    left: 12px !important;
+    right: 12px !important;
+    width: auto !important;
+    max-width: calc(100% - 24px) !important;
+  }
+}
+
+/* Step 3: Monaco Editor & Coding Workspace mobile height/scroll safety */
+@media (max-width: 768px) {
+  body .coding-platform-container {
+    display: flex !important;
+    flex-direction: column !important;
+    height: 100vh !important;
+    height: 100dvh !important;
+    overflow: hidden !important;
+  }
+
+  body .cp-workspace {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    height: auto !important;
+  }
+
+  body .monaco-editor-shell {
+    min-height: 300px !important;
   }
 }
