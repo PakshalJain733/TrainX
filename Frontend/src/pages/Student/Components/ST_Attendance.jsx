@@ -213,6 +213,7 @@ export default function Attendance() {
   const handleScanSuccess = useCallback((codeVal) => {
     if (!codeVal) return;
     setScanResult(codeVal);
+    setCameraStatus("submitting");
     stopCamera();
 
     apiFetch("/attendance/mark", {
@@ -472,10 +473,10 @@ export default function Attendance() {
             </div>
 
             <div className="qr-scanner-viewport">
-              {cameraStatus === "loading" && (
+              {(cameraStatus === "loading" || cameraStatus === "submitting") && (
                 <div className="qr-camera-placeholder">
                   <div className="qr-spinner" />
-                  <p>Starting camera...</p>
+                  <p>{cameraStatus === "submitting" ? "Marking attendance..." : "Starting camera..."}</p>
                 </div>
               )}
 
@@ -503,6 +504,12 @@ export default function Attendance() {
                 </div>
               )}
 
+              {cameraStatus === "submitting" && (
+                <div className="qr-status-pill">
+                  <span className="qr-status-dot" />
+                  Verifying QR...
+                </div>
+              )}
               {cameraStatus === "success" && (
                 <div className="qr-camera-placeholder qr-camera-success">
                   <svg width="50" height="50" viewBox="0 0 24 24" fill="none" stroke="#10b981" strokeWidth="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" /><polyline points="22 4 12 14.01 9 11.01" /></svg>
@@ -534,6 +541,12 @@ export default function Attendance() {
                   Scanning...
                 </div>
               )}
+              {cameraStatus === "submitting" && (
+                <div className="qr-status-pill">
+                  <span className="qr-status-dot" />
+                  Verifying QR...
+                </div>
+              )}
               {cameraStatus === "success" && (
                 <div className="qr-status-pill qr-status-pill--success">
                   <span className="qr-status-dot qr-status-dot--success" />
@@ -543,6 +556,12 @@ export default function Attendance() {
               {(cameraStatus === "idle" || cameraStatus === "error") && <div />}
               {cameraStatus === "loading" && <div />}
 
+              {cameraStatus === "submitting" && (
+                <div className="qr-status-pill">
+                  <span className="qr-status-dot" />
+                  Verifying QR...
+                </div>
+              )}
               {cameraStatus === "success" && (
                 <button className="qr-enter-code-btn qr-done-btn" onClick={closeModal}>Done</button>
               )}
