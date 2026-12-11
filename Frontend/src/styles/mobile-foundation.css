@@ -435,7 +435,7 @@ body.mobile-drawer-open .student-main {
     max-width: 100% !important;
   }
 
-  /* Universal Table Containment (Prevents any 78 tables from breaking page width) */
+  /* Universal Table Containment (Prevents any tables from breaking page width while preserving min-width) */
   .sa-table-wrap,
   .maintenancecontrols-table-wrap,
   .admin-table-wrap,
@@ -445,9 +445,17 @@ body.mobile-drawer-open .student-main {
   .student-table-wrap,
   .table-responsive,
   .table-scroll-wrap,
+  .quiz-table-container,
+  .manageusers-risk-card,
+  .coord-assess-list-gap,
+  .att-modal-table-card,
   [class*="-table-wrap"],
   [class*="-table-container"],
-  [class*="-table-scroll"] {
+  [class*="-table-scroll"],
+  [class*="-table-responsive"],
+  [class*="-table-wrapper"],
+  [class*="-table-card"],
+  div:has(> table) {
     width: 100% !important;
     max-width: 100% !important;
     overflow-x: auto !important;
@@ -661,17 +669,17 @@ body.mobile-drawer-open .student-main {
   .modal-body .custom-select-trigger,
   .trainings-modal-body .custom-select-trigger,
   .coord-cp-modal-body .custom-select-trigger {
-    min-height: 38px !important;
+    min-height: 40px !important;
     padding: 7px 11px !important;
-    font-size: 13.5px !important;
+    font-size: 16px !important;
   }
 
   .modal-body .form-input-admin,
   .modal-body .form-select-admin,
   .trainings-modal-body .form-input {
-    height: 38px !important;
+    min-height: 40px !important;
     padding: 0 12px !important;
-    font-size: 13.5px !important;
+    font-size: 16px !important;
   }
 
   /* Keep modal close buttons unified rounded-square instead of stretched ovals */
@@ -926,14 +934,14 @@ body.mobile-drawer-open .student-main {
   }
 }
 
-/* Touch Device Minimum Hit-Target Enhancements */
+/* Touch Device Minimum Hit-Target Enhancements (44px without inflating toolbars/table actions) */
 @media (pointer: coarse) {
-  button:not([class*="close"]):not(.password-toggle-btn),
-  [role="button"],
+  button:not([class*="close"]):not(.password-toggle-btn):not(.btn-table-action):not(.admin-filter-pill):not(.filter-pill):not(.search-clear-btn):not(.user-action-menu-trigger),
+  [role="button"]:not(.btn-table-action):not(.admin-filter-pill):not(.filter-pill),
   a[class*="btn"],
   .custom-select-trigger,
   .custom-select-option {
-    min-height: 40px;
+    min-height: 44px;
   }
 }
 
@@ -971,6 +979,28 @@ body.mobile-drawer-open .student-main {
 }
 
 @media (max-width: 768px) {
+  /* Mobile dynamic viewport height with 100vh fallback */
+  .sa-layout,
+  .admin-layout,
+  .mentor-layout,
+  .coordinator-layout,
+  .trainer-layout,
+  .student-layout,
+  .login-page,
+  .register-page,
+  .activate-account-page,
+  .setup-institution-page {
+    min-height: 100vh;
+    min-height: 100dvh;
+  }
+
+  /* Prevent iOS Safari auto-zoom on form inputs on mobile without changing desktop */
+  body input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+  body select,
+  body textarea {
+    font-size: 16px !important;
+  }
+
   /* Prevent any flex/grid child from pushing dashboard width beyond 100vw */
   body .sa-card-body > *,
   body .admin-card-body > *,
