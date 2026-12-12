@@ -881,13 +881,14 @@ export const getSessionRoster = async (req, res, next) => {
          a.status,
          a.remarks,
          (CASE 
+           WHEN LOWER(a.status) = 'absent' THEN NULL
+           WHEN LOWER(a.status) = 'excused' THEN 'Excused'
            WHEN EXISTS (
              SELECT 1 FROM attendance_scans sc 
              WHERE sc.user_id = a.user_id 
                AND (sc.batch_id = a.batch_id OR a.batch_id IS NULL) 
                AND DATE(sc.session_date) = DATE(a.session_date)
            ) OR a.remarks LIKE '%QR%' OR a.remarks LIKE '%Scan%' THEN 'QR Scan'
-           WHEN a.status = 'excused' THEN 'Excused'
            ELSE 'Manual' 
          END) as mode
        FROM attendance a

@@ -473,6 +473,29 @@
   flex-direction: column;
 }
 
+.admin-history-modal-box {
+  width: min(1360px, calc(100vw - 24px));
+  height: min(860px, calc(100vh - 24px));
+  max-width: 1360px;
+  max-height: 860px;
+  border-radius: 18px;
+  border: 1px solid #cbd5e1;
+  box-shadow: 0 25px 50px -12px rgba(15, 23, 42, 0.25);
+}
+
+.admin-history-modal-box .admin-qr-modal-header,
+.admin-history-modal-box .admin-qr-modal-footer {
+  flex-shrink: 0;
+}
+
+.admin-history-modal-box .admin-qr-modal-body {
+  flex: 1;
+  min-height: 0;
+  padding: 20px 24px;
+  align-items: stretch;
+  overflow: hidden;
+}
+
 .admin-qr-modal-header {
   padding: 18px 20px;
   border-bottom: 1px solid #e2e8f0;

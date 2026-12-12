@@ -166,12 +166,15 @@ export default function AdminAttendance() {
       const rosterData = (res && res.data && Array.isArray(res.data)) ? res.data : [];
       setSelectedHistoryDetail(prev => ({
         ...(prev || rec),
-        roster: rosterData.map(r => ({
-          rollNo: r.rollNo,
-          name: r.name,
-          status: (r.status || '').toLowerCase() === 'present' ? 'Present' : (r.status || '').toLowerCase() === 'excused' ? 'Excused' : 'Absent',
-          mode: r.mode || 'Manual'
-        }))
+        roster: rosterData.map(r => {
+          const normalizedStatus = (r.status || '').toLowerCase() === 'present' ? 'Present' : (r.status || '').toLowerCase() === 'excused' ? 'Excused' : 'Absent';
+          return {
+            rollNo: r.rollNo,
+            name: r.name,
+            status: normalizedStatus,
+            mode: normalizedStatus === 'Absent' ? '—' : (r.mode || (normalizedStatus === 'Excused' ? 'Excused' : 'Manual'))
+          };
+        })
       }));
     } catch (e) {
       console.error("Failed to load session roster:", e);
@@ -607,12 +610,15 @@ export default function AdminAttendance() {
           try {
             const hRes = await apiFetch(`/attendance/session-roster?batch_id=${selectedHistoryDetail.batchId}&date=${selectedHistoryDetail.date}`);
             if (hRes && hRes.data && Array.isArray(hRes.data)) {
-              const freshRoster = hRes.data.map(r => ({
-                rollNo: r.rollNo,
-                name: r.name,
-                status: (r.status || '').toLowerCase() === 'present' ? 'Present' : 'Absent',
-                mode: r.mode || 'Manual'
-              }));
+              const freshRoster = hRes.data.map(r => {
+                const normalizedStatus = (r.status || '').toLowerCase() === 'present' ? 'Present' : (r.status || '').toLowerCase() === 'excused' ? 'Excused' : 'Absent';
+                return {
+                  rollNo: r.rollNo,
+                  name: r.name,
+                  status: normalizedStatus,
+                  mode: normalizedStatus === 'Absent' ? '—' : (r.mode || (normalizedStatus === 'Excused' ? 'Excused' : 'Manual'))
+                };
+              });
               const freshPresent = freshRoster.filter(r => r.status === 'Present').length;
               const freshTotal = freshRoster.length;
               const freshRate = freshTotal ? Math.round((freshPresent / freshTotal) * 100) : 0;
@@ -732,7 +738,7 @@ export default function AdminAttendance() {
       {/* Previous Attendance History Modal */}
       {historyModalOpen && createPortal(
         <div className="admin-qr-modal-backdrop" onClick={() => { setHistoryModalOpen(false); setSelectedHistoryDetail(null); }}>
-          <div className="admin-qr-modal-box" style={{ maxWidth: "680px" }} onClick={e => e.stopPropagation()}>
+          <div className="admin-qr-modal-box admin-history-modal-box" onClick={e => e.stopPropagation()}>
             <div className="admin-qr-modal-header">
               <div className="admin-qr-modal-title-box">
                 <div className="admin-qr-icon-badge" style={{ background: "#f5f3ff", color: "#7c3aed" }}>
@@ -748,10 +754,10 @@ export default function AdminAttendance() {
               </button>
             </div>
 
-            <div className="admin-qr-modal-body" style={{ padding: "20px" }}>
+            <div className="admin-qr-modal-body">
               {selectedHistoryDetail ? (
                 /* History Detail Roster View */
-                <div style={{ width: "100%", display: "flex", flexDirection: "column", gap: "16px" }}>
+                <div style={{ width: "100%", flex: 1, minHeight: 0, display: "flex", flexDirection: "column", gap: "16px" }}>
                   <div className="flex-between">
                     <button
                       onClick={() => setSelectedHistoryDetail(null)}
@@ -783,7 +789,7 @@ export default function AdminAttendance() {
                     </div>
                   </div>
 
-                  <div style={{ maxHeight: "280px", overflowY: "auto", border: "1px solid #e2e8f0", borderRadius: "10px" }}>
+                  <div style={{ flex: 1, minHeight: 0, overflowY: "auto", overflowX: "auto", border: "1px solid #e2e8f0", borderRadius: "10px" }}>
                     <table className="att-table">
                       <thead>
                         <tr>
@@ -820,22 +826,26 @@ export default function AdminAttendance() {
                                 </span>
                               </td>
                               <td>
-                                <span style={{
-                                  fontSize: "11px",
-                                  fontWeight: "600",
-                                  padding: "3px 10px",
-                                  borderRadius: "12px",
-                                  background: s.mode === "QR Scan" ? "#eff6ff" : s.mode === "Excused" ? "#fef3c7" : "#f1f5f9",
-                                  color: s.mode === "QR Scan" ? "#1d4ed8" : s.mode === "Excused" ? "#b45309" : "#475569",
-                                  border: s.mode === "QR Scan" ? "1px solid #bfdbfe" : s.mode === "Excused" ? "1px solid #fde68a" : "1px solid #cbd5e1",
-                                  display: "inline-flex",
-                                  alignItems: "center",
-                                  gap: "5px"
-                                }}>
-                                  {s.mode === "QR Scan" && <QrCode size={12} />}
-                                  {s.mode === "Manual" && <ShieldCheck size={12} />}
-                                  {s.mode}
-                                </span>
+                                {s.status === "Absent" || !s.mode || s.mode === "—" ? (
+                                  <span style={{ fontSize: "12px", fontWeight: "600", color: "#94a3b8", paddingLeft: "8px" }}>—</span>
+                                ) : (
+                                  <span style={{
+                                    fontSize: "11px",
+                                    fontWeight: "600",
+                                    padding: "3px 10px",
+                                    borderRadius: "12px",
+                                    background: s.mode === "QR Scan" ? "#eff6ff" : s.mode === "Excused" ? "#fef3c7" : "#f1f5f9",
+                                    color: s.mode === "QR Scan" ? "#1d4ed8" : s.mode === "Excused" ? "#b45309" : "#475569",
+                                    border: s.mode === "QR Scan" ? "1px solid #bfdbfe" : s.mode === "Excused" ? "1px solid #fde68a" : "1px solid #cbd5e1",
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    gap: "5px"
+                                  }}>
+                                    {s.mode === "QR Scan" && <QrCode size={12} />}
+                                    {s.mode === "Manual" && <ShieldCheck size={12} />}
+                                    {s.mode}
+                                  </span>
+                                )}
                               </td>
                             </tr>
                           ))
@@ -846,7 +856,7 @@ export default function AdminAttendance() {
                 </div>
               ) : (
                 /* History Records Table */
-                <div style={{ width: "100%", maxHeight: "360px", overflowY: "auto", border: "1px solid #e2e8f0", borderRadius: "10px" }}>
+                <div style={{ width: "100%", flex: 1, minHeight: 0, overflowY: "auto", overflowX: "auto", border: "1px solid #e2e8f0", borderRadius: "10px" }}>
                   <table className="att-table">
                     <thead>
                       <tr>
@@ -890,7 +900,7 @@ export default function AdminAttendance() {
                             <td>
                               <button
                                 onClick={() => handleViewHistoryRoster(rec)}
-                                style={{ display: "inline-flex", alignItems: "center", gap: "4px", padding: "5px 12px", borderRadius: "6px", fontSize: "12px", fontWeight: "600", background: "#eff6ff", color: "#1d4ed8", border: "1px solid #bfdbfe", cursor: "pointer" }}
+                                style={{ display: "inline-flex", alignItems: "center", gap: "4px", padding: "5px 12px", borderRadius: "6px", fontSize: "12px", fontWeight: "600", background: "#eff6ff", color: "#1d4ed8", border: "1px solid #bfdbfe", cursor: "pointer", whiteSpace: "nowrap" }}
                               >
                                 <Eye size={14} /> View Roster
                               </button>

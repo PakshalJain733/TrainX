@@ -150,6 +150,7 @@ body.mobile-drawer-open .student-main {
 .mobile-drawer-footer {
   display: none;
   flex-direction: column;
+  flex-shrink: 0;
   gap: 8px;
   padding: 12px;
   margin-top: 8px;
@@ -266,11 +267,16 @@ body.mobile-drawer-open .student-main {
     bottom: 0 !important;
     height: 100vh !important;
     height: 100dvh !important;
+    min-height: 0 !important;
+    max-height: 100dvh !important;
     width: var(--mobile-drawer-width) !important;
     min-width: var(--mobile-drawer-width) !important;
     max-width: var(--mobile-drawer-width) !important;
     flex: 0 0 var(--mobile-drawer-width) !important;
     z-index: var(--z-drawer-panel) !important;
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch !important;
+    overscroll-behavior: contain !important;
     padding-bottom: max(12px, env(safe-area-inset-bottom)) !important;
     box-shadow: 8px 0 32px rgba(15, 23, 42, 0.22) !important;
     transform: translateX(-105%) !important;
@@ -315,6 +321,8 @@ body.mobile-drawer-open .student-main {
   .coordinator-sidebar.mobile-open .sidebar-content,
   .trainer-sidebar.mobile-open .sidebar-content,
   .student-sidebar.mobile-open .sidebar-content {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
     padding: 6px 10px !important;
     overflow-y: auto !important;
   }
