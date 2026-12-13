@@ -1,4 +1,6 @@
 import { sendSuccess, sendError } from '../utils/response.js';
+import { query } from '../config/db.js';
+import { appCache } from '../utils/simpleCache.js';
 import {
   fetchStudentRoadmap,
   fetchStudentRoadmapByRole,
@@ -350,6 +352,87 @@ export const getMilestoneVideo = async (req, res, next) => {
     }
     const videos = await searchYouTubeVideos(String(q).trim(), 3);
     return sendSuccess(res, 'Milestone YouTube video fetched', videos[0] || null);
+  } catch (error) {
+    next(error);
+  }
+};
+
+let roadmapXpTableReady = false;
+export const ensureRoadmapXpTable = async () => {
+  if (roadmapXpTableReady) return;
+  await query(`
+    CREATE TABLE IF NOT EXISTS roadmap_xp_logs (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      user_id INT NOT NULL,
+      roadmap_id INT NOT NULL DEFAULT 0,
+      milestone_index INT NOT NULL DEFAULT 0,
+      activity_type ENUM('practice', 'quiz') NOT NULL,
+      attempts INT NOT NULL DEFAULT 1,
+      correct_count INT NOT NULL DEFAULT 0,
+      total_questions INT NOT NULL DEFAULT 0,
+      xp_earned INT NOT NULL DEFAULT 0,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      UNIQUE KEY uniq_roadmap_xp (user_id, roadmap_id, milestone_index, activity_type)
+    )
+  `);
+  roadmapXpTableReady = true;
+};
+
+/**
+ * Controller: Record AI Roadmap Practice or Quiz XP for a milestone
+ * - Practice: 5 XP on 1st attempt, -1 XP per extra attempt, 0 XP after 5+ attempts
+ * - Quiz: 1 XP per correct answer
+ */
+export const recordRoadmapXpController = async (req, res, next) => {
+  try {
+    await ensureRoadmapXpTable();
+    const userId = Number(req.user?.id || req.user?.userId || 0);
+    if (!userId) return sendError(res, 'Unauthorized', 401);
+
+    const {
+      roadmapId = 0,
+      milestoneIndex = 0,
+      type,
+      attempts = 1,
+      correctCount = 0,
+      totalQuestions = 0,
+    } = req.body || {};
+
+    if (type !== 'practice' && type !== 'quiz') {
+      return sendError(res, 'Invalid XP activity type (must be practice or quiz)', 400);
+    }
+
+    const rId = Math.max(0, parseInt(roadmapId, 10) || 0);
+    const mIdx = Math.max(0, parseInt(milestoneIndex, 10) || 0);
+
+    let xpEarned = 0;
+    const cleanAttempts = Math.max(1, parseInt(attempts, 10) || 1);
+    const cleanCorrect = Math.max(0, parseInt(correctCount, 10) || 0);
+    const cleanTotal = Math.max(0, parseInt(totalQuestions, 10) || 0);
+
+    if (type === 'practice') {
+      // 1st attempt: 5 XP, 2nd: 4 XP, 3rd: 3 XP, 4th: 2 XP, 5th: 1 XP, 6th+ (after 5+ attempts): 0 XP
+      xpEarned = cleanAttempts <= 5 ? 6 - cleanAttempts : 0;
+    } else {
+      // Quiz: 1 XP per correct answer
+      xpEarned = cleanTotal > 0 ? Math.min(cleanTotal, cleanCorrect) : cleanCorrect;
+    }
+
+    await query(
+      `INSERT IGNORE INTO roadmap_xp_logs
+         (user_id, roadmap_id, milestone_index, activity_type, attempts, correct_count, total_questions, xp_earned)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [userId, rId, mIdx, type, cleanAttempts, cleanCorrect, cleanTotal, xpEarned]
+    );
+
+    if (typeof appCache?.invalidatePrefix === 'function') {
+      appCache.invalidatePrefix('raw_perf_');
+    } else {
+      appCache.flush?.();
+    }
+
+    return sendSuccess(res, 'Roadmap XP recorded', { type, xp_earned: xpEarned });
   } catch (error) {
     next(error);
   }

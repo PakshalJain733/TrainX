@@ -683,34 +683,14 @@
   line-height: 1.3;
 }
 
-.pp-status-badge.solved {
-  color: #059669;
-  background: #ecfdf5;
-  border: 1px solid #a7f3d0;
-}
-
-.pp-status-badge.partial {
-  color: #b45309;
-  background: #fffbeb;
-  border: 1px solid #fde68a;
-}
-
-.pp-status-badge.attempted {
-  color: #dc2626;
-  background: #fef2f2;
-  border: 1px solid #fecaca;
-}
-
-.pp-status-badge.unsolved {
+.pp-status-badge.solved,
+.pp-status-badge.partial,
+.pp-status-badge.attempted,
+.pp-status-badge.unsolved,
+.pp-status-badge.expired {
   color: #64748b;
   background: #f8fafc;
   border: 1px solid #e2e8f0;
-}
-
-.pp-status-badge.expired {
-  color: #991b1b;
-  background: #fee2e2;
-  border: 1px solid #fca5a5;
 }
 
 .pp-attempts-pill {
@@ -726,20 +706,15 @@
   line-height: 1.3;
 }
 
-.pp-attempts-pill.active {
-  color: #4f46e5;
-  background: #eef2ff;
-  border: 1px solid #c7d2fe;
-}
-
+.pp-attempts-pill.active,
 .pp-attempts-pill.exhausted {
-  color: #dc2626;
-  background: #fef2f2;
-  border: 1px solid #fecaca;
+  color: #64748b;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
 }
 
 .pp-attempts-pill.empty {
-  color: #94a3b8;
+  color: #64748b;
   font-weight: 500;
   padding: 0 2px;
 }

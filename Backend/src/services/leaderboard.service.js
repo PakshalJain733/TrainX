@@ -1,6 +1,7 @@
 import { query } from '../config/db.js';
 import { appCache } from '../utils/simpleCache.js';
 import { ROLES } from '../utils/constants.js';
+import { ensureRoadmapXpTable } from '../controllers/roadmap.controller.js';
 
 // Pre-seeded fallback dataset representing diverse students across colleges, departments, and batches
 const fallbackStudents = [];
@@ -121,6 +122,8 @@ const executeStudentsRawPerformance = async (filters = {}) => {
   const { college_id, department_id, batch_id, mentor_id, mentor_name, mentor_email } = filters;
 
   try {
+    await ensureRoadmapXpTable().catch(() => {});
+
     let sql = `
       SELECT 
         u.id AS user_id,
@@ -176,7 +179,11 @@ const executeStudentsRawPerformance = async (filters = {}) => {
           WHERE att.user_id = u.id
         ) AS attendance_score,
 
-        -- 6. Roadmap / Milestone stats
+        -- 6. Weekly Attendance XP & AI Roadmap XP
+        COALESCE(att_xp_stats.attendance_xp, 0) AS attendance_xp,
+        COALESCE(roadmap_xp_stats.roadmap_xp, 0) AS roadmap_xp,
+
+        -- 7. Roadmap / Milestone stats
         (
           SELECT COUNT(*) 
           FROM roadmap_items ri 
@@ -196,22 +203,31 @@ const executeStudentsRawPerformance = async (filters = {}) => {
       LEFT JOIN departments d ON s.department_id = d.id
       LEFT JOIN batches b ON s.batch_id = b.id
       
-      -- Subquery for Quiz performance & time
+      -- Subquery for Quiz performance & time (1 XP per 10 marks, best attempt per assessment)
       LEFT JOIN (
-        SELECT 
-          a.user_id,
-          SUM(COALESCE(a.marks_obtained, a.score, 0)) AS total_quiz_points,
-          COUNT(DISTINCT a.id) AS quizzes_taken,
-          AVG(a.percentage) AS avg_quiz_score,
-          SUM(CASE 
-            WHEN a.started_at IS NOT NULL AND a.submitted_at IS NOT NULL 
-              AND a.submitted_at >= a.started_at
-            THEN TIMESTAMPDIFF(SECOND, a.started_at, a.submitted_at)
-            ELSE 120 
-          END) AS quiz_time_seconds
-        FROM assessment_attempts a
-        WHERE a.status IN ('completed', 'finished', 'passed')
-        GROUP BY a.user_id
+        SELECT
+          best_q.user_id,
+          SUM(best_q.quiz_xp) AS total_quiz_points,
+          COUNT(DISTINCT best_q.assessment_id) AS quizzes_taken,
+          AVG(best_q.best_pct) AS avg_quiz_score,
+          SUM(best_q.quiz_secs) AS quiz_time_seconds
+        FROM (
+          SELECT
+            a.user_id,
+            a.assessment_id,
+            FLOOR(MAX(COALESCE(a.marks_obtained, a.score, 0)) / 10) AS quiz_xp,
+            MAX(COALESCE(a.percentage, 0)) AS best_pct,
+            MIN(CASE
+              WHEN a.started_at IS NOT NULL AND a.submitted_at IS NOT NULL
+                AND a.submitted_at >= a.started_at
+              THEN TIMESTAMPDIFF(SECOND, a.started_at, a.submitted_at)
+              ELSE 120
+            END) AS quiz_secs
+          FROM assessment_attempts a
+          WHERE a.status IN ('completed', 'finished', 'passed')
+          GROUP BY a.user_id, a.assessment_id
+        ) best_q
+        GROUP BY best_q.user_id
       ) quiz_stats ON quiz_stats.user_id = u.id
 
       -- Subquery for Practice Coding performance & time
@@ -234,16 +250,56 @@ const executeStudentsRawPerformance = async (filters = {}) => {
         GROUP BY best_cs.student_id
       ) practice_stats ON practice_stats.student_id = u.id
 
-      -- Subquery for Coursework Tasks performance & time
+      -- Subquery for Coursework Tasks performance & time (best attempt per task)
       LEFT JOIN (
         SELECT 
-          ts.user_id,
-          SUM(COALESCE(ts.marks_obtained, ts.score, 0)) AS task_points,
-          COUNT(DISTINCT CASE WHEN LOWER(ts.status) IN ('passed', 'completed') THEN ts.task_id END) AS tasks_completed,
-          COUNT(ts.id) * 300 AS task_time_seconds
-        FROM task_submissions ts
-        GROUP BY ts.user_id
+          best_tasks.user_id,
+          SUM(best_tasks.task_xp) AS task_points,
+          SUM(best_tasks.is_completed) AS tasks_completed,
+          SUM(best_tasks.task_secs) AS task_time_seconds
+        FROM (
+          SELECT
+            ts.user_id,
+            ts.task_id,
+            MAX(COALESCE(ts.marks_obtained, ts.score, 0)) AS task_xp,
+            MAX(CASE WHEN LOWER(ts.status) IN ('passed', 'completed') THEN 1 ELSE 0 END) AS is_completed,
+            COUNT(ts.id) * 300 AS task_secs
+          FROM task_submissions ts
+          GROUP BY ts.user_id, ts.task_id
+        ) best_tasks
+        GROUP BY best_tasks.user_id
       ) task_stats ON task_stats.user_id = u.id
+
+      -- Subquery for Weekly Attendance XP (100%=20, 80-99%=15, 60-79%=10, <60%=0 per week)
+      LEFT JOIN (
+        SELECT
+          weekly_att.user_id,
+          SUM(weekly_att.week_xp) AS attendance_xp
+        FROM (
+          SELECT
+            att.user_id,
+            YEARWEEK(att.session_date, 1) AS yr_wk,
+            CASE
+              WHEN (SUM(CASE WHEN att.status = 'present' THEN 1 ELSE 0 END) / NULLIF(COUNT(att.id), 0)) * 100 >= 100 THEN 20
+              WHEN (SUM(CASE WHEN att.status = 'present' THEN 1 ELSE 0 END) / NULLIF(COUNT(att.id), 0)) * 100 >= 80 THEN 15
+              WHEN (SUM(CASE WHEN att.status = 'present' THEN 1 ELSE 0 END) / NULLIF(COUNT(att.id), 0)) * 100 >= 60 THEN 10
+              ELSE 0
+            END AS week_xp
+          FROM attendance att
+          WHERE att.session_date IS NOT NULL
+          GROUP BY att.user_id, YEARWEEK(att.session_date, 1)
+        ) weekly_att
+        GROUP BY weekly_att.user_id
+      ) att_xp_stats ON att_xp_stats.user_id = u.id
+
+      -- Subquery for AI Roadmap Practice & Quiz XP
+      LEFT JOIN (
+        SELECT
+          rxl.user_id,
+          SUM(rxl.xp_earned) AS roadmap_xp
+        FROM roadmap_xp_logs rxl
+        GROUP BY rxl.user_id
+      ) roadmap_xp_stats ON roadmap_xp_stats.user_id = u.id
 
       WHERE u.role IN ('student', 'STUDENT')
         AND COALESCE(u.is_approved, 0) = 1
@@ -297,7 +353,9 @@ const executeStudentsRawPerformance = async (filters = {}) => {
         const quizPoints = Math.round(Number(r.quiz_points) || 0);
         const codingPoints = Math.round(Number(r.coding_points) || 0);
         const taskPoints = Math.round(Number(r.task_points) || 0);
-        const totalPoints = quizPoints + codingPoints + taskPoints;
+        const attendanceXp = Math.round(Number(r.attendance_xp) || 0);
+        const roadmapXp = Math.round(Number(r.roadmap_xp) || 0);
+        const totalPoints = quizPoints + codingPoints + taskPoints + attendanceXp + roadmapXp;
 
         const quizTimeSeconds = Math.round(Number(r.quiz_time_seconds) || 0);
         const codingTimeSeconds = Math.round(Number(r.coding_time_seconds) || 0);
@@ -308,14 +366,7 @@ const executeStudentsRawPerformance = async (filters = {}) => {
         const interviewScore = Math.round(Number(r.interview_score) || 0);
         const attendanceScore = Math.round(Number(r.attendance_score) || 0);
 
-        const overall = totalPoints > 0 
-          ? totalPoints 
-          : calculateOverallScore({
-              quiz_score: quizScore,
-              coding_score: codingPoints > 0 ? Math.min(100, codingPoints) : 0,
-              interview_score: interviewScore,
-              attendance_score: attendanceScore,
-            });
+        const overall = totalPoints;
 
         return {
           id: r.user_id || r.student_id,
@@ -354,6 +405,8 @@ const executeStudentsRawPerformance = async (filters = {}) => {
           interview_score: interviewScore,
           interviews_count: Number(r.interviews_count) || 0,
           attendance_score: attendanceScore,
+          attendance_xp: attendanceXp,
+          roadmap_xp: roadmapXp,
           overall_score: overall,
           score: overall,
 

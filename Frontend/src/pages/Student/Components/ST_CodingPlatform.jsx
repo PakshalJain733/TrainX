@@ -268,8 +268,14 @@ export default function CodingPlatform() {
 
   const isBatch = isBatchCoursework;
 
+  // Disable proctoring on localhost / 127.0.0.1 so local testing & screenshots don't trigger auto-submit;
+  // stays 100% active on the live portal domain.
+  const isLocalhost =
+    typeof window !== "undefined" &&
+    (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1");
+
   // Both Batch Coursework and Practice Problems are monitored under examination proctoring
-  const isProctoredSession = Boolean(isBatchCoursework || isPracticeProblem || isPracticeArena);
+  const isProctoredSession = !isLocalhost && Boolean(isBatchCoursework || isPracticeProblem || isPracticeArena);
 
   // Helper to determine if current session was launched via browser page reload (F5 / Ctrl+R)
   const isPageReload = () => {
@@ -1305,12 +1311,6 @@ export default function CodingPlatform() {
               <h1 className="cp-task-title">
                 {taskData?.title || (taskId ? `Task ${taskId.toUpperCase()}` : "Coding Problem")}
               </h1>
-              {(() => {
-                const diffStr = String(taskData?.difficulty || taskData?.level || "Easy").toUpperCase();
-                const cls = diffStr.includes("HARD") ? "cp-badge-hard" : diffStr.includes("MED") ? "cp-badge-med" : "cp-badge-easy";
-                const label = diffStr.includes("HARD") ? "Hard" : diffStr.includes("MED") ? "Medium" : "Easy";
-                return <span className={`cp-task-badge ${cls}`}>{label}</span>;
-              })()}
             </div>
 
             {(!isBatchCoursework || batchTasksList.length > 1) && (
@@ -1401,7 +1401,7 @@ export default function CodingPlatform() {
               style={(!isModuleActive("codingCompiler") || isCompilerLocked) ? { opacity: 0.55, cursor: "not-allowed" } : {}}
             >
               {isRetakeActive ? (
-                <><CheckCircle2 size={14} /> <span>Submit Retake (1 chance)</span></>
+                <><CheckCircle2 size={14} /> <span>Submit</span></>
               ) : hasSubmitted ? (
                 <><CheckCircle2 size={14} /> <span>{isBatch ? "Submitted (Locked)" : `${Math.min(submissions.length || 3, 3)}/3 Submitted (Locked)`}</span></>
               ) : isSubmitting ? (
@@ -1634,47 +1634,52 @@ export default function CodingPlatform() {
                       const isAccepted = s.status === "accepted" || s.status === "passed";
                       const isPartial = s.status === "partial" || (!isAccepted && (s.passed_test_cases ?? 0) > 0);
                       const statusColor = isAccepted ? "#16a34a" : isPartial ? "#d97706" : s.status === "compilation_error" ? "#9333ea" : s.status === "time_limit_exceeded" ? "#d97706" : "#dc2626";
-                      const statusLabel = isAccepted ? "✅ Accepted" : isPartial ? "⚠️ Partially Accepted" : s.status === "compilation_error" ? "🔴 Compilation Error" : s.status === "time_limit_exceeded" ? "⏱️ Time Limit Exceeded" : "❌ Wrong Answer";
+                      const statusBg = isAccepted ? "#dcfce7" : isPartial ? "#fef3c7" : s.status === "compilation_error" ? "#f3e8ff" : s.status === "time_limit_exceeded" ? "#fef3c7" : "#fee2e2";
+                      const statusLabel = isAccepted ? "Accepted" : isPartial ? "Partially Accepted" : s.status === "compilation_error" ? "Compilation Error" : s.status === "time_limit_exceeded" ? "Time Limit Exceeded" : "Wrong Answer";
                       const marksVal = s.marks ?? s.score ?? 0;
                       const attemptNum = submissions.length - i;
+                      const hasInstructorFeedback = Boolean(
+                        s.feedback &&
+                        (s.feedback_by || !/^(Accepted|Wrong Answer|Partial|Compil(?:e|ation) Error|Runtime Error|Time Limit Exceeded)\b.*Passed\s+\d+\/\d+\s+test\s+cases/i.test(String(s.feedback).trim()))
+                      );
                       return (
-                        <div key={s.id || i} style={{ border: `1.5px solid ${isAccepted ? '#86efac' : isPartial ? '#fde68a' : '#e2e8f0'}`, borderRadius: "10px", padding: "12px 16px", background: isAccepted ? "#f0fdf4" : isPartial ? "#fffbeb" : "#fff" }}>
-                          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "4px" }}>
+                        <div key={s.id || i} style={{ border: `1px solid ${isAccepted ? '#bbf7d0' : isPartial ? '#fde68a' : '#e2e8f0'}`, borderRadius: "12px", padding: "14px 16px", background: isAccepted ? "#f0fdf4" : "#ffffff", boxShadow: "0 1px 2px rgba(15, 23, 42, 0.04)" }}>
+                          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px", marginBottom: "8px" }}>
                             <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                              <span style={{ fontWeight: 700, color: statusColor, textTransform: "uppercase", fontSize: "12px" }}>
+                              <span style={{ fontWeight: 700, color: statusColor, background: statusBg, padding: "3px 10px", borderRadius: "999px", fontSize: "11.5px", letterSpacing: "0.02em" }}>
                                 {statusLabel}
                               </span>
                               <span
                                 style={{
-                                  fontSize: "11px",
+                                  fontSize: "11.5px",
                                   fontWeight: 600,
-                                  padding: "2px 7px",
-                                  borderRadius: "4px",
-                                  background: s.is_retake ? "rgba(245, 158, 11, 0.15)" : "#f1f5f9",
-                                  color: s.is_retake ? "#b45309" : "#475569",
-                                  border: s.is_retake ? "1px solid #fde68a" : "none",
+                                  padding: "3px 9px",
+                                  borderRadius: "999px",
+                                  background: "#f1f5f9",
+                                  color: "#475569",
                                 }}
                               >
-                                {s.is_retake
-                                  ? `Attempt #${s.attempt_number || attemptNum} (Retake)`
-                                  : (submissions.some(sub => sub.is_retake) || submissions.length > 1)
-                                  ? `Attempt #${s.attempt_number || attemptNum} (Original)`
-                                  : `Attempt #${attemptNum}`}
+                                Attempt #{s.attempt_number || attemptNum}
                               </span>
                             </div>
-                            <span style={{ fontSize: "12px", color: "#64748b" }}>
+                            <span style={{ fontSize: "12px", fontWeight: 500, color: "#64748b" }}>
                               {s.language} &bull; {s.passed_test_cases ?? 0}/{s.total_test_cases ?? 0} tests passed
                             </span>
                           </div>
-                          <div style={{ fontSize: "12px", color: "#475569" }}>
-                            Marks: <strong>{marksVal}</strong> / {taskData?.points || 100} pts &nbsp;|&nbsp;
-                            {s.percentage ?? 0}% &nbsp;|&nbsp;
-                            {s.submitted_at ? formatLocalDateTime(s.submitted_at, "") : ""}
+                          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "8px", fontSize: "12px", color: "#475569" }}>
+                            <span>
+                              Score: <strong style={{ color: "#0f172a" }}>{marksVal}</strong> / {taskData?.points || 100} pts ({s.percentage ?? 0}%)
+                            </span>
+                            {s.submitted_at && (
+                              <span style={{ color: "#94a3b8", fontSize: "11.5px" }}>
+                                {formatLocalDateTime(s.submitted_at, "")}
+                              </span>
+                            )}
                           </div>
-                          {s.feedback && (
+                          {hasInstructorFeedback && (
                             <div style={{ marginTop: "10px", padding: "8px 12px", background: "#f8fafc", borderLeft: "3px solid #6366f1", borderRadius: "6px" }}>
                               <div style={{ fontSize: "11px", fontWeight: 700, color: "#4f46e5", marginBottom: "3px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                                <span>💬 Feedback {s.feedback_by ? `(by ${s.feedback_by})` : ""}:</span>
+                                <span>{s.feedback_by ? `Feedback (${s.feedback_by})` : "Feedback"}</span>
                                 {s.feedback_at && <span style={{ fontWeight: 400, color: "#94a3b8" }}>{formatLocalDate(s.feedback_at, "")}</span>}
                               </div>
                               <div style={{ fontSize: "12px", color: "#334155", whiteSpace: "pre-wrap" }}>
@@ -1710,42 +1715,7 @@ export default function CodingPlatform() {
                   ⚠️ Overdue ({taskData?.deadline || 'Past Due'}) — You can still submit this task, but 0 points will be awarded.
                 </span>
               </div>
-            ) : isRetakeActive ? (
-              <div style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                padding: '10px 16px',
-                background: '#fffbeb',
-                borderBottom: '1.5px solid #fde68a',
-                color: '#92400e',
-                fontSize: '13px',
-                fontWeight: 600,
-              }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <RotateCcw size={16} color="#d97706" />
-                  <span>
-                    ⚡ <strong>Retake Active:</strong> You have 1 opportunity to solve, test, and submit this {isBatch ? 'batch task' : 'practice problem'}. The compiler is active and unlocked.
-                  </span>
-                </div>
-                <span
-                  style={{
-                    padding: '5px 12px',
-                    backgroundColor: '#d97706',
-                    color: '#ffffff',
-                    borderRadius: '6px',
-                    fontSize: '11.5px',
-                    fontWeight: 700,
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '5px',
-                    boxShadow: '0 2px 4px rgba(217, 119, 6, 0.25)',
-                  }}
-                >
-                  <RotateCcw size={12} /> 1 Attempt Allowed
-                </span>
-              </div>
-            ) : hasSubmitted ? (
+            ) : hasSubmitted && !isRetakeActive ? (
               <div style={{
                 display: 'flex',
                 alignItems: 'center',

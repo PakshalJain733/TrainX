@@ -10,6 +10,7 @@ import {
   generateMilestoneTheory,
   getMilestoneVideo,
   getRoadmapLockStatus,
+  recordRoadmapXpController,
 } from '../controllers/roadmap.controller.js';
 import { authenticateToken } from '../middleware/auth.middleware.js';
 import { requireFeature } from '../middleware/featureSwitch.middleware.js';
@@ -48,5 +49,6 @@ router.post('/quiz/generate', generateTopicQuiz);
 router.patch('/items/:itemId', updateMilestone);
 router.put('/:id/progress', saveRoadmapProgressController);
 router.post('/progress', saveRoadmapProgressController);
+router.post('/xp', recordRoadmapXpController);
 
 export default router;

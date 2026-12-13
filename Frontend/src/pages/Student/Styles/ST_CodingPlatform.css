@@ -884,7 +884,8 @@
 
 /* ── Console / Terminal ── */
 .cp-console {
-  height: 220px;
+  height: clamp(260px, 38vh, 360px);
+  flex-shrink: 0;
   background: #ffffff;
   border-top: 1px solid #e2e8f0;
   display: flex;

@@ -2192,10 +2192,26 @@ export default function AIRoadmap() {
     }
   };
 
+  const practiceAttemptsRef = useRef({});
+
   const recordPracticeScore = async (score) => {
     const activeM = milestones[activeMilestoneIdx];
     const mKey = activeM?.id || `m_${activeMilestoneIdx}`;
+    const attemptNum = (practiceAttemptsRef.current[mKey] || 0) + 1;
+    practiceAttemptsRef.current[mKey] = attemptNum;
     setPracticeScores((prev) => ({ ...prev, [mKey]: score }));
+
+    if (score >= 70) {
+      apiFetch("/roadmaps/xp", {
+        method: "POST",
+        body: JSON.stringify({
+          roadmapId: currentRoadmap?.id || 0,
+          milestoneIndex: activeMilestoneIdx,
+          type: "practice",
+          attempts: attemptNum,
+        }),
+      }).catch(() => {});
+    }
 
     if (score >= 70 && activeM && activeM.status !== "completed") {
       const newProgress = Math.max(activeM.progress || 0, 50);
@@ -2338,6 +2354,16 @@ export default function AIRoadmap() {
 
     setQuizScore(correctCount);
     setQuizSubmitted(true);
+    apiFetch("/roadmaps/xp", {
+      method: "POST",
+      body: JSON.stringify({
+        roadmapId: currentRoadmap?.id || 0,
+        milestoneIndex: activeMilestoneIdx,
+        type: "quiz",
+        correctCount,
+        totalQuestions: questions.length,
+      }),
+    }).catch(() => {});
     setMilestoneCombinedResults((prev) => ({
       ...prev,
       [mKey]: {

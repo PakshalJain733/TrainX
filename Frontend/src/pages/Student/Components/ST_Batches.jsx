@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
-import { Users, Calendar, Clock, BookOpen, ArrowUpRight, Code2, Database, Layers, CheckCircle2, FileText, Video, PlayCircle, Trophy, AlertCircle, Clock3, CalendarDays, CheckSquare, Square, Award, Flame, Check, X, KeyRound, Loader2, Sparkles, ArrowRight, Medal, Crown, Zap, RotateCcw } from "lucide-react";
+import { Users, Calendar, Clock, BookOpen, ArrowUpRight, Code2, Database, Layers, CheckCircle2, FileText, Video, PlayCircle, AlertCircle, Clock3, CalendarDays, CheckSquare, Square, Award, Flame, Check, X, KeyRound, Loader2, ArrowRight, Medal, Crown, RotateCcw } from "lucide-react";
 import { Badge } from "../../../components/ui/Badge";
 import { getApiBaseUrl, getAuthToken } from "../../../utils/api.js";
 import "../Styles/ST_Batches.css";
@@ -26,26 +26,6 @@ const getStoredUserName = () => {
   } catch {
     return "Student";
   }
-};
-
-const AVATAR_GRADIENTS = [
-  "linear-gradient(135deg, #4f46e5 0%, #6366f1 100%)",
-  "linear-gradient(135deg, #059669 0%, #10b981 100%)",
-  "linear-gradient(135deg, #d97706 0%, #f59e0b 100%)",
-  "linear-gradient(135deg, #dc2626 0%, #ef4444 100%)",
-  "linear-gradient(135deg, #0284c7 0%, #38bdf8 100%)",
-  "linear-gradient(135deg, #7c3aed 0%, #a78bfa 100%)",
-  "linear-gradient(135deg, #db2777 0%, #f472b6 100%)",
-  "linear-gradient(135deg, #0d9488 0%, #2dd4bf 100%)",
-];
-
-const getAvatarGradient = (seed) => {
-  const str = String(seed || "user");
-  let hash = 0;
-  for (let i = 0; i < str.length; i++) {
-    hash = (hash * 31 + str.charCodeAt(i)) | 0;
-  }
-  return AVATAR_GRADIENTS[Math.abs(hash) % AVATAR_GRADIENTS.length];
 };
 
 const getInitials = (name) => {
@@ -680,84 +660,6 @@ export default function Batches() {
                     })
                   )}
                 </div>
-              </div>
-            </div>
-          </div>
-
-          <div className="cw-right-pane">
-            <div className={`cw-leaderboard-card ${(!selectedBatch.leaderboard || selectedBatch.leaderboard.length === 0) ? "cw-leaderboard-card--empty" : ""}`}>
-              <div className="cw-section-header-row">
-                <div className="cw-lb-title-wrap">
-                  <div className="cw-lb-trophy-pill">
-                    <Trophy size={18} className="cw-lb-icon" />
-                  </div>
-                  <div>
-                    <h3 className="cw-section-title">Batch Leaderboard</h3>
-                    <p className="cw-section-subtitle">Real-time batch ranking & XP</p>
-                  </div>
-                </div>
-                <div className="cw-top-performers-badge">
-                  <Sparkles size={13} />
-                  <span>Top Performers</span>
-                </div>
-              </div>
-
-              {/* Leaderboard entries */}
-              <div className="cw-lb-list">
-                {selectedBatch.leaderboard && selectedBatch.leaderboard.length > 0 ? (
-                  selectedBatch.leaderboard.map((student) => {
-                    const isTop1 = student.rank === 1;
-                    const isTop2 = student.rank === 2;
-                    const isTop3 = student.rank === 3;
-                    return (
-                      <div
-                        key={student.id || student.rank}
-                        className={`cw-lb-item ${student.self ? "cw-lb-item--self" : ""} ${isTop1 ? "cw-lb-item--rank1" : isTop2 ? "cw-lb-item--rank2" : isTop3 ? "cw-lb-item--rank3" : ""}`}
-                      >
-                        <div className="cw-lb-item-left">
-                          <span className={`cw-lb-rank ${isTop1 ? "cw-lb-rank--1" : isTop2 ? "cw-lb-rank--2" : isTop3 ? "cw-lb-rank--3" : ""}`}>
-                            {isTop1 ? "🥇" : isTop2 ? "🥈" : isTop3 ? "🥉" : `#${student.rank}`}
-                          </span>
-                          <div
-                            className={`cw-lb-avatar ${student.self ? "cw-lb-avatar--self" : ""} ${isTop1 ? "cw-lb-avatar--gold" : ""}`}
-                            style={{ background: getAvatarGradient(student.rawName || student.name || student.id), color: "#ffffff" }}
-                          >
-                            {student.avatar ? (
-                              <img src={student.avatar} alt={student.name} style={{ width: "100%", height: "100%", borderRadius: "50%", objectFit: "cover" }} />
-                            ) : (
-                              <span style={{ color: "#ffffff", fontWeight: 700 }}>
-                                {getInitials(student.rawName || student.name)}
-                              </span>
-                            )}
-                          </div>
-                          <div className="cw-lb-student-meta">
-                            <div className="cw-lb-name-row">
-                              <span className="cw-lb-name">{String(student.name || "").replace(/\s*\(You\)\s*$/i, "")}</span>
-                              {student.self && (
-                                <span className="cw-lb-you-tag">YOU</span>
-                              )}
-                            </div>
-                            <span className="cw-lb-subtext">
-                              {student.department || "Enrolled Student"}
-                              {student.rollNo && student.rollNo !== "ME" && student.rollNo !== "Self" ? ` • ${student.rollNo}` : ""}
-                            </span>
-                          </div>
-                        </div>
-
-                        <div className={`cw-lb-xp-pill ${isTop1 ? "cw-lb-xp-pill--gold" : ""}`}>
-                          <Zap size={12} className="cw-lb-xp-icon" />
-                          <span>{student.xp} XP</span>
-                        </div>
-                      </div>
-                    );
-                  })
-                ) : (
-                  <div className="cw-lb-empty">
-                    <Trophy size={32} className="cw-lb-empty-icon" />
-                    <p className="cw-lb-empty-text">No leaderboard entries yet</p>
-                    <span className="cw-lb-empty-sub">Submit batch coursework to earn points and claim #1 rank!</span>
-                  </div>
-                )}
               </div>
             </div>
           </div>

@@ -752,47 +752,59 @@ export default function AdminBatches() {
   if (selectedBatch) {
     return (
       <div className="admin-batches-container animate-fade-in" style={{ padding: "0" }}>
-        {/* Full-Screen Header with Partition */}
+        {/* Full-Screen Header */}
         <div style={{
           display: "flex",
           alignItems: "center",
           justifyContent: "space-between",
-          padding: "20px 28px",
-          background: "#ffffff",
+          flexWrap: "wrap",
+          gap: "16px",
+          padding: "16px 0",
           color: "#0f172a",
-          border: "1px solid #e2e8f0",
-          borderRadius: "16px 16px 0 0",
-          borderBottom: "1px solid #cbd5e1",
-          boxShadow: "0 1px 3px rgba(0,0,0,0.03)"
+          borderBottom: "1px solid #e2e8f0"
         }}>
-          <div style={{ display: "flex", alignItems: "center", gap: "20px" }}>
+          <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "14px", minWidth: 0 }}>
             <button
               type="button"
               onClick={() => setSelectedBatch(null)}
+              title="Back to Batches"
+              aria-label="Back to Batches"
               style={{
                 display: "inline-flex",
                 alignItems: "center",
-                gap: "8px",
-                padding: "8px 16px",
-                background: "#f8fafc",
+                justifyContent: "center",
+                width: "34px",
+                height: "34px",
+                padding: 0,
+                background: "#ffffff",
                 border: "1px solid #cbd5e1",
-                borderRadius: "10px",
+                borderRadius: "8px",
                 color: "#334155",
-                fontSize: "13px",
-                fontWeight: "700",
                 cursor: "pointer",
                 transition: "all 0.15s ease"
               }}
             >
-              <ArrowRight size={16} style={{ transform: "rotate(180deg)" }} /> Back to Batches
+              <ArrowRight size={16} style={{ transform: "rotate(180deg)" }} />
             </button>
-            <div style={{ height: "36px", width: "1px", background: "#e2e8f0" }}></div>
-            <div>
-              <div className="batch-view-tag" style={{ color: "#4f46e5", fontSize: "11px", fontWeight: "800", letterSpacing: "0.5px" }}>
-                <span>BATCH DASHBOARD</span>
-                <span className="batch-view-mentor" style={{ color: "#64748b", marginLeft: "8px", fontWeight: "600" }}>• Trainer: {selectedBatch.trainer || selectedBatch.mentor || "Not Assigned"}</span>
+            <div style={{ height: "32px", width: "1px", background: "#e2e8f0" }}></div>
+            <div style={{ minWidth: 0 }}>
+              <div className="batch-view-tag" style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
+                <span style={{
+                  background: "#eef2ff",
+                  color: "#4338ca",
+                  border: "1px solid #c7d2fe",
+                  padding: "2px 9px",
+                  borderRadius: "999px",
+                  fontSize: "10.5px",
+                  fontWeight: "700",
+                  letterSpacing: "0.05em"
+                }}>
+                  BATCH DASHBOARD
+                </span>
               </div>
-              <h1 style={{ fontSize: "22px", fontWeight: "800", margin: "2px 0 0 0", color: "#0f172a" }}>{selectedBatch.name}</h1>
+              <h1 style={{ fontSize: "20px", fontWeight: "700", letterSpacing: "-0.01em", lineHeight: 1.25, margin: "6px 0 0 0", color: "#0f172a" }}>
+                {selectedBatch.name}
+              </h1>
             </div>
           </div>
           <div>
@@ -805,15 +817,15 @@ export default function AdminBatches() {
                 alignItems: "center",
                 gap: "8px",
                 padding: "9px 18px",
-                background: "#059669",
-                border: "1px solid #059669",
+                background: "linear-gradient(135deg, #059669 0%, #047857 100%)",
+                border: "none",
                 borderRadius: "10px",
                 color: "#ffffff",
                 fontSize: "13px",
-                fontWeight: "700",
+                fontWeight: "600",
                 cursor: downloadingReport ? "not-allowed" : "pointer",
                 transition: "all 0.15s ease",
-                boxShadow: "0 2px 4px rgba(5, 150, 105, 0.2)"
+                boxShadow: "0 2px 6px rgba(5, 150, 105, 0.25)"
               }}
               title="Download Task Submission Report (.xlsx)"
             >
@@ -824,7 +836,7 @@ export default function AdminBatches() {
         </div>
 
         {/* Full Screen Tabs Bar with Rounded Pill Buttons */}
-        <div className="batch-detail-tabs" style={{ background: "#ffffff", padding: "16px 28px", borderLeft: "1px solid #e2e8f0", borderRight: "1px solid #e2e8f0", borderBottom: "1px solid #e2e8f0", gap: "12px", display: "flex", alignItems: "center" }}>
+        <div className="batch-detail-tabs" style={{ padding: "14px 0", borderBottom: "1px solid #e2e8f0", gap: "12px", display: "flex", alignItems: "center" }}>
           <button
             type="button"
             className={`batch-detail-tab-btn ${batchTab === "students" ? "active" : ""}`}
@@ -855,8 +867,8 @@ export default function AdminBatches() {
           </button>
         </div>
 
-        {/* Full Screen Body Content with Outer Frame */}
-        <div style={{ padding: "32px", background: "#ffffff", minHeight: "calc(100vh - 240px)", borderRadius: "0 0 16px 16px", border: "1px solid #e2e8f0", borderTop: "none" }}>
+        {/* Full Screen Body Content */}
+        <div style={{ padding: "24px 0", minHeight: "calc(100vh - 240px)" }}>
           {/* Feedback Alert */}
           {batchFeedback.message && (
             <div className={`batch-alert-box ${batchFeedback.type === "success" ? "batch-alert-box--success" : "batch-alert-box--error"}`}>

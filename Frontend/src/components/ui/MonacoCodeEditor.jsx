@@ -236,10 +236,10 @@ export default function MonacoCodeEditor({
     contextmenu: !preventCopyPaste,
     bracketPairColorization: { enabled: true },
     guides: {
-      bracketPairs: true,
-      bracketPairsHorizontal: true,
+      bracketPairs: false,
+      bracketPairsHorizontal: false,
       indentation: true,
-      highlightActiveBracketPair: true,
+      highlightActiveBracketPair: false,
     },
     ...options,
   };

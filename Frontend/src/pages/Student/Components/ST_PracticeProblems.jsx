@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { apiFetch } from "../../../utils/api";
 import { formatLocalDate, parsePortalDate } from "../../../utils/dateTime";
 import { getSharedCodingTasks, EVENTS } from "../../../utils/sharedStore";
-import { Code2, Search, Filter, CheckCircle2, Circle, Flame, Trophy, BookOpen, Sparkles, ChevronRight, Play, Award, ArrowUpRight, Bookmark, Sliders, ExternalLink, Cpu, Terminal, X, Lock, AlertCircle, RotateCcw, ShieldAlert } from "lucide-react";
+import { Code2, Search, Filter, CheckCircle2, Circle, Flame, Trophy, BookOpen, Sparkles, ChevronRight, Play, Award, ArrowUpRight, Bookmark, Sliders, ExternalLink, Cpu, Terminal, X, Lock, AlertCircle, RotateCcw } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { Card, CardContent, CardHeader, CardTitle } from "../../../components/ui/Card";
 import { Badge } from "../../../components/ui/Badge";
@@ -49,7 +49,7 @@ export default function PracticeProblems() {
           rawDueDate: p.due_date || p.dueDate || null,
           isExpired: Boolean(p.isExpired || p.is_expired || (p.due_date && isDeadlinePassed(p.due_date))),
           attemptsCount: p.attempts_count ?? p.attemptsCount ?? 0,
-          maxAttempts: p.max_attempts ?? 3,
+          maxAttempts: p.max_attempts ?? 2,
         }));
         setProblemsList(mapped);
       } catch (err) {
@@ -284,14 +284,13 @@ export default function PracticeProblems() {
                 <th>Topic</th>
                 <th>Difficulty</th>
                 <th>Status & Marks</th>
-                <th>Due Date</th>
                 <th className="pp-th-action">Action</th>
               </tr>
             </thead>
             <tbody>
               {filteredProblems.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="pp-empty-cell">
+                  <td colSpan={5} className="pp-empty-cell">
                     No practice problems found matching your filters.
                   </td>
                 </tr>
@@ -300,17 +299,15 @@ export default function PracticeProblems() {
                   const isSolved = prob.solved || prob.solveStatus === "Solved";
                   const isPartial = prob.solveStatus === "Partial";
                   const hasAttempted = prob.solveStatus === "Attempted";
-                  const isExpired = !isSolved && (Boolean(prob.isExpired) || (prob.dueDate && isDeadlinePassed(prob.dueDate)));
+                  const isExpired = false;
                   const attemptsUsed = prob.attemptsCount || 0;
-                  const maxAttempts = prob.maxAttempts || 3;
+                  const maxAttempts = prob.maxAttempts || 2;
                   const attemptsExhausted = attemptsUsed >= maxAttempts && !isSolved;
 
                   // Determine action button label
                   let btnLabel = "Solve";
                   if (isSolved) btnLabel = "Review";
-                  else if (isExpired) btnLabel = "Expired";
                   else if (attemptsExhausted) btnLabel = `${maxAttempts}/${maxAttempts} Used`;
-                  else if (attemptsUsed > 0) btnLabel = `Resume (${attemptsUsed}/${maxAttempts})`;
 
                   return (
                     <tr key={prob.id} className="problem-row">
@@ -332,23 +329,6 @@ export default function PracticeProblems() {
                           >
                             {prob.title}
                           </Link>
-                          <span
-                            style={{
-                              fontSize: "10.5px",
-                              fontWeight: 700,
-                              backgroundColor: "#fef2f2",
-                              color: "#dc2626",
-                              border: "1px solid #fecaca",
-                              padding: "2px 6px",
-                              borderRadius: "4px",
-                              display: "inline-flex",
-                              alignItems: "center",
-                              gap: "3px"
-                            }}
-                            title="Monitored Assessment: Anti-Cheat & Full-Screen Proctoring Enforced"
-                          >
-                            <ShieldAlert size={10} /> Proctored
-                          </span>
                           {prob.retakeAvailable && (
                             <span
                               style={{
@@ -367,7 +347,6 @@ export default function PracticeProblems() {
                               <RotateCcw size={10} /> Retake Available
                             </span>
                           )}
-                          <span className="prob-points">{prob.points} pts</span>
                         </div>
                       </td>
                       <td>
@@ -394,7 +373,7 @@ export default function PracticeProblems() {
                             </span>
                           ) : hasAttempted ? (
                             <span className="pp-status-badge attempted">
-                              <X size={12} strokeWidth={2.5} /> Attempted • 0/{prob.points} pts
+                              Attempted • 0/{prob.points} pts
                             </span>
                           ) : (
                             <span className="pp-status-badge unsolved">
@@ -405,7 +384,7 @@ export default function PracticeProblems() {
                           {/* Attempt tracking indicator */}
                           {attemptsUsed > 0 ? (
                             <span className={`pp-attempts-pill ${attemptsExhausted ? "exhausted" : "active"}`}>
-                              <span style={{ fontSize: "8px" }}>●</span> {attemptsUsed}/{maxAttempts} attempts used
+                              {attemptsUsed}/{maxAttempts} attempts used
                             </span>
                           ) : (
                             <span className="pp-attempts-pill empty">
@@ -414,15 +393,6 @@ export default function PracticeProblems() {
                           )}
                         </div>
                       </td>
-                      <td>
-                        <span style={{ color: isExpired ? '#dc2626' : (prob.dueDate && prob.dueDate !== 'No Deadline' && prob.dueDate !== 'N/A' ? '#ef4444' : '#94a3b8'), fontWeight: isExpired ? 700 : (prob.dueDate && prob.dueDate !== 'No Deadline' && prob.dueDate !== 'N/A' ? 600 : 400), fontSize: '13px', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-                          {prob.dueDate}
-                          {isExpired && (
-                            <span style={{ fontSize: '10px', background: '#fee2e2', color: '#991b1b', padding: '1px 5px', borderRadius: '4px', fontWeight: 700 }}>EXPIRED</span>
-                          )}
-                        </span>
-                      </td>
-
                       <td className="pp-td-action">
                         {prob.retakeAvailable ? (
                           <Button

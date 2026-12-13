@@ -200,11 +200,11 @@ export const submitCodeAndSaveService = async ({ student_id, problem_id, code, l
         [targetStudentId, targetProbId]
       );
       attemptCount = (prevSubmissions && prevSubmissions[0]) ? parseInt(prevSubmissions[0].cnt, 10) : 0;
-      if (attemptCount >= 3 && !activePracticeRetake) {
-        const limitError = new Error('Maximum submission limit reached (3 attempts allowed per problem). You cannot submit again.');
+      if (attemptCount >= 2 && !activePracticeRetake) {
+        const limitError = new Error('Maximum submission limit reached (2 attempts allowed per problem). You cannot submit again.');
         limitError.statusCode = 403;
         limitError.attemptsUsed = attemptCount;
-        limitError.maxAttempts = 3;
+        limitError.maxAttempts = 2;
         throw limitError;
       }
     } catch (err) {
@@ -795,7 +795,7 @@ export const submitCodeAndSaveService = async ({ student_id, problem_id, code, l
     submissionRecord && typeof submissionRecord === 'object' ? submissionRecord : {};
 
   const currentAttempts = (attemptCount || 0) + 1;
-  const remainingAttempts = Math.max(0, 3 - currentAttempts);
+  const remainingAttempts = Math.max(0, 2 - currentAttempts);
 
   return {
     problem_id: problem.id,
@@ -815,7 +815,7 @@ export const submitCodeAndSaveService = async ({ student_id, problem_id, code, l
     is_overdue: isOverdueSubmission,
     attempts_used: currentAttempts,
     attempts_remaining: remainingAttempts,
-    max_attempts: 3,
+    max_attempts: 2,
   };
 };
 

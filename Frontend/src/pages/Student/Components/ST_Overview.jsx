@@ -357,7 +357,9 @@ export default function Overview() {
   const sem = dashboard.academicOverview.semester || storedUser.semester || storedUser.sem || storedUser.current_semester || storedUser.studentProfile?.semester || "";
   const rollNum = dashboard.academicOverview.rollNumber || storedUser.rollNumber || storedUser.roll_number || storedUser.studentProfile?.roll_number || "";
   const cgpa = dashboard.academicOverview.cgpa || storedUser.cgpa || storedUser.aggregate_cgpa || storedUser.studentProfile?.cgpa || "";
-  const upcoming = dashboard.upcomingDeadlines || [];
+  const upcoming = (dashboard.upcomingDeadlines || [])
+    .filter((task) => String(task?.id || "").startsWith("task-"))
+    .slice(0, 5);
   const leaderboardList = dashboard.leaderboard || [];
 
   const studentStats = [

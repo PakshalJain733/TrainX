@@ -289,46 +289,77 @@ export const getStudentDashboard = async (req, res, next) => {
       console.warn('[getStudentDashboard attendance query warning]', e.message);
     }
 
-    // Build real leaderboard across all batches
+    // Build real leaderboard using Batch XP (same calculation as Batch Leaderboard)
     let realLeaderboard = [];
     let callerLeaderboardEntry = null;
+    const batchXpMap = new Map();
+    try {
+      const xpRows = await query(
+        `SELECT best_per_task.user_id, SUM(best_per_task.task_xp) AS batch_xp
+         FROM (
+           SELECT ts.user_id, ts.task_id, MAX(COALESCE(ts.marks_obtained, ts.score, 0)) AS task_xp
+           FROM task_submissions ts
+           GROUP BY ts.user_id, ts.task_id
+         ) best_per_task
+         GROUP BY best_per_task.user_id`
+      );
+      (xpRows || []).forEach((r) => {
+        batchXpMap.set(Number(r.user_id), Math.round(Number(r.batch_xp) || 0));
+      });
+    } catch (xpErr) {
+      console.warn('[getStudentDashboard batch XP fetch warning]', xpErr.message);
+    }
+
     try {
       const overallData = await getOverallLeaderboard({ college_id: collegeId });
       if (overallData && Array.isArray(overallData) && overallData.length > 0) {
         callerLeaderboardEntry = overallData.find(
           (s) => Number(s.id) === Number(callerId) || Number(s.student_id) === Number(callerId) || Number(s.user_id) === Number(callerId)
         ) || null;
-        realLeaderboard = overallData.map((s) => {
+        const mappedList = overallData.map((s) => {
           const cleanName = formatStudentName(s.name, s.email);
+          const uid = Number(s.user_id || s.id);
+          const batchXp = batchXpMap.get(uid) ?? 0;
           return {
-            rank: s.rank,
+            xp: batchXp,
             name: cleanName,
             batch: s.batch || s.department || 'All Batches',
             department: s.department || '',
-            score: `${s.score ?? s.overall_score ?? 0} XP`,
+            score: `${batchXp} XP`,
             initials: s.initials || (cleanName ? cleanName.split(' ').map((n) => n[0]).join('').toUpperCase().slice(0, 2) : 'ST'),
-            badge: s.rank === 1 ? '🥇 Rank 1' : s.rank === 2 ? '🥈 Rank 2' : s.rank === 3 ? '🥉 Rank 3' : `Rank #${s.rank}`,
             you: Number(s.id) === Number(callerId) || Number(s.student_id) === Number(callerId) || Number(s.user_id) === Number(callerId),
           };
         });
+        mappedList.sort((a, b) => (b.xp - a.xp) || String(a.name || '').localeCompare(String(b.name || '')));
+        realLeaderboard = mappedList.map((item, idx) => ({
+          ...item,
+          rank: idx + 1,
+          badge: idx === 0 ? '🥇 Rank 1' : idx === 1 ? '🥈 Rank 2' : idx === 2 ? '🥉 Rank 3' : `Rank #${idx + 1}`,
+        }));
       }
     } catch (e) {
       console.warn('[getStudentDashboard leaderboard fetch warning]', e.message);
     }
 
     if (realLeaderboard.length === 0) {
-      realLeaderboard = students.map((s, idx) => {
+      const fallbackList = students.map((s) => {
         const cleanName = formatStudentName(s.name, s.email);
+        const batchXp = batchXpMap.get(Number(s.id)) ?? 0;
         return {
-          rank: idx + 1,
+          xp: batchXp,
           name: cleanName,
           batch: s.batch_name || 'All Batches',
-          score: `0 XP`,
+          score: `${batchXp} XP`,
           initials: cleanName ? cleanName.split(' ').map((n) => n[0]).join('').toUpperCase().slice(0, 2) : 'ST',
-          badge: idx === 0 ? '🥇 Rank 1' : idx === 1 ? '🥈 Rank 2' : idx === 2 ? '🥉 Rank 3' : `Rank #${idx + 1}`,
           you: Number(s.id) === Number(callerId),
         };
       });
+      fallbackList.sort((a, b) => (b.xp - a.xp) || String(a.name || '').localeCompare(String(b.name || '')));
+      realLeaderboard = fallbackList.map((item, idx) => ({
+        ...item,
+        rank: idx + 1,
+        badge: idx === 0 ? '🥇 Rank 1' : idx === 1 ? '🥈 Rank 2' : idx === 2 ? '🥉 Rank 3' : `Rank #${idx + 1}`,
+      }));
     }
 
     const currentStudentIdx = realLeaderboard.findIndex((s) => s.you);
@@ -423,60 +454,7 @@ export const getStudentDashboard = async (req, res, next) => {
       console.warn('[getStudentDashboard batch_tasks query notice]', taskErr.message);
     }
 
-    // 2. Check Practice Problems
-    try {
-      const problemRows = await query(
-        `SELECT id, title, due_date, difficulty FROM practice_problems 
-         WHERE (college_id = ? OR college_id IS NULL)
-         ORDER BY (due_date IS NULL), due_date ASC, id DESC LIMIT 5`,
-        [collegeId]
-      );
-      if (problemRows && problemRows.length > 0) {
-        problemRows.forEach((p) => {
-          const expired = isDeadlineExpired(p.due_date);
-          const formattedDue = p.due_date
-            ? formatISTDate(p.due_date, { month: 'short', day: 'numeric', year: 'numeric' })
-            : 'Flexible Deadline';
-          upcomingDeadlines.push({
-            id: `problem-${p.id}`,
-            title: p.title,
-            deadline: formattedDue.startsWith('Due') ? formattedDue : `Due ${formattedDue}`,
-            dueDate: formattedDue.startsWith('Due') ? formattedDue : `Due ${formattedDue}`,
-            status: expired ? 'Expired' : 'Pending',
-            isExpired: expired,
-            type: 'Coding Practice',
-          });
-        });
-      }
-    } catch (e) {
-      console.warn('[getStudentDashboard practice problems deadlines warning]', e.message);
-    }
-
-    // 3. Check Uploaded Study Materials & Tasks
-    try {
-      const materials = await query(`SELECT * FROM study_materials ORDER BY id DESC LIMIT 5`);
-      if (materials && materials.length > 0) {
-        materials.forEach((m) => {
-          const formattedDeadline = m.deadline
-            ? (String(m.deadline).toLowerCase().startsWith('due') ? m.deadline : `Due ${m.deadline}`)
-            : (m.created_at ? `Uploaded ${formatISTDate(m.created_at, { month: 'short', day: 'numeric', year: 'numeric' })}` : 'Flexible Deadline');
-
-          upcomingDeadlines.push({
-            id: `mat-${m.id}`,
-            title: m.title,
-            deadline: formattedDeadline,
-            dueDate: formattedDeadline,
-            status: 'Published',
-            isExpired: m.deadline ? isDeadlineExpired(m.deadline) : false,
-            type: m.type === 'Link' ? 'Web Link' : (m.type || 'Study Resource'),
-          });
-        });
-      }
-    } catch (e) {
-      console.warn('[getStudentDashboard materials query warning]', e.message);
-    }
-
-    // Deduplicate by title and cap to 5 items
+    // Deduplicate by title and cap to top 5 batch tasks
     const seenTitles = new Set();
     const finalDeadlines = [];
     for (const d of upcomingDeadlines) {
@@ -801,7 +779,7 @@ export const getStudentPracticeProblems = async (req, res, next) => {
           percentage: sub ? sub.percentage : null,
           attempts_count: attemptsMap.get(Number(p.id)) || 0,
           attemptsCount: attemptsMap.get(Number(p.id)) || 0,
-          max_attempts: 3,
+          max_attempts: 2,
         };
       });
       return sendSuccess(res, 'Practice problems retrieved successfully', mapped);
