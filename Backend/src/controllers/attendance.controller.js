@@ -1,6 +1,7 @@
 import { sendSuccess, sendError } from '../utils/response.js';
 import { query } from '../config/db.js';
 import { getISTDateString, formatISTDateTime } from '../utils/dateTime.js';
+import { appCache } from '../utils/simpleCache.js';
 import {
   findOrCreateAttendanceSession,
   logAttendanceScan,
@@ -355,6 +356,7 @@ export const markSelfAttendanceByCode = async (req, res, next) => {
         }
       }
 
+      appCache.invalidate('raw_perf_');
       return sendSuccess(res, `Batch attendance saved successfully for ${markedResults.length} students!`, {
         markedCount: markedResults.length,
         session_date: targetDate,
@@ -567,6 +569,7 @@ export const markSelfAttendanceByCode = async (req, res, next) => {
       }
     }
 
+    appCache.invalidate('raw_perf_');
     const summary = await getStudentAttendanceSummaryService(userId);
 
     return sendSuccess(res, `Attendance marked Present for ${batchCheck[0]?.name || 'Training Session'}!`, {

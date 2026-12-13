@@ -426,11 +426,7 @@ export const recordRoadmapXpController = async (req, res, next) => {
       [userId, rId, mIdx, type, cleanAttempts, cleanCorrect, cleanTotal, xpEarned]
     );
 
-    if (typeof appCache?.invalidatePrefix === 'function') {
-      appCache.invalidatePrefix('raw_perf_');
-    } else {
-      appCache.flush?.();
-    }
+    appCache.invalidate('raw_perf_');
 
     return sendSuccess(res, 'Roadmap XP recorded', { type, xp_earned: xpEarned });
   } catch (error) {

@@ -1,3 +1,4 @@
+import { appCache } from '../utils/simpleCache.js';
 import {
   findStudentById,
   findCodingProblemById,
@@ -793,6 +794,8 @@ export const submitCodeAndSaveService = async ({ student_id, problem_id, code, l
 
   const { execution_details, submitted_code, ...safeSubmission } =
     submissionRecord && typeof submissionRecord === 'object' ? submissionRecord : {};
+
+  appCache.invalidate('raw_perf_');
 
   const currentAttempts = (attemptCount || 0) + 1;
   const remainingAttempts = Math.max(0, 2 - currentAttempts);

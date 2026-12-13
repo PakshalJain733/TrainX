@@ -2197,8 +2197,17 @@ export default function AIRoadmap() {
   const recordPracticeScore = async (score) => {
     const activeM = milestones[activeMilestoneIdx];
     const mKey = activeM?.id || `m_${activeMilestoneIdx}`;
-    const attemptNum = (practiceAttemptsRef.current[mKey] || 0) + 1;
+    const lsKey = `roadmap_practice_attempts_${currentRoadmap?.id || "default"}_${mKey}`;
+    let storedCount = practiceAttemptsRef.current[mKey] || 0;
+    try {
+      const persisted = parseInt(localStorage.getItem(lsKey) || "0", 10);
+      if (persisted > storedCount) storedCount = persisted;
+    } catch {}
+    const attemptNum = storedCount + 1;
     practiceAttemptsRef.current[mKey] = attemptNum;
+    try {
+      localStorage.setItem(lsKey, String(attemptNum));
+    } catch {}
     setPracticeScores((prev) => ({ ...prev, [mKey]: score }));
 
     if (score >= 70) {

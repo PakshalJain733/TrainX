@@ -4,6 +4,7 @@ import { generateQuizQuestionsAI, verifyQuizQuestions, buildFallbackQuestions } 
 import { filterContentByMentorAssignment, canStudentAccessMentorItem } from '../utils/mentorStudentHelper.js';
 import { createNotification } from '../services/notification.service.js';
 import { loadMentorStudents } from './mentor.controller.js';
+import { appCache } from '../utils/simpleCache.js';
 
 let mockAssessments = [];
 
@@ -796,6 +797,7 @@ export const submitAssessment = async (req, res, next) => {
       mockAssessmentResults[targetAssessmentId].unshift(attempt);
     }
 
+    appCache.invalidate('raw_perf_');
     return sendSuccess(res, 'Assessment submitted successfully', attempt, 200);
   } catch (error) {
     next(error);
@@ -1013,6 +1015,7 @@ export const markQuizCompleted = async (req, res, next) => {
       console.warn('[markQuizCompleted attempt sync warning]', syncErr.message);
     }
 
+    appCache.invalidate('raw_perf_');
     return sendSuccess(res, 'Quiz completion recorded', { user_id: userId, quiz_id, score_text: calculatedScoreText, marked: true });
   } catch (error) {
     next(error);
