@@ -183,7 +183,7 @@ export default function AdminBroadcast() {
       <SectionHeader
         icon={Megaphone}
         title="Broadcast Announcement Center"
-        description="Issue real-time announcements, urgent test notices, and placement drive alerts to all student cohorts and mentors."
+        description="Issue real-time announcements, urgent test notices, and placement drive alerts to all student batches and mentors."
       />
 
 

@@ -49,7 +49,7 @@ export default function CoordinatorLeaderboard() {
                 <tr>
                   <th>Rank</th>
                   <th>Student Name</th>
-                  <th>Cohort</th>
+                  <th>Batch</th>
                   <th>Coding Points</th>
                   <th>Solved Problems</th>
                   <th>Active Streak</th>

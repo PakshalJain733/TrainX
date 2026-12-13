@@ -182,6 +182,8 @@ const executeStudentsRawPerformance = async (filters = {}) => {
         -- 6. Weekly Attendance XP & AI Roadmap XP
         COALESCE(att_xp_stats.attendance_xp, 0) AS attendance_xp,
         COALESCE(roadmap_xp_stats.roadmap_xp, 0) AS roadmap_xp,
+        COALESCE(roadmap_xp_stats.roadmap_practice_xp, 0) AS roadmap_practice_xp,
+        COALESCE(roadmap_xp_stats.roadmap_quiz_xp, 0) AS roadmap_quiz_xp,
 
         -- 7. Roadmap / Milestone stats
         (
@@ -296,7 +298,9 @@ const executeStudentsRawPerformance = async (filters = {}) => {
       LEFT JOIN (
         SELECT
           rxl.user_id,
-          SUM(rxl.xp_earned) AS roadmap_xp
+          SUM(rxl.xp_earned) AS roadmap_xp,
+          SUM(CASE WHEN rxl.activity_type = 'practice' THEN rxl.xp_earned ELSE 0 END) AS roadmap_practice_xp,
+          SUM(CASE WHEN rxl.activity_type = 'quiz' THEN rxl.xp_earned ELSE 0 END) AS roadmap_quiz_xp
         FROM roadmap_xp_logs rxl
         GROUP BY rxl.user_id
       ) roadmap_xp_stats ON roadmap_xp_stats.user_id = u.id
@@ -355,6 +359,8 @@ const executeStudentsRawPerformance = async (filters = {}) => {
         const taskPoints = Math.round(Number(r.task_points) || 0);
         const attendanceXp = Math.round(Number(r.attendance_xp) || 0);
         const roadmapXp = Math.round(Number(r.roadmap_xp) || 0);
+        const roadmapPracticeXp = Math.round(Number(r.roadmap_practice_xp) || 0);
+        const roadmapQuizXp = Math.round(Number(r.roadmap_quiz_xp) || 0);
         const totalPoints = quizPoints + codingPoints + taskPoints + attendanceXp + roadmapXp;
 
         const quizTimeSeconds = Math.round(Number(r.quiz_time_seconds) || 0);
@@ -407,6 +413,8 @@ const executeStudentsRawPerformance = async (filters = {}) => {
           attendance_score: attendanceScore,
           attendance_xp: attendanceXp,
           roadmap_xp: roadmapXp,
+          roadmap_practice_xp: roadmapPracticeXp,
+          roadmap_quiz_xp: roadmapQuizXp,
           overall_score: overall,
           score: overall,
 
@@ -484,6 +492,10 @@ export const getOverallLeaderboard = async (filters = {}) => {
     interview_score: s.interview_score || 0,
     interviews_count: s.interviews_count || 0,
     attendance_score: s.attendance_score || 0,
+    attendance_xp: s.attendance_xp || 0,
+    roadmap_xp: s.roadmap_xp || 0,
+    roadmap_practice_xp: s.roadmap_practice_xp || 0,
+    roadmap_quiz_xp: s.roadmap_quiz_xp || 0,
     initials: getInitials(s.name),
     progress_info: {
       quiz_points: s.quiz_points || 0,
@@ -491,6 +503,8 @@ export const getOverallLeaderboard = async (filters = {}) => {
       coding_points: s.coding_points || 0,
       coding_time: s.coding_time_formatted || '0s',
       task_points: s.task_points || 0,
+      attendance_xp: s.attendance_xp || 0,
+      roadmap_xp: s.roadmap_xp || 0,
       total_time: s.total_time_formatted || '0s',
     },
   }));

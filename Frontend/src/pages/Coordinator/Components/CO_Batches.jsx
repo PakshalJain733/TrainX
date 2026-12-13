@@ -166,7 +166,7 @@ export default function CoordinatorBatches() {
               <span>Batches Governance</span>
             </h1>
             <p className="coord-page-sub">
-              Manage training cohorts, allocate industry mentors, and track syllabus completion.
+              Manage training batches, allocate industry mentors, and track syllabus completion.
             </p>
           </div>
         </div>

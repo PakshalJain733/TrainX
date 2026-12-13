@@ -259,10 +259,10 @@ export default function CoordinatorStudents() {
               <div className="student-detail-stat-val student-detail-stat-val--quiz">{selectedStudent.avgScore}%</div>
             </div>
 
-            <div className="student-detail-stat-box">
+            {/* <div className="student-detail-stat-box">
               <div className="student-detail-stat-label">AI Interview</div>
               <div className="student-detail-stat-val student-detail-stat-val--interview">{selectedStudent.interviewScore}%</div>
-            </div>
+            </div> */}
           </div>
         </div>
 
@@ -605,7 +605,7 @@ export default function CoordinatorStudents() {
                   <th>Selected AI Roadmap</th>
                   <th>Attendance</th>
                   <th>Quiz Score</th>
-                  <th>AI Interview</th>
+                  {/* <th>AI Interview</th> */}
                   <th>Risk Level</th>
                   <th className="text-center">Actions</th>
                 </tr>
@@ -672,7 +672,7 @@ export default function CoordinatorStudents() {
                         <span className="student-metric-empty">—</span>
                       )}
                     </td>
-                    <td>
+                    {/* <td>
                       {s.interviewScore && s.interviewScore !== "—" ? (
                         <span className="student-metric-pill metric-purple">
                           {s.interviewScore}
@@ -680,7 +680,7 @@ export default function CoordinatorStudents() {
                       ) : (
                         <span className="student-metric-empty">—</span>
                       )}
-                    </td>
+                    </td> */}
                     <td>
                       <span
                         className={`coord-student-pill ${

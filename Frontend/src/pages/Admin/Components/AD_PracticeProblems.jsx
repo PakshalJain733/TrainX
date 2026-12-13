@@ -591,7 +591,7 @@ export default function AdminPracticeProblems({ role = "admin" }) {
               <span>{isMentor ? "Mentor Coding Practice Management" : "Coding Practice Management"}</span>
             </h2>
             <p className="ui-section-desc">
-              Build algorithmic question banks, configure test cases, and assign coding tasks to student cohorts.
+              Build algorithmic question banks, configure test cases, and assign coding tasks to student batches.
             </p>
           </div>
           <div className="ui-section-action" style={{ display: "flex", gap: "10px", alignItems: "center" }}>
@@ -794,7 +794,7 @@ export default function AdminPracticeProblems({ role = "admin" }) {
               <div className="pp-history-kpi-info">
                 <span className="pp-history-kpi-val">{problems.length}</span>
                 <span className="pp-history-kpi-label">Total Problems Added</span>
-                <span className="pp-history-kpi-sub">Across all cohorts</span>
+                <span className="pp-history-kpi-sub">Across all batches</span>
               </div>
             </div>
 
@@ -807,7 +807,7 @@ export default function AdminPracticeProblems({ role = "admin" }) {
                   {problems.filter(p => p.batch && p.batch !== "All Batches").length}
                 </span>
                 <span className="pp-history-kpi-label">Batch-Specific Tasks</span>
-                <span className="pp-history-kpi-sub">Assigned to cohorts</span>
+                <span className="pp-history-kpi-sub">Assigned to batches</span>
               </div>
             </div>
 
@@ -2082,7 +2082,7 @@ export default function AdminPracticeProblems({ role = "admin" }) {
 
               <div className="form-group-admin" style={{ marginBottom: "16px" }}>
                 <label style={{ display: "block", marginBottom: "6px", fontWeight: 600, fontSize: "13px", color: "#334155" }}>
-                  Target Batch / Cohort
+                  Target Batch
                 </label>
                 {isMentor && batches.length === 0 ? (
                   <div style={{ padding: "8px 12px", background: "#fef2f2", border: "1px solid #fecaca", borderRadius: "8px", color: "#dc2626", fontSize: "13px", fontWeight: "500" }}>

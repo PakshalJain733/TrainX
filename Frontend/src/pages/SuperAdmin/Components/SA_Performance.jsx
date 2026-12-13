@@ -47,7 +47,7 @@ const collegePerformanceDB = {
         metricLabel: 'Milestones Achieved',
         metricValue: '0',
       },
-      {
+      /* {
         id: 'interviews',
         name: 'AI Mock Interviews',
         description: 'Automated technical & HR mock interview sessions',
@@ -60,7 +60,7 @@ const collegePerformanceDB = {
         topPerformer: 'N/A',
         metricLabel: 'Sessions Cleared',
         metricValue: '0',
-      },
+      }, */
       {
         id: 'drives',
         name: 'Mock Placement Drives',
@@ -122,7 +122,7 @@ const collegePerformanceDB = {
         metricLabel: 'Milestones Achieved',
         metricValue: '2,900',
       },
-      {
+      /* {
         id: 'interviews',
         name: 'AI Mock Interviews',
         description: 'Automated technical & HR mock interview sessions',
@@ -135,7 +135,7 @@ const collegePerformanceDB = {
         topPerformer: 'PVPPCOE Mumbai',
         metricLabel: 'Sessions Cleared',
         metricValue: '420',
-      },
+      }, */
       {
         id: 'drives',
         name: 'Mock Placement Drives',
@@ -197,7 +197,7 @@ const collegePerformanceDB = {
         metricLabel: 'Milestones Achieved',
         metricValue: '3,450',
       },
-      {
+      /* {
         id: 'interviews',
         name: 'AI Mock Interviews',
         description: 'Automated technical & HR mock interview sessions',
@@ -210,7 +210,7 @@ const collegePerformanceDB = {
         topPerformer: 'Apex Institute of Tech',
         metricLabel: 'Sessions Cleared',
         metricValue: '310',
-      },
+      }, */
       {
         id: 'drives',
         name: 'Mock Placement Drives',
@@ -272,7 +272,7 @@ const collegePerformanceDB = {
         metricLabel: 'Milestones Achieved',
         metricValue: '1,850',
       },
-      {
+      /* {
         id: 'interviews',
         name: 'AI Mock Interviews',
         description: 'Automated technical & HR mock interview sessions',
@@ -285,7 +285,7 @@ const collegePerformanceDB = {
         topPerformer: 'Meridian College',
         metricLabel: 'Sessions Cleared',
         metricValue: '512',
-      },
+      }, */
       {
         id: 'drives',
         name: 'Mock Placement Drives',
@@ -347,7 +347,7 @@ const collegePerformanceDB = {
         metricLabel: 'Milestones Achieved',
         metricValue: '2,100',
       },
-      {
+      /* {
         id: 'interviews',
         name: 'AI Mock Interviews',
         description: 'Automated technical & HR mock interview sessions',
@@ -360,7 +360,7 @@ const collegePerformanceDB = {
         topPerformer: 'Vanguard Institute',
         metricLabel: 'Sessions Cleared',
         metricValue: '280',
-      },
+      }, */
       {
         id: 'drives',
         name: 'Mock Placement Drives',

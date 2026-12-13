@@ -2599,7 +2599,7 @@ export default function AdminBatches() {
       <SectionHeader
         icon={Code2}
         title="Manage Batches"
-        description="Create cohorts, assign mentors, and generate unique batch join access codes."
+        description="Create batches, assign mentors, and generate unique batch join access codes."
         action={
           <Button onClick={handleOpenForm} className="create-batch-btn">
             <Plus size={16} /> {showAddForm ? "Cancel" : "Create New Batch"}
@@ -2742,7 +2742,7 @@ export default function AdminBatches() {
             </p>
             <p className="admin-empty-state-sub">
               {activeStatusTab === "active"
-                ? 'Get started by creating your first batch cohort. Assign trainers, schedules, and generate 5-minute dynamic access codes for student enrollment.'
+                ? 'Get started by creating your first batch. Assign trainers, schedules, and generate 5-minute dynamic access codes for student enrollment.'
                 : 'Batches marked as inactive or archived will appear here. You can reactivate them anytime with full access restoration.'}
             </p>
             {activeStatusTab === "active" && (

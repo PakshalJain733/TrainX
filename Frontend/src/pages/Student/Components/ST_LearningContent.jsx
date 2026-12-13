@@ -294,7 +294,7 @@ export default function LearningContent() {
           <p className="learning-empty-desc">
             {searchQuery
               ? `No resources match "${searchQuery}". Try searching with different keywords or clear your query.`
-              : "No study materials or documentation have been published for your cohort yet. Check back soon for new resources."}
+              : "No study materials or documentation have been published for your batch yet. Check back soon for new resources."}
           </p>
           {searchQuery && (
             <button

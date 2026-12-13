@@ -1345,7 +1345,7 @@ export default function AcademicQuiz() {
               ? "You're all caught up! No scheduled quizzes are pending for your batch."
               : activeTab === "Completed"
               ? "Quizzes you attempt and complete will appear here with detailed performance reviews."
-              : "No quizzes have been published for your cohort yet. Check back soon for new assessments."}
+              : "No quizzes have been published for your batch yet. Check back soon for new assessments."}
           </p>
         </div>
       ) : (

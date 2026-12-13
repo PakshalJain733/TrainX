@@ -6,6 +6,7 @@ import GlobalHeaderSearch from '../../../components/Common/GlobalHeaderSearch';
 import RouteLoadingFallback from "../../../components/Common/RouteLoadingFallback";
 import FullNotificationModal from "../../../components/ui/FullNotificationModal";
 import NotificationDetailModal from "../../../components/ui/NotificationDetailModal";
+import BroadcastToast from "../../../components/ui/BroadcastToast";
 import ChangePasswordModal from '../../../components/ui/ChangePasswordModal';
 import NotificationDropdown from '../../../components/ui/NotificationDropdown';
 import AppTooltip from "../../../components/ui/AppTooltip";
@@ -303,6 +304,7 @@ export default function SuperAdminLayout() {
                         setNotifOpen(false);
                         navigate("/super-admin/notifications");
                       }}
+                      defaultRoute="/super-admin/notifications"
                       notifications={notifications}
                       setNotifications={setNotifications}
                       onSelectNotification={(n) => setSelectedNotifModal(n)}
@@ -398,6 +400,7 @@ export default function SuperAdminLayout() {
         }}
         onNavigate={(path) => navigate(path)}
       />
+      <BroadcastToast />
       <FullNotificationModal
         isOpen={fullNotifOpen}
         onClose={() => setFullNotifOpen(false)}

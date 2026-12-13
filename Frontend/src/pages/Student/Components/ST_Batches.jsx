@@ -341,7 +341,7 @@ export default function Batches() {
               xp: completedXp,
               initials: getInitials(getStoredUserName()),
               self: true,
-              department: "Enrolled Cohort",
+              department: "Enrolled Batch",
             }
           ];
         }
@@ -487,7 +487,7 @@ export default function Batches() {
             gap: '10px'
           }}>
             <AlertCircle size={18} style={{ flexShrink: 0 }} />
-            <span>This batch has been marked as <strong>Inactive</strong> by Admin. New registrations and modifications for this cohort are disabled.</span>
+            <span>This batch has been marked as <strong>Inactive</strong> by Admin. New registrations and modifications for this batch are disabled.</span>
           </div>
         )}
 

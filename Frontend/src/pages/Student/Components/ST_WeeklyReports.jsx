@@ -171,6 +171,7 @@ export default function WeeklyReports() {
                         </div>
                       </div>
 
+                      {/* AI interview metric commented out for now
                       <div className="weekly-metric-item">
                         <div className="weekly-metric-top">
                           <span>AI interview</span>
@@ -183,6 +184,7 @@ export default function WeeklyReports() {
                           />
                         </div>
                       </div>
+                      */}
                     </div>
 
                   {/* Milestones info */}

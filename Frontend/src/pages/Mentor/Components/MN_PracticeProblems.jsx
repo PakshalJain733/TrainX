@@ -634,7 +634,7 @@ export default function MentorPracticeProblems() {
               <span>Mentor Coding Practice Management</span>
             </h2>
             <p className="ui-section-desc-MN">
-              Build algorithmic question banks, configure test cases, and assign coding tasks to student cohorts.
+              Build algorithmic question banks, configure test cases, and assign coding tasks to student batches.
             </p>
           </div>
           <div className="ui-section-action-MN">
@@ -854,7 +854,7 @@ export default function MentorPracticeProblems() {
               <div className="pp-history-kpi-info-MN">
                 <span className="pp-history-kpi-val-MN">{problems.length}</span>
                 <span className="pp-history-kpi-label-MN">Total Problems Added</span>
-                <span className="pp-history-kpi-sub-MN">Across your cohorts</span>
+                <span className="pp-history-kpi-sub-MN">Across your batches</span>
               </div>
             </div>
 
@@ -867,7 +867,7 @@ export default function MentorPracticeProblems() {
                   {problems.filter((p) => p.batch && p.batch !== "All Batches").length}
                 </span>
                 <span className="pp-history-kpi-label-MN">Batch-Specific Tasks</span>
-                <span className="pp-history-kpi-sub-MN">Assigned to cohorts</span>
+                <span className="pp-history-kpi-sub-MN">Assigned to batches</span>
               </div>
             </div>
 
@@ -2281,7 +2281,7 @@ export default function MentorPracticeProblems() {
                 </div>
 
                 <div className="form-group-MN">
-                  <label>Target Batch / Cohort</label>
+                  <label>Target Batch</label>
                   {batches.length === 0 ? (
                     <div
                       style={{

@@ -142,26 +142,43 @@ export default function Notifications({
       }));
 
       try {
-        const res = await apiFetch(apiEndpoint);
-        if (res && res.data && Array.isArray(res.data)) {
-          const broadcastMapped = res.data.map((b) => ({
-            id: b.id || `broadcast-${b.db_id || b.title}`,
-            title: b.title || "Notification",
-            body: b.body || b.message || b.desc || "",
-            desc: b.body || b.message || b.desc || "",
-            message: b.body || b.message || b.desc || "",
-            target: b.target || "",
-            priority: b.priority || "",
-            created_by_name: b.created_by_name || "",
-            sender_role: b.sender_role || "",
-            time: b.time || b.created_at || "Recently",
-            created_at: b.created_at || b.time,
-            category: b.category || "Announcement",
-            type: b.type || "",
-            unread: b.unread !== undefined ? Boolean(b.unread) : true,
-            actionUrl: b.action_url || b.actionUrl,
-            actionLabel: b.action_label || b.actionLabel,
-          }));
+        const requests = [apiFetch("/notifications").catch(() => null)];
+        if (apiEndpoint && apiEndpoint !== "/notifications") {
+          requests.push(apiFetch(apiEndpoint).catch(() => null));
+        }
+        const results = await Promise.all(requests);
+        const combinedRaw = results.flatMap((res) =>
+          res && res.data && Array.isArray(res.data) ? res.data : []
+        );
+
+        if (combinedRaw.length > 0) {
+          const seen = new Set();
+          const broadcastMapped = [];
+          for (const b of combinedRaw) {
+            const mapped = {
+              id: b.id || `broadcast-${b.db_id || b.title}`,
+              title: b.title || "Notification",
+              body: b.body || b.message || b.desc || "",
+              desc: b.body || b.message || b.desc || "",
+              message: b.body || b.message || b.desc || "",
+              target: b.target || "",
+              priority: b.priority || "",
+              created_by_name: b.created_by_name || "",
+              sender_role: b.sender_role || "",
+              time: b.time || b.created_at || "Recently",
+              created_at: b.created_at || b.time,
+              category: b.category || "Announcement",
+              type: b.type || "",
+              unread: b.unread !== undefined ? Boolean(b.unread) : true,
+              actionUrl: b.action_url || b.actionUrl,
+              actionLabel: b.action_label || b.actionLabel,
+            };
+            const key = String(mapped.id || mapped.title);
+            if (!seen.has(key)) {
+              seen.add(key);
+              broadcastMapped.push(mapped);
+            }
+          }
           setNotifications(broadcastMapped);
           return;
         }

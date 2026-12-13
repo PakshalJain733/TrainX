@@ -326,7 +326,7 @@ function AssignTrainerModal({ isOpen, onClose, users = [] }) {
             <div className="fs-portal-header-title-wrap">
               <h2 className="fs-portal-header-title">Assign Trainer & Today's Taught Topics</h2>
               <p className="fs-portal-header-subtitle">
-                Select a batch cohort to update today's curriculum topic and manage assigned trainers
+                Select a batch to update today's curriculum topic and manage assigned trainers
               </p>
             </div>
           </div>
@@ -357,7 +357,7 @@ function AssignTrainerModal({ isOpen, onClose, users = [] }) {
 
             <form onSubmit={handleUpdateTopicSubmit} className="fs-portal-form">
               <div className="form-group-admin fs-portal-field">
-                <label className="fs-portal-label">1. Target Batch / Cohort</label>
+                <label className="fs-portal-label">1. Target Batch</label>
                 <AdminUserSelect
                   value={selectedBatchId}
                   options={batches.map(b => ({ value: b.id, label: b.label }))}

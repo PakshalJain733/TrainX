@@ -199,7 +199,7 @@ export default function MentorSkillGaps() {
       const payload = {
         topic: assignmentTopic,
         studentId: targetStudentId === "all" ? null : targetStudentId,
-        batchName: assignmentBatchName || "All Cohorts",
+        batchName: assignmentBatchName || "All Batches",
         difficultyLevel,
         dueDate,
         customInstructions,
@@ -235,7 +235,7 @@ export default function MentorSkillGaps() {
       loading: true,
       data: null,
       topic: item.topic,
-      batchName: item.batch || "Cohort",
+      batchName: item.batch || "Batch",
       deficiencyRate: item.deficiencyRate || "40%",
       avgScore: item.avgScore || "55%",
       studentName: item.studentName || null,
@@ -414,7 +414,7 @@ export default function MentorSkillGaps() {
           <div className="msg-kpi-card__value">{kpis.totalGapsIdentified}</div>
           <div className="msg-kpi-card__footer">
             <span className="msg-kpi-card__pill msg-kpi-card__pill--info">
-              Across active cohorts
+              Across active batches
             </span>
           </div>
         </div>
@@ -737,7 +737,7 @@ export default function MentorSkillGaps() {
         <div className="msg-table-card">
           <div className="msg-table-card__top">
             <div className="msg-table-card__title-group">
-              <h3 className="msg-table-card__title">Cohort-Wide Concept Deficiency Map</h3>
+              <h3 className="msg-table-card__title">Batch-Wide Concept Deficiency Map</h3>
               <span className="msg-table-card__subtitle">
                 Aggregated topics where student batches performed below passing thresholds
               </span>
@@ -848,7 +848,7 @@ export default function MentorSkillGaps() {
               <thead>
                 <tr>
                   <th>Assignment Title & Topic</th>
-                  <th>Target Cohort / Student</th>
+                  <th>Target Batch / Student</th>
                   <th>Learning Objectives</th>
                   <th>Practice Problems</th>
                   <th>Status</th>
@@ -901,7 +901,7 @@ export default function MentorSkillGaps() {
                         <td>
                           <span className="msg-batch-pill">
                             <Users size={12} />
-                            <span>{iv.batch_name || (iv.student_name ? `${iv.student_name} (Individual)` : "Target Cohort")}</span>
+                            <span>{iv.batch_name || (iv.student_name ? `${iv.student_name} (Individual)` : "Target Batch")}</span>
                           </span>
                         </td>
                         <td>
@@ -1131,7 +1131,7 @@ export default function MentorSkillGaps() {
                     value={targetStudentId}
                     onChange={setTargetStudentId}
                     options={[
-                      { value: "all", label: "All Students Deficient in this Topic (Cohort-wide)" },
+                      { value: "all", label: "All Students Deficient in this Topic (Batch-wide)" },
                       ...studentGaps.map((s) => ({
                         value: s.studentId,
                         label: `${s.studentName} (${s.rollNo || s.studentEmail}) - ${s.topic}`,

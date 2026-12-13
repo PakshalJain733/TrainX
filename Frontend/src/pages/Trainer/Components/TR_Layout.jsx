@@ -24,6 +24,7 @@ import ChangePasswordModal from "../../../components/ui/ChangePasswordModal";
 import FullNotificationModal from "../../../components/ui/FullNotificationModal";
 import NotificationDetailModal from "../../../components/ui/NotificationDetailModal";
 import NotificationDropdown from "../../../components/ui/NotificationDropdown";
+import BroadcastToast from "../../../components/ui/BroadcastToast";
 import AppTooltip from "../../../components/ui/AppTooltip";
 import "../Styles/TR_Layout.css";
 
@@ -84,42 +85,51 @@ export function TrainerLayout() {
   useEffect(() => {
     const loadTrainerNotifs = async () => {
       try {
-        const res = await apiFetch("/admin/broadcast").catch(() => null);
-        const rawItems = Array.isArray(res?.data) ? res.data : (Array.isArray(res) ? res : []);
-        if (rawItems.length > 0) {
-          const mapped = rawItems.map((b) => ({
-            id: b.id || b.db_id || `notif_${String(b.title || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '_')}_${String(b.created_at || '').trim().replace(/[^a-z0-9]/g, '_')}`,
-            title: b.title || "Announcement",
-            desc: b.message || b.desc || "",
-            message: b.message || b.desc || "",
-            time: b.time || b.created_at || "Recent",
-            created_at: b.created_at || b.time,
-            unread: b.unread !== undefined ? Boolean(b.unread) : true,
-            type: b.type || "broadcast",
-            category: b.category || "Broadcast",
-            target: b.target || "All Batches",
-            priority: b.priority || "General Notice",
-            created_by_name: b.created_by_name || "Admin",
-            sender_role: b.sender_role || "Admin",
-            actionUrl: b.actionUrl || b.action_url || undefined,
-            actionLabel: b.actionLabel || b.action_label || undefined,
-            actionColor: b.actionColor || b.action_color || undefined,
-          }));
-          setNotifications((prev) => {
-            const combined = [...mapped, ...prev];
-            const seen = new Set();
-            return combined.filter((item) => {
-              const k = String(item.id || item.title);
-              if (seen.has(k)) return false;
-              seen.add(k);
-              return true;
-            });
-          });
-        }
+        const [dbRes, broadcastRes] = await Promise.all([
+          apiFetch("/notifications").catch(() => null),
+          apiFetch("/admin/broadcast").catch(() => null),
+        ]);
+        const dbItems = Array.isArray(dbRes?.data) ? dbRes.data : [];
+        const bItems = Array.isArray(broadcastRes?.data) ? broadcastRes.data : (Array.isArray(broadcastRes) ? broadcastRes : []);
+        const rawItems = [...dbItems, ...bItems];
+        const mapped = rawItems.map((b) => ({
+          id: b.id || b.db_id || `notif_${String(b.title || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '_')}_${String(b.created_at || '').trim().replace(/[^a-z0-9]/g, '_')}`,
+          title: b.title || "Announcement",
+          desc: b.message || b.desc || "",
+          message: b.message || b.desc || "",
+          time: b.time || b.created_at || "Recent",
+          created_at: b.created_at || b.time,
+          unread: b.unread !== undefined ? Boolean(b.unread) : true,
+          type: b.type || "broadcast",
+          category: b.category || "Broadcast",
+          target: b.target || "All Batches",
+          priority: b.priority || "General Notice",
+          created_by_name: b.created_by_name || "Admin",
+          sender_role: b.sender_role || "Admin",
+          actionUrl: b.actionUrl || b.action_url || undefined,
+          actionLabel: b.actionLabel || b.action_label || undefined,
+          actionColor: b.actionColor || b.action_color || undefined,
+        }));
+        const seen = new Set();
+        const unique = mapped.filter((item) => {
+          const k = String(item.id || item.title);
+          if (seen.has(k)) return false;
+          seen.add(k);
+          return true;
+        });
+        setNotifications(unique);
       } catch (_e) {}
     };
 
     loadTrainerNotifs();
+    const interval = setInterval(loadTrainerNotifs, 8000);
+    window.addEventListener("portal_broadcast_updated", loadTrainerNotifs);
+    window.addEventListener("new_broadcast_notification", loadTrainerNotifs);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener("portal_broadcast_updated", loadTrainerNotifs);
+      window.removeEventListener("new_broadcast_notification", loadTrainerNotifs);
+    };
   }, []);
 
   const hasUnreadNotif = notifications.some((n) => n.unread);
@@ -229,6 +239,7 @@ export function TrainerLayout() {
                         setNotifOpen(false);
                         navigate("/trainer/notifications");
                       }}
+                      defaultRoute="/trainer/notifications"
                       notifications={notifications}
                       setNotifications={setNotifications}
                       onSelectNotification={(n) => setSelectedNotifModal(n)}
@@ -315,22 +326,30 @@ export function TrainerLayout() {
         <ChangePasswordModal onClose={() => setShowPasswordModal(false)} />
       )}
 
-      {/* Full Notification Modal */}
-      {fullNotifOpen && (
-        <FullNotificationModal
-          notifications={notifications}
-          onClose={() => setFullNotifOpen(false)}
-          onClearAll={() => setNotifications([])}
-        />
-      )}
+      <BroadcastToast />
+      <FullNotificationModal
+        isOpen={fullNotifOpen}
+        onClose={() => setFullNotifOpen(false)}
+        notifications={notifications}
+        setNotifications={setNotifications}
+        onNavigate={(path) => navigate(path)}
+      />
 
-      {/* Single Notification Detail Modal */}
-      {selectedNotifModal && (
-        <NotificationDetailModal
-          notification={selectedNotifModal}
-          onClose={() => setSelectedNotifModal(null)}
-        />
-      )}
+      <NotificationDetailModal
+        notification={selectedNotifModal}
+        onClose={() => setSelectedNotifModal(null)}
+        onMarkRead={async (id) => {
+          setNotifications((prev) =>
+            prev.map((n) => (n.id === id ? { ...n, unread: false } : n))
+          );
+          await apiFetch(`/notifications/${id}/read`, { method: "PUT" }).catch(() => {});
+        }}
+        onDelete={async (id) => {
+          setNotifications((prev) => prev.filter((n) => n.id !== id));
+          await apiFetch(`/notifications/${id}`, { method: "DELETE" }).catch(() => {});
+        }}
+        onNavigate={(path) => navigate(path)}
+      />
     </div>
   );
 }

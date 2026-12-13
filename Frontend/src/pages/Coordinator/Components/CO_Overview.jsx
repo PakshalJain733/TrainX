@@ -617,7 +617,7 @@ export default function CoordinatorOverview() {
                     <div className="co-risk-info-wrap">
                       <h5 className="co-risk-info-name">{s.name}</h5>
                       <p className="co-risk-info-sub">
-                        {s.rollNo || s.studentId || "CSE26-001"} · {s.batch || "CSE 2026 Cohort"}
+                        {s.rollNo || s.studentId || "CSE26-001"} · {s.batch || "CSE 2026 Batch"}
                       </p>
                       <div className="co-risk-metrics-row">
                         <span className="co-risk-metric-pill--danger">

@@ -274,6 +274,7 @@ export default function CoordinatorLayout() {
                         setNotifOpen(false);
                         navigate("/coordinator/notifications");
                       }}
+                      defaultRoute="/coordinator/notifications"
                       notifications={notifications}
                       setNotifications={setNotifications}
                       onSelectNotification={(n) => setSelectedNotifModal(n)}

@@ -464,7 +464,7 @@ export default function CoordinatorMentors() {
                 <input
                   type="text"
                   required
-                  placeholder="e.g. CSE 2026 Beta Cohort"
+                  placeholder="e.g. CSE 2026 Beta Batch"
                   value={newBatchName}
                   onChange={(e) => setNewBatchName(e.target.value)}
                   className="coord-form-input"

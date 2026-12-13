@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Search, X, ArrowLeft, LayoutDashboard, Building2, Briefcase, Code2, Users, UserCog, UserCheck, SlidersHorizontal, Activity, HelpCircle, User, CalendarCheck, BookOpenCheck, GraduationCap, Terminal, LineChart, Trophy, FileCheck2, AlertTriangle, Megaphone, Sparkles, Bot, AlertCircle, Inbox, Flame } from "lucide-react";
+import { Search, X, ArrowLeft, LayoutDashboard, Building2, Briefcase, Code2, Users, UserCog, UserCheck, SlidersHorizontal, Activity, HelpCircle, User, CalendarCheck, BookOpenCheck, GraduationCap, Terminal, LineChart, Trophy, FileCheck2, AlertTriangle, Megaphone, Sparkles, /* Bot, */ AlertCircle, Inbox, Flame } from "lucide-react";
 import './GlobalHeaderSearch.css';
 
 const SEARCH_REGISTRY = [
@@ -40,7 +40,7 @@ const SEARCH_REGISTRY = [
   { id: 'st-practice', title: 'Practice', path: '/student/practice', role: 'student', category: 'Practice', icon: Terminal, keywords: ['practice', 'coding', 'problems'] },
   { id: 'st-quiz', title: 'Quiz', path: '/student/quiz', role: 'student', category: 'Assessments', icon: GraduationCap, keywords: ['quiz', 'academic quiz', 'tests'] },
   { id: 'st-roadmap', title: 'AI Roadmap', path: '/student/roadmap', role: 'student', category: 'Learning', icon: Sparkles, keywords: ['ai roadmap', 'career path'] },
-  { id: 'st-interview', title: 'AI Interview', path: '/student/ai-interview', role: 'student', category: 'Career', icon: Bot, keywords: ['ai interview', 'mock interview'] },
+  // { id: 'st-interview', title: 'AI Interview', path: '/student/ai-interview', role: 'student', category: 'Career', icon: Bot, keywords: ['ai interview', 'mock interview'] },
   { id: 'st-progress', title: 'Progress', path: '/student/progress', role: 'student', category: 'Analytics', icon: LineChart, keywords: ['progress', 'analytics', 'scores'] },
   { id: 'st-leaderboard', title: 'Leaderboard', path: '/student/leaderboard', role: 'student', category: 'Rankings', icon: Trophy, keywords: ['leaderboard', 'ranks', 'points'] },
   { id: 'st-attendance', title: 'Attendance', path: '/student/attendance', role: 'student', category: 'Records', icon: CalendarCheck, keywords: ['attendance', 'presence'] },
@@ -55,7 +55,7 @@ const SEARCH_REGISTRY = [
   { id: 'mn-study', title: 'Study Material', path: '/mentor/study-material', role: 'faculty', category: 'Academic', icon: BookOpenCheck, keywords: ['study material', 'notes', 'lessons'] },
   { id: 'mn-quizzes', title: 'Quizzes', path: '/mentor/quizzes', role: 'faculty', category: 'Assessments', icon: GraduationCap, keywords: ['quizzes', 'assessments', 'exams'] },
   { id: 'mn-roadmaps', title: 'Roadmaps', path: '/mentor/roadmaps', role: 'faculty', category: 'Learning', icon: Sparkles, keywords: ['roadmaps', 'ai roadmaps'] },
-  { id: 'mn-interviews', title: 'AI Interviews', path: '/mentor/ai-interviews', role: 'faculty', category: 'Career', icon: Bot, keywords: ['ai interviews', 'mock interviews'] },
+  // { id: 'mn-interviews', title: 'AI Interviews', path: '/mentor/ai-interviews', role: 'faculty', category: 'Career', icon: Bot, keywords: ['ai interviews', 'mock interviews'] },
   { id: 'mn-progress', title: 'Progress', path: '/mentor/performance', role: 'faculty', category: 'Analytics', icon: LineChart, keywords: ['progress', 'performance', 'analytics'] },
   { id: 'mn-skillgaps', title: 'Skill Gaps', path: '/mentor/skill-gaps', role: 'faculty', category: 'Analytics', icon: AlertTriangle, keywords: ['skill gaps', 'class weaknesses'] },
   { id: 'mn-leaderboard', title: 'Leaderboard', path: '/mentor/leaderboard', role: 'faculty', category: 'Rankings', icon: Trophy, keywords: ['leaderboard', 'rankings'] },
@@ -82,7 +82,7 @@ const SEARCH_REGISTRY = [
 
   // ── TRAINER DASHBOARD ──
   { id: 'tr-overview', title: 'Overview', path: '/trainer', role: 'trainer', category: 'Dashboard', icon: LayoutDashboard, keywords: ['overview', 'dashboard', 'home', 'stats', 'metrics'] },
-  { id: 'tr-batches', title: 'My Batches', path: '/trainer/batches', role: 'trainer', category: 'Academic', icon: Users, keywords: ['batches', 'my batches', 'assigned batches', 'cohorts', 'join batch'] },
+  { id: 'tr-batches', title: 'My Batches', path: '/trainer/batches', role: 'trainer', category: 'Academic', icon: Users, keywords: ['batches', 'my batches', 'assigned batches', 'join batch'] },
   { id: 'tr-tasks', title: 'Batch Tasks & Code', path: '/trainer/tasks', role: 'trainer', category: 'Coding', icon: Code2, keywords: ['tasks', 'coding tasks', 'challenges', 'assign task', 'test cases'] },
   { id: 'tr-submissions', title: 'Submissions & Reviews', path: '/trainer/submissions', role: 'trainer', category: 'Evaluations', icon: FileCheck2, keywords: ['submissions', 'reviews', 'evaluations', 'grades', 'code review'] },
   { id: 'tr-leaderboard', title: 'Leaderboard', path: '/trainer/leaderboard', role: 'trainer', category: 'Rankings', icon: Trophy, keywords: ['leaderboard', 'ranks', 'scores', 'batch rankings'] },

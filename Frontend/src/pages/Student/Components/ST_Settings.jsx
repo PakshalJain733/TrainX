@@ -107,6 +107,7 @@ export default function Settings() {
                 </label>
               </div>
 
+              {/* AI Mock Interview Drill Reminders commented out for now
               <div className="profile-toggle-item">
                 <div className="profile-toggle-text">
                   <span className="profile-toggle-title">AI Mock Interview Drill Reminders</span>
@@ -121,6 +122,7 @@ export default function Settings() {
                   <span className="profile-slider round" />
                 </label>
               </div>
+              */}
             </div>
           </div>
 

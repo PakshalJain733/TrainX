@@ -381,7 +381,7 @@ function AssignTrainerModal({ isOpen, onClose, users = [] }) {
             <div className="fs-portal-header-title-wrap">
               <h2 className="fs-portal-header-title">Assign Trainer & Today's Taught Topics</h2>
               <p className="fs-portal-header-subtitle">
-                Select a batch cohort to update today's curriculum topic and manage assigned trainers
+                Select a batch to update today's curriculum topic and manage assigned trainers
               </p>
             </div>
           </div>
@@ -412,7 +412,7 @@ function AssignTrainerModal({ isOpen, onClose, users = [] }) {
 
             <form onSubmit={handleUpdateTopicSubmit} className="fs-portal-form">
               <div className="fs-portal-field">
-                <label className="fs-portal-label">1. Target Batch / Cohort</label>
+                <label className="fs-portal-label">1. Target Batch</label>
                 <MuSelect
                   value={selectedBatchId}
                   options={batches.map(b => ({ value: b.id, label: b.label }))}
@@ -1435,7 +1435,7 @@ export default function ManageUsers() {
               name: u.name || 'Student',
               rollNo: u.roll_number || u.rollNo || `STD-${u.id}`,
               college: u.college_name || u.college || 'PVPP College of Engineering',
-              batch: u.batch || 'CSE 2026 Cohort',
+              batch: u.batch || 'CSE 2026 Batch',
               attendance: u.attendance || '90%',
               risk: u.risk || 'Low Risk',
               status: u.is_active ? 'Active' : 'Pending'

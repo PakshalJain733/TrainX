@@ -288,7 +288,7 @@ export default function Leaderboard() {
                   <div className="podium-rank-tag silver">2</div>
                 </div>
                 <div className="podium-student-name">{topThree[0].name}</div>
-                <div className="podium-batch-text">{topThree[0].batch || "Cohort"}</div>
+                <div className="podium-batch-text">{topThree[0].batch || "Batch"}</div>
                 <div className="podium-score-pill">
                   <Star size={12} fill="#94a3b8" color="#94a3b8" />
                   <span>{topThree[0].points || 0} pts</span>
@@ -312,7 +312,7 @@ export default function Leaderboard() {
                   <div className="podium-rank-tag gold">1</div>
                 </div>
                 <div className="podium-student-name highlight">{topThree[1].name}</div>
-                <div className="podium-batch-text">{topThree[1].batch || "Cohort"}</div>
+                <div className="podium-batch-text">{topThree[1].batch || "Batch"}</div>
                 <div className="podium-score-pill gold">
                   <Star size={13} fill="#eab308" color="#ca8a04" />
                   <span>{topThree[1].points || 0} pts</span>
@@ -333,7 +333,7 @@ export default function Leaderboard() {
                   <div className="podium-rank-tag bronze">3</div>
                 </div>
                 <div className="podium-student-name">{topThree[2].name}</div>
-                <div className="podium-batch-text">{topThree[2].batch || "Cohort"}</div>
+                <div className="podium-batch-text">{topThree[2].batch || "Batch"}</div>
                 <div className="podium-score-pill">
                   <Star size={12} fill="#b45309" color="#b45309" />
                   <span>{topThree[2].points || 0} pts</span>

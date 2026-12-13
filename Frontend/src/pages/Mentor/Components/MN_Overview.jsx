@@ -169,7 +169,7 @@ export default function Overview() {
     : getNumber(mentor, ["upcomingSessions", "upcomingSessionsCount", "sessionCount", "upcoming_sessions"]) ?? 0;
 
   const mentorStats = [
-    { label: "Active Batches", value: `${batches.length} Cohorts`, hint: "Live assigned cohorts", icon: Layers },
+    { label: "Active Batches", value: `${batches.length} Batches`, hint: "Live assigned batches", icon: Layers },
     { label: "Assigned Students", value: `${finalAssignedStudentsCount} Students`, hint: "Assigned student count", icon: Users },
     { label: "Upcoming Sessions", value: `${sessionsCount} Scheduled`, hint: "Scheduled live sessions", icon: CalendarCheck },
     { label: "Published Tasks", value: `${tasksCount} Tasks`, hint: "Active coding assignments", icon: FileCode },

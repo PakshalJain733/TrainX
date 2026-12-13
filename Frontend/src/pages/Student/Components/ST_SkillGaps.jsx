@@ -238,7 +238,7 @@ export default function StudentSkillGaps() {
               <div className="factor-card-detail">{factorsSummary.coding?.detail || "Problems Solved"}</div>
             </div>
 
-            {/* Factor 4: AI Interview */}
+            {/* Factor 4: AI Interview (commented out for now)
             <div className="factor-metric-card">
               <div className="factor-card-top">
                 <span className="factor-card-name">AI Interview</span>
@@ -249,6 +249,7 @@ export default function StudentSkillGaps() {
               </div>
               <div className="factor-card-detail">{factorsSummary.interviews?.detail || "Mock Interviews"}</div>
             </div>
+            */}
 
             {/* Factor 5: AI Roadmap */}
             <div className="factor-metric-card">

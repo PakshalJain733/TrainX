@@ -352,12 +352,12 @@ export default function AdminProgress() {
         target: 75,
         color: "#8b5cf6",
       },
-      {
+      /* {
         module: "AI Mock Interviews",
         score: Math.round(batchFilteredStudents.reduce((acc, s) => acc + s.aiInterview, 0) / total),
         target: 75,
         color: "#ec4899",
-      },
+      }, */
     ];
   }, [batchFilteredStudents, kpiStats]);
 

@@ -508,7 +508,7 @@ function DynamicProgressLineGraph({
           subtext: `${breakdown?.roadmap?.percentage ?? 0}% completed`,
           color: '#8b5cf6',
         },
-        {
+        /* {
           id: 'ai_interview',
           title: 'AI Interview',
           icon: 'Bot',
@@ -519,7 +519,7 @@ function DynamicProgressLineGraph({
           subtext: breakdown?.interview?.hasData ? 'Latest assessment' : 'Pending first interview',
           color: '#f59e0b',
           hasData: breakdown?.interview?.hasData ?? false,
-        },
+        }, */
       ];
 
   const renderIcon = (iconName) => {
@@ -807,13 +807,13 @@ function DynamicProgressLineGraph({
                           {hoveredPt.item.breakdown.roadmap?.percentage ?? 0}% ({hoveredPt.item.breakdown.roadmap?.completed ?? 0}/{hoveredPt.item.breakdown.roadmap?.total ?? 0})
                         </span>
                       </div>
-                      <div className="pct-tooltip-row">
+                      {/* <div className="pct-tooltip-row">
                         <span className="pct-tooltip-dot" style={{ background: "#f59e0b" }}></span>
                         <span className="pct-tooltip-name">AI Interview</span>
                         <span className="pct-tooltip-val">
                           {hoveredPt.item.breakdown.interview?.hasData ? `${hoveredPt.item.breakdown.interview?.score}%` : 'Not Attempted'}
                         </span>
-                      </div>
+                      </div> */}
                     </div>
                   )}
                 </div>
@@ -1947,7 +1947,7 @@ export default function ProgressAnalytics() {
                 )}
               </div>
 
-              {/* Right Column: AI Mock Interviews */}
+              {/* Right Column: AI Mock Interviews (commented out for now)
               <div className="spa-section-card">
                 <div className="spa-section-card__header">
                   <div className="spa-section-card__title-box">
@@ -2012,6 +2012,7 @@ export default function ProgressAnalytics() {
                   </div>
                 )}
               </div>
+              */}
             </div>
           )}
         </div>

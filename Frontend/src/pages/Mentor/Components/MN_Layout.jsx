@@ -276,6 +276,7 @@ export default function MentorLayout() {
                         setNotifOpen(false);
                         navigate("/mentor/notifications");
                       }}
+                      defaultRoute="/mentor/notifications"
                       notifications={notifications}
                       setNotifications={setNotifications}
                       onSelectNotification={(n) => setSelectedNotifModal(n)}

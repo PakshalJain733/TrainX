@@ -125,12 +125,6 @@ export default function AdminLeaderboard() {
         if (aTime > 0 && bTime > 0 && aTime !== bTime) return aTime - bTime;
         return (b.tasks_completed || 0) - (a.tasks_completed || 0);
       });
-    } else if (moduleFilter === "interview") {
-      rawList.sort((a, b) => {
-        const diff = (b.interview_score || 0) - (a.interview_score || 0);
-        if (diff !== 0) return diff;
-        return (b.interviews_count || 0) - (a.interviews_count || 0);
-      });
     } else {
       // all activities
       rawList.sort((a, b) => {
@@ -284,12 +278,6 @@ export default function AdminLeaderboard() {
           >
             Coursework Tasks
           </button>
-          <button
-            onClick={() => setModuleFilter('interview')}
-            className={`admin-metric-pill ${moduleFilter === 'interview' ? 'active' : ''}`}
-          >
-            AI Interview
-          </button>
         </div>
       )}
 
@@ -304,7 +292,6 @@ export default function AdminLeaderboard() {
               {activeTab === 'moduleWise' && moduleFilter === 'quiz' && 'Academic & Quiz Assessment Leaderboard'}
               {activeTab === 'moduleWise' && moduleFilter === 'coding' && 'Practice Coding Problem Leaderboard'}
               {activeTab === 'moduleWise' && moduleFilter === 'tasks' && 'Coursework Task Submissions Leaderboard'}
-              {activeTab === 'moduleWise' && moduleFilter === 'interview' && 'AI Mock Interview Performance'}
               {activeTab === 'department' && (
                 selectedDept && departments.find(d => String(d.id) === String(selectedDept))
                   ? `Department Rankings — ${departments.find(d => String(d.id) === String(selectedDept)).name} ${departments.find(d => String(d.id) === String(selectedDept)).code ? `(${departments.find(d => String(d.id) === String(selectedDept)).code})` : ''}`
@@ -312,11 +299,10 @@ export default function AdminLeaderboard() {
               )}
             </CardTitle>
             <CardDescription>
-              {activeTab === 'moduleWise' && moduleFilter === 'all' && 'Ranked by true student progress points earned from quizzes, coding problems, and coursework tasks, with total solve duration as tie-breaker.'}
+              {activeTab === 'moduleWise' && moduleFilter === 'all' && 'Ranked by XP earned from quizzes, coding problems, coursework tasks, weekly attendance, and AI roadmap, with total solve duration as tie-breaker.'}
               {activeTab === 'moduleWise' && moduleFilter === 'quiz' && 'Ranked by Quiz Points earned and Quiz Accuracy, with Quiz Solve Time as tie-breaker (faster completion ranks higher).'}
               {activeTab === 'moduleWise' && moduleFilter === 'coding' && 'Ranked by Practice Coding Points and Problems Solved, with Execution & Solve Time as tie-breaker.'}
               {activeTab === 'moduleWise' && moduleFilter === 'tasks' && 'Ranked by Coursework Task Points and Completed Tasks, with Completion Duration as tie-breaker.'}
-              {activeTab === 'moduleWise' && moduleFilter === 'interview' && 'Ranked by AI mock technical and HR interview performance ratings.'}
               {activeTab === 'department' && (
                 selectedDept && departments.find(d => String(d.id) === String(selectedDept))
                   ? `Ranked performance, points earned, and solve speed for students in ${departments.find(d => String(d.id) === String(selectedDept)).name}.`
@@ -352,6 +338,8 @@ export default function AdminLeaderboard() {
                   <div className="col-metric">Quiz Points</div>
                   <div className="col-metric">Coding Points</div>
                   <div className="col-metric">Task Points</div>
+                  <div className="col-metric">Attendance XP</div>
+                  <div className="col-metric">Roadmap XP</div>
                   <div className="col-metric">Total Time Taken</div>
                   <div className="col-score">Total Points</div>
                 </div>
@@ -391,17 +379,6 @@ export default function AdminLeaderboard() {
                 </div>
               )}
 
-              {activeTab === 'moduleWise' && moduleFilter === 'interview' && (
-                <div className="admin-lb-grid-header">
-                  <div className="col-rank">Rank</div>
-                  <div className="col-student">Student</div>
-                  <div className="col-metric">Department</div>
-                  <div className="col-metric">Interviews</div>
-                  <div className="col-metric">AI Rating</div>
-                  <div className="col-score">Interview XP</div>
-                </div>
-              )}
-
               {activeTab === 'department' && (
                 <div className="admin-lb-grid-header">
                   <div className="col-rank">Rank</div>
@@ -437,6 +414,19 @@ export default function AdminLeaderboard() {
                       </div>
                       <div className="col-metric">
                         <span className="lb-metric-badge badge-purple">{s.task_points || 0} pts</span>
+                      </div>
+                      <div className="col-metric">
+                        <span className="lb-metric-badge badge-emerald" title={`Attendance Rate: ${s.attendance_score || 0}%`}>
+                          {s.attendance_xp || 0} pts
+                        </span>
+                      </div>
+                      <div className="col-metric">
+                        <span
+                          className="lb-metric-badge badge-blue"
+                          title={`AI Practice: ${s.roadmap_practice_xp || 0} XP | AI Quiz: ${s.roadmap_quiz_xp || 0} XP`}
+                        >
+                          {s.roadmap_xp || 0} pts
+                        </span>
                       </div>
                       <div className="col-metric">
                         <span className="lb-metric-badge badge-time">
@@ -552,37 +542,6 @@ export default function AdminLeaderboard() {
                       <div className="col-score">
                         <span className="lb-xp-clean-num">
                           {s.task_points || 0} pts
-                        </span>
-                      </div>
-                    </div>
-                  );
-                }
-
-                if (activeTab === 'moduleWise' && moduleFilter === 'interview') {
-                  return (
-                    <div key={s.id || idx} className="lb-grid-row">
-                      <div className="col-rank">
-                        <span className={`lb-rank ${getRankClass(displayRank)}`}>#{displayRank}</span>
-                      </div>
-                      <div className="col-student">
-                        <Avatar size="34"><AvatarFallback>{s.initials || 'ST'}</AvatarFallback></Avatar>
-                        <div className="lb-info">
-                          <span className="lb-name">{s.name}</span>
-                          <span className="lb-sub">{s.roll_number || 'Student'}</span>
-                        </div>
-                      </div>
-                      <div className="col-metric">
-                        <span className="lb-dept-tag">{s.department || 'General'}</span>
-                      </div>
-                      <div className="col-metric">
-                        <span className="lb-students-count">{s.interviews_count || 0} Sessions</span>
-                      </div>
-                      <div className="col-metric">
-                        <span className="lb-metric-badge badge-purple">{s.interview_score || 0}% AI Score</span>
-                      </div>
-                      <div className="col-score">
-                        <span className="lb-xp-clean-num">
-                          {(s.interview_score || 0) * 10} pts
                         </span>
                       </div>
                     </div>

@@ -303,7 +303,7 @@ function MN_ProfilePage() {
               </h2>
             </div>
             <p className="ui-section-desc">
-              Manage your mentor dossier, department affiliation, current cohort year, and area of expertise.
+              Manage your mentor dossier, department affiliation, current batch year, and area of expertise.
             </p>
           </div>
         </div>

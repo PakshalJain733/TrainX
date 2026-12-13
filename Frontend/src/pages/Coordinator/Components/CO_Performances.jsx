@@ -508,7 +508,7 @@ export function QuizPerformance() {
                 <tr>
                   <th>Quiz Title</th>
                   <th>Category</th>
-                  <th>Batch / Cohort</th>
+                  <th>Batch</th>
                   <th>Total Attempts</th>
                   <th>Average Score</th>
                   <th>Status</th>
@@ -896,20 +896,20 @@ export default function CoordinatorPerformances() {
           >
             <BookOpen size={16} /> Quiz Performance
           </button>
-          <button
+          {/* <button
             type="button"
             onClick={() => setActiveTab("interview")}
             className={`coord-perf-tab-btn ${activeTab === "interview" ? "coord-perf-tab-btn--active" : ""}`}
           >
             <Bot size={16} /> AI Interview Performance
-          </button>
+          </button> */}
         </div>
       </div>
 
       {/* Tab Content */}
       {activeTab === "coding" && <CodingPerformance />}
       {activeTab === "quiz" && <QuizPerformance />}
-      {activeTab === "interview" && <InterviewPerformance />}
+      {/* {activeTab === "interview" && <InterviewPerformance />} */}
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { Link, useLocation } from "react-router-dom";
-import { LayoutDashboard, Users, Sparkles, Bot, AlertTriangle, CalendarCheck, Trophy, AlertCircle, BookOpenCheck, FileCheck2, HelpCircle, LineChart, GraduationCap, Code2, X } from "lucide-react";
+import { LayoutDashboard, Users, Sparkles, /* Bot, */ AlertTriangle, CalendarCheck, Trophy, AlertCircle, BookOpenCheck, FileCheck2, HelpCircle, LineChart, GraduationCap, Code2, X } from "lucide-react";
 import { useSystemMaintenance } from "../../../context/SystemMaintenanceContext";
 import logoImg from "../../../assets/Logo.png";
 import trainXImg from "../../../assets/TrainX.png";
@@ -50,7 +50,7 @@ const navGroups = [
       { title: "Quizzes", url: "/mentor/quizzes", icon: GraduationCap, moduleKey: "mentorQuizzes" },
       { title: "Study Material", url: "/mentor/study-material", icon: BookOpenCheck, moduleKey: "mentorStudyMaterial" },
       { title: "Roadmaps", url: "/mentor/roadmaps", icon: Sparkles, moduleKey: "mentorRoadmaps" },
-      { title: "AI Interviews", url: "/mentor/ai-interviews", icon: Bot, moduleKey: "mentorAIInterviews" },
+      // { title: "AI Interviews", url: "/mentor/ai-interviews", icon: Bot, moduleKey: "mentorAIInterviews" },
     ],
   },
   {

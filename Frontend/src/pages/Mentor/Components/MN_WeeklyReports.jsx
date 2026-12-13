@@ -278,7 +278,7 @@ export default function WeeklyReports() {
       }
     }
 
-    // Cohort / All Mentees Auto-Fill
+    // Batch / All Mentees Auto-Fill
     const totalCount = studentsList.length;
     const avgAttendance = totalCount > 0
       ? Math.round(studentsList.reduce((acc, curr) => acc + (curr.attendance || 88), 0) / totalCount)
@@ -295,10 +295,10 @@ export default function WeeklyReports() {
       batchName: activeBatchName,
       weekTitle: computedWeekTitle,
       topicsCovered: `Sprint ${sprintNum} Curriculum: Advanced Problem Solving, Two-Pointers & Binary Search optimization, code reviews, and mock technical evaluation.`,
-      attendanceNotes: `Cohort recorded an average of ${avgAttendance}% attendance across ${totalCount || "all"} assigned mentees. High classroom participation and active submission during live lab sessions.`,
+      attendanceNotes: `Batch recorded an average of ${avgAttendance}% attendance across ${totalCount || "all"} assigned mentees. High classroom participation and active submission during live lab sessions.`,
       defaulterNotes: lowAttCount > 0
         ? `${lowAttCount} students identified with attendance below the 75% threshold. Corrective action plan and attendance warnings issued.`
-        : `Cohort performance is well-balanced. Zero chronic defaulters identified. All active mentees meet the 75% minimum attendance requirement.`,
+        : `Batch performance is well-balanced. Zero chronic defaulters identified. All active mentees meet the 75% minimum attendance requirement.`,
       keyAchievements: `Batch conquered ${totalSolved} combined coding exercises. Over 85% of assigned mentees completed the weekly milestone tasks on time.`,
       nextWeekPlan: `Initiate Trees & Graph Algorithms sprint. Conduct live mock interview rehearsals and distribute weekly practice problem sets.`,
     }));
@@ -627,7 +627,7 @@ export default function WeeklyReports() {
                           <span>Audited Student / Scope <span style={{ color: "#ef4444" }}>*</span></span>
                         </span>
                         <span style={{ fontSize: "11px", color: "#64748b", fontWeight: 500 }}>
-                          Select specific mentee or cohort
+                          Select specific mentee or batch
                         </span>
                       </label>
                       <CustomSelect

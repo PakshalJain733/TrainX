@@ -34,7 +34,7 @@ function SidebarBrand({ collapsed, mobileOpen, subtitle }) {
 const navGroups = [
   {
     id: "cohort",
-    label: "Cohort",
+    label: "Batch",
     items: [
       { title: "Overview", url: "/coordinator", icon: LayoutDashboard, exact: true, moduleKey: "coordinatorDashboard" },
       { title: "Batches", url: "/coordinator/batches", icon: Code2, moduleKey: "coordinatorBatches" },

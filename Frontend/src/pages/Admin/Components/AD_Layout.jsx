@@ -393,6 +393,7 @@ export default function AdminLayout() {
                         setNotifOpen(false);
                         navigate("/admin/notifications");
                       }}
+                      defaultRoute="/admin/notifications"
                       notifications={notifications}
                       setNotifications={setNotifications}
                       onSelectNotification={(n) => setSelectedNotifModal(n)}

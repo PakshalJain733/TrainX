@@ -127,7 +127,7 @@ export default function MentorRoadmaps() {
               <tr>
                 <th style={{ width: '60px' }}>Sr No</th>
                 <th>Student Roster</th>
-                <th>Batch Cohort</th>
+                <th>Batch</th>
                 <th>Adaptive Roadmap</th>
                 <th>Roadmap Progress & Milestone</th>
               </tr>

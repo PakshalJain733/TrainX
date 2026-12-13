@@ -492,7 +492,7 @@ export function TrainerProfile() {
                   <div>
                     <h4 className="trainer-notif-heading">Notification & Alert Preferences</h4>
                     <p className="trainer-notif-sub">
-                      Configure automated notifications for student submissions, cohort updates, and weekly digests.
+                      Configure automated notifications for student submissions, batch updates, and weekly digests.
                     </p>
                   </div>
                 </div>
@@ -517,9 +517,9 @@ export function TrainerProfile() {
 
                   <div className="trainer-toggle-item">
                     <div className="trainer-toggle-text">
-                      <span className="trainer-toggle-title">Cohort & Batch Notices</span>
+                      <span className="trainer-toggle-title">Batch Notices</span>
                       <span className="trainer-toggle-desc">
-                        Receive notices when new cohorts are assigned or student rosters change.
+                        Receive notices when new batches are assigned or student rosters change.
                       </span>
                     </div>
                     <label className="profile-switch trainer-profile-switch">

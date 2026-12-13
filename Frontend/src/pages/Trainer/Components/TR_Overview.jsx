@@ -94,7 +94,7 @@ export function TrainerOverview() {
   const kpiStats = [
     {
       label: "Joined Batches",
-      value: `${batches.length} Cohorts`,
+      value: `${batches.length} Batches`,
       hint: "Active training batches",
       icon: Layers,
       color: "blue"
@@ -230,7 +230,7 @@ export function TrainerOverview() {
                           </span>
                           <span className="trainer-meta-dot">•</span>
                           <span className="trainer-meta-item">
-                            {[b.year, b.division].filter(Boolean).join(" ") || "Cohort"}
+                            {[b.year, b.division].filter(Boolean).join(" ") || "Batch"}
                           </span>
                         </div>
                       </div>
