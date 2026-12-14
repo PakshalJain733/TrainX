@@ -18,6 +18,16 @@ function matchesInteractiveExpected(stdoutText, expectedOutput) {
   return trailingRe.test(lastLine);
 }
 
+function extractSampleFromDescription(desc) {
+  if (!desc || typeof desc !== 'string') return { input: null, expected: null };
+  const inMatch = desc.match(/Sample Input:\s*\r?\n([\s\S]*?)(?:\r?\n\s*\r?\n|Sample Output:|$)/i);
+  const outMatch = desc.match(/Sample Output:\s*\r?\n([\s\S]*?)(?:\r?\n\s*\r?\n|SAMPLE TEST CASES|$)/i);
+  const expected = outMatch && outMatch[1] ? outMatch[1].trim() : '';
+  if (!expected) return { input: null, expected: null };
+  const input = inMatch && inMatch[1] ? inMatch[1].trim() : null;
+  return { input, expected };
+}
+
 async function evaluateInteractiveOutcome({ language, code, functionName, problem_id, source, task_id, stdinText, stdoutText }) {
   const isPractice = source === 'practice' || source === 'practice_problem' || String(task_id || '').toLowerCase().startsWith('practice');
   const isBatchTask = source === 'batch_task';
@@ -28,26 +38,33 @@ async function evaluateInteractiveOutcome({ language, code, functionName, proble
   let refLanguage = null;
   let sampleInput = null;
   let sampleExpected = null;
+  let problemDescription = null;
 
   try {
     if (!isNaN(numericProblemId) && isPractice) {
-      const pRows = await query('SELECT language, reference_solution, reference_language FROM practice_problems WHERE id = ? LIMIT 1', [numericProblemId]);
-      if (pRows && pRows.length > 0 && pRows[0].reference_solution && String(pRows[0].reference_solution).trim()) {
-        refSolution = pRows[0].reference_solution;
-        refLanguage = pRows[0].reference_language || pRows[0].language || language;
+      const pRows = await query('SELECT language, description, reference_solution, reference_language FROM practice_problems WHERE id = ? LIMIT 1', [numericProblemId]);
+      if (pRows && pRows.length > 0) {
+        problemDescription = pRows[0].description || null;
+        if (pRows[0].reference_solution && String(pRows[0].reference_solution).trim()) {
+          refSolution = pRows[0].reference_solution;
+          refLanguage = pRows[0].reference_language || pRows[0].language || language;
+        }
       }
       const tcRows = await query(
         'SELECT input, expected_output FROM coding_test_cases WHERE problem_id = ? AND COALESCE(is_hidden, 0) = 0 ORDER BY id ASC LIMIT 1',
         [numericProblemId]
       );
       if (tcRows && tcRows.length > 0) {
-        sampleInput = tcRows[0].input ?? '';
-        sampleExpected = tcRows[0].expected_output != null ? String(tcRows[0].expected_output).trim() : null;
+        const trimmedTcIn = tcRows[0].input != null ? String(tcRows[0].input).trim() : '';
+        sampleInput = trimmedTcIn !== '' ? String(tcRows[0].input) : null;
+        const trimmedTcExp = tcRows[0].expected_output != null ? String(tcRows[0].expected_output).trim() : '';
+        sampleExpected = trimmedTcExp !== '' ? trimmedTcExp : null;
       }
     } else if (!isNaN(cleanTaskId) && cleanTaskId > 0) {
       if (isBatchTask) {
-        const btRows = await query('SELECT language, test_cases, reference_solution, reference_language FROM batch_tasks WHERE id = ? LIMIT 1', [cleanTaskId]);
+        const btRows = await query('SELECT language, description, test_cases, reference_solution, reference_language FROM batch_tasks WHERE id = ? LIMIT 1', [cleanTaskId]);
         if (btRows && btRows.length > 0) {
+          problemDescription = btRows[0].description || null;
           if (btRows[0].reference_solution && String(btRows[0].reference_solution).trim()) {
             refSolution = btRows[0].reference_solution;
             refLanguage = btRows[0].reference_language || btRows[0].language || language;
@@ -59,9 +76,11 @@ async function evaluateInteractiveOutcome({ language, code, functionName, proble
                 ? parsed.find((tc) => !(tc.is_hidden === true || tc.is_hidden === 1 || String(tc.is_hidden).toLowerCase() === 'true' || tc.isHidden === true || String(tc.isHidden) === 'true'))
                 : null;
               if (pub) {
-                sampleInput = pub.input ?? '';
+                const trimmedIn = pub.input != null ? String(pub.input).trim() : '';
+                sampleInput = trimmedIn !== '' ? String(pub.input) : null;
                 const exp = pub.expected_output ?? pub.expectedOutput ?? pub.output;
-                sampleExpected = exp != null ? String(exp).trim() : null;
+                const trimmedExp = exp != null ? String(exp).trim() : '';
+                sampleExpected = trimmedExp !== '' ? trimmedExp : null;
               }
             } catch (_) {}
           }
@@ -101,6 +120,28 @@ async function evaluateInteractiveOutcome({ language, code, functionName, proble
     }
   }
 
+  if (sampleExpected === null && problemDescription) {
+    const extracted = extractSampleFromDescription(problemDescription);
+    if (extracted.expected) {
+      sampleExpected = extracted.expected;
+      if (sampleInput === null && extracted.input !== null) {
+        sampleInput = extracted.input;
+      }
+    }
+  }
+
+  // Reject hardcoded solutions that exit without reading any interactive user input (only when problem expects input)
+  const problemExpectsInput =
+    sampleInput !== null ||
+    (refSolution !== null && /\b(Scanner|BufferedReader|System\.in|input\s*\(|sys\.stdin|cin\s*>>|scanf|gets|fgets|readline)\b/.test(refSolution));
+  if (problemExpectsInput && String(stdinText ?? '').trim() === '') {
+    return {
+      verdict: 'Wrong Answer',
+      expectedOutput: null,
+      errorDetail: 'No user input was read. Your program must read input from the user instead of hardcoding values.',
+    };
+  }
+
   if (sampleExpected !== null) {
     const customMatched = matchesInteractiveExpected(stdoutText, sampleExpected);
     if (!customMatched) {
@@ -110,7 +151,9 @@ async function evaluateInteractiveOutcome({ language, code, functionName, proble
         errorDetail: `Expected Output: ${sampleExpected}`,
       };
     }
-    if (sampleInput !== null && stdinText.trim() !== String(sampleInput).trim()) {
+    const normStdin = stdinText.replace(/\r\n/g, '\n').trim();
+    const normSampleIn = sampleInput !== null ? String(sampleInput).replace(/\r\n/g, '\n').trim() : null;
+    if (normSampleIn !== null && normStdin !== normSampleIn) {
       try {
         const sampleRes = await runCodeInSandbox({
           language,
@@ -144,16 +187,18 @@ export function registerCodeSocketHandlers(codeNs) {
     let activeSessionId = null;
     let activeStdinChunks = [];
     let activeStdoutChunks = [];
+    const killedSessionIds = new Set();
 
     const killActiveSession = async () => {
       if (activeSession) {
         const s = activeSession;
+        if (activeSessionId) killedSessionIds.add(activeSessionId);
         activeSession = null;
         activeSessionId = null;
         activeStdinChunks = [];
         activeStdoutChunks = [];
         try {
-          await s.kill();
+          await Promise.resolve(s?.kill?.());
         } catch (_) {}
       }
     };
@@ -178,13 +223,16 @@ export function registerCodeSocketHandlers(codeNs) {
           function_name,
           timeoutSeconds: 120,
           onStdout: (data) => {
+            if (killedSessionIds.has(sessionId)) return;
             if (data) stdoutChunks.push(data);
             socket.emit('code:interactive:stdout', { sessionId, data });
           },
           onStderr: (data) => {
+            if (killedSessionIds.has(sessionId)) return;
             socket.emit('code:interactive:stderr', { sessionId, data });
           },
           onCompileError: (error) => {
+            if (killedSessionIds.has(sessionId)) return;
             if (activeSessionId === sessionId) {
               activeSession = null;
               activeSessionId = null;
@@ -192,6 +240,10 @@ export function registerCodeSocketHandlers(codeNs) {
             socket.emit('code:interactive:compile_error', { sessionId, error });
           },
           onExit: async ({ exitCode, timedOut, executionTime }) => {
+            if (killedSessionIds.has(sessionId)) {
+              killedSessionIds.delete(sessionId);
+              return;
+            }
             if (activeSessionId === sessionId) {
               activeSession = null;
               activeSessionId = null;

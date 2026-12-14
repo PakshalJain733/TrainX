@@ -220,6 +220,7 @@ export default function CodingPlatform() {
   const [customInput, setCustomInput] = useState("");
   const [useCustomInput, setUseCustomInput] = useState(false);
   const [interactiveRunning, setInteractiveRunning] = useState(false);
+  const [interactiveStarted, setInteractiveStarted] = useState(false);
   const [interactiveLog, setInteractiveLog] = useState("");
   const [interactiveInput, setInteractiveInput] = useState("");
   const [interactiveStatus, setInteractiveStatus] = useState(""); // "", "running", "done", "error"
@@ -229,6 +230,7 @@ export default function CodingPlatform() {
   const interactiveInputRef = useRef(null);
   const interactiveLogEndRef = useRef(null);
   const interactiveStderrRef = useRef("");
+  const activeInteractiveSessionIdRef = useRef(null);
   const [isRunning, setIsRunning] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [activeTab, setActiveTab] = useState("description");
@@ -704,6 +706,18 @@ export default function CodingPlatform() {
     const fetchTaskDetails = async () => {
       setLoading(true);
       setNotFound(false);
+      setRunResult(null);
+      setConsoleOutput("");
+      setConsoleStatus("");
+      setInteractiveLog("");
+      setInteractiveInput("");
+      setInteractiveError(null);
+      setInteractiveVerdict(null);
+      setInteractiveRunning(false);
+      setInteractiveStarted(false);
+      if (interactiveSocketRef.current) {
+        try { interactiveSocketRef.current.emit("code:interactive:stop"); } catch (_) {}
+      }
       const requested = String(taskId || '');
       const numeric = requested.replace(/[^0-9]/g, '');
 
@@ -763,6 +777,9 @@ export default function CodingPlatform() {
                 retakePermission: t.retakePermission || null,
                 submissions: Array.isArray(t.submissions) ? t.submissions : (t.submission ? [t.submission] : []),
                 isExpired: Boolean(t.isExpired),
+                execution_mode: t.execution_mode || t.executionMode || "testcase",
+                executionMode: t.executionMode || t.execution_mode || "testcase",
+                hasReferenceSolution: Boolean(t.hasReferenceSolution),
               });
               return;
             }
@@ -815,6 +832,9 @@ export default function CodingPlatform() {
                 language: taskLang,
                 retakeAvailable: isRetakeActive,
                 isExpired: Boolean(p.isExpired || p.is_expired),
+                execution_mode: p.execution_mode || p.executionMode || "testcase",
+                executionMode: p.executionMode || p.execution_mode || "testcase",
+                hasReferenceSolution: Boolean(p.hasReferenceSolution),
               });
               return;
             }
@@ -922,22 +942,27 @@ export default function CodingPlatform() {
       timeout: 15000,
     });
 
-    sock.on("code:interactive:started", () => {
+    sock.on("code:interactive:started", ({ sessionId } = {}) => {
+      activeInteractiveSessionIdRef.current = sessionId || null;
       setInteractiveRunning(true);
+      setInteractiveStarted(true);
       setInteractiveStatus("running");
       setConsoleStatus("running");
       setTimeout(() => interactiveInputRef.current?.focus(), 60);
     });
 
-    sock.on("code:interactive:stdout", ({ data }) => {
+    sock.on("code:interactive:stdout", ({ sessionId, data } = {}) => {
+      if (sessionId && activeInteractiveSessionIdRef.current && sessionId !== activeInteractiveSessionIdRef.current) return;
       if (data) setInteractiveLog((prev) => prev + data);
     });
 
-    sock.on("code:interactive:stderr", ({ data }) => {
+    sock.on("code:interactive:stderr", ({ sessionId, data } = {}) => {
+      if (sessionId && activeInteractiveSessionIdRef.current && sessionId !== activeInteractiveSessionIdRef.current) return;
       if (data) interactiveStderrRef.current += data;
     });
 
-    sock.on("code:interactive:compile_error", ({ error }) => {
+    sock.on("code:interactive:compile_error", ({ sessionId, error } = {}) => {
+      if (sessionId && activeInteractiveSessionIdRef.current && sessionId !== activeInteractiveSessionIdRef.current) return;
       setInteractiveRunning(false);
       setInteractiveStatus("error");
       setConsoleStatus("ce");
@@ -947,7 +972,8 @@ export default function CodingPlatform() {
       });
     });
 
-    sock.on("code:interactive:error", ({ message }) => {
+    sock.on("code:interactive:error", ({ sessionId, message } = {}) => {
+      if (sessionId && activeInteractiveSessionIdRef.current && sessionId !== activeInteractiveSessionIdRef.current) return;
       setInteractiveRunning(false);
       setInteractiveStatus("error");
       setConsoleStatus("error");
@@ -957,7 +983,8 @@ export default function CodingPlatform() {
       });
     });
 
-    sock.on("code:interactive:exit", ({ exitCode, timedOut, verdict, expectedOutput, errorDetail }) => {
+    sock.on("code:interactive:exit", ({ sessionId, exitCode, timedOut, verdict, expectedOutput, errorDetail } = {}) => {
+      if (sessionId && activeInteractiveSessionIdRef.current && sessionId !== activeInteractiveSessionIdRef.current) return;
       setInteractiveRunning(false);
       const isFail = timedOut || exitCode !== 0 || verdict === "Wrong Answer";
       setInteractiveStatus(isFail ? "error" : "done");
@@ -999,6 +1026,7 @@ export default function CodingPlatform() {
 
   const handleStartInteractive = () => {
     if (!code || !String(code).trim()) return;
+    activeInteractiveSessionIdRef.current = null;
     setConsoleTab(isInteractiveMode ? "output" : "interactive");
     setInteractiveLog("");
     setInteractiveInput("");
@@ -1008,6 +1036,7 @@ export default function CodingPlatform() {
     setInteractiveStatus("running");
     setConsoleStatus("running");
     setInteractiveRunning(true);
+    setInteractiveStarted(false);
 
     const sock = ensureInteractiveSocket();
     const startPayload = {
@@ -1467,9 +1496,25 @@ export default function CodingPlatform() {
         return line;
       });
 
-      setConsoleOutput(
-        [header, scoreLine, timeLine, "\nTest Cases:", ...tcLines].filter(Boolean).join("\n")
-      );
+      if (isInteractiveMode) {
+        if (result.compilation_error) {
+          setInteractiveError({ title: "Compile Error", message: "Compilation failed. Fix syntax errors and try again." });
+        } else if (result.timed_out) {
+          setInteractiveError({ title: "Time Limit Exceeded", message: "Your code took too long to execute." });
+        } else if (passed === total && total > 0) {
+          setInteractiveVerdict({ verdict: "Accepted", expectedOutput: null, errorDetail: null });
+        } else {
+          setInteractiveVerdict({
+            verdict: "Wrong Answer",
+            expectedOutput: null,
+            errorDetail: "Your program exited with an error during submission.",
+          });
+        }
+      } else {
+        setConsoleOutput(
+          [header, scoreLine, timeLine, "\nTest Cases:", ...tcLines].filter(Boolean).join("\n")
+        );
+      }
 
       // Lock task: Batch tasks strictly lock after 1 submission; practice problems lock at 3 submissions or after retake attempt
       const attemptsCount = result.attempts_used ?? (submissions.length + 1);
@@ -1959,6 +2004,7 @@ export default function CodingPlatform() {
                     </p>
                   </div>
                   
+                  {!isInteractiveMode && (
                   <div className="cp-examples-container">
                     <h4 className="cp-examples-title">Sample Test Cases</h4>
                     {testCasesList && testCasesList.length > 0 ? (
@@ -1989,6 +2035,7 @@ export default function CodingPlatform() {
                       </p>
                     )}
                   </div>
+                  )}
 
                   {taskData?.deadline && (
                     <div className="cp-deadline-notice" style={isTaskExpired ? { background: '#fef2f2', border: '1px solid #fecaca', color: '#991b1b' } : {}}>
@@ -2041,7 +2088,9 @@ export default function CodingPlatform() {
                               </span>
                             </div>
                             <span style={{ fontSize: "12px", fontWeight: 500, color: "#64748b" }}>
-                              {s.language} &bull; {s.passed_test_cases ?? 0}/{s.total_test_cases ?? 0} tests passed
+                              {isInteractiveMode ? s.language : (
+                                <>{s.language} &bull; {s.passed_test_cases ?? 0}/{s.total_test_cases ?? 0} tests passed</>
+                              )}
                             </span>
                           </div>
                           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "8px", fontSize: "12px", color: "#475569" }}>
@@ -2054,7 +2103,7 @@ export default function CodingPlatform() {
                               </span>
                             )}
                           </div>
-                          {hasInstructorFeedback && (
+                          {hasInstructorFeedback && !(isInteractiveMode && !s.feedback_by && /test case/i.test(String(s.feedback || ''))) && (
                             <div style={{ marginTop: "10px", padding: "8px 12px", background: "#f8fafc", borderLeft: "3px solid #6366f1", borderRadius: "6px" }}>
                               <div style={{ fontSize: "11px", fontWeight: 700, color: "#4f46e5", marginBottom: "3px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
                                 <span>{s.feedback_by ? `Feedback (${s.feedback_by})` : "Feedback"}</span>
@@ -2380,7 +2429,7 @@ export default function CodingPlatform() {
                       fontFamily: "Consolas, 'Courier New', ui-monospace, SFMono-Regular, Menlo, Monaco, monospace",
                       fontSize: '13px',
                       lineHeight: 1.55,
-                      color: interactiveStatus === 'error' ? '#dc2626' : '#0f172a',
+                      color: '#0f172a',
                       whiteSpace: 'pre-wrap',
                       wordBreak: 'break-word',
                       cursor: interactiveRunning ? 'text' : 'default',
@@ -2402,7 +2451,7 @@ export default function CodingPlatform() {
                               }
                             }}
                             autoFocus
-                            placeholder={interactiveLog ? "type input & press Enter" : "Starting..."}
+                            placeholder={(interactiveStarted || interactiveLog) ? "type input & press Enter" : "Starting..."}
                             aria-label="Interactive terminal input"
                             style={{
                               display: 'inline',
@@ -2416,7 +2465,7 @@ export default function CodingPlatform() {
                               fontWeight: 600,
                               padding: '0 2px',
                               margin: 0,
-                              width: `${Math.max(20, interactiveInput.length + 2)}ch`,
+                              width: `${Math.max(26, interactiveInput.length + 2)}ch`,
                               maxWidth: '100%',
                             }}
                           />
@@ -2452,15 +2501,31 @@ export default function CodingPlatform() {
                     {interactiveVerdict?.verdict && (
                       <div
                         style={{
-                          marginTop: '10px',
-                          fontWeight: 700,
-                          fontSize: '13px',
-                          color: interactiveVerdict.verdict === 'Accepted' ? '#16a34a' : '#dc2626',
+                          marginTop: '14px',
+                          padding: '10px 14px',
+                          borderRadius: '8px',
+                          border: `1px solid ${interactiveVerdict.verdict === 'Accepted' ? '#bbf7d0' : '#fecaca'}`,
+                          background: interactiveVerdict.verdict === 'Accepted' ? '#f0fdf4' : '#fef2f2',
+                          display: 'flex',
+                          alignItems: 'flex-start',
+                          gap: '10px',
                         }}
                       >
-                        {interactiveVerdict.verdict === 'Accepted'
-                          ? '✓ Accepted'
-                          : `✗ Wrong Answer — ${interactiveVerdict.errorDetail || (interactiveVerdict.expectedOutput != null ? `Expected Output: ${interactiveVerdict.expectedOutput}` : 'Output did not match expected result. Check your logic and try again.')}`}
+                        {interactiveVerdict.verdict === 'Accepted' ? (
+                          <CheckCircle2 size={16} style={{ color: '#16a34a', flexShrink: 0, marginTop: '2px' }} />
+                        ) : (
+                          <AlertCircle size={16} style={{ color: '#dc2626', flexShrink: 0, marginTop: '2px' }} />
+                        )}
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                          <span style={{ fontWeight: 700, fontSize: '13px', color: interactiveVerdict.verdict === 'Accepted' ? '#15803d' : '#dc2626' }}>
+                            {interactiveVerdict.verdict}
+                          </span>
+                          {interactiveVerdict.verdict !== 'Accepted' && (
+                            <span style={{ fontSize: '12.5px', color: '#991b1b', lineHeight: 1.45 }}>
+                              {interactiveVerdict.errorDetail || (interactiveVerdict.expectedOutput != null ? `Expected Output: ${interactiveVerdict.expectedOutput}` : 'Output did not match expected result. Check your logic and try again.')}
+                            </span>
+                          )}
+                        </div>
                       </div>
                     )}
                     <div ref={interactiveLogEndRef} />

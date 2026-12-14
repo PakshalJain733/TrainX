@@ -76,8 +76,11 @@ const SOURCE_FILENAMES = {
 };
 
 export function javaClassName(sourceCode) {
-  const match = String(sourceCode || '').match(/public\s+class\s+([A-Za-z_$][A-Za-z0-9_$]*)/);
-  return match ? match[1] : 'Main';
+  const src = String(sourceCode || '');
+  const pubMatch = src.match(/public\s+class\s+([A-Za-z_$][A-Za-z0-9_$]*)/);
+  if (pubMatch) return pubMatch[1];
+  const anyMatch = src.match(/\bclass\s+([A-Za-z_$][A-Za-z0-9_$]*)/);
+  return anyMatch ? anyMatch[1] : 'Main';
 }
 
 let dockerBinary = null;
