@@ -2,7 +2,9 @@ import React, { useState, useEffect, useRef, useCallback } from "react";
 import { createPortal } from "react-dom";
 import QRCode from "qrcode";
 import * as XLSX from "xlsx";
-import { CheckCircle2, XCircle, QrCode, RefreshCw, Copy, Check, Calendar, CalendarCheck, Users, ShieldCheck, Download, Clock, Info, Sparkles, X, History, Eye, FileText, ArrowLeft, Zap, FileSpreadsheet, ChevronDown } from "lucide-react";
+import ExcelJS from "exceljs";
+import tpoHeaderBanner from "../../../assets/tpo-header.png";
+import { CheckCircle2, XCircle, QrCode, RefreshCw, Copy, Check, Calendar, CalendarCheck, Users, ShieldCheck, Download, Clock, Info, Sparkles, X, History, Eye, FileText, ArrowLeft, Zap, FileSpreadsheet, ChevronDown, Search } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "../../../components/ui/Card";
 import { apiFetch } from "../../../utils/api";
 import { getLocalTodayISO } from "../../../utils/dateTime";
@@ -19,30 +21,160 @@ const defaultStudentsMap = {};
 const defaultHistoryRecords = [];
 
 // Helper functions for Excel (.xlsx) export
-const exportRosterToExcel = (record) => {
+const exportRosterToExcel = async (record) => {
   if (!record || !record.roster) return;
-  const excelData = record.roster.map((student, idx) => ({
-    "S.No": idx + 1,
-    "Roll Number": student.rollNo,
-    "Student Name": student.name,
-    "Attendance Status": student.status,
-    "Verification Mode": student.mode,
-    "Session Date": record.date,
-    "Batch Code": record.batchCode,
-    "Batch Name": record.batchName
-  }));
 
-  const worksheet = XLSX.utils.json_to_sheet(excelData);
-  worksheet["!cols"] = [
-    { wch: 6 }, { wch: 14 }, { wch: 24 },
-    { wch: 18 }, { wch: 18 }, { wch: 14 },
-    { wch: 14 }, { wch: 30 }
+  const workbook = new ExcelJS.Workbook();
+  workbook.creator = "TrainX";
+  workbook.created = new Date();
+
+  const worksheet = workbook.addWorksheet("Attendance Roster", {
+    pageSetup: {
+      paperSize: 9, // A4
+      orientation: "portrait",
+      fitToPage: true,
+      fitToWidth: 1,
+      fitToHeight: 0,
+      margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 },
+    },
+  });
+
+  // Column definitions (total width ~90 chars ≈ 630px, matches banner proportions cleanly)
+  worksheet.columns = [
+    { key: "srNo", width: 8 },
+    { key: "rollNo", width: 18 },
+    { key: "department", width: 14 },
+    { key: "name", width: 36 },
+    { key: "status", width: 14 },
   ];
 
-  const workbook = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(workbook, worksheet, "Attendance Roster");
-  const fileName = `Attendance_${record.batchCode}_${record.date}.xlsx`;
-  XLSX.writeFile(workbook, fileName);
+  // Embed College TPO Header Banner across A1:E4
+  try {
+    const response = await fetch(tpoHeaderBanner);
+    const arrayBuffer = await response.arrayBuffer();
+    const imageId = workbook.addImage({
+      buffer: arrayBuffer,
+      extension: "png",
+    });
+
+    worksheet.mergeCells("A1:E4");
+    for (let r = 1; r <= 4; r += 1) {
+      worksheet.getRow(r).height = 20;
+    }
+
+    worksheet.addImage(imageId, {
+      tl: { col: 0, row: 0 },
+      br: { col: 5, row: 4 },
+      editAs: "oneCell",
+    });
+  } catch (imgErr) {
+    console.warn("Could not embed TPO header banner:", imgErr);
+    worksheet.mergeCells("A1:E2");
+    const fallbackCell = worksheet.getCell("A1");
+    fallbackCell.value = "VASANTDADA PATIL PRATISHTHAN'S COLLEGE OF ENGINEERING & VISUAL ARTS\nTRAINING AND PLACEMENT DEPARTMENT | AN AUTONOMOUS INSTITUTE";
+    fallbackCell.font = { bold: true, size: 12, color: { argb: "FF0F172A" } };
+    fallbackCell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+    worksheet.getRow(1).height = 24;
+    worksheet.getRow(2).height = 22;
+  }
+
+  const thinBorder = {
+    top: { style: "thin", color: { argb: "FFCBD5E1" } },
+    left: { style: "thin", color: { argb: "FFCBD5E1" } },
+    bottom: { style: "thin", color: { argb: "FFCBD5E1" } },
+    right: { style: "thin", color: { argb: "FFCBD5E1" } },
+  };
+
+  // Heading row: Attendance Sheet of <Batch Name>
+  const batchTitle = record.batchName || record.batchCode || "Batch";
+  worksheet.mergeCells("A5:E5");
+  const titleCell = worksheet.getCell("A5");
+  titleCell.value = `Attendance Sheet of ${batchTitle}`;
+  titleCell.font = { bold: true, size: 14, color: { argb: "FF0F172A" } };
+  titleCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF1F5F9" } };
+  titleCell.alignment = { horizontal: "center", vertical: "middle" };
+  titleCell.border = thinBorder;
+  worksheet.getRow(5).height = 28;
+
+  // Date & summary row
+  const normalizedRows = record.roster.map((student) => ({
+    ...student,
+    status: String(student.status || "").toLowerCase() === "present" ? "Present" : "Absent",
+  }));
+  const totalCount = normalizedRows.length;
+  const presentCount = normalizedRows.filter((s) => s.status === "Present").length;
+  const absentCount = totalCount - presentCount;
+  worksheet.mergeCells("A6:E6");
+  const metaCell = worksheet.getCell("A6");
+  metaCell.value = `Date: ${record.date || ""}    |    Batch Code: ${record.batchCode || ""}    |    Present: ${presentCount} / ${totalCount}    |    Absent: ${absentCount}`;
+  metaCell.font = { bold: true, size: 10.5, color: { argb: "FF334155" } };
+  metaCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF8FAFC" } };
+  metaCell.alignment = { horizontal: "center", vertical: "middle" };
+  metaCell.border = thinBorder;
+  worksheet.getRow(6).height = 22;
+
+  // Blank spacer row
+  worksheet.getRow(7).height = 8;
+
+  // Table header row (Row 8)
+  const headers = ["Sr No", "Roll Number", "Department", "Full Name", "Status"];
+  const headerRow = worksheet.getRow(8);
+  headerRow.values = headers;
+  headerRow.height = 24;
+  headerRow.eachCell((cell) => {
+    cell.font = { bold: true, size: 11, color: { argb: "FFFFFFFF" } };
+    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1E3A8A" } };
+    cell.alignment = { horizontal: "center", vertical: "middle" };
+    cell.border = {
+      top: { style: "thin", color: { argb: "FF1E3A8A" } },
+      left: { style: "thin", color: { argb: "FF1E3A8A" } },
+      bottom: { style: "thin", color: { argb: "FF1E3A8A" } },
+      right: { style: "thin", color: { argb: "FF1E3A8A" } },
+    };
+  });
+
+  // Student rows (Row 9+)
+  normalizedRows.forEach((student, idx) => {
+    const row = worksheet.addRow([
+      idx + 1,
+      student.rollNo || "",
+      student.department || "",
+      student.name || "",
+      student.status,
+    ]);
+    row.height = 20;
+    row.eachCell((cell, colNumber) => {
+      cell.border = thinBorder;
+      cell.font = { size: 10.5, color: { argb: "FF0F172A" } };
+      cell.alignment = {
+        horizontal: colNumber === 4 ? "left" : "center",
+        vertical: "middle",
+      };
+      if (colNumber === 5) {
+        if (student.status === "Present") {
+          cell.font = { bold: true, size: 10.5, color: { argb: "FF15803D" } };
+          cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF0FDF4" } };
+        } else {
+          cell.font = { bold: true, size: 10.5, color: { argb: "FFB91C1C" } };
+          cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFEF2F2" } };
+        }
+      }
+    });
+  });
+
+  // Download file
+  const buffer = await workbook.xlsx.writeBuffer();
+  const blob = new Blob([buffer], {
+    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `Attendance_${record.batchCode}_${record.date}.xlsx`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
 };
 
 const exportAllHistoryToExcel = (records) => {
@@ -86,6 +218,7 @@ export default function AdminAttendance() {
   const [attendance, setAttendance] = useState({});
   const [qrScannedMap, setQrScannedMap] = useState({});
   const [rosterFilter, setRosterFilter] = useState("all"); // "all" | "qr_scanned" | "present" | "absent"
+  const [rosterSearch, setRosterSearch] = useState("");
   const [saved, setSaved] = useState(false);
   const [lastScannedName, setLastScannedName] = useState("");
 
@@ -170,6 +303,7 @@ export default function AdminAttendance() {
           const normalizedStatus = (r.status || '').toLowerCase() === 'present' ? 'Present' : (r.status || '').toLowerCase() === 'excused' ? 'Excused' : 'Absent';
           return {
             rollNo: r.rollNo,
+            department: r.department || '',
             name: r.name,
             status: normalizedStatus,
             mode: normalizedStatus === 'Absent' ? '—' : (r.mode || (normalizedStatus === 'Excused' ? 'Excused' : 'Manual'))
@@ -275,6 +409,7 @@ export default function AdminAttendance() {
             studentId: s.id,
             rollNo: s.roll_number || s.rollNo || `STU-${String(idx + 1).padStart(2, '0')}`,
             name: s.name || s.full_name || "Student User",
+            department: s.department || s.department_code || s.dept || "",
             status: false
           }));
         }
@@ -300,6 +435,7 @@ export default function AdminAttendance() {
             studentId: d.studentId || d.student_id || dId,
             rollNo: d.roll_number || d.rollNo || `STU-${dId}`,
             name: d.student_name || d.name || d.studentName || 'Student User',
+            department: d.department || d.department_code || d.dept || "",
             status: true
           };
           studentMap.set(dId, extraStudent);
@@ -559,9 +695,17 @@ export default function AdminAttendance() {
   const currentBatchObj = batches.find(b => b.code === selectedBatchCode) || batches[0];
 
   const filteredStudents = students.filter(s => {
-    if (rosterFilter === "qr_scanned") return Boolean(qrScannedMap[s.id]);
-    if (rosterFilter === "present") return Boolean(attendance[s.id]);
-    if (rosterFilter === "absent") return !attendance[s.id];
+    if (rosterFilter === "qr_scanned" && !qrScannedMap[s.id]) return false;
+    if (rosterFilter === "present" && !attendance[s.id]) return false;
+    if (rosterFilter === "absent" && attendance[s.id]) return false;
+
+    const q = rosterSearch.trim().toLowerCase();
+    if (q) {
+      const name = String(s.name || "").toLowerCase();
+      const roll = String(s.rollNo || "").toLowerCase();
+      const dept = String(s.department || "").toLowerCase();
+      if (!name.includes(q) && !roll.includes(q) && !dept.includes(q)) return false;
+    }
     return true;
   });
 
@@ -614,6 +758,7 @@ export default function AdminAttendance() {
                 const normalizedStatus = (r.status || '').toLowerCase() === 'present' ? 'Present' : (r.status || '').toLowerCase() === 'excused' ? 'Excused' : 'Absent';
                 return {
                   rollNo: r.rollNo,
+                  department: r.department || '',
                   name: r.name,
                   status: normalizedStatus,
                   mode: normalizedStatus === 'Absent' ? '—' : (r.mode || (normalizedStatus === 'Excused' ? 'Excused' : 'Manual'))
@@ -1317,13 +1462,54 @@ export default function AdminAttendance() {
             </p>
           </div>
 
-          <div className="att-bulk-actions">
-            <button className="att-mark-btn att-mark-all" onClick={() => markAll(true)} disabled={students.length === 0}>
-              <CheckCircle2 size={14} /> Mark All Present
-            </button>
-            <button className="att-mark-btn att-mark-none" onClick={() => markAll(false)} disabled={students.length === 0}>
-              <XCircle size={14} /> Mark All Absent
-            </button>
+          <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+            <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
+              <Search size={14} style={{ position: "absolute", left: "10px", color: "#64748b", pointerEvents: "none" }} />
+              <input
+                type="text"
+                value={rosterSearch}
+                onChange={(e) => setRosterSearch(e.target.value)}
+                placeholder="Search name, roll no, dept..."
+                style={{
+                  padding: "7px 28px 7px 30px",
+                  borderRadius: "8px",
+                  border: "1px solid #cbd5e1",
+                  fontSize: "12.5px",
+                  color: "#0f172a",
+                  background: "#ffffff",
+                  outline: "none",
+                  width: "220px",
+                }}
+              />
+              {rosterSearch && (
+                <button
+                  type="button"
+                  onClick={() => setRosterSearch("")}
+                  title="Clear search"
+                  style={{
+                    position: "absolute",
+                    right: "6px",
+                    border: "none",
+                    background: "transparent",
+                    color: "#64748b",
+                    cursor: "pointer",
+                    display: "inline-flex",
+                    padding: "2px",
+                  }}
+                >
+                  <X size={13} />
+                </button>
+              )}
+            </div>
+
+            <div className="att-bulk-actions">
+              <button className="att-mark-btn att-mark-all" onClick={() => markAll(true)} disabled={students.length === 0}>
+                <CheckCircle2 size={14} /> Mark All Present
+              </button>
+              <button className="att-mark-btn att-mark-none" onClick={() => markAll(false)} disabled={students.length === 0}>
+                <XCircle size={14} /> Mark All Absent
+              </button>
+            </div>
           </div>
         </CardHeader>
         <CardContent className="att-table-body">
@@ -1333,7 +1519,7 @@ export default function AdminAttendance() {
                 <tr>
                   <th className="att-col-roll">Roll No</th>
                   <th className="att-col-name">Student Name</th>
-                  <th className="att-col-status">Status</th>
+                  <th className="att-col-status">Department</th>
                   <th className="att-col-vmode">Verification Mode</th>
                   <th className="att-col-toggle">Toggle Presence</th>
                 </tr>
@@ -1371,8 +1557,21 @@ export default function AdminAttendance() {
                         </div>
                       </td>
                       <td>
-                        <span className={`att-status-pill ${attendance[s.id] ? "att-pill-present" : "att-pill-absent"}`}>
-                          {attendance[s.id] ? "Present" : "Absent"}
+                        <span
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            padding: "4px 10px",
+                            borderRadius: "8px",
+                            fontSize: "12px",
+                            fontWeight: "600",
+                            background: "#f1f5f9",
+                            color: "#334155",
+                            border: "1px solid #e2e8f0",
+                            whiteSpace: "nowrap",
+                          }}
+                        >
+                          {s.department || "—"}
                         </span>
                       </td>
                       <td>

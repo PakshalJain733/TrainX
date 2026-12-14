@@ -1550,11 +1550,24 @@ export const getBatchStudents = async (req, res, next) => {
          u.email, 
          u.mobile_number, 
          COALESCE(s.roll_number, '') AS rollNo, 
-         COALESCE(s.department, d.name, '') AS department,
+         COALESCE(
+           NULLIF(TRIM(d.code), ''),
+           NULLIF(TRIM(d2.code), ''),
+           NULLIF(TRIM(d.name), ''),
+           NULLIF(TRIM(s.department), ''),
+           NULLIF(TRIM(u.department), ''),
+           ''
+         ) AS department,
          COALESCE(xp_stats.batch_xp, 0) AS xp
        FROM users u
        LEFT JOIN students s ON u.id = s.user_id
        LEFT JOIN departments d ON s.department_id = d.id
+       LEFT JOIN departments d2 ON d.id IS NULL
+         AND (d2.college_id = u.college_id OR d2.college_id IS NULL)
+         AND (
+           LOWER(TRIM(d2.name)) = LOWER(TRIM(COALESCE(s.department, u.department, '')))
+           OR LOWER(TRIM(d2.code)) = LOWER(TRIM(COALESCE(s.department, u.department, '')))
+         )
        LEFT JOIN student_batches sb ON sb.user_id = u.id
        LEFT JOIN attendance att ON att.user_id = u.id AND (att.batch_id = ? OR att.batch_id = ?)
        LEFT JOIN (
