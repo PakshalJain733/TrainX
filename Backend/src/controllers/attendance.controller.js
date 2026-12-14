@@ -881,7 +881,14 @@ export const getSessionRoster = async (req, res, next) => {
          a.user_id as userId,
          u.name,
          COALESCE(s.roll_number, CONCAT('STU-', u.id)) as rollNo,
-         COALESCE(d.name, s.department, u.department, '') as department,
+         COALESCE(
+           NULLIF(TRIM(d.code), ''),
+           NULLIF(TRIM(d2.code), ''),
+           NULLIF(TRIM(d.name), ''),
+           NULLIF(TRIM(s.department), ''),
+           NULLIF(TRIM(u.department), ''),
+           ''
+         ) as department,
          a.status,
          a.remarks,
          (CASE 
@@ -899,6 +906,12 @@ export const getSessionRoster = async (req, res, next) => {
        JOIN users u ON a.user_id = u.id
        LEFT JOIN students s ON s.user_id = u.id
        LEFT JOIN departments d ON d.id = s.department_id
+       LEFT JOIN departments d2 ON d.id IS NULL
+         AND (d2.college_id = u.college_id OR d2.college_id IS NULL)
+         AND (
+           LOWER(TRIM(d2.name)) = LOWER(TRIM(COALESCE(s.department, u.department, '')))
+           OR LOWER(TRIM(d2.code)) = LOWER(TRIM(COALESCE(s.department, u.department, '')))
+         )
        WHERE a.batch_id = ? AND DATE(a.session_date) = DATE(?)
        ORDER BY u.name ASC`,
       [batch_id, date]

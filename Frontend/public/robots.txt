@@ -1,0 +1,10 @@
+User-agent: *
+Allow: /
+Disallow: /admin/
+Disallow: /superadmin/
+Disallow: /mentor/
+Disallow: /coordinator/
+Disallow: /trainer/
+Disallow: /student/
+Disallow: /register
+Disallow: /activate

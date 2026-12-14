@@ -4,7 +4,7 @@ import QRCode from "qrcode";
 import * as XLSX from "xlsx";
 import ExcelJS from "exceljs";
 import tpoHeaderBanner from "../../../assets/tpo-header.png";
-import { CheckCircle2, XCircle, QrCode, RefreshCw, Copy, Check, Calendar, CalendarCheck, Users, ShieldCheck, Download, Clock, Info, Sparkles, X, History, Eye, FileText, ArrowLeft, Zap, FileSpreadsheet, ChevronDown } from "lucide-react";
+import { CheckCircle2, XCircle, QrCode, RefreshCw, Copy, Check, Calendar, CalendarCheck, Users, ShieldCheck, Download, Clock, Info, Sparkles, X, History, Eye, FileText, ArrowLeft, Zap, FileSpreadsheet, ChevronDown, Search } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "../../../components/ui/Card";
 import { apiFetch } from "../../../utils/api";
 import { getLocalTodayISO } from "../../../utils/dateTime";
@@ -43,8 +43,8 @@ const exportRosterToExcel = async (record) => {
   worksheet.columns = [
     { key: "srNo", width: 8 },
     { key: "rollNo", width: 18 },
-    { key: "department", width: 20 },
-    { key: "name", width: 32 },
+    { key: "department", width: 14 },
+    { key: "name", width: 36 },
     { key: "status", width: 14 },
   ];
 
@@ -218,6 +218,7 @@ export default function AdminAttendance() {
   const [attendance, setAttendance] = useState({});
   const [qrScannedMap, setQrScannedMap] = useState({});
   const [rosterFilter, setRosterFilter] = useState("all"); // "all" | "qr_scanned" | "present" | "absent"
+  const [rosterSearch, setRosterSearch] = useState("");
   const [saved, setSaved] = useState(false);
   const [lastScannedName, setLastScannedName] = useState("");
 
@@ -408,6 +409,7 @@ export default function AdminAttendance() {
             studentId: s.id,
             rollNo: s.roll_number || s.rollNo || `STU-${String(idx + 1).padStart(2, '0')}`,
             name: s.name || s.full_name || "Student User",
+            department: s.department || s.department_code || s.dept || "",
             status: false
           }));
         }
@@ -433,6 +435,7 @@ export default function AdminAttendance() {
             studentId: d.studentId || d.student_id || dId,
             rollNo: d.roll_number || d.rollNo || `STU-${dId}`,
             name: d.student_name || d.name || d.studentName || 'Student User',
+            department: d.department || d.department_code || d.dept || "",
             status: true
           };
           studentMap.set(dId, extraStudent);
@@ -692,9 +695,17 @@ export default function AdminAttendance() {
   const currentBatchObj = batches.find(b => b.code === selectedBatchCode) || batches[0];
 
   const filteredStudents = students.filter(s => {
-    if (rosterFilter === "qr_scanned") return Boolean(qrScannedMap[s.id]);
-    if (rosterFilter === "present") return Boolean(attendance[s.id]);
-    if (rosterFilter === "absent") return !attendance[s.id];
+    if (rosterFilter === "qr_scanned" && !qrScannedMap[s.id]) return false;
+    if (rosterFilter === "present" && !attendance[s.id]) return false;
+    if (rosterFilter === "absent" && attendance[s.id]) return false;
+
+    const q = rosterSearch.trim().toLowerCase();
+    if (q) {
+      const name = String(s.name || "").toLowerCase();
+      const roll = String(s.rollNo || "").toLowerCase();
+      const dept = String(s.department || "").toLowerCase();
+      if (!name.includes(q) && !roll.includes(q) && !dept.includes(q)) return false;
+    }
     return true;
   });
 
@@ -1451,13 +1462,54 @@ export default function AdminAttendance() {
             </p>
           </div>
 
-          <div className="att-bulk-actions">
-            <button className="att-mark-btn att-mark-all" onClick={() => markAll(true)} disabled={students.length === 0}>
-              <CheckCircle2 size={14} /> Mark All Present
-            </button>
-            <button className="att-mark-btn att-mark-none" onClick={() => markAll(false)} disabled={students.length === 0}>
-              <XCircle size={14} /> Mark All Absent
-            </button>
+          <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+            <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
+              <Search size={14} style={{ position: "absolute", left: "10px", color: "#64748b", pointerEvents: "none" }} />
+              <input
+                type="text"
+                value={rosterSearch}
+                onChange={(e) => setRosterSearch(e.target.value)}
+                placeholder="Search name, roll no, dept..."
+                style={{
+                  padding: "7px 28px 7px 30px",
+                  borderRadius: "8px",
+                  border: "1px solid #cbd5e1",
+                  fontSize: "12.5px",
+                  color: "#0f172a",
+                  background: "#ffffff",
+                  outline: "none",
+                  width: "220px",
+                }}
+              />
+              {rosterSearch && (
+                <button
+                  type="button"
+                  onClick={() => setRosterSearch("")}
+                  title="Clear search"
+                  style={{
+                    position: "absolute",
+                    right: "6px",
+                    border: "none",
+                    background: "transparent",
+                    color: "#64748b",
+                    cursor: "pointer",
+                    display: "inline-flex",
+                    padding: "2px",
+                  }}
+                >
+                  <X size={13} />
+                </button>
+              )}
+            </div>
+
+            <div className="att-bulk-actions">
+              <button className="att-mark-btn att-mark-all" onClick={() => markAll(true)} disabled={students.length === 0}>
+                <CheckCircle2 size={14} /> Mark All Present
+              </button>
+              <button className="att-mark-btn att-mark-none" onClick={() => markAll(false)} disabled={students.length === 0}>
+                <XCircle size={14} /> Mark All Absent
+              </button>
+            </div>
           </div>
         </CardHeader>
         <CardContent className="att-table-body">
@@ -1467,7 +1519,7 @@ export default function AdminAttendance() {
                 <tr>
                   <th className="att-col-roll">Roll No</th>
                   <th className="att-col-name">Student Name</th>
-                  <th className="att-col-status">Status</th>
+                  <th className="att-col-status">Department</th>
                   <th className="att-col-vmode">Verification Mode</th>
                   <th className="att-col-toggle">Toggle Presence</th>
                 </tr>
@@ -1505,8 +1557,21 @@ export default function AdminAttendance() {
                         </div>
                       </td>
                       <td>
-                        <span className={`att-status-pill ${attendance[s.id] ? "att-pill-present" : "att-pill-absent"}`}>
-                          {attendance[s.id] ? "Present" : "Absent"}
+                        <span
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            padding: "4px 10px",
+                            borderRadius: "8px",
+                            fontSize: "12px",
+                            fontWeight: "600",
+                            background: "#f1f5f9",
+                            color: "#334155",
+                            border: "1px solid #e2e8f0",
+                            whiteSpace: "nowrap",
+                          }}
+                        >
+                          {s.department || "—"}
                         </span>
                       </td>
                       <td>
