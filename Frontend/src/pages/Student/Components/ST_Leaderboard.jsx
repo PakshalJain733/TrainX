@@ -91,6 +91,7 @@ export default function Leaderboard() {
   const currentStudent = (leaderboardData.overall || []).find((s) => s.isCurrentUser) ||
                          (leaderboardData.department || []).find((s) => s.isCurrentUser);
   const myDepartment = myRankInfo.myDepartment || currentStudent?.department || currentStudent?.sub || currentStudent?.department_name || "";
+  const myDepartmentId = myRankInfo.myDepartmentId || currentStudent?.department_id || null;
 
   // Current tab items list
   let currentList = [];
@@ -98,12 +99,15 @@ export default function Leaderboard() {
     currentList = leaderboardData.overall || [];
   } else if (activeTab === "department") {
     let deptList = leaderboardData.department || [];
-    // Strict department filtering: only keep students matching the current student's department
-    if (myDepartment) {
+    // Strict department filtering: only keep students matching the current student's exact department
+    if (myDepartment || myDepartmentId) {
       const normMyDept = myDepartment.trim().toLowerCase();
       deptList = deptList.filter((s) => {
+        if (myDepartmentId && s.department_id) {
+          return Number(s.department_id) === Number(myDepartmentId);
+        }
         const sDept = String(s.department || s.sub || s.department_name || "").trim().toLowerCase();
-        return sDept === normMyDept || sDept.includes(normMyDept) || normMyDept.includes(sDept);
+        return normMyDept !== "" && sDept === normMyDept;
       });
       // Re-index ranks for the filtered department standing
       deptList = deptList.map((st, i) => ({

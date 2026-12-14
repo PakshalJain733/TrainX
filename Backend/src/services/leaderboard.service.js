@@ -533,12 +533,12 @@ export const getDepartmentLeaderboard = async (filters = {}) => {
       if (targetDept && s.department_name) {
         const a = String(s.department_name).trim().toLowerCase();
         const b = String(targetDept).trim().toLowerCase();
-        if (a === b || a.includes(b) || b.includes(a)) return true;
+        if (a === b) return true;
       }
       if (department_id && s.department_name) {
         const a = String(s.department_name).trim().toLowerCase();
         const b = String(department_id).trim().toLowerCase();
-        if (a === b || a.includes(b) || b.includes(a)) return true;
+        if (a === b) return true;
       }
       return false;
     });
