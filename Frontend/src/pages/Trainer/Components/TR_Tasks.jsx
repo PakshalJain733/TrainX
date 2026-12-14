@@ -40,6 +40,9 @@ export function TrainerTasks() {
     deadline: "",
     description: "",
     language: "Java",
+    referenceLanguage: "Java",
+    referenceSolution: "",
+    executionMode: "testcase",
     starterCode: `public class Solution {\n    public static void main(String[] args) {\n        // Write your solution here\n    }\n}`,
     testCases: [
       { input: "1 2", expectedOutput: "3", isHidden: false },
@@ -142,6 +145,9 @@ export function TrainerTasks() {
         deadline: taskForm.deadline || "",
         description: taskForm.description || "",
         language: taskForm.language || "Java",
+        reference_language: taskForm.referenceLanguage || taskForm.language || "Java",
+        reference_solution: taskForm.referenceSolution || "",
+        execution_mode: taskForm.executionMode || "testcase",
         starter_code: taskForm.starterCode,
         test_cases: JSON.stringify(taskForm.testCases)
       };
@@ -166,6 +172,9 @@ export function TrainerTasks() {
           deadline: "",
           description: "",
           language: "Java",
+          referenceLanguage: "Java",
+          referenceSolution: "",
+          executionMode: "testcase",
           starterCode: starterTemplates["Java"],
           testCases: [
             { input: "1 2", expectedOutput: "3", isHidden: false },
@@ -461,6 +470,91 @@ export function TrainerTasks() {
                   </div>
                 ))}
               </div>
+            </div>
+
+            <div className="trainer-task-section" style={{ marginTop: "16px" }}>
+              <label className="trainer-task-label" style={{ marginBottom: "8px", display: "block" }}>
+                Student Console Mode
+              </label>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "10px" }}>
+                <label
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: "10px",
+                    padding: "10px 12px",
+                    borderRadius: "8px",
+                    border: (taskForm.executionMode || "testcase") === "testcase" ? "1.5px solid #4f46e5" : "1px solid #e2e8f0",
+                    background: (taskForm.executionMode || "testcase") === "testcase" ? "#eef2ff" : "#ffffff",
+                    cursor: "pointer",
+                  }}
+                >
+                  <div>
+                    <div style={{ fontSize: "12.5px", fontWeight: 700, color: "#0f172a" }}>Test Cases & Custom Input</div>
+                    <div style={{ fontSize: "11px", color: "#64748b" }}>Output & Custom Input tabs</div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={(taskForm.executionMode || "testcase") === "testcase"}
+                    onChange={() => setTaskForm((prev) => ({ ...prev, executionMode: "testcase" }))}
+                    style={{ width: "16px", height: "16px", accentColor: "#4f46e5", cursor: "pointer" }}
+                  />
+                </label>
+                <label
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: "10px",
+                    padding: "10px 12px",
+                    borderRadius: "8px",
+                    border: taskForm.executionMode === "interactive" ? "1.5px solid #4f46e5" : "1px solid #e2e8f0",
+                    background: taskForm.executionMode === "interactive" ? "#eef2ff" : "#ffffff",
+                    cursor: "pointer",
+                  }}
+                >
+                  <div>
+                    <div style={{ fontSize: "12.5px", fontWeight: 700, color: "#0f172a" }}>Interactive Terminal</div>
+                    <div style={{ fontSize: "11px", color: "#64748b" }}>Single Output box for live input</div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={taskForm.executionMode === "interactive"}
+                    onChange={() => setTaskForm((prev) => ({ ...prev, executionMode: "interactive" }))}
+                    style={{ width: "16px", height: "16px", accentColor: "#4f46e5", cursor: "pointer" }}
+                  />
+                </label>
+              </div>
+            </div>
+
+            <div className="trainer-task-section" style={{ marginTop: "16px" }}>
+              <div className="trainer-task-section-header" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px", flexWrap: "wrap" }}>
+                <label className="trainer-task-label" style={{ margin: 0 }}>
+                  Reference Solution (Optional — for dynamic Custom Input expected output)
+                </label>
+                <select
+                  className="trainer-tc-textarea"
+                  style={{ width: "auto", minWidth: "130px", padding: "6px 10px", fontSize: "13px" }}
+                  value={taskForm.referenceLanguage || taskForm.language || "Java"}
+                  onChange={(e) => setTaskForm((prev) => ({ ...prev, referenceLanguage: e.target.value }))}
+                >
+                  <option value="Java">Java</option>
+                  <option value="Python">Python</option>
+                  <option value="C++">C++</option>
+                  <option value="C">C</option>
+                  <option value="JavaScript">JavaScript</option>
+                </select>
+              </div>
+              <textarea
+                rows="4"
+                placeholder="Paste a working solution here so Custom Input automatically calculates Expected Output..."
+                value={taskForm.referenceSolution || ""}
+                onChange={(e) => setTaskForm((prev) => ({ ...prev, referenceSolution: e.target.value }))}
+                className="trainer-tc-textarea"
+                style={{ width: "100%", marginTop: "8px", fontFamily: "'Fira Code', 'Consolas', monospace" }}
+                spellCheck="false"
+              />
             </div>
 
             {/* Actions */}

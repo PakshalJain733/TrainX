@@ -173,6 +173,9 @@ export default function AdminPracticeProblems({ role = "admin" }) {
     dueDate: "",
     sampleInput: "",
     sampleOutput: "",
+    referenceLanguage: "Java",
+    referenceSolution: "",
+    executionMode: "testcase",
     testCases: [],
   };
 
@@ -305,6 +308,9 @@ export default function AdminPracticeProblems({ role = "admin" }) {
           timeLimit: p.timeLimit || "1.0s",
           memoryLimit: p.memoryLimit || "128 MB",
           description: p.description || "Solve the algorithmic coding challenge according to problem constraints.",
+          referenceSolution: p.reference_solution || p.referenceSolution || "",
+          referenceLanguage: p.reference_language || p.referenceLanguage || (p.language && p.language !== "All" ? p.language : "Java"),
+          executionMode: p.execution_mode || p.executionMode || "testcase",
           testCases: normTestCases,
           createdAt: p.created_at || p.createdAt || null,
         };
@@ -438,6 +444,9 @@ export default function AdminPracticeProblems({ role = "admin" }) {
       dueDate: p.dueDate || "",
       sampleInput: "",
       sampleOutput: "",
+      referenceLanguage: p.referenceLanguage || p.reference_language || (p.language && p.language !== "All" ? p.language : "Java"),
+      referenceSolution: p.referenceSolution || p.reference_solution || "",
+      executionMode: p.executionMode || p.execution_mode || "testcase",
       testCases: rawTestCases.map((tc, idx) => ({
         id: tc.id || `tc-${idx}-${Date.now()}`,
         input: tc.input || "",
@@ -486,6 +495,9 @@ export default function AdminPracticeProblems({ role = "admin" }) {
       dueDate: newProb.dueDate || "",
       sampleInput: "",
       sampleOutput: "",
+      reference_solution: newProb.referenceSolution || "",
+      reference_language: newProb.referenceLanguage || (newProb.language && newProb.language !== "All" ? newProb.language : "Java"),
+      execution_mode: newProb.executionMode || "testcase",
       testCases: (newProb.testCases || []).map(tc => ({
         input: tc.input || "",
         expected_output: tc.expectedOutput || tc.output || tc.expected_output || "",
@@ -1991,6 +2003,92 @@ export default function AdminPracticeProblems({ role = "admin" }) {
                       No test cases added yet. Use the form above to add test cases before saving!
                     </p>
                   )}
+                </div>
+
+                {/* Student Console Mode (2 Toggles) */}
+                <div className="form-group-admin" style={{ marginTop: "14px" }}>
+                  <label className="form-label-admin" style={{ marginBottom: "8px", display: "block" }}>
+                    Student Console Mode
+                  </label>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "10px" }}>
+                    <label
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        gap: "10px",
+                        padding: "10px 12px",
+                        borderRadius: "8px",
+                        border: (newProb.executionMode || "testcase") === "testcase" ? "1.5px solid #4f46e5" : "1px solid #e2e8f0",
+                        background: (newProb.executionMode || "testcase") === "testcase" ? "#eef2ff" : "#ffffff",
+                        cursor: "pointer",
+                      }}
+                    >
+                      <div>
+                        <div style={{ fontSize: "12.5px", fontWeight: 700, color: "#0f172a" }}>Test Cases & Custom Input</div>
+                        <div style={{ fontSize: "11px", color: "#64748b" }}>Output & Custom Input tabs</div>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={(newProb.executionMode || "testcase") === "testcase"}
+                        onChange={() => setNewProb((p) => ({ ...p, executionMode: "testcase" }))}
+                        style={{ width: "16px", height: "16px", accentColor: "#4f46e5", cursor: "pointer" }}
+                      />
+                    </label>
+                    <label
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        gap: "10px",
+                        padding: "10px 12px",
+                        borderRadius: "8px",
+                        border: newProb.executionMode === "interactive" ? "1.5px solid #4f46e5" : "1px solid #e2e8f0",
+                        background: newProb.executionMode === "interactive" ? "#eef2ff" : "#ffffff",
+                        cursor: "pointer",
+                      }}
+                    >
+                      <div>
+                        <div style={{ fontSize: "12.5px", fontWeight: 700, color: "#0f172a" }}>Interactive Terminal</div>
+                        <div style={{ fontSize: "11px", color: "#64748b" }}>Single Output box for live input</div>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={newProb.executionMode === "interactive"}
+                        onChange={() => setNewProb((p) => ({ ...p, executionMode: "interactive" }))}
+                        style={{ width: "16px", height: "16px", accentColor: "#4f46e5", cursor: "pointer" }}
+                      />
+                    </label>
+                  </div>
+                </div>
+
+                {/* Reference Solution (Optional) */}
+                <div className="form-group-admin" style={{ marginTop: "14px" }}>
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px", marginBottom: "6px", flexWrap: "wrap" }}>
+                    <label className="form-label-admin" style={{ margin: 0 }}>
+                      Reference Solution (Optional — for dynamic Custom Input expected output)
+                    </label>
+                    <select
+                      className="form-input-admin"
+                      style={{ width: "auto", minWidth: "120px", padding: "4px 10px", fontSize: "12.5px" }}
+                      value={newProb.referenceLanguage || "Java"}
+                      onChange={(e) => setNewProb((p) => ({ ...p, referenceLanguage: e.target.value }))}
+                    >
+                      <option value="Java">Java</option>
+                      <option value="Python">Python</option>
+                      <option value="C++">C++</option>
+                      <option value="C">C</option>
+                      <option value="JavaScript">JavaScript</option>
+                    </select>
+                  </div>
+                  <textarea
+                    rows={4}
+                    placeholder="Paste a working solution here so Custom Input automatically calculates Expected Output..."
+                    value={newProb.referenceSolution || ""}
+                    onChange={(e) => setNewProb((p) => ({ ...p, referenceSolution: e.target.value }))}
+                    className="form-input-admin add-prob-code-textarea"
+                    style={{ fontFamily: "'Fira Code', 'Consolas', monospace", fontSize: "12.5px" }}
+                  />
                 </div>
 
               </div>

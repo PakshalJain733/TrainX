@@ -694,6 +694,7 @@ export const getStudentPracticeProblems = async (req, res, next) => {
     const callerId = req.user?.userId || req.user?.id;
     const dbProblems = await getPracticeProblemsModel({
       collegeId: req.user?.collegeId || req.user?.college_id,
+      forStudent: true,
     });
 
     let submissionMap = new Map();

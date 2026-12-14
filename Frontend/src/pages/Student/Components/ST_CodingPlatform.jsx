@@ -54,7 +54,8 @@ function StudentCpSelect({ value, options = [], onChange, placeholder = 'Select.
   );
 }
 
-import { getApiBaseUrl, getAuthToken } from "../../../utils/api.js";
+import { getApiBaseUrl, getAuthToken, getBackendOrigin } from "../../../utils/api.js";
+import { io } from "socket.io-client";
 
 const API_BASE = getApiBaseUrl();
 
@@ -213,9 +214,21 @@ export default function CodingPlatform() {
   const [hasSubmitted, setHasSubmitted] = useState(() => Boolean(initialTask?.alreadySubmitted && !initialTask?.retakeAvailable));
   const [consoleOutput, setConsoleOutput] = useState("");
   const [consoleStatus, setConsoleStatus] = useState("");
+  const [runResult, setRunResult] = useState(null);
+  const [activeCaseIdx, setActiveCaseIdx] = useState(0);
   const [consoleTab, setConsoleTab] = useState("output");
   const [customInput, setCustomInput] = useState("");
   const [useCustomInput, setUseCustomInput] = useState(false);
+  const [interactiveRunning, setInteractiveRunning] = useState(false);
+  const [interactiveLog, setInteractiveLog] = useState("");
+  const [interactiveInput, setInteractiveInput] = useState("");
+  const [interactiveStatus, setInteractiveStatus] = useState(""); // "", "running", "done", "error"
+  const [interactiveVerdict, setInteractiveVerdict] = useState(null);
+  const [interactiveError, setInteractiveError] = useState(null);
+  const interactiveSocketRef = useRef(null);
+  const interactiveInputRef = useRef(null);
+  const interactiveLogEndRef = useRef(null);
+  const interactiveStderrRef = useRef("");
   const [isRunning, setIsRunning] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [activeTab, setActiveTab] = useState("description");
@@ -643,8 +656,10 @@ export default function CodingPlatform() {
     };
   }, [isProctoredSession, hasSubmitted, isProctorActive, isFullscreen, isBatchCoursework]);
 
-  // Global clipboard and drag/drop blockers (strict compiler anti-cheat)
+  // Global clipboard and drag/drop blockers (strict compiler anti-cheat; disabled on localhost for local testing)
   useEffect(() => {
+    if (isLocalhost) return;
+
     const blockClipboard = (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -676,7 +691,7 @@ export default function CodingPlatform() {
       document.removeEventListener("dragstart", blockDragDrop, true);
       document.removeEventListener("drop", blockDragDrop, true);
     };
-  }, []);
+  }, [isLocalhost]);
 
   const getInitials = (name) => {
     if (!name || typeof name !== "string") return "ST";
@@ -865,6 +880,169 @@ export default function CodingPlatform() {
     });
   };
   
+  useEffect(() => {
+    if (interactiveLogEndRef.current) {
+      interactiveLogEndRef.current.scrollIntoView({ behavior: "smooth" });
+    }
+    if (interactiveRunning) {
+      interactiveInputRef.current?.focus();
+    }
+  }, [interactiveLog, interactiveRunning]);
+
+  useEffect(() => {
+    return () => {
+      if (interactiveSocketRef.current) {
+        try {
+          interactiveSocketRef.current.emit("code:interactive:stop");
+          interactiveSocketRef.current.disconnect();
+        } catch (_) {}
+        interactiveSocketRef.current = null;
+      }
+    };
+  }, []);
+
+  const ensureInteractiveSocket = () => {
+    if (interactiveSocketRef.current && interactiveSocketRef.current.connected) {
+      return interactiveSocketRef.current;
+    }
+    if (interactiveSocketRef.current) {
+      try { interactiveSocketRef.current.disconnect(); } catch (_) {}
+    }
+    const token = getAuthToken();
+    const backendHost = getBackendOrigin();
+    const socketTarget = `${backendHost.replace(/\/api\/v1\/?$/, "").replace(/\/$/, "")}/code`;
+
+    const sock = io(socketTarget, {
+      auth: { token },
+      query: { token },
+      extraHeaders: token ? { Authorization: `Bearer ${token}` } : undefined,
+      transports: ["websocket", "polling"],
+      reconnection: true,
+      reconnectionAttempts: 3,
+      timeout: 15000,
+    });
+
+    sock.on("code:interactive:started", () => {
+      setInteractiveRunning(true);
+      setInteractiveStatus("running");
+      setConsoleStatus("running");
+      setTimeout(() => interactiveInputRef.current?.focus(), 60);
+    });
+
+    sock.on("code:interactive:stdout", ({ data }) => {
+      if (data) setInteractiveLog((prev) => prev + data);
+    });
+
+    sock.on("code:interactive:stderr", ({ data }) => {
+      if (data) interactiveStderrRef.current += data;
+    });
+
+    sock.on("code:interactive:compile_error", ({ error }) => {
+      setInteractiveRunning(false);
+      setInteractiveStatus("error");
+      setConsoleStatus("ce");
+      setInteractiveError({
+        title: "Compile Error",
+        message: error || "Syntax error.",
+      });
+    });
+
+    sock.on("code:interactive:error", ({ message }) => {
+      setInteractiveRunning(false);
+      setInteractiveStatus("error");
+      setConsoleStatus("error");
+      setInteractiveError({
+        title: "Execution Error",
+        message: message || "Execution failed.",
+      });
+    });
+
+    sock.on("code:interactive:exit", ({ exitCode, timedOut, verdict, expectedOutput, errorDetail }) => {
+      setInteractiveRunning(false);
+      const isFail = timedOut || exitCode !== 0 || verdict === "Wrong Answer";
+      setInteractiveStatus(isFail ? "error" : "done");
+      setConsoleStatus(timedOut ? "tle" : isFail ? "error" : "success");
+      setInteractiveVerdict(verdict ? { verdict, expectedOutput, errorDetail } : null);
+      if (timedOut) {
+        setInteractiveError({
+          title: "Time Limit Exceeded",
+          message: "Your code took too long to execute.",
+        });
+      } else if (exitCode !== 0) {
+        setInteractiveError({
+          title: `Runtime Error (exit code ${exitCode})`,
+          message: interactiveStderrRef.current.trim() || `Process exited with code ${exitCode}`,
+        });
+      }
+    });
+
+    sock.on("code:interactive:stopped", () => {
+      setInteractiveRunning(false);
+      setInteractiveStatus("done");
+    });
+
+    interactiveSocketRef.current = sock;
+    return sock;
+  };
+
+  const isInteractiveMode = (taskData?.execution_mode || taskData?.executionMode || "testcase") === "interactive";
+
+  useEffect(() => {
+    if (isInteractiveMode) {
+      setConsoleTab("output");
+      ensureInteractiveSocket();
+    } else if (consoleTab === "interactive") {
+      setConsoleTab("output");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isInteractiveMode]);
+
+  const handleStartInteractive = () => {
+    if (!code || !String(code).trim()) return;
+    setConsoleTab(isInteractiveMode ? "output" : "interactive");
+    setInteractiveLog("");
+    setInteractiveInput("");
+    setInteractiveVerdict(null);
+    setInteractiveError(null);
+    interactiveStderrRef.current = "";
+    setInteractiveStatus("running");
+    setConsoleStatus("running");
+    setInteractiveRunning(true);
+
+    const sock = ensureInteractiveSocket();
+    const startPayload = {
+      language: selectedLang,
+      code: typeof code === "string" ? code : String(code ?? ""),
+      function_name: taskData?.function_name || taskData?.functionName || null,
+      problem_id: taskData?.id,
+      source: isBatch ? 'batch_task' : 'practice_problem',
+      task_id: taskId,
+    };
+
+    if (sock.connected) {
+      sock.emit("code:interactive:start", startPayload);
+    } else {
+      sock.once("connect", () => {
+        sock.emit("code:interactive:start", startPayload);
+      });
+      sock.once("connect_error", (err) => {
+        setInteractiveRunning(false);
+        setInteractiveStatus("error");
+        setInteractiveLog(`Connection error: ${err?.message || "Could not connect to interactive runner."}`);
+      });
+    }
+  };
+
+  const handleSendInteractiveInput = (e) => {
+    if (e) e.preventDefault();
+    if (!interactiveRunning || !interactiveSocketRef.current) return;
+    const line = interactiveInput;
+    interactiveSocketRef.current.emit("code:interactive:stdin", { data: `${line}\n` });
+    setInteractiveLog((prev) => prev + `${line}\n`);
+    setInteractiveInput("");
+    interactiveInputRef.current?.focus();
+  };
+
   const handleRun = async () => {
     if (isRunning || isSubmitting) return;
     if (hasSubmitted && !isRetakeActive) {
@@ -887,33 +1065,150 @@ export default function CodingPlatform() {
       setConsoleStatus("error");
       return;
     }
+    if (isInteractiveMode || consoleTab === "interactive") {
+      handleStartInteractive();
+      return;
+    }
+    const publicTcs = (taskData?.testCases || taskData?.test_cases || [])
+      .filter((tc) => !(tc.is_hidden === true || tc.is_hidden === 1 || String(tc.is_hidden).toLowerCase() === 'true' || tc.isHidden === true || String(tc.isHidden) === 'true'));
+    const sampleTc = publicTcs[0];
+
+    if (useCustomInput && sampleTc?.input != null) {
+      const sampleRaw = String(sampleTc.input).trim();
+      const sampleLines = sampleRaw ? sampleRaw.split(/\r?\n/).filter((l) => l.trim() !== "") : [];
+      const customRaw = String(customInput || "").trim();
+      const customLines = customRaw ? customRaw.split(/\r?\n/).filter((l) => l.trim() !== "") : [];
+
+      if (sampleLines.length > 1) {
+        const expectedCount = sampleLines.length;
+        const providedCount =
+          customLines.length === 1 && customRaw
+            ? customRaw.split(/\s+/).filter(Boolean).length
+            : customLines.length;
+
+        if (providedCount !== expectedCount) {
+          setConsoleTab("output");
+          setConsoleStatus("error");
+          setRunResult({
+            verdict: "Invalid Testcase",
+            isError: true,
+            errorText: `Expected ${expectedCount} input value(s), but received ${providedCount}.`,
+          });
+          setConsoleOutput("");
+          return;
+        }
+      }
+    }
+
     setIsRunning(true);
+    setRunResult(null);
     setConsoleStatus("running");
     setConsoleOutput("Running code...");
     setMobileView("code");
+    setConsoleTab("output");
 
-    if (isPractice) {
-      setConsoleTab("output");
-    }
-    const sampleTc = (taskData?.testCases || taskData?.test_cases || [])
-      .find((tc) => !(tc.is_hidden === true || tc.is_hidden === 1 || String(tc.is_hidden).toLowerCase() === 'true' || tc.isHidden === true || String(tc.isHidden) === 'true'));
     const stdin = useCustomInput ? customInput : (sampleTc?.input ?? "");
 
-    try {
+    const runSingleCode = async (runStdin, skipRef = false) => {
       const res = await fetch(`${API_BASE}/code/run`, {
         method: "POST",
         headers: getAuthHeaders(),
         body: JSON.stringify({
           language: selectedLang,
           code: typeof code === "string" ? code : String(code ?? ""),
-          stdin,
+          stdin: runStdin,
           function_name: taskData?.function_name || taskData?.functionName || null,
           problem_id: taskData?.id,
           source: isBatch ? 'batch_task' : 'practice_problem',
           task_id: taskId,
+          skipReference: skipRef,
         }),
       });
       const data = await res.json();
+      return { res, data };
+    };
+
+    const isCustomDifferent =
+      useCustomInput &&
+      sampleTc?.input != null &&
+      customInput.trim() !== String(sampleTc.input).trim();
+
+    try {
+      if (!useCustomInput && publicTcs.length > 0) {
+        const responses = await Promise.all(publicTcs.map((tc) => runSingleCode(tc.input ?? "", true)));
+        const firstBad = responses.find((r) => !r.res.ok);
+        if (firstBad) {
+          setConsoleStatus("error");
+          if (firstBad.data?.message?.includes("Docker") || firstBad.data?.message?.includes("unavailable")) {
+            setConsoleOutput(`⚠️ Compiler service is currently unavailable. Please try again later.`);
+          } else {
+            setConsoleOutput(`❌ Error: ${firstBad.data?.message || "Unknown error"}`);
+          }
+          return;
+        }
+        const results = responses.map((r) => r.data?.data || r.data);
+        const ceRes = results.find((r) => r.compilationError);
+        if (ceRes) {
+          setConsoleStatus("ce");
+          setRunResult({ verdict: "Compile Error", isError: true, errorText: ceRes.stderr || "Syntax error." });
+          setConsoleOutput("");
+          return;
+        }
+        const tleRes = results.find((r) => r.timedOut);
+        if (tleRes) {
+          setConsoleStatus("tle");
+          setRunResult({ verdict: "Time Limit Exceeded", isError: true, errorText: "Your code took too long to execute." });
+          setConsoleOutput("");
+          return;
+        }
+        const rtRes = results.find((r) => r.exitCode !== 0);
+        if (rtRes) {
+          setConsoleStatus("error");
+          setRunResult({
+            verdict: "Runtime Error",
+            isError: true,
+            errorText: [rtRes.stderr, rtRes.stdout].filter(Boolean).join("\n\n") || `Process exited with code ${rtRes.exitCode}`,
+          });
+          setConsoleOutput("");
+          return;
+        }
+
+        const cases = publicTcs.map((tc, i) => {
+          const out = results[i].stdout?.trim() || "(no output)";
+          const expRaw = tc?.expected_output ?? tc?.expectedOutput ?? tc?.output ?? null;
+          const exp = expRaw != null ? String(expRaw).trim() : null;
+          const passed = exp !== null ? out === exp : true;
+          return {
+            input: tc.input ?? "",
+            output: out,
+            expected: exp,
+            passed,
+          };
+        });
+        const passedCount = cases.filter((c) => c.passed).length;
+        const allPassed = passedCount === cases.length;
+        const firstFailIdx = cases.findIndex((c) => !c.passed);
+
+        setActiveCaseIdx(firstFailIdx >= 0 ? firstFailIdx : 0);
+        setConsoleStatus(allPassed ? "success" : "error");
+        setRunResult({
+          verdict: allPassed
+            ? `Accepted (${passedCount}/${cases.length} Test Cases Passed)`
+            : `Wrong Answer (${passedCount}/${cases.length} Test Cases Passed)`,
+          isError: false,
+          matched: allPassed,
+          cases,
+        });
+        setConsoleOutput("");
+        return;
+      }
+
+      const [{ res, data }, sampleCheck] = await Promise.all([
+        runSingleCode(stdin, false),
+        isCustomDifferent && !taskData?.hasReferenceSolution
+          ? runSingleCode(sampleTc.input, true)
+          : Promise.resolve(null),
+      ]);
 
       if (!res.ok) {
         setConsoleStatus("error");
@@ -929,27 +1224,109 @@ export default function CodingPlatform() {
 
       if (result.compilationError) {
         setConsoleStatus("ce");
-        setConsoleOutput(`🔴 Compilation Error\n\n${result.stderr || "Check your syntax."}`);
+        setRunResult({
+          verdict: "Compile Error",
+          isError: true,
+          errorText: result.stderr || "Syntax error.",
+        });
+        setConsoleOutput("");
       } else if (result.timedOut) {
         setConsoleStatus("tle");
-        setConsoleOutput(`⏱️  Time Limit Exceeded (${result.executionTime}ms)`);
+        setRunResult({
+          verdict: "Time Limit Exceeded",
+          isError: true,
+          errorText: "Your code took too long to execute.",
+        });
+        setConsoleOutput("");
       } else if (result.exitCode !== 0) {
         setConsoleStatus("error");
-        setConsoleOutput(
-          `🔴 Runtime Error (exit code ${result.exitCode})\n\n${result.stderr ? `Stderr:\n${result.stderr}` : ""}${result.stdout ? `\nStdout (partial):\n${result.stdout}` : ""}`
-        );
+        setRunResult({
+          verdict: "Runtime Error",
+          isError: true,
+          errorText: [result.stderr, result.stdout].filter(Boolean).join("\n\n") || `Process exited with code ${result.exitCode}`,
+        });
+        setConsoleOutput("");
       } else {
-        setConsoleStatus("success");
         const outputText = result.stdout?.trim() || "(no output)";
-        const expectedText = sampleTc?.expected_output?.trim() ?? sampleTc?.expectedOutput?.trim() ?? null;
-        let verdict = "";
-        if (expectedText !== null) {
-          const match = outputText === expectedText;
-          verdict = match ? "\n\n✅ Output matches expected!" : `\n\n❌ Expected:\n${expectedText}\n\nGot:\n${outputText}`;
+        const dynamicExpected =
+          result.hasReferenceSolution && result.expectedOutput != null
+            ? String(result.expectedOutput).trim()
+            : null;
+        const expectedText =
+          dynamicExpected !== null
+            ? dynamicExpected
+            : (sampleTc?.expected_output?.trim() ?? sampleTc?.expectedOutput?.trim() ?? null);
+
+        if (dynamicExpected !== null) {
+          const matched = outputText === dynamicExpected;
+          if (!matched) {
+            setConsoleStatus("error");
+            setRunResult({
+              verdict: "Wrong Answer",
+              isError: true,
+              errorText: `Expected Output: ${dynamicExpected}\nYour Output: ${outputText}`,
+            });
+          } else {
+            setConsoleStatus("success");
+            setRunResult({
+              verdict: "Accepted",
+              isError: false,
+              input: stdin,
+              output: outputText,
+              expected: dynamicExpected,
+              matched: true,
+            });
+          }
+        } else if (isCustomDifferent && sampleCheck?.res?.ok) {
+          const sampleResData = sampleCheck.data?.data || sampleCheck.data;
+          const sampleOut = sampleResData?.stdout?.trim() || "(no output)";
+          const sampleMatched = expectedText !== null ? sampleOut === expectedText : null;
+          const customMatched = expectedText !== null ? outputText === expectedText : null;
+
+          if (sampleMatched === false || customMatched === false) {
+            setConsoleStatus("error");
+            setRunResult({
+              verdict: "Wrong Answer",
+              isError: true,
+              errorText:
+                customMatched === false && expectedText !== null
+                  ? `Expected Output: ${expectedText}\nYour Output: ${outputText}`
+                  : "0 / 1 sample test case passed — Your output did not match the expected result. Check your logic and try again.",
+            });
+          } else {
+            setConsoleStatus("success");
+            setRunResult({
+              verdict: "Accepted",
+              isError: false,
+              input: stdin,
+              output: outputText,
+              expected: expectedText,
+              matched: customMatched,
+            });
+          }
+        } else {
+          const matched = expectedText !== null ? outputText === expectedText : null;
+
+          if (matched === false) {
+            setConsoleStatus("error");
+            setRunResult({
+              verdict: "Wrong Answer",
+              isError: true,
+              errorText: "0 / 1 sample test case passed — Your output did not match the expected result. Check your logic and try again.",
+            });
+          } else {
+            setConsoleStatus("success");
+            setRunResult({
+              verdict: matched === true ? "Accepted" : "Executed",
+              isError: false,
+              input: stdin,
+              output: outputText,
+              expected: expectedText,
+              matched,
+            });
+          }
         }
-        setConsoleOutput(
-          `✅ Execution successful (${result.executionTime}ms)\n\nOutput:\n${outputText}${verdict}`
-        );
+        setConsoleOutput("");
       }
     } catch (err) {
       setConsoleStatus("error");
@@ -1007,6 +1384,7 @@ export default function CodingPlatform() {
       return;
     }
     setIsSubmitting(true);
+    setRunResult(null);
     setConsoleStatus("running");
     if (isAuto) {
       setConsoleOutput("⚠️ Tab switch detected! Solution automatically submitted as per exam guidelines. Evaluating test xases in sandbox...");
@@ -1746,12 +2124,12 @@ export default function CodingPlatform() {
                 language={selectedLang}
                 height="100%"
                 readOnly={isCompilerLocked}
-                preventCopyPaste={true}
+                preventCopyPaste={!isLocalhost}
                 options={{
                   fontSize: 13,
                   padding: { top: 12, bottom: 12 },
                   readOnly: isCompilerLocked,
-                  contextmenu: false,
+                  contextmenu: isLocalhost,
                   formatOnPaste: false,
                 }}
               />
@@ -1764,17 +2142,21 @@ export default function CodingPlatform() {
                     <Terminal size={14} />
                     <span 
                       onClick={() => setConsoleTab("output")} 
-                      style={{ cursor: "pointer", color: consoleTab === "output" ? "#0f172a" : "#64748b", borderBottom: consoleTab === "output" ? "2px solid #0f172a" : "2px solid transparent", paddingBottom: "2px" }}
+                      style={{ cursor: "pointer", color: (isInteractiveMode || consoleTab === "output") ? "#0f172a" : "#64748b", borderBottom: (isInteractiveMode || consoleTab === "output") ? "2px solid #0f172a" : "2px solid transparent", paddingBottom: "2px" }}
                     >
                       Output
                     </span>
-                    <span style={{ color: '#cbd5e1', margin: '0 4px' }}>|</span>
-                    <span 
-                      onClick={() => setConsoleTab("input")} 
-                      style={{ cursor: "pointer", color: consoleTab === "input" ? "#0f172a" : "#64748b", borderBottom: consoleTab === "input" ? "2px solid #0f172a" : "2px solid transparent", paddingBottom: "2px" }}
-                    >
-                      Custom Input
-                    </span>
+                    {!isInteractiveMode && (
+                      <>
+                        <span style={{ color: '#cbd5e1', margin: '0 4px' }}>|</span>
+                        <span 
+                          onClick={() => setConsoleTab("input")} 
+                          style={{ cursor: "pointer", color: consoleTab === "input" ? "#0f172a" : "#64748b", borderBottom: consoleTab === "input" ? "2px solid #0f172a" : "2px solid transparent", paddingBottom: "2px" }}
+                        >
+                          Custom Input
+                        </span>
+                      </>
+                    )}
                   </div>
                   {consoleStatus === "running" && <span style={{ fontSize: 11, color: "#6366f1", fontWeight: 700 }}>● Running...</span>}
                   {consoleStatus === "success" && <span style={{ fontSize: 11, color: "#16a34a", fontWeight: 700 }}>● Success</span>}
@@ -1783,23 +2165,306 @@ export default function CodingPlatform() {
                   {consoleStatus === "tle" && <span style={{ fontSize: 11, color: "#d97706", fontWeight: 700 }}>● Time Limit Exceeded</span>}
                 </div>
                 <div className="cp-console-actions">
-                  <Layout size={14} style={{ cursor: "pointer" }} onClick={() => { setConsoleOutput(""); setConsoleStatus(""); }} title="Clear console" />
+                  <Layout
+                    size={14}
+                    style={{ cursor: "pointer" }}
+                    onClick={() => {
+                      setConsoleOutput("");
+                      setConsoleStatus("");
+                      setRunResult(null);
+                      setInteractiveLog("");
+                      setInteractiveInput("");
+                      setInteractiveVerdict(null);
+                      setInteractiveError(null);
+                      interactiveStderrRef.current = "";
+                      setInteractiveStatus("");
+                      if (interactiveRunning && interactiveSocketRef.current) {
+                        interactiveSocketRef.current.emit("code:interactive:stop");
+                        setInteractiveRunning(false);
+                      }
+                    }}
+                    title="Clear console"
+                  />
                 </div>
               </div>
-              <div className={`cp-console-output ${consoleTab === "output" && !consoleOutput ? 'empty' : ''}`}
+              <div className={`cp-console-output ${!isInteractiveMode && consoleTab === "output" && !consoleOutput && !runResult ? 'empty' : ''}`}
                 style={{
-                  borderTop: consoleStatus === "success" ? "2px solid #16a34a" :
-                             consoleStatus === "error" || consoleStatus === "ce" ? "2px solid #dc2626" :
-                             consoleStatus === "tle" ? "2px solid #d97706" : undefined,
+                  borderTop: consoleStatus === "success" ? "1.5px solid #16a34a" :
+                             consoleStatus === "error" || consoleStatus === "ce" ? "1.5px solid #ef4444" :
+                             consoleStatus === "tle" ? "1.5px solid #f59e0b" : undefined,
                   display: 'flex', flexDirection: 'column'
                 }}
               >
-                {consoleTab === "output" ? (
-                  consoleOutput ? (
+                {!isInteractiveMode && consoleTab === "output" ? (
+                  runResult ? (
+                    runResult.isError ? (
+                      <div style={{ width: '100%' }}>
+                        <pre style={{
+                          margin: 0,
+                          fontFamily: "Consolas, 'Courier New', ui-monospace, SFMono-Regular, Menlo, Monaco, monospace",
+                          fontSize: '13px',
+                          lineHeight: 1.55,
+                          color: '#dc2626',
+                          whiteSpace: 'pre-wrap',
+                          wordBreak: 'break-word',
+                        }}>
+                          {`ERROR!\n${runResult.errorText}`}
+                        </pre>
+                        <pre style={{
+                          margin: '14px 0 0 0',
+                          fontFamily: "Consolas, 'Courier New', ui-monospace, SFMono-Regular, Menlo, Monaco, monospace",
+                          fontSize: '13px',
+                          lineHeight: 1.55,
+                          color: '#94a3b8',
+                        }}>
+                          === Code Exited With Errors ===
+                        </pre>
+                      </div>
+                    ) : (
+                    <div style={{
+                      width: '100%',
+                      border: `1px solid ${runResult.matched === false ? '#fecaca' : runResult.matched === true ? '#bbf7d0' : '#cbd5e1'}`,
+                      borderRadius: '8px',
+                      overflow: 'hidden',
+                      background: '#ffffff',
+                    }}>
+                      <div style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        padding: '8px 12px',
+                        background: runResult.matched === false ? '#fef2f2' : runResult.matched === true ? '#f0fdf4' : '#f8fafc',
+                        borderBottom: `1px solid ${runResult.matched === false ? '#fecaca' : runResult.matched === true ? '#bbf7d0' : '#e2e8f0'}`,
+                      }}>
+                        <span style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '6px',
+                          fontSize: '13px',
+                          fontWeight: 700,
+                          color: runResult.matched === false ? '#dc2626' : runResult.matched === true ? '#059669' : '#334155',
+                        }}>
+                          <span>{runResult.verdict}</span>
+                        </span>
+                      </div>
+
+                      {Array.isArray(runResult.cases) && runResult.cases.length > 0 && (
+                        <div style={{ display: 'flex', gap: '8px', padding: '8px 12px', borderBottom: '1px solid #f1f5f9', flexWrap: 'wrap', background: '#fafafa' }}>
+                          {runResult.cases.map((c, idx) => {
+                            const isActive = idx === activeCaseIdx;
+                            return (
+                              <button
+                                key={idx}
+                                type="button"
+                                onClick={() => setActiveCaseIdx(idx)}
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '5px',
+                                  padding: '4px 10px',
+                                  borderRadius: '6px',
+                                  fontSize: '12px',
+                                  fontWeight: 600,
+                                  cursor: 'pointer',
+                                  border: isActive ? '1px solid #cbd5e1' : '1px solid transparent',
+                                  background: isActive ? '#ffffff' : 'transparent',
+                                  color: c.passed ? '#059669' : '#dc2626',
+                                  boxShadow: isActive ? '0 1px 2px rgba(0,0,0,0.05)' : 'none',
+                                }}
+                              >
+                                <span>{c.passed ? '✓' : '✗'}</span>
+                                <span>Case {idx + 1}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      {(() => {
+                        const activeCase = Array.isArray(runResult.cases) && runResult.cases.length > 0
+                          ? (runResult.cases[activeCaseIdx] || runResult.cases[0])
+                          : runResult;
+                        const activeMatched = Array.isArray(runResult.cases) && runResult.cases.length > 0
+                          ? activeCase.passed
+                          : runResult.matched;
+                        return (
+                      <div style={{ display: 'flex', flexDirection: 'column' }}>
+                        {activeCase.input ? (
+                          <div style={{
+                            display: 'grid',
+                            gridTemplateColumns: '130px 1fr',
+                            alignItems: 'start',
+                            padding: '8px 12px',
+                            borderBottom: '1px solid #f1f5f9',
+                            gap: '12px',
+                          }}>
+                            <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: '#64748b', paddingTop: '2px' }}>
+                              Input
+                            </span>
+                            <pre style={{ margin: 0, fontFamily: "'Fira Code', monospace", fontSize: '12.5px', lineHeight: 1.4, color: '#0f172a', whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
+                              {activeCase.input}
+                            </pre>
+                          </div>
+                        ) : null}
+
+                        <div style={{
+                          display: 'grid',
+                          gridTemplateColumns: '130px 1fr',
+                          alignItems: 'start',
+                          padding: '8px 12px',
+                          borderBottom: (activeCase.expected !== null || runResult.sampleOutput) ? '1px solid #f1f5f9' : 'none',
+                          gap: '12px',
+                        }}>
+                          <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: activeMatched === false && !runResult.sampleOutput ? '#b91c1c' : activeMatched === true ? '#15803d' : '#64748b', paddingTop: '2px' }}>
+                            Your Output
+                          </span>
+                          <pre style={{ margin: 0, fontFamily: "'Fira Code', monospace", fontSize: '12.5px', lineHeight: 1.4, fontWeight: 600, color: activeMatched === false && !runResult.sampleOutput ? '#dc2626' : activeMatched === true ? '#059669' : '#0f172a', whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
+                            {activeCase.output}
+                          </pre>
+                        </div>
+
+                        {runResult.sampleOutput && (
+                          <div style={{
+                            display: 'grid',
+                            gridTemplateColumns: '130px 1fr',
+                            alignItems: 'start',
+                            padding: '8px 12px',
+                            borderBottom: activeCase.expected !== null ? '1px solid #f1f5f9' : 'none',
+                            gap: '12px',
+                          }}>
+                            <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: activeMatched === false ? '#b91c1c' : '#15803d', paddingTop: '2px' }}>
+                              Sample Output
+                            </span>
+                            <pre style={{ margin: 0, fontFamily: "'Fira Code', monospace", fontSize: '12.5px', lineHeight: 1.4, fontWeight: 600, color: activeMatched === false ? '#dc2626' : '#059669', whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
+                              {runResult.sampleOutput}
+                            </pre>
+                          </div>
+                        )}
+
+                        {activeCase.expected !== null && (
+                          <div style={{
+                            display: 'grid',
+                            gridTemplateColumns: '130px 1fr',
+                            alignItems: 'start',
+                            padding: '8px 12px',
+                            gap: '12px',
+                          }}>
+                            <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: '#64748b', paddingTop: '2px' }}>
+                              Expected Output
+                            </span>
+                            <pre style={{ margin: 0, fontFamily: "'Fira Code', monospace", fontSize: '12.5px', lineHeight: 1.4, fontWeight: 600, color: '#0f172a', whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
+                              {activeCase.expected}
+                            </pre>
+                          </div>
+                        )}
+                      </div>
+                        );
+                      })()}
+                    </div>
+                    )
+                  ) : consoleOutput ? (
                     <pre className="cp-pre-output">{consoleOutput}</pre>
                   ) : (
                     <span style={{ margin: 'auto' }}>Run your code to see output here.</span>
                   )
+                ) : (isInteractiveMode || consoleTab === "interactive") ? (
+                  <div
+                    className="cp-interactive-terminal"
+                    onClick={() => {
+                      if (interactiveRunning) interactiveInputRef.current?.focus();
+                    }}
+                    style={{
+                      width: '100%',
+                      flex: 1,
+                      overflowY: 'auto',
+                      fontFamily: "Consolas, 'Courier New', ui-monospace, SFMono-Regular, Menlo, Monaco, monospace",
+                      fontSize: '13px',
+                      lineHeight: 1.55,
+                      color: interactiveStatus === 'error' ? '#dc2626' : '#0f172a',
+                      whiteSpace: 'pre-wrap',
+                      wordBreak: 'break-word',
+                      cursor: interactiveRunning ? 'text' : 'default',
+                    }}
+                  >
+                    {interactiveLog || interactiveRunning ? (
+                      <>
+                        <span>{interactiveLog || (!interactiveLog && interactiveRunning ? '' : '')}</span>
+                        {interactiveRunning && (
+                          <input
+                            ref={interactiveInputRef}
+                            type="text"
+                            value={interactiveInput}
+                            onChange={(e) => setInteractiveInput(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                handleSendInteractiveInput();
+                              }
+                            }}
+                            autoFocus
+                            placeholder={interactiveLog ? "type input & press Enter" : "Starting..."}
+                            aria-label="Interactive terminal input"
+                            style={{
+                              display: 'inline',
+                              border: 'none',
+                              outline: 'none',
+                              background: 'transparent',
+                              fontFamily: 'inherit',
+                              fontSize: 'inherit',
+                              lineHeight: 'inherit',
+                              color: '#0f172a',
+                              fontWeight: 600,
+                              padding: '0 2px',
+                              margin: 0,
+                              width: `${Math.max(20, interactiveInput.length + 2)}ch`,
+                              maxWidth: '100%',
+                            }}
+                          />
+                        )}
+                      </>
+                    ) : interactiveError ? null : (
+                      <span style={{ color: '#94a3b8' }}>Click Run to execute interactively.</span>
+                    )}
+                    {interactiveError && (
+                      <div style={{ marginTop: interactiveLog ? '10px' : 0 }}>
+                        <pre style={{
+                          margin: 0,
+                          fontFamily: "Consolas, 'Courier New', ui-monospace, SFMono-Regular, Menlo, Monaco, monospace",
+                          fontSize: '13px',
+                          lineHeight: 1.55,
+                          color: '#dc2626',
+                          whiteSpace: 'pre-wrap',
+                          wordBreak: 'break-word',
+                        }}>
+                          {`ERROR!\n${interactiveError.message}`}
+                        </pre>
+                        <pre style={{
+                          margin: '14px 0 0 0',
+                          fontFamily: "Consolas, 'Courier New', ui-monospace, SFMono-Regular, Menlo, Monaco, monospace",
+                          fontSize: '13px',
+                          lineHeight: 1.55,
+                          color: '#94a3b8',
+                        }}>
+                          === Code Exited With Errors ===
+                        </pre>
+                      </div>
+                    )}
+                    {interactiveVerdict?.verdict && (
+                      <div
+                        style={{
+                          marginTop: '10px',
+                          fontWeight: 700,
+                          fontSize: '13px',
+                          color: interactiveVerdict.verdict === 'Accepted' ? '#16a34a' : '#dc2626',
+                        }}
+                      >
+                        {interactiveVerdict.verdict === 'Accepted'
+                          ? '✓ Accepted'
+                          : `✗ Wrong Answer — ${interactiveVerdict.errorDetail || (interactiveVerdict.expectedOutput != null ? `Expected Output: ${interactiveVerdict.expectedOutput}` : 'Output did not match expected result. Check your logic and try again.')}`}
+                      </div>
+                    )}
+                    <div ref={interactiveLogEndRef} />
+                  </div>
                 ) : (
                   <div className="cp-custom-input-box">
                     <label className="cp-custom-input-label">
@@ -1812,7 +2477,11 @@ export default function CodingPlatform() {
                     </label>
                     <textarea 
                       value={customInput}
-                      onChange={(e) => setCustomInput(e.target.value)}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setCustomInput(val);
+                        setUseCustomInput(val.length > 0);
+                      }}
                       placeholder="Type your custom input here..."
                       style={{ 
                         flex: 1, padding: '12px', borderRadius: '6px', border: '1px solid #cbd5e1', 

@@ -15,6 +15,7 @@ import { ingestDocument, clearOwnerKnowledge } from '../services/rag/rag.service
 import { createInterviewSessionModel } from '../models/interview.model.js';
 import { checkInterviewLock, recordInterviewStart } from '../utils/rateLimitChecker.js';
 import { query } from '../config/db.js';
+import { registerCodeSocketHandlers } from './code.socket.js';
 
 const activeSessions = new Map();
 // Map<userId, Set<Socket>> to track live socket connections for immediate revocation enforcement
@@ -266,8 +267,9 @@ export function initInterviewSocket(httpServer) {
   });
 
   const interviews = io.of('/interviews');
+  const codeNs = io.of('/code');
 
-  interviews.use(async (socket, next) => {
+  const socketAuthMiddleware = async (socket, next) => {
     try {
       const token =
         socket.handshake.auth?.token ||
@@ -282,8 +284,6 @@ export function initInterviewSocket(httpServer) {
       } catch (err) {
         decoded = null;
       }
-
-      // Insecure unverified jwt.decode removed for production security
 
       if (!decoded) {
         console.warn('[InterviewSocket] Token verification failed for incoming socket handshake');
@@ -314,7 +314,11 @@ export function initInterviewSocket(httpServer) {
       console.warn('[InterviewSocket] Handshake error:', err.message);
       next(new Error('Invalid or expired token'));
     }
-  });
+  };
+
+  interviews.use(socketAuthMiddleware);
+  codeNs.use(socketAuthMiddleware);
+  registerCodeSocketHandlers(codeNs);
 
   interviews.on('connection', (socket) => {
     const { userId, collegeId } = socket.data.user;

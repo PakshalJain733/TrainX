@@ -9,7 +9,7 @@ import { query } from '../config/db.js';
  */
 export const runCodeController = async (req, res, next) => {
   try {
-    const { language, code, stdin = '', function_name, functionName, problem_id, source, task_id } = req.body || {};
+    const { language, code, stdin = '', function_name, functionName, problem_id, source, task_id, skipReference } = req.body || {};
 
     if (!language || !isLanguageSupported(language)) {
       return sendError(res, 'Unsupported or missing language', 400);
@@ -19,31 +19,94 @@ export const runCodeController = async (req, res, next) => {
     }
 
     const isPractice = source === 'practice' || source === 'practice_problem' || String(task_id || '').toLowerCase().startsWith('practice');
+    const isBatchTask = source === 'batch_task';
     const numericProblemId = parseInt(problem_id, 10);
+    const cleanTaskId = parseInt(String(task_id || problem_id || '').replace(/[^0-9]/g, ''), 10);
+
+    let refSolution = null;
+    let refLanguage = null;
+
     if (!isNaN(numericProblemId) && isPractice) {
       try {
-        const pRows = await query('SELECT language FROM practice_problems WHERE id = ? LIMIT 1', [numericProblemId]);
-        if (pRows && pRows.length > 0 && pRows[0].language) {
-          const canonicalRequired = getCanonicalLanguage(pRows[0].language);
-          if (canonicalRequired) {
-            const canonicalRun = getCanonicalLanguage(language);
-            if (canonicalRun !== canonicalRequired) {
-              return sendError(res, `This problem is restricted to ${pRows[0].language}. Code execution in ${language} is not permitted.`, 400);
+        const pRows = await query('SELECT language, reference_solution, reference_language FROM practice_problems WHERE id = ? LIMIT 1', [numericProblemId]);
+        if (pRows && pRows.length > 0) {
+          if (pRows[0].language) {
+            const canonicalRequired = getCanonicalLanguage(pRows[0].language);
+            if (canonicalRequired) {
+              const canonicalRun = getCanonicalLanguage(language);
+              if (canonicalRun !== canonicalRequired) {
+                return sendError(res, `This problem is restricted to ${pRows[0].language}. Code execution in ${language} is not permitted.`, 400);
+              }
             }
+          }
+          if (pRows[0].reference_solution && String(pRows[0].reference_solution).trim()) {
+            refSolution = pRows[0].reference_solution;
+            refLanguage = pRows[0].reference_language || pRows[0].language || language;
           }
         }
       } catch (err) {
-        console.warn('[runCodeController] practice problem language check warning:', err.message);
+        console.warn('[runCodeController] practice problem lookup warning:', err.message);
+      }
+    } else if (!skipReference && !isNaN(cleanTaskId) && cleanTaskId > 0) {
+      try {
+        if (isBatchTask) {
+          const btRows = await query('SELECT language, reference_solution, reference_language FROM batch_tasks WHERE id = ? LIMIT 1', [cleanTaskId]);
+          if (btRows && btRows.length > 0 && btRows[0].reference_solution && String(btRows[0].reference_solution).trim()) {
+            refSolution = btRows[0].reference_solution;
+            refLanguage = btRows[0].reference_language || btRows[0].language || language;
+          }
+        }
+        if (!refSolution && !isNaN(numericProblemId)) {
+          const cpRows = await query('SELECT reference_solution, reference_language FROM coding_problems WHERE id = ? LIMIT 1', [numericProblemId]);
+          if (cpRows && cpRows.length > 0 && cpRows[0].reference_solution && String(cpRows[0].reference_solution).trim()) {
+            refSolution = cpRows[0].reference_solution;
+            refLanguage = cpRows[0].reference_language || language;
+          }
+        }
+      } catch (err) {
+        console.warn('[runCodeController] reference solution lookup warning:', err.message);
       }
     }
 
-    const result = await runCodeInSandbox({
-      language,
-      code,
-      stdin: typeof stdin === 'string' ? stdin : String(stdin ?? ''),
-      timeoutSeconds: req.body.timeoutSeconds,
-      function_name: function_name || functionName,
-    });
+    const safeStdin = typeof stdin === 'string' ? stdin : String(stdin ?? '');
+    const fnName = function_name || functionName;
+    const shouldRunRef = Boolean(!skipReference && refSolution && isLanguageSupported(refLanguage || language));
+
+    const [result, refResult] = await Promise.all([
+      runCodeInSandbox({
+        language,
+        code,
+        stdin: safeStdin,
+        timeoutSeconds: req.body.timeoutSeconds,
+        function_name: fnName,
+      }),
+      shouldRunRef
+        ? runCodeInSandbox({
+            language: refLanguage || language,
+            code: refSolution,
+            stdin: safeStdin,
+            timeoutSeconds: req.body.timeoutSeconds,
+            function_name: fnName,
+          }).catch((e) => {
+            console.warn('[runCodeController] reference solution execution error:', e.message);
+            return null;
+          })
+        : Promise.resolve(null),
+    ]);
+
+    if (
+      result &&
+      !result.compilationError &&
+      !result.timedOut &&
+      result.exitCode === 0 &&
+      refResult &&
+      !refResult.compilationError &&
+      !refResult.timedOut &&
+      refResult.exitCode === 0
+    ) {
+      result.expectedOutput = refResult.stdout != null ? String(refResult.stdout).trim() : null;
+      result.hasReferenceSolution = true;
+    }
 
     return sendSuccess(res, 'Code executed successfully', result);
   } catch (error) {

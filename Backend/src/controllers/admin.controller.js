@@ -1491,6 +1491,12 @@ export const createAdminPracticeProblem = async (req, res, next) => {
       testCases = [],
       language = null,
       lang = null,
+      reference_solution = null,
+      referenceSolution = null,
+      reference_language = null,
+      referenceLanguage = null,
+      execution_mode = 'testcase',
+      executionMode = 'testcase',
     } = req.body;
 
     if (!title || !title.trim()) {
@@ -1522,6 +1528,9 @@ export const createAdminPracticeProblem = async (req, res, next) => {
       testCases,
       due_date: normalizedDueDate,
       language: language || lang || null,
+      reference_solution: reference_solution !== null ? reference_solution : referenceSolution,
+      reference_language: reference_language !== null ? reference_language : referenceLanguage,
+      execution_mode: (execution_mode === 'interactive' || executionMode === 'interactive') ? 'interactive' : 'testcase',
     });
 
     try {
@@ -1569,6 +1578,12 @@ export const updateAdminPracticeProblem = async (req, res, next) => {
       testCases = [],
       language = null,
       lang = null,
+      reference_solution,
+      referenceSolution,
+      reference_language,
+      referenceLanguage,
+      execution_mode,
+      executionMode,
     } = req.body;
 
     const rawDueDate = dueDate || due_date;
@@ -1592,6 +1607,15 @@ export const updateAdminPracticeProblem = async (req, res, next) => {
     let validBatchId = batch_id ? parseInt(batch_id, 10) : null;
     if (isNaN(validBatchId)) validBatchId = null;
 
+    const hasRefInBody = (reference_solution !== undefined || referenceSolution !== undefined);
+    const rawRefSol = reference_solution !== undefined ? reference_solution : referenceSolution;
+    const resolvedRefSol = hasRefInBody ? (rawRefSol && String(rawRefSol).trim() ? String(rawRefSol) : null) : null;
+    const rawRefLang = reference_language !== undefined ? reference_language : referenceLanguage;
+    const resolvedRefLang = resolvedRefSol ? (rawRefLang && String(rawRefLang).trim() ? String(rawRefLang).trim() : (resolvedLang || 'Java')) : null;
+    const hasExecModeInBody = (execution_mode !== undefined || executionMode !== undefined);
+    const rawExecMode = execution_mode !== undefined ? execution_mode : executionMode;
+    const resolvedExecMode = rawExecMode === 'interactive' ? 'interactive' : 'testcase';
+
     try {
       if (hasLangInBody) {
         await query(
@@ -1606,8 +1630,16 @@ export const updateAdminPracticeProblem = async (req, res, next) => {
                language = ?,
                batch_name = COALESCE(?, batch_name),
                batch_id = COALESCE(?, batch_id)
+               ${hasRefInBody ? ', reference_solution = ?, reference_language = ?' : ''}
+               ${hasExecModeInBody ? ', execution_mode = ?' : ''}
            WHERE id = ?`,
-          [title?.trim() || null, description || null, difficulty || null, category || topic || null, tagsStr || null, points || xp || null, normalizedDueDate, resolvedLang, batchVal, validBatchId, id]
+          [
+            title?.trim() || null, description || null, difficulty || null, category || topic || null,
+            tagsStr || null, points || xp || null, normalizedDueDate, resolvedLang, batchVal, validBatchId,
+            ...(hasRefInBody ? [resolvedRefSol, resolvedRefLang] : []),
+            ...(hasExecModeInBody ? [resolvedExecMode] : []),
+            id,
+          ]
         );
       } else {
         await query(
@@ -1621,8 +1653,16 @@ export const updateAdminPracticeProblem = async (req, res, next) => {
                due_date = ?,
                batch_name = COALESCE(?, batch_name),
                batch_id = COALESCE(?, batch_id)
+               ${hasRefInBody ? ', reference_solution = ?, reference_language = ?' : ''}
+               ${hasExecModeInBody ? ', execution_mode = ?' : ''}
            WHERE id = ?`,
-          [title?.trim() || null, description || null, difficulty || null, category || topic || null, tagsStr || null, points || xp || null, normalizedDueDate, batchVal, validBatchId, id]
+          [
+            title?.trim() || null, description || null, difficulty || null, category || topic || null,
+            tagsStr || null, points || xp || null, normalizedDueDate, batchVal, validBatchId,
+            ...(hasRefInBody ? [resolvedRefSol, resolvedRefLang] : []),
+            ...(hasExecModeInBody ? [resolvedExecMode] : []),
+            id,
+          ]
         );
       }
     } catch (err) {

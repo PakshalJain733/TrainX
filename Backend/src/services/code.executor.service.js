@@ -706,3 +706,228 @@ export const deriveSubmissionStatus = ({ timedOut, compilationError, runtimeErro
   if (runtimeError) return 'runtime_error';
   return 'wrong_answer';
 };
+
+const INTERACTIVE_DOCKER_SCRIPT = `
+set -u
+cd /workspace || exit 2
+: > compile_error.txt
+case "\${LANGUAGE:-}" in
+  c)
+    gcc -O2 -std=c11 -Wall main.c -o main 2> compile_error.txt || exit 99
+    if command -v stdbuf >/dev/null 2>&1; then exec stdbuf -o0 ./main; else exec ./main; fi
+    ;;
+  cpp)
+    g++ -O2 -std=c++17 -Wall main.cpp -o main 2> compile_error.txt || exit 99
+    if command -v stdbuf >/dev/null 2>&1; then exec stdbuf -o0 ./main; else exec ./main; fi
+    ;;
+  java)
+    JSRC=""
+    for f in *.java; do [ -f "$f" ] && JSRC="$f" && break; done
+    [ -z "$JSRC" ] && { echo "No .java source file found" > compile_error.txt; exit 99; }
+    javac -encoding UTF-8 -J-Xss64m -J-Djava.io.tmpdir=/workspace "$JSRC" 2> compile_error.txt || exit 99
+    CLASS="\${JSRC%.java}"
+    exec java -Xss64m -Xmx192m -Djava.io.tmpdir=/workspace "$CLASS"
+    ;;
+  python)
+    python3 -m py_compile main.py 2> compile_error.txt || exit 99
+    exec python3 -u main.py
+    ;;
+  node)
+    node --check main.js 2> compile_error.txt || exit 99
+    exec node main.js
+    ;;
+  *)
+    echo "Unsupported interactive language: \${LANGUAGE:-}" > compile_error.txt
+    exit 99
+    ;;
+esac
+`;
+
+/**
+ * Start a live, interactive code execution session with streaming stdin/stdout/stderr.
+ * Used by the Socket.IO `/code` namespace for programs with interactive prompts.
+ */
+export const startInteractiveSession = async ({
+  language,
+  code,
+  functionName,
+  function_name,
+  timeoutSeconds = 60,
+  onStdout = () => {},
+  onStderr = () => {},
+  onCompileError = () => {},
+  onExit = () => {},
+  onError = () => {},
+}) => {
+  const langKey = LANGUAGE_ALIASES[String(language || '').toLowerCase()];
+  if (!langKey || langKey === 'sql' || langKey === 'go') {
+    throw Object.assign(new Error(`Interactive console is not supported for ${language || 'unknown'}`), { statusCode: 400 });
+  }
+  if (!code || String(code).trim() === '') {
+    throw Object.assign(new Error('code is required'), { statusCode: 400 });
+  }
+
+  const effectiveFunctionName = functionName || function_name || null;
+  const executableCode = wrapCodeWithHarness({
+    language: langKey,
+    code,
+    functionName: effectiveFunctionName,
+  });
+
+  const maxSessionMs = Math.min(Math.max(parseInt(timeoutSeconds, 10) || 60, 10), 120) * 1000;
+  const available = await isDockerAvailable();
+
+  if (!available) {
+    if (process.env.NODE_ENV === 'production' && process.env.ALLOW_UNSAFE_HOST_SANDBOX !== 'true') {
+      throw compilerUnavailableError();
+    }
+    const safetyCheck = isCodeSafeForHostExecution(code);
+    if (!safetyCheck.safe) {
+      onCompileError(safetyCheck.reason);
+      return { writeStdin: () => {}, endStdin: () => {}, kill: () => {} };
+    }
+  }
+
+  const runId = crypto.randomBytes(6).toString('hex');
+  const containerName = `trainx-icode-${runId}`;
+  const hostDir = await fs.mkdtemp(path.join(os.tmpdir(), 'trainx-icode-'));
+  await fs.chmod(hostDir, 0o777);
+
+  const filename = resolveSourceFilename(langKey, executableCode);
+  await fs.writeFile(path.join(hostDir, filename), executableCode, 'utf8');
+
+  let child = null;
+  let cleanedUp = false;
+  let timedOut = false;
+  const startedAt = Date.now();
+
+  const cleanup = async () => {
+    if (cleanedUp) return;
+    cleanedUp = true;
+    clearTimeout(sessionTimer);
+    if (available) {
+      execFile(getDockerBinary(), ['rm', '-f', containerName], { timeout: 4000 }, () => {});
+    }
+    try {
+      await fs.rm(hostDir, { recursive: true, force: true });
+    } catch (_) {}
+  };
+
+  const sessionTimer = setTimeout(() => {
+    timedOut = true;
+    try {
+      if (child && !child.killed) child.kill('SIGKILL');
+    } catch (_) {}
+    cleanup();
+  }, maxSessionMs);
+
+  if (available) {
+    const args = [
+      'run',
+      '-i',
+      '--rm',
+      '--name', containerName,
+      '--network', 'none',
+      '--cpus', String(COMPILER_CPUS),
+      '--memory', `${COMPILER_MEMORY_MB}m`,
+      '--memory-swap', `${COMPILER_MEMORY_MB}m`,
+      '--pids-limit', String(COMPILER_PIDS),
+      '--cap-drop', 'ALL',
+      '--security-opt', 'no-new-privileges',
+      '--read-only',
+      '--entrypoint', '/bin/sh',
+      '-e', `LANGUAGE=${langKey}`,
+      '-v', `${hostDir.split(path.sep).join('/')}:/workspace`,
+      '-w', '/workspace',
+      COMPILER_IMAGE,
+      '-c', INTERACTIVE_DOCKER_SCRIPT,
+    ];
+
+    child = spawn(getDockerBinary(), args, {
+      windowsHide: true,
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+  } else {
+    // Non-production local host fallback when Docker daemon is not running
+    const isWindows = process.platform === 'win32';
+    const pyCmd = isWindows ? 'python' : 'python3';
+    if (langKey === 'python') {
+      child = spawn(pyCmd, ['-u', filename], { cwd: hostDir, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+    } else if (langKey === 'node') {
+      child = spawn('node', [filename], { cwd: hostDir, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+    } else if (langKey === 'java') {
+      const className = filename.replace(/\.java$/, '');
+      const comp = await new Promise((res) => {
+        execFile('javac', ['-encoding', 'UTF-8', filename], { cwd: hostDir, timeout: 15000 }, (err, _so, se) => {
+          res({ err, se });
+        });
+      });
+      if (comp.err) {
+        onCompileError(comp.se || comp.err.message);
+        await cleanup();
+        return { writeStdin: () => {}, endStdin: () => {}, kill: () => {} };
+      }
+      child = spawn('java', [className], { cwd: hostDir, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+    } else {
+      const compiler = langKey === 'c' ? 'gcc' : 'g++';
+      const outBin = isWindows ? 'main.exe' : './main';
+      const comp = await new Promise((res) => {
+        execFile(compiler, [filename, '-o', outBin], { cwd: hostDir, timeout: 15000 }, (err, _so, se) => {
+          res({ err, se });
+        });
+      });
+      if (comp.err) {
+        onCompileError(comp.se || comp.err.message);
+        await cleanup();
+        return { writeStdin: () => {}, endStdin: () => {}, kill: () => {} };
+      }
+      child = spawn(path.join(hostDir, outBin), [], { cwd: hostDir, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+    }
+  }
+
+  child.stdout.on('data', (chunk) => {
+    onStdout(chunk.toString('utf8'));
+  });
+
+  child.stderr.on('data', (chunk) => {
+    onStderr(chunk.toString('utf8'));
+  });
+
+  child.on('error', async (err) => {
+    await cleanup();
+    onError(err.message || 'Interactive execution error');
+  });
+
+  child.on('close', async (exitCode) => {
+    const executionTime = Date.now() - startedAt;
+    if (exitCode === 99) {
+      const ce = await readWorkspaceFile(hostDir, 'compile_error.txt');
+      await cleanup();
+      onCompileError(ce || 'Compilation failed.');
+      return;
+    }
+    await cleanup();
+    onExit({ exitCode: exitCode ?? 0, timedOut, executionTime });
+  });
+
+  return {
+    writeStdin: (text) => {
+      if (!child || child.killed || !child.stdin || child.stdin.destroyed) return;
+      try {
+        child.stdin.write(String(text ?? ''));
+      } catch (_) {}
+    },
+    endStdin: () => {
+      if (!child || !child.stdin || child.stdin.destroyed) return;
+      try {
+        child.stdin.end();
+      } catch (_) {}
+    },
+    kill: async () => {
+      try {
+        if (child && !child.killed) child.kill('SIGKILL');
+      } catch (_) {}
+      await cleanup();
+    },
+  };
+};

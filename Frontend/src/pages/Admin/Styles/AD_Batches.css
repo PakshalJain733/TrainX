@@ -1395,6 +1395,7 @@ textarea.form-input-admin {
   to { opacity: 1; }
 }
 
+.modal-dialog,
 .modal-dialog.create-batch-modal-dialog {
   background: #ffffff !important;
   width: 95% !important;
@@ -1492,6 +1493,7 @@ textarea.form-input-admin {
   flex-direction: column !important;
   gap: 16px !important;
   flex: 1 !important;
+  background: #ffffff !important;
 }
 
 .form-group-admin {

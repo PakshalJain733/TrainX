@@ -12,7 +12,7 @@ const formatDbDate = (val) => {
 };
 
 // Get all practice problems
-export const getPracticeProblemsModel = async ({ collegeId = null, batchId = null, difficulty = null } = {}) => {
+export const getPracticeProblemsModel = async ({ collegeId = null, batchId = null, difficulty = null, forStudent = false } = {}) => {
   try {
     let sql = `
       SELECT p.*, b.name AS associated_batch_name
@@ -68,14 +68,25 @@ export const getPracticeProblemsModel = async ({ collegeId = null, batchId = nul
         });
       }
 
-      return results.map(r => ({
-        ...r,
-        tags: r.tags ? r.tags.split(',').map(t => t.trim()).filter(Boolean) : [],
-        batch: r.batch_name || r.associated_batch_name || 'All Batches',
-        due_date: formatDbDate(r.due_date),
-        dueDate: formatDbDate(r.due_date),
-        testCases: tcMap[r.id] || [],
-      }));
+      return results.map(r => {
+        const hasRef = Boolean(r.reference_solution && String(r.reference_solution).trim());
+        const item = {
+          ...r,
+          tags: r.tags ? r.tags.split(',').map(t => t.trim()).filter(Boolean) : [],
+          batch: r.batch_name || r.associated_batch_name || 'All Batches',
+          due_date: formatDbDate(r.due_date),
+          dueDate: formatDbDate(r.due_date),
+          testCases: tcMap[r.id] || [],
+          hasReferenceSolution: hasRef,
+          execution_mode: r.execution_mode === 'interactive' ? 'interactive' : 'testcase',
+          executionMode: r.execution_mode === 'interactive' ? 'interactive' : 'testcase',
+        };
+        if (forStudent) {
+          delete item.reference_solution;
+          delete item.reference_language;
+        }
+        return item;
+      });
     }
   } catch (error) {
     console.error(`[Practice Problem Model] Database query error: ${error.message}`);
@@ -114,7 +125,8 @@ export const getPracticeProblemByIdModel = async (id, { forStudent = false } = {
         desc = `Write a program to solve '${r.title}'. Read input from standard input and output the evaluated result.\n\nInput: Input data corresponding to ${r.category || 'DSA'} constraints.\nOutput: Computed solution for the problem statement.`;
       }
 
-      return {
+      const hasRef = Boolean(r.reference_solution && String(r.reference_solution).trim());
+      const item = {
         ...r,
         description: desc,
         tags: r.tags ? r.tags.split(',').map(t => t.trim()).filter(Boolean) : [],
@@ -122,7 +134,15 @@ export const getPracticeProblemByIdModel = async (id, { forStudent = false } = {
         testCases: formattedTestCases,
         due_date: formatDbDate(r.due_date),
         dueDate: formatDbDate(r.due_date),
+        hasReferenceSolution: hasRef,
+        execution_mode: r.execution_mode === 'interactive' ? 'interactive' : 'testcase',
+        executionMode: r.execution_mode === 'interactive' ? 'interactive' : 'testcase',
       };
+      if (forStudent) {
+        delete item.reference_solution;
+        delete item.reference_language;
+      }
+      return item;
     }
   } catch (error) {
     console.error(`[Practice Problem Model] Database query error: ${error.message}`);
@@ -147,9 +167,15 @@ export const createPracticeProblemModel = async ({
   testCases = [],
   due_date = null,
   language = null,
+  reference_solution = null,
+  reference_language = null,
+  execution_mode = 'testcase',
 }) => {
   const tagsStr = Array.isArray(tags) ? tags.join(', ') : (tags || '');
   const langVal = language && language !== 'All' && language !== 'Any' ? language : null;
+  const refSolVal = reference_solution && String(reference_solution).trim() ? String(reference_solution) : null;
+  const refLangVal = refSolVal ? (reference_language && String(reference_language).trim() ? String(reference_language).trim() : (langVal || 'Java')) : null;
+  const execModeVal = execution_mode === 'interactive' ? 'interactive' : 'testcase';
 
   // Validate college_id foreign key against colleges table
   let validCollegeId = null;
@@ -194,12 +220,12 @@ export const createPracticeProblemModel = async ({
   try {
     res = await query(
       `INSERT INTO practice_problems 
-        (college_id, batch_id, batch_name, title, description, difficulty, category, tags, points, due_date, created_by, language) 
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [validCollegeId, validBatchId, batch_name || 'All Batches', title.trim(), description || '', difficulty, category, tagsStr, points || 100, due_date || null, validCreatedBy, langVal]
+        (college_id, batch_id, batch_name, title, description, difficulty, category, tags, points, due_date, created_by, language, reference_solution, reference_language, execution_mode) 
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [validCollegeId, validBatchId, batch_name || 'All Batches', title.trim(), description || '', difficulty, category, tagsStr, points || 100, due_date || null, validCreatedBy, langVal, refSolVal, refLangVal, execModeVal]
     );
   } catch (err) {
-    if (err && err.message && (err.message.includes("Unknown column 'due_date'") || err.message.includes("Unknown column 'language'"))) {
+    if (err && err.message && (err.message.includes("Unknown column 'due_date'") || err.message.includes("Unknown column 'language'") || err.message.includes("Unknown column 'reference_solution'") || err.message.includes("Unknown column 'execution_mode'"))) {
       console.warn('[Practice Problem Model] falling back to insert without due_date/language');
       res = await query(
         `INSERT INTO practice_problems 

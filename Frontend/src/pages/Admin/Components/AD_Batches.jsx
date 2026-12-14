@@ -197,6 +197,9 @@ export default function AdminBatches() {
     deadline: "",
     desc: "",
     language: "Java",
+    referenceLanguage: "Java",
+    referenceSolution: "",
+    executionMode: "testcase",
     testCases: [
       { input: "", expectedOutput: "", isHidden: false },
       { input: "", expectedOutput: "", isHidden: true },
@@ -609,6 +612,9 @@ export default function AdminBatches() {
       deadline: taskForm.deadline || "",
       description: taskForm.desc || "",
       language: taskForm.language || "Java",
+      reference_solution: taskForm.referenceSolution || "",
+      reference_language: taskForm.referenceLanguage || taskForm.language || "Java",
+      execution_mode: taskForm.executionMode || "testcase",
       testCases: taskForm.testCases || [],
     };
 
@@ -623,6 +629,9 @@ export default function AdminBatches() {
           batch_id: selectedBatch.id,
           task_date: taskForm.taskDate || getLocalTodayISO(),
           ...taskForm,
+          reference_solution: taskForm.referenceSolution || "",
+          reference_language: taskForm.referenceLanguage || taskForm.language || "Java",
+          execution_mode: taskForm.executionMode || "testcase",
         }),
       });
       setBatchFeedback({
@@ -1255,6 +1264,93 @@ export default function AdminBatches() {
                         </div>
                       ))}
                     </div>
+                  </div>
+
+                  <div className="test-cases-section" style={{ marginTop: "16px" }}>
+                    <label className="add-task-label" style={{ marginBottom: "10px", display: "block" }}>
+                      Student Console Mode
+                    </label>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: "12px" }}>
+                      <label
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          gap: "12px",
+                          padding: "12px 14px",
+                          borderRadius: "10px",
+                          border: (taskForm.executionMode || "testcase") === "testcase" ? "1.5px solid #4f46e5" : "1px solid #e2e8f0",
+                          background: (taskForm.executionMode || "testcase") === "testcase" ? "#eef2ff" : "#ffffff",
+                          cursor: "pointer",
+                        }}
+                      >
+                        <div>
+                          <div style={{ fontSize: "13px", fontWeight: 700, color: "#0f172a" }}>Test Cases & Custom Input</div>
+                          <div style={{ fontSize: "11.5px", color: "#64748b", marginTop: "2px" }}>Output & Custom Input tabs on student side</div>
+                        </div>
+                        <input
+                          type="checkbox"
+                          checked={(taskForm.executionMode || "testcase") === "testcase"}
+                          onChange={() => setTaskForm((p) => ({ ...p, executionMode: "testcase" }))}
+                          style={{ width: "18px", height: "18px", accentColor: "#4f46e5", cursor: "pointer" }}
+                        />
+                      </label>
+
+                      <label
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          gap: "12px",
+                          padding: "12px 14px",
+                          borderRadius: "10px",
+                          border: taskForm.executionMode === "interactive" ? "1.5px solid #4f46e5" : "1px solid #e2e8f0",
+                          background: taskForm.executionMode === "interactive" ? "#eef2ff" : "#ffffff",
+                          cursor: "pointer",
+                        }}
+                      >
+                        <div>
+                          <div style={{ fontSize: "13px", fontWeight: 700, color: "#0f172a" }}>Interactive Terminal</div>
+                          <div style={{ fontSize: "11.5px", color: "#64748b", marginTop: "2px" }}>Single Output box for live user input & pass/fail</div>
+                        </div>
+                        <input
+                          type="checkbox"
+                          checked={taskForm.executionMode === "interactive"}
+                          onChange={() => setTaskForm((p) => ({ ...p, executionMode: "interactive" }))}
+                          style={{ width: "18px", height: "18px", accentColor: "#4f46e5", cursor: "pointer" }}
+                        />
+                      </label>
+                    </div>
+                  </div>
+
+                  <div className="test-cases-section" style={{ marginTop: "16px" }}>
+                    <div className="test-cases-header" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px", flexWrap: "wrap" }}>
+                      <div>
+                        <label className="add-task-label" style={{ margin: 0 }}>
+                          Reference Solution (Optional — for dynamic Custom Input expected output)
+                        </label>
+                      </div>
+                      <select
+                        className="add-task-select"
+                        style={{ width: "auto", minWidth: "130px", padding: "6px 10px", fontSize: "13px" }}
+                        value={taskForm.referenceLanguage || taskForm.language || "Java"}
+                        onChange={(e) => setTaskForm((p) => ({ ...p, referenceLanguage: e.target.value }))}
+                      >
+                        <option value="Java">Java</option>
+                        <option value="Python">Python</option>
+                        <option value="C++">C++</option>
+                        <option value="C">C</option>
+                        <option value="JavaScript">JavaScript</option>
+                      </select>
+                    </div>
+                    <textarea
+                      rows={5}
+                      placeholder="Paste a working solution here so Custom Input automatically calculates Expected Output..."
+                      className="test-case-code-input"
+                      style={{ width: "100%", marginTop: "8px", fontFamily: "'Fira Code', 'Consolas', monospace", fontSize: "12.5px" }}
+                      value={taskForm.referenceSolution || ""}
+                      onChange={(e) => setTaskForm((p) => ({ ...p, referenceSolution: e.target.value }))}
+                    />
                   </div>
 
                   <div className="add-task-form-footer">

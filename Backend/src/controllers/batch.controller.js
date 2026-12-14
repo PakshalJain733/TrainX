@@ -143,12 +143,22 @@ function parseTaskRecord(t, isStudent = false) {
   if (isStudent && Array.isArray(parsedTc)) {
     parsedTc = parsedTc.filter(tc => !(tc.is_hidden === true || tc.is_hidden === 1 || String(tc.is_hidden).toLowerCase() === 'true' || tc.isHidden === true || String(tc.isHidden) === 'true'));
   }
-  return {
+  const hasRef = Boolean(t.reference_solution && String(t.reference_solution).trim());
+  const execMode = t.execution_mode === 'interactive' ? 'interactive' : 'testcase';
+  const base = {
     ...t,
     language: t.language || 'Java',
     testCases: parsedTc,
     test_cases: parsedTc,
+    hasReferenceSolution: hasRef,
+    execution_mode: execMode,
+    executionMode: execMode,
   };
+  if (isStudent) {
+    delete base.reference_solution;
+    delete base.reference_language;
+  }
+  return base;
 }
 
 export const getBatches = async (req, res, next) => {
@@ -1259,7 +1269,7 @@ export const createBatchTask = async (req, res, next) => {
       }
     }
 
-    const { title, topic, difficulty, points, deadline, task_date, taskDate, date, desc, description, language, testCases, test_cases } = req.body;
+    const { title, topic, difficulty, points, deadline, task_date, taskDate, date, desc, description, language, testCases, test_cases, reference_solution, referenceSolution, reference_language, referenceLanguage, execution_mode, executionMode } = req.body;
 
     if (!title || typeof title !== 'string' || !title.trim()) {
       return sendError(res, 'Task title is required', 400);
@@ -1274,12 +1284,18 @@ export const createBatchTask = async (req, res, next) => {
     const taskLang = language || 'Java';
     const tcList = testCases || test_cases || [];
     const testCasesJson = typeof tcList === 'string' ? tcList : JSON.stringify(tcList);
+    const refSolRaw = reference_solution !== undefined ? reference_solution : referenceSolution;
+    const refSolVal = refSolRaw && String(refSolRaw).trim() ? String(refSolRaw) : null;
+    const refLangRaw = reference_language !== undefined ? reference_language : referenceLanguage;
+    const refLangVal = refSolVal ? (refLangRaw && String(refLangRaw).trim() ? String(refLangRaw).trim() : taskLang) : null;
+    const rawExecMode = execution_mode !== undefined ? execution_mode : executionMode;
+    const execModeVal = rawExecMode === 'interactive' ? 'interactive' : 'testcase';
 
     const createdBy = req.user?.userId || req.user?.id || null;
     const result = await query(
-      `INSERT INTO batch_tasks (batch_id, title, topic, difficulty, points, deadline, task_date, description, language, test_cases, created_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [cleanBatchId, title.trim(), taskTopic, taskDiff, taskPoints, taskDeadline, scheduledDate, taskDesc, taskLang, testCasesJson, createdBy]
+      `INSERT INTO batch_tasks (batch_id, title, topic, difficulty, points, deadline, task_date, description, language, test_cases, reference_solution, reference_language, execution_mode, created_by)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [cleanBatchId, title.trim(), taskTopic, taskDiff, taskPoints, taskDeadline, scheduledDate, taskDesc, taskLang, testCasesJson, refSolVal, refLangVal, execModeVal, createdBy]
     );
 
     const [newTask] = await query('SELECT * FROM batch_tasks WHERE id = ?', [result.insertId]);
@@ -1438,11 +1454,26 @@ export const updateBatchTask = async (req, res, next) => {
       testCasesJson = typeof tc === 'string' ? tc : JSON.stringify(tc);
     }
 
+    const { reference_solution, referenceSolution, reference_language, referenceLanguage, execution_mode, executionMode } = req.body;
+    const hasRefSol = reference_solution !== undefined || referenceSolution !== undefined;
+    const refSolRaw = reference_solution !== undefined ? reference_solution : referenceSolution;
+    const refSolVal = hasRefSol ? (refSolRaw && String(refSolRaw).trim() ? String(refSolRaw) : null) : taskRow.reference_solution;
+    const hasRefLang = reference_language !== undefined || referenceLanguage !== undefined;
+    const refLangRaw = reference_language !== undefined ? reference_language : referenceLanguage;
+    const refLangVal = hasRefLang
+      ? (refLangRaw && String(refLangRaw).trim() ? String(refLangRaw).trim() : taskLang)
+      : (refSolVal ? (taskRow.reference_language || taskLang) : null);
+    const hasExecMode = execution_mode !== undefined || executionMode !== undefined;
+    const rawExecMode = execution_mode !== undefined ? execution_mode : executionMode;
+    const execModeVal = hasExecMode
+      ? (rawExecMode === 'interactive' ? 'interactive' : 'testcase')
+      : (taskRow.execution_mode === 'interactive' ? 'interactive' : 'testcase');
+
     await query(
       `UPDATE batch_tasks 
-       SET title = ?, topic = ?, difficulty = ?, points = ?, deadline = ?, task_date = ?, description = ?, language = ?, test_cases = ?
+       SET title = ?, topic = ?, difficulty = ?, points = ?, deadline = ?, task_date = ?, description = ?, language = ?, test_cases = ?, reference_solution = ?, reference_language = ?, execution_mode = ?
        WHERE id = ?`,
-      [taskTitle, taskTopic, taskDiff, taskPoints, taskDeadline, scheduledDate, taskDesc, taskLang, testCasesJson, cleanTaskId]
+      [taskTitle, taskTopic, taskDiff, taskPoints, taskDeadline, scheduledDate, taskDesc, taskLang, testCasesJson, refSolVal, refLangVal, execModeVal, cleanTaskId]
     );
 
     const [updatedTask] = await query('SELECT * FROM batch_tasks WHERE id = ?', [cleanTaskId]);

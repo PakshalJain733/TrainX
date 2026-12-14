@@ -103,6 +103,33 @@ export const checkDatabaseConnection = async () => {
       console.warn(`[Database Migration Warning] Could not verify/apply attendance schema extensions: ${attMigErr.message}`);
     }
 
+    // Ensure reference_solution and reference_language exist on coding problem tables
+    for (const tbl of ['batch_tasks', 'practice_problems', 'coding_problems']) {
+      try {
+        const tblCols = await query(
+          "SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?",
+          [tbl]
+        );
+        if (tblCols && tblCols.length > 0) {
+          const colSet = new Set(tblCols.map(c => c.COLUMN_NAME.toLowerCase()));
+          if (!colSet.has('reference_solution')) {
+            await query(`ALTER TABLE ${tbl} ADD COLUMN reference_solution LONGTEXT DEFAULT NULL`);
+            console.log(`[Database Migration] Added column reference_solution to ${tbl}.`);
+          }
+          if (!colSet.has('reference_language')) {
+            await query(`ALTER TABLE ${tbl} ADD COLUMN reference_language VARCHAR(50) DEFAULT NULL`);
+            console.log(`[Database Migration] Added column reference_language to ${tbl}.`);
+          }
+          if ((tbl === 'batch_tasks' || tbl === 'practice_problems') && !colSet.has('execution_mode')) {
+            await query(`ALTER TABLE ${tbl} ADD COLUMN execution_mode VARCHAR(20) DEFAULT 'testcase'`);
+            console.log(`[Database Migration] Added column execution_mode to ${tbl}.`);
+          }
+        }
+      } catch (refMigErr) {
+        console.warn(`[Database Migration Warning] Could not verify/apply reference_solution on ${tbl}: ${refMigErr.message}`);
+      }
+    }
+
     // Auto-normalize student semesters according to academic year (FE -> 1, SE -> 3, TE -> 5, BE -> 7)
     try {
       await query(`

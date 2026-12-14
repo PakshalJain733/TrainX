@@ -884,7 +884,7 @@
 
 /* ── Console / Terminal ── */
 .cp-console {
-  height: clamp(260px, 38vh, 360px);
+  height: clamp(250px, 42vh, 380px);
   flex-shrink: 0;
   background: #ffffff;
   border-top: 1px solid #e2e8f0;
@@ -1026,11 +1026,17 @@
 
 .cp-pre-output {
   margin: 0;
-  font-family: inherit;
+  font-family: Consolas, "Courier New", ui-monospace, SFMono-Regular, Menlo, Monaco, monospace !important;
   font-size: inherit;
   line-height: 1.6;
   white-space: pre-wrap;
   color: #1e293b;
+}
+
+.cp-console-output pre,
+.cp-console-output .cp-interactive-terminal,
+.cp-console-output .cp-interactive-terminal * {
+  font-family: Consolas, "Courier New", ui-monospace, SFMono-Regular, Menlo, Monaco, monospace !important;
 }
 
 .cp-custom-input-box {
