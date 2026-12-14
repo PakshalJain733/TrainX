@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from "react";
 import { Link, useParams, useLocation, useNavigate } from "react-router-dom";
 import { ArrowLeft, Play, CheckCircle2, Terminal, Code2, FileText, Check, Settings, Layout, ChevronDown, ChevronLeft, ChevronRight, Maximize2, Minimize2, Lock, AlertCircle, ShieldAlert, User, LogOut, BookOpen, ExternalLink, Sparkles, HelpCircle, X, Award, RotateCcw } from "lucide-react";
 import MonacoCodeEditor from "../../../components/ui/MonacoCodeEditor";
+import LeetCodeWorkspace from "./LeetCodeWorkspace";
 import { useSystemMaintenance } from "../../../context/SystemMaintenanceContext";
 import { EVENTS } from "../../../utils/sharedStore";
 import { formatLocalDate, formatLocalDateTime } from "../../../utils/dateTime";
@@ -1013,6 +1014,43 @@ export default function CodingPlatform() {
   };
 
   const isInteractiveMode = (taskData?.execution_mode || taskData?.executionMode || "testcase") === "interactive";
+  const isLeetCodeMode =
+    (taskData?.execution_mode || taskData?.executionMode || "testcase") === "leetcode" ||
+    (isLocalhost && new URLSearchParams(location.search || "").get("mode") === "leetcode");
+  const [lcSaveStatus, setLcSaveStatus] = useState("Saved");
+  const [lcSubmitResult, setLcSubmitResult] = useState(null);
+
+  const getLcDraftKey = (langKey) => `lc_code_${taskData?.id || taskId || "default"}_${langKey}`;
+
+  useEffect(() => {
+    if (!isLeetCodeMode || !taskData?.id) return;
+    const saved = localStorage.getItem(getLcDraftKey(selectedLang));
+    if (saved !== null) {
+      setCode(saved);
+    } else {
+      let starterObj = taskData?.starter_code;
+      if (typeof starterObj === "string") {
+        try { starterObj = JSON.parse(starterObj); } catch { starterObj = null; }
+      }
+      if (starterObj && typeof starterObj === "object" && starterObj[selectedLang]) {
+        setCode(starterObj[selectedLang]);
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isLeetCodeMode, taskData?.id, selectedLang]);
+
+  useEffect(() => {
+    if (!isLeetCodeMode || !taskData?.id) return;
+    setLcSaveStatus("Saving...");
+    const timer = setTimeout(() => {
+      try {
+        localStorage.setItem(getLcDraftKey(selectedLang), typeof code === "string" ? code : String(code ?? ""));
+      } catch { /* ignore */ }
+      setLcSaveStatus("Saved");
+    }, 450);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [code, isLeetCodeMode, taskData?.id, selectedLang]);
 
   useEffect(() => {
     if (isInteractiveMode) {
@@ -1658,6 +1696,38 @@ export default function CodingPlatform() {
   });
 
   const testCasesList = taskData?.testCases || taskData?.test_cases || [];
+
+  if (!notFound && isLeetCodeMode) {
+    return (
+      <LeetCodeWorkspace
+        taskData={taskData}
+        backTo={isBatchCoursework ? "/student/batches" : "/student/practice"}
+        language={selectedLang}
+        onLanguageChange={(newLang) => setSelectedLang(newLang)}
+        code={code}
+        onCodeChange={(val) => setCode(val ?? "")}
+        saveStatus={lcSaveStatus}
+        onResetCode={(tpl) => {
+          setCode(tpl);
+          try {
+            localStorage.setItem(getLcDraftKey(selectedLang), tpl);
+          } catch { /* ignore */ }
+          setLcSaveStatus("Saved");
+        }}
+        onRun={(casesPayload) => handleRun(casesPayload)}
+        onSubmit={() => handleSubmit()}
+        isRunning={isRunning}
+        isSubmitting={isSubmitting}
+        runResult={runResult}
+        submitResult={lcSubmitResult}
+        submissions={submissions}
+        loadingSubmissions={submissionsLoading}
+        onRefreshSubmissions={loadSubmissions}
+        studentInitials={getInitials(user?.name || "Student")}
+        preventCopyPaste={!isLocalhost}
+      />
+    );
+  }
 
   return (
     <div className="student-page-inner student-page-inner--coding">
