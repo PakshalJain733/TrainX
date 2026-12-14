@@ -1110,7 +1110,7 @@ export default function CodingPlatform() {
     interactiveInputRef.current?.focus();
   };
 
-  const handleRun = async () => {
+  const handleRun = async (lcCasesPayload = null) => {
     if (isRunning || isSubmitting) return;
     if (hasSubmitted && !isRetakeActive) {
       setConsoleStatus("error");
@@ -1132,6 +1132,44 @@ export default function CodingPlatform() {
       setConsoleStatus("error");
       return;
     }
+    if (isLeetCodeMode) {
+      setIsRunning(true);
+      setRunResult(null);
+      try {
+        const res = await fetch(`${API_BASE}/code/run`, {
+          method: "POST",
+          headers: getAuthHeaders(),
+          body: JSON.stringify({
+            execution_mode: "leetcode",
+            language: selectedLang,
+            code: typeof code === "string" ? code : String(code ?? ""),
+            function_signature: taskData?.function_signature || null,
+            testCases: Array.isArray(lcCasesPayload) ? lcCasesPayload : [],
+            problem_id: taskData?.id,
+            source: isBatch ? "batch_task" : "practice_problem",
+            task_id: taskId,
+          }),
+        });
+        const json = await res.json();
+        if (!res.ok) {
+          setRunResult({
+            verdict: "Runtime Error",
+            formattedError: json?.message || "Execution failed.",
+          });
+        } else {
+          setRunResult(json?.data || json);
+        }
+      } catch (err) {
+        setRunResult({
+          verdict: "Runtime Error",
+          formattedError: err?.message || "Network error during execution.",
+        });
+      } finally {
+        setIsRunning(false);
+      }
+      return;
+    }
+
     if (isInteractiveMode || consoleTab === "interactive") {
       handleStartInteractive();
       return;
@@ -1492,6 +1530,20 @@ export default function CodingPlatform() {
       }
 
       const result = data.data || data;
+      if (isLeetCodeMode) {
+        setLcSubmitResult({
+          status: result.verdict || (result.status === "accepted" ? "Accepted" : "Wrong Answer"),
+          passed_count: result.passed_count ?? result.passed_tests ?? 0,
+          total_count: result.total_count ?? result.total_tests ?? 0,
+          runtime_ms: result.runtime_ms ?? result.execution_time_ms ?? 0,
+          memory_kb: result.memory_kb ?? null,
+          formattedError: result.formattedError || null,
+          failedCase: result.failedCase || null,
+          language: selectedLang,
+          code: currentCode,
+        });
+        loadSubmissions();
+      }
       const passed = result.passed_tests ?? 0;
       const total = result.total_tests ?? 0;
       const status = result.status || "";

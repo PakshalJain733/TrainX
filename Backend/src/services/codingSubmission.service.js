@@ -15,6 +15,7 @@ import {
 } from './code.executor.service.js';
 import { query } from '../config/db.js';
 import { formatISTDateTime } from '../utils/dateTime.js';
+import { runLeetCodeCasesInSandbox } from './leetcodeDriver.service.js';
 
 /**
  * Safe Evaluation Sandbox Layer:
@@ -437,8 +438,10 @@ export const submitCodeAndSaveService = async ({ student_id, problem_id, code, l
     }
   }
 
-  const problemTimeLimitMs = parseInt(problem.time_limit_ms, 10) || 5000;
+  const problemTimeLimitMs = parseInt((batchTaskRecord?.time_limit_ms || problem.time_limit_ms), 10) || 5000;
   const timeoutSeconds = Math.min(Math.max(Math.round(problemTimeLimitMs / 1000), 5), 10);
+  const execMode = batchTaskRecord?.execution_mode || problem?.execution_mode || 'testcase';
+  const isLeetCodeMode = execMode === 'leetcode';
 
   const totalTests = testCases.length;
   let passedTests = 0;
@@ -446,10 +449,76 @@ export const submitCodeAndSaveService = async ({ student_id, problem_id, code, l
   let overallCompilationError = false;
   let overallRuntimeError = false;
   let totalExecutionMs = 0;
+  let lcMemoryKb = null;
+  let lcFailedCaseIndex = null;
+  let lcVerdict = null;
+  let lcFormattedError = null;
+  let lcFailedCase = null;
 
   const executed = [];
 
-  if (isInteractiveTask && !hasRealTestCases) {
+  if (isLeetCodeMode) {
+    let sig = batchTaskRecord?.function_signature || problem?.function_signature || {};
+    if (typeof sig === 'string') {
+      try { sig = JSON.parse(sig); } catch { sig = {}; }
+    }
+    const lcCases = testCases.map((tc) => ({
+      input: tc.input || '{}',
+      expectedOutput: tc.expected_output ?? tc.expectedOutput ?? '',
+      isHidden: Boolean(tc.is_hidden || tc.isHidden),
+      isSecret: Boolean(tc.is_secret || tc.isSecret),
+    }));
+    const lcRes = await runLeetCodeCasesInSandbox({
+      language,
+      code,
+      functionSignature: sig,
+      cases: lcCases,
+      anyOrder: Boolean(batchTaskRecord?.any_order ?? problem?.any_order),
+      floatTolerance: Number(batchTaskRecord?.float_tolerance ?? problem?.float_tolerance) || 1e-6,
+      timeLimitMs: Number(batchTaskRecord?.time_limit_ms ?? problem?.time_limit_ms) || 2000,
+      memoryLimitMb: Number(batchTaskRecord?.memory_limit_mb ?? problem?.memory_limit_mb) || 256,
+      stopOnFail: true,
+    });
+
+    lcVerdict = lcRes.verdict;
+    lcFormattedError = lcRes.formattedError || null;
+    totalExecutionMs = lcRes.runtimeMs || 0;
+    lcMemoryKb = lcRes.memoryKb || null;
+    lcFailedCaseIndex = lcRes.failedCaseIndex ?? null;
+    passedTests = lcRes.passedCount || 0;
+    overallCompilationError = Boolean(lcRes.compileError || lcRes.verdict === 'Compile Error');
+    overallTimedOut = Boolean(lcRes.timedOut || lcRes.verdict === 'Time Limit Exceeded');
+    overallRuntimeError = Boolean(lcRes.runtimeError || lcRes.verdict === 'Runtime Error');
+
+    (lcRes.results || []).forEach((r, idx) => {
+      const tc = testCases[idx] || {};
+      const isHidden = Boolean(tc.is_hidden || tc.isHidden);
+      const isSecret = Boolean(tc.is_secret || tc.isSecret);
+      executed.push({
+        test_case_id: tc.id || idx + 1,
+        test_case_number: idx + 1,
+        is_hidden: isHidden,
+        passed: Boolean(r.passed),
+        execution_time_ms: r.runtimeMs || 0,
+        ...(isHidden ? {} : {
+          input: r.input,
+          expected_output: r.expectedOutput,
+          actual_output: r.actualOutput,
+          stdout: r.stdout,
+        }),
+      });
+      if (!r.passed && !lcFailedCase) {
+        lcFailedCase = isSecret
+          ? { isSecret: true }
+          : {
+              isSecret: false,
+              input: r.input,
+              actualOutput: r.actualOutput,
+              expectedOutput: r.expectedOutput,
+            };
+      }
+    });
+  } else if (isInteractiveTask && !hasRealTestCases) {
     const probeStdin = '10\n5\n20\n30\n';
     const runResult = await runCodeInSandbox({ language, code, stdin: probeStdin, timeoutSeconds });
     totalExecutionMs += runResult.executionTime;
@@ -698,6 +767,15 @@ export const submitCodeAndSaveService = async ({ student_id, problem_id, code, l
       retake_permission_id: activePracticeRetake ? activePracticeRetake.id : null,
     });
 
+    if (isLeetCodeMode && submissionRecord?.id) {
+      try {
+        await query(
+          `UPDATE coding_submissions SET runtime_ms = ?, memory_kb = ?, failed_case_index = ? WHERE id = ?`,
+          [totalExecutionMs, lcMemoryKb, lcFailedCaseIndex, submissionRecord.id]
+        );
+      } catch (_) {}
+    }
+
     if (activePracticeRetake && submissionRecord?.id) {
       try {
         await query(
@@ -875,6 +953,19 @@ export const submitCodeAndSaveService = async ({ student_id, problem_id, code, l
     attempts_used: currentAttempts,
     attempts_remaining: remainingAttempts,
     max_attempts: 2,
+    ...(isLeetCodeMode
+      ? {
+          verdict: lcVerdict,
+          formattedError: lcFormattedError,
+          runtime_ms: totalExecutionMs,
+          memory_kb: lcMemoryKb,
+          failed_case_index: lcFailedCaseIndex,
+          failedCase: lcFailedCase,
+          passed_count: passedTests,
+          total_count: totalTests,
+          code,
+        }
+      : {}),
   };
 };
 
