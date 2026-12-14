@@ -130,6 +130,76 @@ export const checkDatabaseConnection = async () => {
       }
     }
 
+    // Auto-migrate LeetCode-style execution columns on problem, submission, and test case tables
+    try {
+      const lcProblemCols = [
+        { name: 'function_signature', def: 'LONGTEXT NULL' },
+        { name: 'starter_code', def: 'LONGTEXT NULL' },
+        { name: 'hints', def: 'LONGTEXT NULL' },
+        { name: 'constraints_list', def: 'LONGTEXT NULL' },
+        { name: 'examples_list', def: 'LONGTEXT NULL' },
+        { name: 'editorial', def: 'LONGTEXT NULL' },
+        { name: 'any_order', def: 'TINYINT(1) NOT NULL DEFAULT 0' },
+        { name: 'float_tolerance', def: 'DOUBLE NOT NULL DEFAULT 0.000001' },
+        { name: 'time_limit_ms', def: 'INT NOT NULL DEFAULT 2000' },
+        { name: 'memory_limit_mb', def: 'INT NOT NULL DEFAULT 256' },
+        { name: 'difficulty', def: 'VARCHAR(20) NULL' },
+        { name: 'tags', def: 'LONGTEXT NULL' },
+      ];
+      for (const tbl of ['batch_tasks', 'practice_problems', 'coding_problems']) {
+        const tblExists = await query(
+          `SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?`,
+          [tbl]
+        );
+        if (!tblExists || tblExists.length === 0) continue;
+        for (const col of lcProblemCols) {
+          const exists = await query(
+            `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?`,
+            [tbl, col.name]
+          );
+          if (!exists || exists.length === 0) {
+            await query(`ALTER TABLE \`${tbl}\` ADD COLUMN \`${col.name}\` ${col.def}`);
+          }
+        }
+      }
+
+      const lcSubCols = [
+        { name: 'runtime_ms', def: 'INT NULL' },
+        { name: 'memory_kb', def: 'INT NULL' },
+        { name: 'failed_case_index', def: 'INT NULL' },
+      ];
+      for (const tbl of ['coding_submissions', 'task_submissions']) {
+        const tblExists = await query(
+          `SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?`,
+          [tbl]
+        );
+        if (!tblExists || tblExists.length === 0) continue;
+        for (const col of lcSubCols) {
+          const exists = await query(
+            `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?`,
+            [tbl, col.name]
+          );
+          if (!exists || exists.length === 0) {
+            await query(`ALTER TABLE \`${tbl}\` ADD COLUMN \`${col.name}\` ${col.def}`);
+          }
+        }
+      }
+
+      const tcExists = await query(
+        `SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'coding_test_cases'`
+      );
+      if (tcExists && tcExists.length > 0) {
+        const secretCol = await query(
+          `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'coding_test_cases' AND COLUMN_NAME = 'is_secret'`
+        );
+        if (!secretCol || secretCol.length === 0) {
+          await query(`ALTER TABLE coding_test_cases ADD COLUMN is_secret TINYINT(1) NOT NULL DEFAULT 0`);
+        }
+      }
+    } catch (lcMigErr) {
+      console.warn(`[Database Migration Warning] LeetCode columns migration: ${lcMigErr.message}`);
+    }
+
     // Auto-normalize student semesters according to academic year (FE -> 1, SE -> 3, TE -> 5, BE -> 7)
     try {
       await query(`

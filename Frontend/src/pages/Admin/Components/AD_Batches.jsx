@@ -10,6 +10,7 @@ import { SectionHeader } from "../../../components/ui/SectionHeader";
 import { EVENTS } from "../../../utils/sharedStore";
 import { getLocalTodayISO, formatLocalDateTime } from "../../../utils/dateTime";
 import BatchSchedulePicker from "../../../components/ui/BatchSchedulePicker";
+import LeetCodeProblemConfig from "../../../components/ui/LeetCodeProblemConfig";
 import "../Styles/AD_Batches.css";
 
 /* ── Inline dropdown for Admin Batches (CSS: AdminBatches.css .admin-batch-select-*) ── */
@@ -1322,7 +1323,42 @@ export default function AdminBatches() {
                           style={{ width: "18px", height: "18px", accentColor: "#4f46e5", cursor: "pointer" }}
                         />
                       </label>
+
+                      <label
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          gap: "12px",
+                          padding: "12px 14px",
+                          borderRadius: "10px",
+                          border: taskForm.executionMode === "leetcode" ? "1.5px solid #16a34a" : "1px solid #e2e8f0",
+                          background: taskForm.executionMode === "leetcode" ? "#f0fdf4" : "#ffffff",
+                          cursor: "pointer",
+                        }}
+                      >
+                        <div>
+                          <div style={{ fontSize: "13px", fontWeight: 700, color: "#0f172a" }}>LeetCode Style</div>
+                          <div style={{ fontSize: "11.5px", color: "#64748b", marginTop: "2px" }}>Function signature, dark split IDE & JSON cases</div>
+                        </div>
+                        <input
+                          type="checkbox"
+                          checked={taskForm.executionMode === "leetcode"}
+                          onChange={() => setTaskForm((p) => ({ ...p, executionMode: "leetcode" }))}
+                          style={{ width: "18px", height: "18px", accentColor: "#16a34a", cursor: "pointer" }}
+                        />
+                      </label>
                     </div>
+                    {taskForm.executionMode === "leetcode" && (
+                      <LeetCodeProblemConfig
+                        config={taskForm}
+                        onChange={(updated) => setTaskForm((p) => ({ ...p, ...updated }))}
+                        testCases={taskForm.testCases || []}
+                        onTestCasesChange={(nextCases) => setTaskForm((p) => ({ ...p, testCases: nextCases }))}
+                        referenceSolution={taskForm.referenceSolution || ""}
+                        referenceLanguage={(taskForm.referenceLanguage || taskForm.language || "java").toLowerCase()}
+                      />
+                    )}
                   </div>
 
                   <div className="test-cases-section" style={{ marginTop: "16px" }}>

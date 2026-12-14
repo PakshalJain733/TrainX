@@ -1,5 +1,5 @@
 import express from 'express';
-import { runCodeController, submitCodeController, evaluateCodeController, mySubmissionsController } from '../controllers/coding.controller.js';
+import { runCodeController, submitCodeController, evaluateCodeController, mySubmissionsController, starterTemplatesController } from '../controllers/coding.controller.js';
 import { authenticateToken } from '../middleware/auth.middleware.js';
 import { requireFeature } from '../middleware/featureSwitch.middleware.js';
 
@@ -16,5 +16,6 @@ router.post('/run', authenticateToken, requireFeature('codingCompiler'), runCode
 router.post('/evaluate', authenticateToken, requireFeature('codingCompiler'), evaluateCodeController);
 router.post('/submit', authenticateToken, requireFeature('codingCompiler'), submitCodeController);
 router.get('/submissions/my', authenticateToken, mySubmissionsController);
+router.post('/starter-templates', authenticateToken, starterTemplatesController);
 
 export default router;

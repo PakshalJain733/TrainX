@@ -2,6 +2,7 @@ import { sendSuccess, sendError } from '../utils/response.js';
 import { runCodeInSandbox, isLanguageSupported, getCanonicalLanguage } from '../services/code.executor.service.js';
 import { submitCodeAndSaveService, getStudentSubmissionsService, evaluateCodeInSandbox } from '../services/codingSubmission.service.js';
 import { query } from '../config/db.js';
+import { generateAllStarterTemplates, normalizeSignature, SUPPORTED_TYPES } from '../services/leetcodeSignature.service.js';
 
 /**
  * POST /api/v1/code/run
@@ -244,6 +245,24 @@ export const evaluateCodeController = async (req, res, next) => {
     if (error.statusCode) {
       return sendError(res, error.message, error.statusCode);
     }
+    next(error);
+  }
+};
+
+/**
+ * POST /api/v1/code/starter-templates
+ * Single backend source of truth for generating 5-language starter templates from function_signature.
+ */
+export const starterTemplatesController = async (req, res, next) => {
+  try {
+    const signature = normalizeSignature(req.body?.function_signature || req.body || {});
+    const templates = generateAllStarterTemplates(signature);
+    return sendSuccess(res, 'Starter templates generated', {
+      function_signature: signature,
+      starter_code: templates,
+      supported_types: SUPPORTED_TYPES,
+    });
+  } catch (error) {
     next(error);
   }
 };

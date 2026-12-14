@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { apiFetch } from "../../../utils/api";
 import CustomSelect from "../../../components/ui/CustomSelect";
+import LeetCodeProblemConfig from "../../../components/ui/LeetCodeProblemConfig";
 import "../Styles/TR_Batches.css";
 
 export function TrainerTasks() {
@@ -148,7 +149,16 @@ export function TrainerTasks() {
         reference_language: taskForm.referenceLanguage || taskForm.language || "Java",
         reference_solution: taskForm.referenceSolution || "",
         execution_mode: taskForm.executionMode || "testcase",
-        starter_code: taskForm.starterCode,
+        starter_code: taskForm.starter_code || taskForm.starterCode,
+        function_signature: taskForm.function_signature || null,
+        hints: taskForm.hints || null,
+        constraints_list: taskForm.constraints_list || null,
+        examples_list: taskForm.examples_list || null,
+        editorial: taskForm.editorial || null,
+        any_order: Boolean(taskForm.any_order),
+        float_tolerance: Number(taskForm.float_tolerance) || 1e-6,
+        time_limit_ms: Number(taskForm.time_limit_ms) || 2000,
+        memory_limit_mb: Number(taskForm.memory_limit_mb) || 256,
         test_cases: JSON.stringify(taskForm.testCases)
       };
 
@@ -525,7 +535,41 @@ export function TrainerTasks() {
                     style={{ width: "16px", height: "16px", accentColor: "#4f46e5", cursor: "pointer" }}
                   />
                 </label>
+                <label
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: "10px",
+                    padding: "10px 12px",
+                    borderRadius: "8px",
+                    border: taskForm.executionMode === "leetcode" ? "1.5px solid #16a34a" : "1px solid #e2e8f0",
+                    background: taskForm.executionMode === "leetcode" ? "#f0fdf4" : "#ffffff",
+                    cursor: "pointer",
+                  }}
+                >
+                  <div>
+                    <div style={{ fontSize: "12.5px", fontWeight: 700, color: "#0f172a" }}>LeetCode Style</div>
+                    <div style={{ fontSize: "11px", color: "#64748b" }}>Function signature & JSON cases</div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={taskForm.executionMode === "leetcode"}
+                    onChange={() => setTaskForm((prev) => ({ ...prev, executionMode: "leetcode" }))}
+                    style={{ width: "16px", height: "16px", accentColor: "#16a34a", cursor: "pointer" }}
+                  />
+                </label>
               </div>
+              {taskForm.executionMode === "leetcode" && (
+                <LeetCodeProblemConfig
+                  config={taskForm}
+                  onChange={(updated) => setTaskForm((prev) => ({ ...prev, ...updated }))}
+                  testCases={taskForm.testCases || []}
+                  onTestCasesChange={(nextCases) => setTaskForm((prev) => ({ ...prev, testCases: nextCases }))}
+                  referenceSolution={taskForm.referenceSolution || ""}
+                  referenceLanguage={(taskForm.referenceLanguage || taskForm.language || "java").toLowerCase()}
+                />
+              )}
             </div>
 
             <div className="trainer-task-section" style={{ marginTop: "16px" }}>

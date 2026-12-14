@@ -78,12 +78,13 @@ export const getPracticeProblemsModel = async ({ collegeId = null, batchId = nul
           dueDate: formatDbDate(r.due_date),
           testCases: tcMap[r.id] || [],
           hasReferenceSolution: hasRef,
-          execution_mode: r.execution_mode === 'interactive' ? 'interactive' : 'testcase',
-          executionMode: r.execution_mode === 'interactive' ? 'interactive' : 'testcase',
+          execution_mode: ['interactive', 'leetcode'].includes(r.execution_mode) ? r.execution_mode : 'testcase',
+          executionMode: ['interactive', 'leetcode'].includes(r.execution_mode) ? r.execution_mode : 'testcase',
         };
         if (forStudent) {
           delete item.reference_solution;
           delete item.reference_language;
+          item.testCases = (item.testCases || []).filter((tc) => !tc.is_hidden);
         }
         return item;
       });
@@ -135,12 +136,13 @@ export const getPracticeProblemByIdModel = async (id, { forStudent = false } = {
         due_date: formatDbDate(r.due_date),
         dueDate: formatDbDate(r.due_date),
         hasReferenceSolution: hasRef,
-        execution_mode: r.execution_mode === 'interactive' ? 'interactive' : 'testcase',
-        executionMode: r.execution_mode === 'interactive' ? 'interactive' : 'testcase',
+        execution_mode: ['interactive', 'leetcode'].includes(r.execution_mode) ? r.execution_mode : 'testcase',
+        executionMode: ['interactive', 'leetcode'].includes(r.execution_mode) ? r.execution_mode : 'testcase',
       };
       if (forStudent) {
         delete item.reference_solution;
         delete item.reference_language;
+        item.testCases = (item.testCases || []).filter((tc) => !tc.is_hidden);
       }
       return item;
     }
@@ -170,12 +172,23 @@ export const createPracticeProblemModel = async ({
   reference_solution = null,
   reference_language = null,
   execution_mode = 'testcase',
+  function_signature = null,
+  starter_code = null,
+  hints = null,
+  constraints_list = null,
+  examples_list = null,
+  editorial = null,
+  any_order = 0,
+  float_tolerance = 1e-6,
+  time_limit_ms = 2000,
+  memory_limit_mb = 256,
 }) => {
   const tagsStr = Array.isArray(tags) ? tags.join(', ') : (tags || '');
   const langVal = language && language !== 'All' && language !== 'Any' ? language : null;
   const refSolVal = reference_solution && String(reference_solution).trim() ? String(reference_solution) : null;
   const refLangVal = refSolVal ? (reference_language && String(reference_language).trim() ? String(reference_language).trim() : (langVal || 'Java')) : null;
-  const execModeVal = execution_mode === 'interactive' ? 'interactive' : 'testcase';
+  const execModeVal = ['interactive', 'leetcode'].includes(execution_mode) ? execution_mode : 'testcase';
+  const toJsonText = (v) => (v == null ? null : (typeof v === 'string' ? v : JSON.stringify(v)));
 
   // Validate college_id foreign key against colleges table
   let validCollegeId = null;
@@ -220,9 +233,13 @@ export const createPracticeProblemModel = async ({
   try {
     res = await query(
       `INSERT INTO practice_problems 
-        (college_id, batch_id, batch_name, title, description, difficulty, category, tags, points, due_date, created_by, language, reference_solution, reference_language, execution_mode) 
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [validCollegeId, validBatchId, batch_name || 'All Batches', title.trim(), description || '', difficulty, category, tagsStr, points || 100, due_date || null, validCreatedBy, langVal, refSolVal, refLangVal, execModeVal]
+        (college_id, batch_id, batch_name, title, description, difficulty, category, tags, points, due_date, created_by, language, reference_solution, reference_language, execution_mode, function_signature, starter_code, hints, constraints_list, examples_list, editorial, any_order, float_tolerance, time_limit_ms, memory_limit_mb) 
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        validCollegeId, validBatchId, batch_name || 'All Batches', title.trim(), description || '', difficulty, category, tagsStr, points || 100, due_date || null, validCreatedBy, langVal, refSolVal, refLangVal, execModeVal,
+        toJsonText(function_signature), toJsonText(starter_code), toJsonText(hints), toJsonText(constraints_list), toJsonText(examples_list), editorial || null,
+        any_order ? 1 : 0, Number(float_tolerance) || 1e-6, parseInt(time_limit_ms, 10) || 2000, parseInt(memory_limit_mb, 10) || 256,
+      ]
     );
   } catch (err) {
     if (err && err.message && (err.message.includes("Unknown column 'due_date'") || err.message.includes("Unknown column 'language'") || err.message.includes("Unknown column 'reference_solution'") || err.message.includes("Unknown column 'execution_mode'"))) {

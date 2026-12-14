@@ -8,6 +8,7 @@ import { toLocalDateISO, formatLocalDate } from "../../../utils/dateTime";
 import { getSharedCodingTasks, addSharedCodingTask, EVENTS } from "../../../utils/sharedStore";
 import CustomSelect from "../../../components/ui/CustomSelect";
 import GrantRetakeModal from "../../../components/Common/GrantRetakeModal";
+import LeetCodeProblemConfig from "../../../components/ui/LeetCodeProblemConfig";
 import "../Styles/AD_PracticeProblems.css";
 
 /* ── Dropdown for Admin PracticeProblems (Uses CustomSelect) ── */
@@ -498,6 +499,16 @@ export default function AdminPracticeProblems({ role = "admin" }) {
       reference_solution: newProb.referenceSolution || "",
       reference_language: newProb.referenceLanguage || (newProb.language && newProb.language !== "All" ? newProb.language : "Java"),
       execution_mode: newProb.executionMode || "testcase",
+      function_signature: newProb.function_signature || null,
+      starter_code: newProb.starter_code || null,
+      hints: newProb.hints || null,
+      constraints_list: newProb.constraints_list || null,
+      examples_list: newProb.examples_list || null,
+      editorial: newProb.editorial || null,
+      any_order: Boolean(newProb.any_order),
+      float_tolerance: Number(newProb.float_tolerance) || 1e-6,
+      time_limit_ms: Number(newProb.time_limit_ms) || 2000,
+      memory_limit_mb: Number(newProb.memory_limit_mb) || 256,
       testCases: (newProb.testCases || []).map(tc => ({
         input: tc.input || "",
         expected_output: tc.expectedOutput || tc.output || tc.expected_output || "",
@@ -2059,7 +2070,41 @@ export default function AdminPracticeProblems({ role = "admin" }) {
                         style={{ width: "16px", height: "16px", accentColor: "#4f46e5", cursor: "pointer" }}
                       />
                     </label>
+                    <label
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        gap: "10px",
+                        padding: "10px 12px",
+                        borderRadius: "8px",
+                        border: newProb.executionMode === "leetcode" ? "1.5px solid #16a34a" : "1px solid #e2e8f0",
+                        background: newProb.executionMode === "leetcode" ? "#f0fdf4" : "#ffffff",
+                        cursor: "pointer",
+                      }}
+                    >
+                      <div>
+                        <div style={{ fontSize: "12.5px", fontWeight: 700, color: "#0f172a" }}>LeetCode Style</div>
+                        <div style={{ fontSize: "11px", color: "#64748b" }}>Function signature & JSON cases</div>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={newProb.executionMode === "leetcode"}
+                        onChange={() => setNewProb((p) => ({ ...p, executionMode: "leetcode" }))}
+                        style={{ width: "16px", height: "16px", accentColor: "#16a34a", cursor: "pointer" }}
+                      />
+                    </label>
                   </div>
+                  {newProb.executionMode === "leetcode" && (
+                    <LeetCodeProblemConfig
+                      config={newProb}
+                      onChange={(updated) => setNewProb((p) => ({ ...p, ...updated }))}
+                      testCases={newProb.testCases || []}
+                      onTestCasesChange={(nextCases) => setNewProb((p) => ({ ...p, testCases: nextCases }))}
+                      referenceSolution={newProb.referenceSolution || ""}
+                      referenceLanguage={(newProb.referenceLanguage || newProb.language || "java").toLowerCase()}
+                    />
+                  )}
                 </div>
 
                 {/* Reference Solution (Optional) */}
