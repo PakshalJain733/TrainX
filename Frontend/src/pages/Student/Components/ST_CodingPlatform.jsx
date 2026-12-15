@@ -3008,8 +3008,12 @@ export default function CodingPlatform() {
                   >
                     {interactiveLog || interactiveRunning ? (
                       <>
-                        <span>{interactiveLog || (!interactiveLog && interactiveRunning ? '' : '')}</span>
-                        {interactiveRunning && (
+                        {interactiveLog ? (
+                          <span>{interactiveLog}</span>
+                        ) : (!interactiveStarted && interactiveRunning ? (
+                          <span style={{ color: '#94a3b8' }}>Compiling...</span>
+                        ) : null)}
+                        {interactiveRunning && (interactiveStarted || interactiveLog) && (
                           <input
                             ref={interactiveInputRef}
                             type="text"
@@ -3022,7 +3026,7 @@ export default function CodingPlatform() {
                               }
                             }}
                             autoFocus
-                            placeholder={(interactiveStarted || interactiveLog) ? "type input & press Enter" : "Starting..."}
+                            placeholder="type input & press Enter"
                             aria-label="Interactive terminal input"
                             style={{
                               display: 'inline',
