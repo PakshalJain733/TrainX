@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
-import { Plus, Users, Code2, Calendar, ArrowRight, Key, Copy, Check, RefreshCw, RotateCcw, Sparkles, Clock, AlertTriangle, X, Trophy, CheckSquare, Trash2, Eye, FileText, Code, ChevronDown, Terminal, BookOpen, Award, CheckCircle2, Search, Mail, GraduationCap, Maximize2, Minimize2, Download, MessageSquare, PowerOff, FileSpreadsheet } from "lucide-react";
+import { Plus, Users, Code2, Calendar, ArrowRight, Key, Copy, Check, RefreshCw, RotateCcw, Sparkles, Clock, AlertTriangle, X, Trophy, CheckSquare, Trash2, Eye, FileText, Code, ChevronDown, Terminal, BookOpen, Award, CheckCircle2, Search, Mail, GraduationCap, Maximize2, Minimize2, Download, MessageSquare, PowerOff, FileSpreadsheet, Pencil } from "lucide-react";
 import GrantRetakeModal from "../../../components/Common/GrantRetakeModal";
 import { downloadBatchTaskReport } from "../../../utils/batchReportExporter";
 import { Card, CardContent, CardHeader, CardTitle } from "../../../components/ui/Card";
@@ -755,6 +755,45 @@ export default function AdminBatches() {
     } catch (err) {
       console.error("Failed to permanently delete batch:", err);
       window.alert(err?.message || "Failed to permanently delete batch.");
+    }
+  };
+
+  const [renameModalBatch, setRenameModalBatch] = useState(null);
+  const [renameBatchInput, setRenameBatchInput] = useState("");
+  const [renameSaving, setRenameSaving] = useState(false);
+
+  const openRenameBatchModal = (batch) => {
+    setRenameModalBatch(batch);
+    setRenameBatchInput(batch?.name || "");
+  };
+
+  const handleRenameBatchSubmit = async (e) => {
+    e.preventDefault();
+    if (!renameModalBatch) return;
+    const trimmedName = renameBatchInput.trim();
+    if (!trimmedName) return;
+    if (trimmedName === renameModalBatch.name) {
+      setRenameModalBatch(null);
+      return;
+    }
+    setRenameSaving(true);
+    try {
+      await apiFetch(`/batches/${renameModalBatch.id}`, {
+        method: "PUT",
+        body: JSON.stringify({ name: trimmedName }),
+      });
+      setBatches((prev) =>
+        prev.map((b) => (b.id === renameModalBatch.id ? { ...b, name: trimmedName } : b))
+      );
+      setSelectedBatch((prev) =>
+        prev && prev.id === renameModalBatch.id ? { ...prev, name: trimmedName } : prev
+      );
+      setRenameModalBatch(null);
+    } catch (err) {
+      console.error("Failed to rename batch:", err);
+      window.alert(err?.message || "Failed to rename batch.");
+    } finally {
+      setRenameSaving(false);
     }
   };
 
@@ -2865,31 +2904,54 @@ export default function AdminBatches() {
                   <div className="batch-header-text" style={{ flex: 1 }}>
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
                       <CardTitle className="batch-name">{b.name}</CardTitle>
-                      {isInactive ? (
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
                         <button
                           type="button"
-                          onClick={() => handlePermanentDeleteBatch(b.id, b.name)}
-                          title="Delete Batch Permanently"
-                          aria-label="Delete Batch Permanently"
+                          onClick={() => openRenameBatchModal(b)}
+                          title="Edit Batch Name"
+                          aria-label="Edit Batch Name"
                           style={{
                             width: "28px",
                             height: "28px",
                             display: "inline-flex",
                             alignItems: "center",
                             justifyContent: "center",
-                            background: "#fef2f2",
-                            color: "#dc2626",
-                            border: "1px solid #fecaca",
+                            background: "#eff6ff",
+                            color: "#2563eb",
+                            border: "1px solid #bfdbfe",
                             borderRadius: "8px",
                             cursor: "pointer",
                             transition: "all 0.15s ease",
                           }}
                         >
-                          <Trash2 size={14} />
+                          <Pencil size={13} />
                         </button>
-                      ) : (
-                        <Badge variant="primary">Active</Badge>
-                      )}
+                        {isInactive ? (
+                          <button
+                            type="button"
+                            onClick={() => handlePermanentDeleteBatch(b.id, b.name)}
+                            title="Delete Batch Permanently"
+                            aria-label="Delete Batch Permanently"
+                            style={{
+                              width: "28px",
+                              height: "28px",
+                              display: "inline-flex",
+                              alignItems: "center",
+                              justifyContent: "center",
+                              background: "#fef2f2",
+                              color: "#dc2626",
+                              border: "1px solid #fecaca",
+                              borderRadius: "8px",
+                              cursor: "pointer",
+                              transition: "all 0.15s ease",
+                            }}
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        ) : (
+                          <Badge variant="primary">Active</Badge>
+                        )}
+                      </div>
                     </div>
                     <p className="batch-mentor">Trainer: {b.trainer || b.mentor || "Not Assigned"}</p>
                   </div>
@@ -3256,6 +3318,93 @@ export default function AdminBatches() {
               </button>
             </div>
           </div>
+        </div>,
+        document.body
+      )}
+
+      {/* Rename Batch Modal */}
+      {renameModalBatch && createPortal(
+        <div
+          onClick={() => !renameSaving && setRenameModalBatch(null)}
+          style={{
+            position: "fixed",
+            inset: 0,
+            background: "rgba(15, 23, 42, 0.55)",
+            backdropFilter: "blur(4px)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            zIndex: 10000,
+            padding: "16px",
+          }}
+        >
+          <form
+            onSubmit={handleRenameBatchSubmit}
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: "100%",
+              maxWidth: "420px",
+              background: "#ffffff",
+              borderRadius: "14px",
+              border: "1px solid #e2e8f0",
+              boxShadow: "0 20px 45px rgba(15, 23, 42, 0.2)",
+              overflow: "hidden",
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "16px 20px", borderBottom: "1px solid #e2e8f0", background: "#f8fafc" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                <Pencil size={17} style={{ color: "#2563eb" }} />
+                <h3 style={{ margin: 0, fontSize: "15.5px", fontWeight: 700, color: "#0f172a" }}>Edit Batch Name</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => !renameSaving && setRenameModalBatch(null)}
+                style={{ background: "transparent", border: "none", color: "#64748b", cursor: "pointer", padding: "4px", display: "inline-flex" }}
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <div style={{ padding: "20px" }}>
+              <label style={{ display: "block", fontSize: "13px", fontWeight: 600, color: "#334155", marginBottom: "8px" }}>
+                Batch Name
+              </label>
+              <input
+                type="text"
+                value={renameBatchInput}
+                onChange={(e) => setRenameBatchInput(e.target.value)}
+                placeholder="Enter new batch name"
+                autoFocus
+                required
+                style={{
+                  width: "100%",
+                  padding: "10px 12px",
+                  borderRadius: "8px",
+                  border: "1px solid #cbd5e1",
+                  fontSize: "14px",
+                  color: "#0f172a",
+                  outline: "none",
+                  boxSizing: "border-box",
+                }}
+              />
+            </div>
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: "8px", padding: "14px 20px", borderTop: "1px solid #e2e8f0", background: "#f8fafc" }}>
+              <button
+                type="button"
+                onClick={() => setRenameModalBatch(null)}
+                disabled={renameSaving}
+                style={{ padding: "8px 16px", borderRadius: "8px", border: "1px solid #cbd5e1", background: "#ffffff", color: "#475569", fontSize: "13px", fontWeight: 600, cursor: "pointer" }}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={renameSaving || !renameBatchInput.trim()}
+                style={{ padding: "8px 18px", borderRadius: "8px", border: "none", background: "#2563eb", color: "#ffffff", fontSize: "13px", fontWeight: 600, cursor: renameSaving ? "wait" : "pointer", opacity: renameSaving || !renameBatchInput.trim() ? 0.65 : 1 }}
+              >
+                {renameSaving ? "Saving..." : "Save Name"}
+              </button>
+            </div>
+          </form>
         </div>,
         document.body
       )}
