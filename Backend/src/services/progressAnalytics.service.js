@@ -16,80 +16,99 @@ export const calculateStudentProgressAnalytics = async (userId) => {
   const numId = parseInt(userId, 10);
   if (!numId) return null;
 
+  const safeQuery = async (sql, params = [], label = 'query') => {
+    try {
+      const rows = await query(sql, params);
+      return Array.isArray(rows) ? rows : [];
+    } catch (qErr) {
+      console.warn(`[calculateStudentProgressAnalytics] ${label} notice:`, qErr.message);
+      return [];
+    }
+  };
+
   try {
     // 0. Get user start / registration date
-    const [uRow] = await query(
+    const uRows = await safeQuery(
       `SELECT u.created_at, u.name, s.batch_id, s.created_at as student_created_at
        FROM users u
        LEFT JOIN students s ON u.id = s.user_id
        WHERE u.id = ?`,
-      [numId]
+      [numId],
+      'user'
     );
+    const uRow = uRows[0] || null;
 
     const userJoinDate = uRow?.student_created_at || uRow?.created_at || new Date(Date.now() - 28 * 86400000);
 
     // 1. Fetch Batch Tasks and Submissions
-    const studentBatches = await query(
+    const studentBatches = await safeQuery(
       `SELECT DISTINCT batch_id FROM (
          SELECT batch_id FROM students WHERE user_id = ? AND batch_id IS NOT NULL
          UNION
          SELECT batch_id FROM student_batches WHERE user_id = ? AND batch_id IS NOT NULL
        ) as eb`,
-      [numId, numId]
+      [numId, numId],
+      'studentBatches'
     );
-    const enrolledBatchIds = (studentBatches || []).map(r => r.batch_id).filter(Boolean);
+    const enrolledBatchIds = studentBatches.map(r => r.batch_id).filter(Boolean);
 
     let allBatchTasks = [];
     if (enrolledBatchIds.length > 0) {
       const placeholders = enrolledBatchIds.map(() => '?').join(',');
-      allBatchTasks = await query(
+      allBatchTasks = await safeQuery(
         `SELECT id, batch_id, title, created_at, points
          FROM batch_tasks
          WHERE batch_id IN (${placeholders})
          ORDER BY created_at ASC`,
-        enrolledBatchIds
+        enrolledBatchIds,
+        'batchTasks'
       );
     }
 
-    const taskSubmissions = await query(
+    const taskSubmissions = await safeQuery(
       `SELECT id, task_id, status, marks_obtained, score,
-              COALESCE(submitted_at, created_at) as submitted_at
+              submitted_at
        FROM task_submissions
        WHERE user_id = ?
        ORDER BY submitted_at ASC`,
-      [numId]
+      [numId],
+      'taskSubmissions'
     );
 
     // 2. Fetch Quizzes and Completed Attempts
-    const publishedQuizzes = await query(
+    const publishedQuizzes = await safeQuery(
       `SELECT id, title, category, created_at
        FROM assessments
        WHERE status = 'published' OR is_published = 1
-       ORDER BY created_at ASC`
+       ORDER BY created_at ASC`,
+      [],
+      'publishedQuizzes'
     );
 
-    const quizAttempts = await query(
+    const quizAttempts = await safeQuery(
       `SELECT aa.id, aa.assessment_id, aa.marks_obtained, aa.total_marks, aa.percentage, aa.score, aa.status,
-              COALESCE(aa.completed_at, aa.submitted_at, aa.created_at) as attempt_date
+              COALESCE(aa.submitted_at, aa.started_at) as attempt_date
        FROM assessment_attempts aa
        WHERE aa.user_id = ?
          AND (
            aa.status IN ('completed', 'finished', 'passed', 'failed', 'reviewed')
-           OR aa.completed_at IS NOT NULL
            OR aa.submitted_at IS NOT NULL
          )
        ORDER BY attempt_date ASC`,
-      [numId]
+      [numId],
+      'quizAttempts'
     );
 
     // 3. Fetch Practice Problems and Accepted Submissions
-    const allPracticeProblems = await query(
+    const allPracticeProblems = await safeQuery(
       `SELECT id, title, difficulty, created_at
        FROM practice_problems
-       ORDER BY created_at ASC`
+       ORDER BY created_at ASC`,
+      [],
+      'practiceProblems'
     );
 
-    const codingSubmissions = await query(
+    const codingSubmissions = await safeQuery(
       `SELECT id, problem_id, status, passed_test_cases, total_test_cases,
               COALESCE(submitted_at, created_at) as submitted_at
        FROM coding_submissions
@@ -99,36 +118,40 @@ export const calculateStudentProgressAnalytics = async (userId) => {
            OR (passed_test_cases = total_test_cases AND total_test_cases > 0)
          )
        ORDER BY submitted_at ASC`,
-      [numId]
+      [numId],
+      'codingSubmissions'
     );
 
     // 4. Fetch Roadmap Items
-    const roadmapItems = await query(
+    const roadmapItems = await safeQuery(
       `SELECT ri.id, ri.roadmap_id, ri.title, ri.status, ri.progress,
               COALESCE(ri.updated_at, ri.created_at) as updated_at, ri.created_at
        FROM roadmap_items ri
        JOIN roadmaps r ON ri.roadmap_id = r.id
-       WHERE r.user_id = ? OR r.student_id = ?
+       WHERE r.user_id = ?
        ORDER BY ri.created_at ASC`,
-      [numId, numId]
+      [numId],
+      'roadmapItems'
     );
 
     // 5. Fetch AI Interview Submissions
-    const interviewSubmissions = await query(
+    const interviewSubmissions = await safeQuery(
       `SELECT id, interview_type as role, overall_score, feedback, created_at
        FROM interview_submissions
        WHERE user_id = ?
        ORDER BY created_at ASC, id ASC`,
-      [numId]
+      [numId],
+      'interviewSubmissions'
     );
 
     // 6. Fetch Student Attendance Records
-    const attendanceRecords = await query(
+    const attendanceRecords = await safeQuery(
       `SELECT id, session_date, status, remarks, created_at
        FROM attendance
        WHERE user_id = ?
        ORDER BY session_date ASC, created_at ASC`,
-      [numId]
+      [numId],
+      'attendanceRecords'
     );
 
     // Helper: Compute weighted score for any given snapshot cutoff time
