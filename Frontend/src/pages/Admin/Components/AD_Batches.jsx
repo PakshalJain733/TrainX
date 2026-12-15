@@ -773,6 +773,79 @@ export default function AdminBatches() {
   const [renameBatchInput, setRenameBatchInput] = useState("");
   const [renameSaving, setRenameSaving] = useState(false);
 
+  const [editingTask, setEditingTask] = useState(null);
+  const [editTaskForm, setEditTaskForm] = useState({
+    title: "",
+    topic: "",
+    difficulty: "Medium",
+    language: "Java",
+    points: 100,
+    task_date: "",
+    deadline: "",
+    description: "",
+    test_cases: [],
+  });
+  const [editTaskSaving, setEditTaskSaving] = useState(false);
+
+  const openEditTaskModal = (task) => {
+    let parsedTcs = [];
+    try {
+      const raw = typeof task.test_cases === "string" ? JSON.parse(task.test_cases || "[]") : (task.test_cases || []);
+      parsedTcs = Array.isArray(raw) ? raw.map((tc) => ({
+        input: tc.input ?? "",
+        expected_output: tc.expected_output ?? tc.expectedOutput ?? "",
+        is_hidden: Boolean(tc.is_hidden === true || tc.is_hidden === 1 || String(tc.is_hidden).toLowerCase() === "true" || tc.isHidden === true),
+      })) : [];
+    } catch (_) {
+      parsedTcs = [];
+    }
+    setEditingTask(task);
+    setEditTaskForm({
+      title: task.title || "",
+      topic: task.topic || "",
+      difficulty: task.difficulty || "Medium",
+      language: task.language || "Java",
+      points: task.points ?? 100,
+      task_date: task.task_date || task.taskDate || task.date || "",
+      deadline: task.deadline || "",
+      description: task.description || task.desc || "",
+      test_cases: parsedTcs,
+    });
+  };
+
+  const handleSaveEditedTask = async (e) => {
+    e.preventDefault();
+    if (!editingTask || !selectedBatch) return;
+    const trimmedTitle = editTaskForm.title.trim();
+    if (!trimmedTitle) return;
+    setEditTaskSaving(true);
+    try {
+      const payload = {
+        title: trimmedTitle,
+        topic: editTaskForm.topic.trim(),
+        difficulty: editTaskForm.difficulty,
+        language: editTaskForm.language,
+        points: Number(editTaskForm.points) || 100,
+        task_date: editTaskForm.task_date || undefined,
+        deadline: editTaskForm.deadline,
+        description: editTaskForm.description,
+        test_cases: editTaskForm.test_cases,
+      };
+      const res = await apiFetch(`/batches/${selectedBatch.id}/tasks/${editingTask.id}`, {
+        method: "PUT",
+        body: JSON.stringify(payload),
+      });
+      const updated = res?.data || { ...editingTask, ...payload };
+      setBatchTasks((prev) => prev.map((t) => (t.id === editingTask.id ? { ...t, ...updated } : t)));
+      setEditingTask(null);
+    } catch (err) {
+      console.error("Failed to update task:", err);
+      window.alert(err?.message || "Failed to update batch task.");
+    } finally {
+      setEditTaskSaving(false);
+    }
+  };
+
   const openRenameBatchModal = (batch) => {
     setRenameModalBatch(batch);
     setRenameBatchInput(batch?.name || "");
@@ -1646,6 +1719,31 @@ export default function AdminBatches() {
                             title="Grant Retake to Specific Students"
                           >
                             <RotateCcw size={14} /> Grant Retake
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openEditTaskModal(t);
+                            }}
+                            style={{
+                              display: "inline-flex",
+                              alignItems: "center",
+                              justifyContent: "center",
+                              gap: "5px",
+                              padding: "8px 10px",
+                              background: "#eff6ff",
+                              color: "#2563eb",
+                              border: "1px solid #bfdbfe",
+                              borderRadius: "8px",
+                              fontSize: "12px",
+                              fontWeight: "700",
+                              cursor: "pointer",
+                              transition: "all 0.15s ease"
+                            }}
+                            title="Edit Task"
+                          >
+                            <Pencil size={14} />
                           </button>
                           <button
                             type="button"
@@ -3418,6 +3516,263 @@ export default function AdminBatches() {
               </button>
             </div>
           </div>
+        </div>,
+        document.body
+      )}
+
+      {/* Edit Batch Task Modal */}
+      {editingTask && createPortal(
+        <div
+          onClick={() => !editTaskSaving && setEditingTask(null)}
+          style={{
+            position: "fixed",
+            inset: 0,
+            background: "rgba(15, 23, 42, 0.55)",
+            backdropFilter: "blur(4px)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            zIndex: 10050,
+            padding: "16px",
+          }}
+        >
+          <form
+            onSubmit={handleSaveEditedTask}
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: "100%",
+              maxWidth: "680px",
+              maxHeight: "90vh",
+              background: "#ffffff",
+              borderRadius: "14px",
+              border: "1px solid #e2e8f0",
+              boxShadow: "0 20px 50px rgba(15, 23, 42, 0.25)",
+              display: "flex",
+              flexDirection: "column",
+              overflow: "hidden",
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "16px 20px", borderBottom: "1px solid #e2e8f0", background: "#f8fafc", flexShrink: 0 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                <Pencil size={17} style={{ color: "#2563eb" }} />
+                <h3 style={{ margin: 0, fontSize: "16px", fontWeight: 700, color: "#0f172a" }}>Edit Batch Task</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => !editTaskSaving && setEditingTask(null)}
+                style={{ background: "transparent", border: "none", color: "#64748b", cursor: "pointer", padding: "4px", display: "inline-flex" }}
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div style={{ padding: "20px", overflowY: "auto", flex: 1, display: "flex", flexDirection: "column", gap: "14px" }}>
+              <div>
+                <label style={{ display: "block", fontSize: "12.5px", fontWeight: 600, color: "#334155", marginBottom: "5px" }}>Task Title *</label>
+                <input
+                  type="text"
+                  value={editTaskForm.title}
+                  onChange={(e) => setEditTaskForm((p) => ({ ...p, title: e.target.value }))}
+                  required
+                  style={{ width: "100%", padding: "9px 12px", borderRadius: "8px", border: "1px solid #cbd5e1", fontSize: "13.5px", color: "#0f172a", boxSizing: "border-box" }}
+                />
+              </div>
+
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+                <div>
+                  <label style={{ display: "block", fontSize: "12.5px", fontWeight: 600, color: "#334155", marginBottom: "5px" }}>Topic</label>
+                  <input
+                    type="text"
+                    value={editTaskForm.topic}
+                    onChange={(e) => setEditTaskForm((p) => ({ ...p, topic: e.target.value }))}
+                    style={{ width: "100%", padding: "9px 12px", borderRadius: "8px", border: "1px solid #cbd5e1", fontSize: "13.5px", color: "#0f172a", boxSizing: "border-box" }}
+                  />
+                </div>
+                <div>
+                  <label style={{ display: "block", fontSize: "12.5px", fontWeight: 600, color: "#334155", marginBottom: "5px" }}>Points (XP)</label>
+                  <input
+                    type="number"
+                    min="1"
+                    value={editTaskForm.points}
+                    onChange={(e) => setEditTaskForm((p) => ({ ...p, points: e.target.value }))}
+                    style={{ width: "100%", padding: "9px 12px", borderRadius: "8px", border: "1px solid #cbd5e1", fontSize: "13.5px", color: "#0f172a", boxSizing: "border-box" }}
+                  />
+                </div>
+              </div>
+
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "12px" }}>
+                <div>
+                  <label style={{ display: "block", fontSize: "12.5px", fontWeight: 600, color: "#334155", marginBottom: "5px" }}>Difficulty</label>
+                  <select
+                    value={editTaskForm.difficulty}
+                    onChange={(e) => setEditTaskForm((p) => ({ ...p, difficulty: e.target.value }))}
+                    style={{ width: "100%", padding: "9px 10px", borderRadius: "8px", border: "1px solid #cbd5e1", fontSize: "13.5px", color: "#0f172a", background: "#fff" }}
+                  >
+                    <option value="Easy">Easy</option>
+                    <option value="Medium">Medium</option>
+                    <option value="Hard">Hard</option>
+                  </select>
+                </div>
+                <div>
+                  <label style={{ display: "block", fontSize: "12.5px", fontWeight: 600, color: "#334155", marginBottom: "5px" }}>Language</label>
+                  <select
+                    value={editTaskForm.language}
+                    onChange={(e) => setEditTaskForm((p) => ({ ...p, language: e.target.value }))}
+                    style={{ width: "100%", padding: "9px 10px", borderRadius: "8px", border: "1px solid #cbd5e1", fontSize: "13.5px", color: "#0f172a", background: "#fff" }}
+                  >
+                    <option value="Java">Java</option>
+                    <option value="Python">Python</option>
+                    <option value="JavaScript">JavaScript</option>
+                    <option value="C">C</option>
+                    <option value="C++">C++</option>
+                  </select>
+                </div>
+                <div>
+                  <label style={{ display: "block", fontSize: "12.5px", fontWeight: 600, color: "#334155", marginBottom: "5px" }}>Task Date</label>
+                  <input
+                    type="date"
+                    value={editTaskForm.task_date}
+                    onChange={(e) => setEditTaskForm((p) => ({ ...p, task_date: e.target.value }))}
+                    style={{ width: "100%", padding: "8px 10px", borderRadius: "8px", border: "1px solid #cbd5e1", fontSize: "13px", color: "#0f172a", boxSizing: "border-box" }}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label style={{ display: "block", fontSize: "12.5px", fontWeight: 600, color: "#334155", marginBottom: "5px" }}>Deadline</label>
+                <input
+                  type="text"
+                  value={editTaskForm.deadline}
+                  onChange={(e) => setEditTaskForm((p) => ({ ...p, deadline: e.target.value }))}
+                  placeholder="e.g. 2026-12-20T23:59"
+                  style={{ width: "100%", padding: "9px 12px", borderRadius: "8px", border: "1px solid #cbd5e1", fontSize: "13.5px", color: "#0f172a", boxSizing: "border-box" }}
+                />
+              </div>
+
+              <div>
+                <label style={{ display: "block", fontSize: "12.5px", fontWeight: 600, color: "#334155", marginBottom: "5px" }}>Description</label>
+                <textarea
+                  rows={4}
+                  value={editTaskForm.description}
+                  onChange={(e) => setEditTaskForm((p) => ({ ...p, description: e.target.value }))}
+                  style={{ width: "100%", padding: "9px 12px", borderRadius: "8px", border: "1px solid #cbd5e1", fontSize: "13.5px", color: "#0f172a", resize: "vertical", boxSizing: "border-box" }}
+                />
+              </div>
+
+              <div>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "8px" }}>
+                  <label style={{ fontSize: "12.5px", fontWeight: 700, color: "#334155" }}>
+                    Test Cases ({editTaskForm.test_cases.length})
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setEditTaskForm((p) => ({
+                        ...p,
+                        test_cases: [...p.test_cases, { input: "", expected_output: "", is_hidden: false }],
+                      }))
+                    }
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: "4px",
+                      padding: "4px 10px",
+                      borderRadius: "6px",
+                      border: "1px solid #bfdbfe",
+                      background: "#eff6ff",
+                      color: "#2563eb",
+                      fontSize: "12px",
+                      fontWeight: 600,
+                      cursor: "pointer",
+                    }}
+                  >
+                    <Plus size={13} /> Add Test Case
+                  </button>
+                </div>
+                <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                  {editTaskForm.test_cases.map((tc, idx) => (
+                    <div key={idx} style={{ padding: "10px", borderRadius: "8px", border: "1px solid #e2e8f0", background: "#f8fafc", display: "flex", flexDirection: "column", gap: "8px" }}>
+                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                        <span style={{ fontSize: "12px", fontWeight: 700, color: "#475569" }}>Test Case #{idx + 1}</span>
+                        <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                          <label style={{ display: "inline-flex", alignItems: "center", gap: "5px", fontSize: "11.5px", color: "#475569", cursor: "pointer" }}>
+                            <input
+                              type="checkbox"
+                              checked={Boolean(tc.is_hidden)}
+                              onChange={(e) =>
+                                setEditTaskForm((p) => ({
+                                  ...p,
+                                  test_cases: p.test_cases.map((item, i) => (i === idx ? { ...item, is_hidden: e.target.checked } : item)),
+                                }))
+                              }
+                            />
+                            Hidden
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setEditTaskForm((p) => ({
+                                ...p,
+                                test_cases: p.test_cases.filter((_, i) => i !== idx),
+                              }))
+                            }
+                            style={{ background: "transparent", border: "none", color: "#ef4444", cursor: "pointer", display: "inline-flex", padding: "2px" }}
+                            title="Remove test case"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      </div>
+                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
+                        <textarea
+                          rows={2}
+                          placeholder="Input"
+                          value={tc.input}
+                          onChange={(e) =>
+                            setEditTaskForm((p) => ({
+                              ...p,
+                              test_cases: p.test_cases.map((item, i) => (i === idx ? { ...item, input: e.target.value } : item)),
+                            }))
+                          }
+                          style={{ width: "100%", padding: "7px 9px", borderRadius: "6px", border: "1px solid #cbd5e1", fontSize: "12px", fontFamily: "monospace", boxSizing: "border-box" }}
+                        />
+                        <textarea
+                          rows={2}
+                          placeholder="Expected Output"
+                          value={tc.expected_output}
+                          onChange={(e) =>
+                            setEditTaskForm((p) => ({
+                              ...p,
+                              test_cases: p.test_cases.map((item, i) => (i === idx ? { ...item, expected_output: e.target.value } : item)),
+                            }))
+                          }
+                          style={{ width: "100%", padding: "7px 9px", borderRadius: "6px", border: "1px solid #cbd5e1", fontSize: "12px", fontFamily: "monospace", boxSizing: "border-box" }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: "8px", padding: "14px 20px", borderTop: "1px solid #e2e8f0", background: "#f8fafc", flexShrink: 0 }}>
+              <button
+                type="button"
+                onClick={() => setEditingTask(null)}
+                disabled={editTaskSaving}
+                style={{ padding: "8px 16px", borderRadius: "8px", border: "1px solid #cbd5e1", background: "#ffffff", color: "#475569", fontSize: "13px", fontWeight: 600, cursor: "pointer" }}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={editTaskSaving || !editTaskForm.title.trim()}
+                style={{ padding: "8px 18px", borderRadius: "8px", border: "none", background: "#2563eb", color: "#ffffff", fontSize: "13px", fontWeight: 600, cursor: editTaskSaving ? "wait" : "pointer", opacity: editTaskSaving || !editTaskForm.title.trim() ? 0.65 : 1 }}
+              >
+                {editTaskSaving ? "Saving..." : "Save Changes"}
+              </button>
+            </div>
+          </form>
         </div>,
         document.body
       )}
