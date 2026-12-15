@@ -3092,7 +3092,7 @@ export default function CodingPlatform() {
                           <AlertCircle size={16} style={{ color: '#dc2626', flexShrink: 0, marginTop: '2px' }} />
                         )}
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', width: '100%' }}>
-                          <span style={{ fontWeight: 700, fontSize: '13px', color: interactiveVerdict.verdict === 'Accepted' ? '#15803d' : '#dc2626' }}>
+                          <span style={{ fontWeight: 700, fontSize: '13px', color: interactiveVerdict.verdict === 'Accepted' ? '#15803d' : '#dc2626', whiteSpace: 'pre-wrap' }}>
                             {interactiveVerdict.sampleMatchMessage || interactiveVerdict.verdict}
                             {interactiveVerdict.summary && (
                               <span style={{ fontWeight: 600, color: '#475569', marginLeft: '8px', fontSize: '12px' }}>
@@ -3112,7 +3112,7 @@ export default function CodingPlatform() {
                               <div><strong style={{ color: '#64748b' }}>Expected:</strong> <span style={{ color: '#16a34a', whiteSpace: 'pre-wrap' }}>{interactiveVerdict.failedCase.expectedOutput || '(empty)'}</span></div>
                             </div>
                           )}
-                          {interactiveVerdict.verdict !== 'Accepted' && !interactiveVerdict.failedCase && !interactiveVerdict.hiddenFailed && (
+                          {interactiveVerdict.verdict !== 'Accepted' && !interactiveVerdict.failedCase && !interactiveVerdict.hiddenFailed && !interactiveVerdict.sampleMatchMessage && (
                             <span style={{ fontSize: '12.5px', color: '#991b1b', lineHeight: 1.45 }}>
                               {interactiveVerdict.errorDetail || (interactiveVerdict.expectedOutput != null ? `Expected Output: ${interactiveVerdict.expectedOutput}` : 'Output did not match expected result. Check your logic and try again.')}
                             </span>

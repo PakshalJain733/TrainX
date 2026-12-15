@@ -129,7 +129,7 @@ async function evaluateInteractiveOutcome({ language, code, functionName, proble
     return {
       verdict: isMatch ? 'Accepted' : 'Wrong Answer',
       expectedOutput: exp,
-      errorDetail: isMatch ? null : `Wrong Answer, expected: ${exp}`,
+      errorDetail: null,
       sampleMatchMessage: isMatch ? `Matches Sample Case ${matchedIdx + 1}: Accepted` : `Wrong Answer, expected: ${exp}`,
     };
   }
