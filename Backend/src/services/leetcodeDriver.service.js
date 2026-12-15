@@ -81,14 +81,15 @@ export function formatLeetCodeError(language, rawStderr, studentCode) {
         `Line ${lineNum}: error: ${cleanMsg(lastErrLine)}\n    ${srcLine}${caretRow ? `\n    ${caretRow.trimStart()}` : ''}`
       );
     }
-  } else if (language === 'javascript') {
+  } else if (language === 'javascript' || language === 'node') {
     const m = stderr.match(/solution\.js:(\d+)(?::(\d+))?/);
     if (m) {
       const lineNum = parseInt(m[1], 10);
-      const colNum = m[2] ? Math.max(1, parseInt(m[2], 10)) : 1;
       const srcLine = codeLines[lineNum - 1] ?? '';
       const errLine = rawLines.find((l) => /(SyntaxError|ReferenceError|TypeError|Error):/.test(l)) || rawLines[0];
-      const caret = ' '.repeat(Math.max(0, colNum - 1)) + '^';
+      const caretRow = rawLines.find((l) => /^\s*\^+\s*$/.test(l));
+      const colNum = m[2] ? Math.max(1, parseInt(m[2], 10)) : 1;
+      const caret = caretRow ? caretRow : ' '.repeat(Math.max(0, colNum - 1)) + '^';
       blocks.push(`Line ${lineNum}: error: ${cleanMsg(errLine)}\n    ${srcLine}\n    ${caret}`);
     }
   }
@@ -853,6 +854,7 @@ int main(void) {
     jp_p = raw; JV cases = jp_parse();
 
     printf("${delimiter}\\n[");
+    fflush(stdout);
     for (int idx = 0; idx < cases.len; idx++) {
         JV c = cases.items[idx];
         JV* case_params = jv_get(c, "params").items;
@@ -897,6 +899,7 @@ ${paramSetupLines.join('\n')}
         fputs(",\\"stdout\\":", stdout); write_json_str(stdout, sstr);
         printf(",\\"runtimeMs\\":%ld,\\"memoryKb\\":%ld}", dtMs, memKb);
         free(rstr); free(sstr);
+        fflush(stdout);
         if (tle && jv_bool(jv_get(c, "stopOnFail"))) break;
     }
     printf("]\\n${delimiter}\\n");
@@ -961,6 +964,17 @@ export async function runLeetCodeCasesInSandbox({
   stopOnFail = false,
 }) {
   const langKey = getCanonicalLanguage(language);
+  if (!code || !String(code).trim()) {
+    return {
+      verdict: 'Compile Error',
+      allPassed: false,
+      compileError: true,
+      formattedError: 'Line 1: error: Code cannot be empty.',
+      results: [],
+      passedCount: 0,
+      totalCount: cases.length,
+    };
+  }
   const sig = normalizeSignature(functionSignature);
   const delimiter = `__TX_RES_${crypto.randomBytes(8).toString('hex')}__`;
   const runId = crypto.randomBytes(6).toString('hex');
@@ -1044,7 +1058,7 @@ export async function runLeetCodeCasesInSandbox({
 
     const totalTimeoutS = Math.min(
       COMPILER_MAX_TIMEOUT_S,
-      Math.max(4, Math.ceil((Math.max(1, cases.length) * (Number(timeLimitMs) || 2000)) / 1000) + 4)
+      Math.max(8, Math.ceil((Math.max(1, cases.length) * (Number(timeLimitMs) || 2000)) / 1000) + 8)
     );
     const memMb = Math.min(512, Math.max(64, Number(memoryLimitMb) || 256));
 

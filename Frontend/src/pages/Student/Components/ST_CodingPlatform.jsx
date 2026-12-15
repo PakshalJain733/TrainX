@@ -1750,6 +1750,29 @@ export default function CodingPlatform() {
   const testCasesList = taskData?.testCases || taskData?.test_cases || [];
 
   if (!notFound && isLeetCodeMode) {
+    const normalizedLcSubs = (submissions || []).map((s) => {
+      const st = String(s.status || "").toLowerCase();
+      const label =
+        st === "accepted" || st === "passed"
+          ? "Accepted"
+          : st === "compilation_error"
+          ? "Compile Error"
+          : st === "time_limit_exceeded"
+          ? "Time Limit Exceeded"
+          : st === "runtime_error"
+          ? "Runtime Error"
+          : st === "wrong_answer" || st === "failed" || st === "partial"
+          ? "Wrong Answer"
+          : s.status || "Submitted";
+      return {
+        ...s,
+        status: label,
+        passed_count: s.passed_count ?? s.passed_test_cases ?? null,
+        total_count: s.total_count ?? s.total_test_cases ?? null,
+        code: s.code || s.submitted_code || "",
+        created_at: s.created_at || s.submitted_at || null,
+      };
+    });
     return (
       <LeetCodeWorkspace
         taskData={taskData}
@@ -1772,7 +1795,7 @@ export default function CodingPlatform() {
         isSubmitting={isSubmitting}
         runResult={runResult}
         submitResult={lcSubmitResult}
-        submissions={submissions}
+        submissions={normalizedLcSubs}
         loadingSubmissions={submissionsLoading}
         onRefreshSubmissions={loadSubmissions}
         studentInitials={getInitials(user?.name || "Student")}
