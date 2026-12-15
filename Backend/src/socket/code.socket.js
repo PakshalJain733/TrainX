@@ -313,6 +313,11 @@ export function registerCodeSocketHandlers(codeNs) {
             }
             socket.emit('code:interactive:error', { sessionId, message });
           },
+          onExecStarted: () => {
+            if (activeSessionId === sessionId) {
+              socket.emit('code:interactive:exec_started', { sessionId });
+            }
+          },
         });
 
         if (activeSessionId === sessionId) {

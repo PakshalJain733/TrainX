@@ -717,10 +717,12 @@ cd /workspace || exit 2
 case "\${LANGUAGE:-}" in
   c)
     gcc -O2 -std=c11 -Wall main.c -o main 2> compile_error.txt || exit 99
+    printf '%s\\n' '__TRAINX_EXEC_STARTED__' >&2
     if command -v stdbuf >/dev/null 2>&1; then exec stdbuf -o0 ./main; else exec ./main; fi
     ;;
   cpp)
     g++ -O2 -std=c++17 -Wall main.cpp -o main 2> compile_error.txt || exit 99
+    printf '%s\\n' '__TRAINX_EXEC_STARTED__' >&2
     if command -v stdbuf >/dev/null 2>&1; then exec stdbuf -o0 ./main; else exec ./main; fi
     ;;
   java)
@@ -729,14 +731,17 @@ case "\${LANGUAGE:-}" in
     [ -z "$JSRC" ] && { echo "No .java source file found" > compile_error.txt; exit 99; }
     javac -encoding UTF-8 -J-Xss64m -J-Djava.io.tmpdir=/workspace "$JSRC" 2> compile_error.txt || exit 99
     CLASS="\${JSRC%.java}"
+    printf '%s\\n' '__TRAINX_EXEC_STARTED__' >&2
     exec java -Dfile.encoding=UTF-8 -Xss64m -Xmx192m -Djava.io.tmpdir=/workspace "$CLASS"
     ;;
   python)
     python3 -m py_compile main.py 2> compile_error.txt || exit 99
+    printf '%s\\n' '__TRAINX_EXEC_STARTED__' >&2
     exec python3 -u main.py
     ;;
   node)
     node --check main.js 2> compile_error.txt || exit 99
+    printf '%s\\n' '__TRAINX_EXEC_STARTED__' >&2
     exec node main.js
     ;;
   *)
@@ -758,6 +763,7 @@ export const startInteractiveSession = async ({
   timeoutSeconds = 60,
   onStdout = () => {},
   onStderr = () => {},
+  onExecStarted = () => {},
   onCompileError = () => {},
   onExit = () => {},
   onError = () => {},
@@ -892,8 +898,39 @@ export const startInteractiveSession = async ({
     onStdout(chunk.toString('utf8'));
   });
 
+  let execMarkerSeen = false;
+  let stderrPending = '';
+  const EXEC_MARKER = '__TRAINX_EXEC_STARTED__';
+
+  if (!available && child) {
+    execMarkerSeen = true;
+    setTimeout(() => onExecStarted(), 0);
+  }
+
   child.stderr.on('data', (chunk) => {
-    onStderr(chunk.toString('utf8'));
+    const text = chunk.toString('utf8');
+    if (!execMarkerSeen) {
+      stderrPending += text;
+      const idx = stderrPending.indexOf(EXEC_MARKER);
+      if (idx !== -1) {
+        execMarkerSeen = true;
+        const before = stderrPending.slice(0, idx);
+        let after = stderrPending.slice(idx + EXEC_MARKER.length);
+        if (after.startsWith('\r\n')) after = after.slice(2);
+        else if (after.startsWith('\n')) after = after.slice(1);
+        stderrPending = '';
+        if (before) onStderr(before);
+        onExecStarted();
+        if (after) onStderr(after);
+      } else if (stderrPending.length > EXEC_MARKER.length + 16) {
+        // Flush safe prefix while keeping enough tail to match split marker
+        const flushLen = stderrPending.length - EXEC_MARKER.length;
+        onStderr(stderrPending.slice(0, flushLen));
+        stderrPending = stderrPending.slice(flushLen);
+      }
+      return;
+    }
+    onStderr(text);
   });
 
   child.on('error', async (err) => {
