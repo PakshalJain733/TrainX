@@ -241,21 +241,24 @@ export default function AdminBatches() {
     try {
       await apiFetch(`/batches/submissions/${viewingCodeSubmission.id}/feedback`, {
         method: "POST",
-        body: JSON.stringify({ feedback: submissionFeedbackText })
+        body: JSON.stringify({
+          instructor_feedback: submissionFeedbackText,
+          submission_type: viewingCodeSubmission.submission_type,
+        })
       });
-      const updatedSub = { ...viewingCodeSubmission, feedback: submissionFeedbackText };
+      const updatedSub = { ...viewingCodeSubmission, instructor_feedback: submissionFeedbackText };
       setViewingCodeSubmission(updatedSub);
       setTaskSubmissions((prev) =>
-        prev.map((s) => (s.id === viewingCodeSubmission.id ? { ...s, feedback: submissionFeedbackText } : s))
+        prev.map((s) => (s.id === viewingCodeSubmission.id ? { ...s, instructor_feedback: submissionFeedbackText } : s))
       );
       setFeedbackSaveSuccess(true);
       setTimeout(() => setFeedbackSaveSuccess(false), 3000);
     } catch (err) {
       console.warn("Saved feedback locally fallback:", err);
-      const updatedSub = { ...viewingCodeSubmission, feedback: submissionFeedbackText };
+      const updatedSub = { ...viewingCodeSubmission, instructor_feedback: submissionFeedbackText };
       setViewingCodeSubmission(updatedSub);
       setTaskSubmissions((prev) =>
-        prev.map((s) => (s.id === viewingCodeSubmission.id ? { ...s, feedback: submissionFeedbackText } : s))
+        prev.map((s) => (s.id === viewingCodeSubmission.id ? { ...s, instructor_feedback: submissionFeedbackText } : s))
       );
       setFeedbackSaveSuccess(true);
       setTimeout(() => setFeedbackSaveSuccess(false), 3000);
@@ -2249,7 +2252,7 @@ export default function AdminBatches() {
                                       onClick={() => {
                                         setViewingCodeSubmission(sub);
                                         setCodeCopied(false);
-                                        setSubmissionFeedbackText(sub.feedback || "");
+                                        setSubmissionFeedbackText(sub.instructor_feedback || "");
                                         setFeedbackSaveSuccess(false);
                                       }}
                                       style={{
@@ -2572,6 +2575,9 @@ export default function AdminBatches() {
                   }}>
                     {/* Plain Code Snippet Box */}
                     <div style={{
+                      flexShrink: 0,
+                      display: "flex",
+                      flexDirection: "column",
                       borderRadius: "10px",
                       overflow: "hidden",
                       border: "1px solid #1e293b",
@@ -2601,8 +2607,9 @@ export default function AdminBatches() {
                         fontSize: "13.5px",
                         lineHeight: "1.65",
                         whiteSpace: "pre",
-                        maxHeight: isCodeFullScreen ? "calc(100vh - 280px)" : "360px",
-                        overflow: "auto",
+                        maxHeight: isCodeFullScreen ? "calc(100vh - 280px)" : "420px",
+                        overflowY: "auto",
+                        overflowX: "auto",
                         scrollbarWidth: "thin",
                         scrollbarColor: "#64748b #0f172a"
                       }}>
@@ -2612,6 +2619,7 @@ export default function AdminBatches() {
 
                     {/* Auto-Evaluation Result Banner */}
                     <div style={{
+                      flexShrink: 0,
                       padding: "12px 16px",
                       borderRadius: "10px",
                       background: isPassed ? "#f0fdf4" : viewingCodeSubmission.status === "Compilation Error" ? "#fef2f2" : "#ffffff",
@@ -2761,7 +2769,7 @@ export default function AdminBatches() {
                           onMouseLeave={(e) => { if (!isSavingFeedback) e.currentTarget.style.background = "#4f46e5"; }}
                         >
                           {isSavingFeedback ? <RefreshCw size={12} style={{ animation: "spin 1s linear infinite" }} /> : <Check size={12} />}
-                          {isSavingFeedback ? "Saving..." : viewingCodeSubmission.feedback ? "Update Feedback" : "Save Feedback"}
+                          {isSavingFeedback ? "Saving..." : viewingCodeSubmission.instructor_feedback ? "Update Feedback" : "Save Feedback"}
                         </button>
                       </div>
                     </div>

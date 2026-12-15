@@ -107,6 +107,10 @@ async function ensureTables() {
     await safeAlter("ALTER TABLE task_submissions ADD COLUMN code_submission TEXT NULL");
     await safeAlter("ALTER TABLE task_submissions ADD COLUMN marks_obtained INT DEFAULT 0");
     await safeAlter("ALTER TABLE task_submissions ADD COLUMN feedback TEXT NULL");
+    await safeAlter("ALTER TABLE task_submissions ADD COLUMN instructor_feedback TEXT NULL");
+    await safeAlter("ALTER TABLE task_submissions ADD COLUMN instructor_feedback_by VARCHAR(150) NULL");
+    await safeAlter("ALTER TABLE task_submissions ADD COLUMN instructor_feedback_at TIMESTAMP NULL");
+    await safeAlter("ALTER TABLE coding_submissions ADD COLUMN instructor_feedback TEXT NULL");
     await safeAlter("ALTER TABLE task_submissions ADD COLUMN score INT DEFAULT 0");
     await safeAlter("ALTER TABLE task_submissions ADD COLUMN submitted_code LONGTEXT NULL");
 
@@ -1848,7 +1852,8 @@ export const getTaskSubmissions = async (req, res, next) => {
               ts.status, 
               COALESCE(ts.marks_obtained, ts.score, 0) AS marks_obtained,
               COALESCE(ts.score, ts.marks_obtained, 0) AS score,
-              ts.feedback, 
+              ts.feedback,
+              ts.instructor_feedback,
               ts.submitted_at,
               COALESCE(bt.language, 'Java') AS language,
               bt.title AS task_title,
@@ -1889,7 +1894,8 @@ export const getBatchAllSubmissions = async (req, res, next) => {
                 ts.status, 
                 COALESCE(ts.marks_obtained, ts.score, 0) AS marks_obtained,
                 COALESCE(ts.score, ts.marks_obtained, 0) AS score,
-                ts.feedback, 
+                ts.feedback,
+                ts.instructor_feedback,
                 ts.submitted_at,
                 COALESCE(bt.language, 'Java') AS language,
                 COALESCE(bt.title, 'Batch Assignment') AS task_title,
@@ -1918,6 +1924,7 @@ export const getBatchAllSubmissions = async (req, res, next) => {
                 COALESCE(cs.marks, cs.score, 0) AS marks_obtained,
                 COALESCE(cs.score, cs.marks, 0) AS score,
                 cs.feedback,
+                cs.instructor_feedback,
                 COALESCE(cs.submitted_at, cs.created_at) AS submitted_at,
                 cs.language,
                 COALESCE(pp.title, cp.title, CONCAT('Problem #', cs.problem_id)) AS task_title,
@@ -1955,27 +1962,31 @@ export const updateTaskSubmissionFeedback = async (req, res, next) => {
     }
     await ensureTables();
     const { submissionId } = req.params;
-    const { feedback, marks_obtained, score, status, submission_type } = req.body || {};
+    const { feedback, instructor_feedback, marks_obtained, score, status, submission_type } = req.body || {};
     const cleanId = parseInt(String(submissionId).replace(/[^0-9]/g, ''), 10);
     if (!cleanId) return sendError(res, 'Invalid submission ID', 400);
 
     const reviewerName = req.user?.name || 'Trainer';
+    const nextInstructorFeedback = instructor_feedback !== undefined ? instructor_feedback : feedback;
 
     if (submission_type === 'coding_problem') {
       await query(
         `UPDATE coding_submissions 
-         SET feedback = ?, feedback_by = ?, feedback_at = NOW() 
+         SET instructor_feedback = ?, feedback_by = ?, feedback_at = NOW() 
          WHERE id = ?`,
-        [feedback || '', reviewerName, cleanId]
+        [nextInstructorFeedback ?? '', reviewerName, cleanId]
       );
       return sendSuccess(res, 'Feedback saved successfully');
     }
 
     const updateFields = [];
     const params = [];
-    if (feedback !== undefined) {
-      updateFields.push('feedback = ?');
-      params.push(feedback);
+    if (nextInstructorFeedback !== undefined) {
+      updateFields.push('instructor_feedback = ?');
+      params.push(nextInstructorFeedback);
+      updateFields.push('instructor_feedback_by = ?');
+      params.push(reviewerName);
+      updateFields.push('instructor_feedback_at = NOW()');
     }
     const finalScore = marks_obtained !== undefined ? marks_obtained : score;
     if (finalScore !== undefined) {
