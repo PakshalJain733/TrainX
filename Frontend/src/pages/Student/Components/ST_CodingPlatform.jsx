@@ -984,13 +984,13 @@ export default function CodingPlatform() {
       });
     });
 
-    sock.on("code:interactive:exit", ({ sessionId, exitCode, timedOut, verdict, expectedOutput, errorDetail } = {}) => {
+    sock.on("code:interactive:exit", ({ sessionId, exitCode, timedOut, verdict, expectedOutput, errorDetail, sampleMatchMessage } = {}) => {
       if (sessionId && activeInteractiveSessionIdRef.current && sessionId !== activeInteractiveSessionIdRef.current) return;
       setInteractiveRunning(false);
       const isFail = timedOut || exitCode !== 0 || verdict === "Wrong Answer";
       setInteractiveStatus(isFail ? "error" : "done");
       setConsoleStatus(timedOut ? "tle" : isFail ? "error" : "success");
-      setInteractiveVerdict(verdict ? { verdict, expectedOutput, errorDetail } : null);
+      setInteractiveVerdict(verdict ? { verdict, expectedOutput, errorDetail, sampleMatchMessage } : null);
       if (timedOut) {
         setInteractiveError({
           title: "Time Limit Exceeded",
@@ -3088,7 +3088,7 @@ export default function CodingPlatform() {
                         )}
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', width: '100%' }}>
                           <span style={{ fontWeight: 700, fontSize: '13px', color: interactiveVerdict.verdict === 'Accepted' ? '#15803d' : '#dc2626' }}>
-                            {interactiveVerdict.verdict}
+                            {interactiveVerdict.sampleMatchMessage || interactiveVerdict.verdict}
                             {interactiveVerdict.summary && (
                               <span style={{ fontWeight: 600, color: '#475569', marginLeft: '8px', fontSize: '12px' }}>
                                 ({interactiveVerdict.summary})

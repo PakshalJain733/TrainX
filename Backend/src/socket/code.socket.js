@@ -39,6 +39,8 @@ async function evaluateInteractiveOutcome({ language, code, functionName, proble
   let sampleInput = null;
   let sampleExpected = null;
   let problemDescription = null;
+  let visibleCases = [];
+  let hasAnyTestCases = false;
 
   try {
     if (!isNaN(numericProblemId) && isPractice) {
@@ -50,15 +52,19 @@ async function evaluateInteractiveOutcome({ language, code, functionName, proble
           refLanguage = pRows[0].reference_language || pRows[0].language || language;
         }
       }
-      const tcRows = await query(
-        'SELECT input, expected_output FROM coding_test_cases WHERE problem_id = ? AND COALESCE(is_hidden, 0) = 0 ORDER BY id ASC LIMIT 1',
+      const allTcRows = await query(
+        'SELECT input, expected_output, is_hidden FROM coding_test_cases WHERE problem_id = ? ORDER BY id ASC',
         [numericProblemId]
       );
-      if (tcRows && tcRows.length > 0) {
-        const trimmedTcIn = tcRows[0].input != null ? String(tcRows[0].input).trim() : '';
-        sampleInput = trimmedTcIn !== '' ? String(tcRows[0].input) : null;
-        const trimmedTcExp = tcRows[0].expected_output != null ? String(tcRows[0].expected_output).trim() : '';
-        sampleExpected = trimmedTcExp !== '' ? trimmedTcExp : null;
+      if (allTcRows && allTcRows.length > 0) {
+        hasAnyTestCases = true;
+        visibleCases = allTcRows.filter((tc) => !tc.is_hidden);
+        if (visibleCases.length > 0) {
+          const trimmedTcIn = visibleCases[0].input != null ? String(visibleCases[0].input).trim() : '';
+          sampleInput = trimmedTcIn !== '' ? String(visibleCases[0].input) : null;
+          const trimmedTcExp = visibleCases[0].expected_output != null ? String(visibleCases[0].expected_output).trim() : '';
+          sampleExpected = trimmedTcExp !== '' ? trimmedTcExp : null;
+        }
       }
     } else if (!isNaN(cleanTaskId) && cleanTaskId > 0) {
       if (isBatchTask) {
@@ -72,9 +78,11 @@ async function evaluateInteractiveOutcome({ language, code, functionName, proble
           if (btRows[0].test_cases) {
             try {
               const parsed = typeof btRows[0].test_cases === 'string' ? JSON.parse(btRows[0].test_cases) : btRows[0].test_cases;
-              const pub = Array.isArray(parsed)
-                ? parsed.find((tc) => !(tc.is_hidden === true || tc.is_hidden === 1 || String(tc.is_hidden).toLowerCase() === 'true' || tc.isHidden === true || String(tc.isHidden) === 'true'))
-                : null;
+              if (Array.isArray(parsed) && parsed.length > 0) {
+                hasAnyTestCases = true;
+                visibleCases = parsed.filter((tc) => !(tc.is_hidden === true || tc.is_hidden === 1 || String(tc.is_hidden).toLowerCase() === 'true' || tc.isHidden === true || String(tc.isHidden) === 'true'));
+              }
+              const pub = visibleCases[0] || null;
               if (pub) {
                 const trimmedIn = pub.input != null ? String(pub.input).trim() : '';
                 sampleInput = trimmedIn !== '' ? String(pub.input) : null;
@@ -96,6 +104,26 @@ async function evaluateInteractiveOutcome({ language, code, functionName, proble
     }
   } catch (err) {
     console.warn('[CodeSocket] Problem metadata lookup warning:', err.message);
+  }
+
+  if (hasAnyTestCases) {
+    const typedNorm = String(stdinText ?? '').replace(/\r\n/g, '\n').replace(/\s+$/, '');
+    const matchedIdx = visibleCases.findIndex((tc) => {
+      const tcIn = String(tc.input ?? '').replace(/\r\n/g, '\n').replace(/\s+$/, '');
+      return tcIn === typedNorm;
+    });
+    if (matchedIdx < 0) {
+      return { verdict: null, expectedOutput: null, errorDetail: null, sampleMatchMessage: null };
+    }
+    const matchedCase = visibleCases[matchedIdx];
+    const exp = String(matchedCase.expected_output ?? matchedCase.expectedOutput ?? matchedCase.output ?? '').trim();
+    const isMatch = matchesInteractiveExpected(stdoutText, exp);
+    return {
+      verdict: isMatch ? 'Accepted' : 'Wrong Answer',
+      expectedOutput: exp,
+      errorDetail: isMatch ? null : `Wrong Answer, expected: ${exp}`,
+      sampleMatchMessage: isMatch ? `Matches Sample Case ${matchedIdx + 1}: Accepted` : `Wrong Answer, expected: ${exp}`,
+    };
   }
 
   if (refSolution && isLanguageSupported(refLanguage || language)) {
@@ -251,6 +279,7 @@ export function registerCodeSocketHandlers(codeNs) {
             let verdict = null;
             let expectedOutput = null;
             let errorDetail = null;
+            let sampleMatchMessage = null;
             if (exitCode === 0 && !timedOut) {
               const evalRes = await evaluateInteractiveOutcome({
                 language,
@@ -265,8 +294,9 @@ export function registerCodeSocketHandlers(codeNs) {
               verdict = evalRes.verdict;
               expectedOutput = evalRes.expectedOutput;
               errorDetail = evalRes.errorDetail;
+              sampleMatchMessage = evalRes.sampleMatchMessage || null;
             }
-            socket.emit('code:interactive:exit', { sessionId, exitCode, timedOut, executionTime, verdict, expectedOutput, errorDetail });
+            socket.emit('code:interactive:exit', { sessionId, exitCode, timedOut, executionTime, verdict, expectedOutput, errorDetail, sampleMatchMessage });
           },
           onError: (message) => {
             if (activeSessionId === sessionId) {
