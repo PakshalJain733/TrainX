@@ -799,6 +799,15 @@ export default function AdminBatches() {
     } catch (_) {
       parsedTcs = [];
     }
+    const rawDeadline = String(task.deadline || "").trim();
+    let normalizedDeadline = "";
+    if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(rawDeadline)) {
+      normalizedDeadline = rawDeadline.slice(0, 16);
+    } else if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(rawDeadline)) {
+      normalizedDeadline = rawDeadline.slice(0, 16).replace(" ", "T");
+    } else if (/^\d{4}-\d{2}-\d{2}$/.test(rawDeadline)) {
+      normalizedDeadline = `${rawDeadline}T23:59`;
+    }
     setEditingTask(task);
     setEditTaskForm({
       title: task.title || "",
@@ -807,7 +816,7 @@ export default function AdminBatches() {
       language: task.language || "Java",
       points: task.points ?? 100,
       task_date: task.task_date || task.taskDate || task.date || "",
-      deadline: task.deadline || "",
+      deadline: normalizedDeadline,
       description: task.description || task.desc || "",
       test_cases: parsedTcs,
     });
@@ -3022,10 +3031,9 @@ export default function AdminBatches() {
                   <div>
                     <label style={{ display: "block", fontSize: "12.5px", fontWeight: 600, color: "#334155", marginBottom: "5px" }}>Deadline</label>
                     <input
-                      type="text"
+                      type="datetime-local"
                       value={editTaskForm.deadline}
                       onChange={(e) => setEditTaskForm((p) => ({ ...p, deadline: e.target.value }))}
-                      placeholder="e.g. 2026-12-20T23:59"
                       style={{ width: "100%", padding: "9px 12px", borderRadius: "8px", border: "1px solid #cbd5e1", fontSize: "13.5px", color: "#0f172a", boxSizing: "border-box" }}
                     />
                   </div>
