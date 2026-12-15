@@ -233,6 +233,7 @@ export default function CodingPlatform() {
   const interactiveStderrRef = useRef("");
   const activeInteractiveSessionIdRef = useRef(null);
   const interactiveReadyTimerRef = useRef(null);
+  const interactiveReadsStdinRef = useRef(false);
   const [isRunning, setIsRunning] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [activeTab, setActiveTab] = useState("description");
@@ -950,23 +951,24 @@ export default function CodingPlatform() {
       setInteractiveStatus("running");
       setConsoleStatus("running");
       if (interactiveReadyTimerRef.current) clearTimeout(interactiveReadyTimerRef.current);
-      // Fallback for silent stdin (no prompt printed): show input box only if still running after 2500ms
-      interactiveReadyTimerRef.current = setTimeout(() => {
-        setInteractiveStarted(true);
-        setTimeout(() => interactiveInputRef.current?.focus(), 30);
-      }, 2500);
+      // Only show input box on silent-stdin fallback if the code actually reads stdin
+      if (interactiveReadsStdinRef.current) {
+        interactiveReadyTimerRef.current = setTimeout(() => {
+          setInteractiveStarted(true);
+          setTimeout(() => interactiveInputRef.current?.focus(), 30);
+        }, 2500);
+      }
     });
 
     sock.on("code:interactive:stdout", ({ sessionId, data } = {}) => {
       if (sessionId && activeInteractiveSessionIdRef.current && sessionId !== activeInteractiveSessionIdRef.current) return;
       if (data) {
         setInteractiveLog((prev) => prev + data);
-        // Once output is printed, wait briefly (300ms) so fast no-input programs can exit without flashing the input box
-        if (interactiveReadyTimerRef.current) clearTimeout(interactiveReadyTimerRef.current);
-        interactiveReadyTimerRef.current = setTimeout(() => {
+        if (interactiveReadsStdinRef.current) {
+          if (interactiveReadyTimerRef.current) clearTimeout(interactiveReadyTimerRef.current);
           setInteractiveStarted(true);
           setTimeout(() => interactiveInputRef.current?.focus(), 30);
-        }, 300);
+        }
       }
     });
 
@@ -1128,6 +1130,7 @@ export default function CodingPlatform() {
     setConsoleStatus("running");
     setInteractiveRunning(true);
     setInteractiveStarted(false);
+    interactiveReadsStdinRef.current = /\b(Scanner|BufferedReader|Console|cin|scanf|fgets|gets|readline)\b|System\.in|sys\.stdin|process\.stdin|\binput\s*\(/.test(code || "");
 
     const sock = ensureInteractiveSocket();
     const startPayload = {
