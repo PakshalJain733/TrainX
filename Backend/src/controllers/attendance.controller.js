@@ -1068,6 +1068,20 @@ export const deleteSessionRoster = async (req, res, next) => {
       );
     } catch (_) {}
 
+    try {
+      await query(
+        `DELETE FROM attendance_sessions WHERE batch_id = ? AND DATE(session_date) = DATE(?)`,
+        [batchId, date]
+      );
+    } catch (_) {}
+
+    try {
+      await query(
+        `DELETE FROM active_qr_sessions WHERE batch_id = ? AND DATE(session_date) = DATE(?)`,
+        [batchId, date]
+      );
+    } catch (_) {}
+
     if (Array.isArray(affectedRows)) {
       for (const row of affectedRows) {
         if (row.user_id) {

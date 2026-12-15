@@ -306,10 +306,8 @@ export default function AdminLayout() {
       fetchUser();
     };
     window.addEventListener("userProfileUpdated", handleProfileUpdate);
-    window.addEventListener("storage", handleProfileUpdate);
     return () => {
       window.removeEventListener("userProfileUpdated", handleProfileUpdate);
-      window.removeEventListener("storage", handleProfileUpdate);
     };
   }, []);
 

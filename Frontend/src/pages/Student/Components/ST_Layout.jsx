@@ -165,7 +165,9 @@ export default function StudentLayout() {
     };
 
     loadStudentNotifs();
-    const interval = setInterval(loadStudentNotifs, 8000);
+    const interval = setInterval(() => {
+      if (!document.hidden) loadStudentNotifs();
+    }, 60000);
     window.addEventListener("portal_broadcast_updated", loadStudentNotifs);
     window.addEventListener("new_broadcast_notification", loadStudentNotifs);
 
@@ -280,8 +282,12 @@ export default function StudentLayout() {
             try {
               const cur = JSON.parse(sessionStorage.getItem("user") || "{}");
               sessionStorage.setItem("user", JSON.stringify({ ...cur, ...fetchedUser }));
-              if (localStorage.getItem("user")) {
-                localStorage.setItem("user", JSON.stringify({ ...JSON.parse(localStorage.getItem("user") || "{}"), ...fetchedUser }));
+              const rawLocal = localStorage.getItem("user");
+              if (rawLocal) {
+                const nextLocal = JSON.stringify({ ...JSON.parse(rawLocal || "{}"), ...fetchedUser });
+                if (nextLocal !== rawLocal) {
+                  localStorage.setItem("user", nextLocal);
+                }
               }
             } catch {}
             const userKey = fetchedUser.id || fetchedUser.email;
@@ -296,10 +302,8 @@ export default function StudentLayout() {
         .catch(() => { });
     };
     window.addEventListener("userProfileUpdated", handleUpdate);
-    window.addEventListener("storage", handleUpdate);
     return () => {
       window.removeEventListener("userProfileUpdated", handleUpdate);
-      window.removeEventListener("storage", handleUpdate);
     };
   }, []);
 

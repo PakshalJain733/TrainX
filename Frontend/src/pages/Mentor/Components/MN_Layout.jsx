@@ -182,10 +182,8 @@ export default function MentorLayout() {
         .catch(() => { });
     };
     window.addEventListener("userProfileUpdated", handleUpdate);
-    window.addEventListener("storage", handleUpdate);
     return () => {
       window.removeEventListener("userProfileUpdated", handleUpdate);
-      window.removeEventListener("storage", handleUpdate);
     };
   }, []);
 
