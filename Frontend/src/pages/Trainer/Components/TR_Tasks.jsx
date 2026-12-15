@@ -18,6 +18,8 @@ import {
 import { apiFetch } from "../../../utils/api";
 import CustomSelect from "../../../components/ui/CustomSelect";
 import LeetCodeProblemConfig from "../../../components/ui/LeetCodeProblemConfig";
+import TestCasesActionBar from "../../../components/ui/TestCasesActionBar";
+import { generateExpectedOutputForInput } from "../../../utils/testCaseActions";
 import "../Styles/TR_Batches.css";
 
 export function TrainerTasks() {
@@ -453,6 +455,35 @@ export function TrainerTasks() {
                           onChange={(e) => handleTestCaseChange(idx, "weightage", e.target.value ? Number(e.target.value) : "")}
                           style={{ width: "70px", padding: "3px 6px", borderRadius: "6px", border: "1px solid #cbd5e1", fontSize: "11.5px" }}
                         />
+                        <button
+                          type="button"
+                          disabled={!taskForm.referenceSolution?.trim()}
+                          onClick={async () => {
+                            try {
+                              const out = await generateExpectedOutputForInput({
+                                referenceSolution: taskForm.referenceSolution,
+                                referenceLanguage: (taskForm.referenceLanguage || taskForm.language || "java").toLowerCase(),
+                                input: tc.input || "",
+                              });
+                              handleTestCaseChange(idx, "expectedOutput", out);
+                            } catch (err) {
+                              alert(err.message || "Failed to generate expected output");
+                            }
+                          }}
+                          title="Generate expected output using Reference Solution"
+                          style={{
+                            padding: "3px 8px",
+                            borderRadius: "6px",
+                            border: "1px solid #cbd5e1",
+                            background: "#ffffff",
+                            fontSize: "11px",
+                            fontWeight: 600,
+                            cursor: !taskForm.referenceSolution?.trim() ? "not-allowed" : "pointer",
+                            opacity: !taskForm.referenceSolution?.trim() ? 0.5 : 1,
+                          }}
+                        >
+                          Generate expected output
+                        </button>
                         {taskForm.testCases.length > 1 && (
                           <button
                             type="button"
@@ -493,6 +524,14 @@ export function TrainerTasks() {
                   </div>
                 ))}
               </div>
+              <TestCasesActionBar
+                executionMode={taskForm.executionMode || "testcase"}
+                testCases={taskForm.testCases || []}
+                totalTaskPoints={taskForm.points || 100}
+                referenceSolution={taskForm.referenceSolution || ""}
+                referenceLanguage={(taskForm.referenceLanguage || taskForm.language || "java").toLowerCase()}
+                onUpdateTestCases={(next) => setTaskForm((prev) => ({ ...prev, testCases: next }))}
+              />
             </div>
 
             <div className="trainer-task-section" style={{ marginTop: "16px" }}>
@@ -515,7 +554,7 @@ export function TrainerTasks() {
                 >
                   <div>
                     <div style={{ fontSize: "12.5px", fontWeight: 700, color: "#0f172a" }}>Test Cases & Custom Input</div>
-                    <div style={{ fontSize: "11px", color: "#64748b" }}>Output & Custom Input tabs</div>
+                    <div style={{ fontSize: "11px", color: "#64748b" }}>student writes a program, tests with Run, graded by test cases.</div>
                   </div>
                   <input
                     type="checkbox"
@@ -539,7 +578,7 @@ export function TrainerTasks() {
                 >
                   <div>
                     <div style={{ fontSize: "12.5px", fontWeight: 700, color: "#0f172a" }}>Interactive Terminal</div>
-                    <div style={{ fontSize: "11px", color: "#64748b" }}>Single Output box for live input</div>
+                    <div style={{ fontSize: "11px", color: "#64748b" }}>student types input live in the console. Graded by test cases if you add them; otherwise accepted if it runs without errors.</div>
                   </div>
                   <input
                     type="checkbox"

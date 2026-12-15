@@ -1,5 +1,6 @@
 import { sendSuccess, sendError } from '../utils/response.js';
-import { runCodeInSandbox, isLanguageSupported, getCanonicalLanguage } from '../services/code.executor.service.js';
+import { runCodeInSandbox, isLanguageSupported, getCanonicalLanguage, normalizeOutput } from '../services/code.executor.service.js';
+import { matchesInteractiveExpected } from '../socket/code.socket.js';
 import { submitCodeAndSaveService, getStudentSubmissionsService, evaluateCodeInSandbox } from '../services/codingSubmission.service.js';
 import { query } from '../config/db.js';
 import { generateAllStarterTemplates, normalizeSignature, SUPPORTED_TYPES } from '../services/leetcodeSignature.service.js';
@@ -350,6 +351,7 @@ export const starterTemplatesController = async (req, res, next) => {
 export const validateCodeController = async (req, res, next) => {
   try {
     const {
+      execution_mode = 'leetcode',
       language,
       code,
       function_signature,
@@ -365,6 +367,42 @@ export const validateCodeController = async (req, res, next) => {
     }
     if (!code || !String(code).trim()) {
       return sendError(res, 'Reference solution code is required', 400);
+    }
+
+    if (execution_mode !== 'leetcode') {
+      const rawCases = Array.isArray(testCases) ? testCases : [];
+      const runs = await Promise.all(
+        rawCases.map((tc) =>
+          runCodeInSandbox({ language, code, stdin: tc.input || '' })
+        )
+      );
+      const results = runs.map((r, idx) => {
+        const tc = rawCases[idx] || {};
+        const expected = String(tc.expectedOutput ?? tc.expected_output ?? tc.output ?? '').trim();
+        const actual = normalizeOutput(r.stdout);
+        const expNorm = normalizeOutput(expected);
+        const hasErr = Boolean(r.compilationError || r.timedOut || r.exitCode !== 0);
+        const passed = !hasErr && (
+          execution_mode === 'interactive'
+            ? matchesInteractiveExpected(actual, expNorm)
+            : actual === expNorm
+        );
+        return {
+          index: idx,
+          passed,
+          input: tc.input || '',
+          actualOutput: r.compilationError ? (r.stderr || 'Compile Error') : (r.timedOut ? 'Time Limit Exceeded' : actual),
+          expectedOutput: expected,
+          error: r.compilationError ? 'Compile Error' : (r.timedOut ? 'Time Limit Exceeded' : (r.exitCode !== 0 ? (r.stderr || 'Runtime Error') : null)),
+        };
+      });
+      const allPassed = results.every((r) => r.passed);
+      return sendSuccess(res, 'Validation completed', {
+        allPassed,
+        total: rawCases.length,
+        passedCount: results.filter((r) => r.passed).length,
+        results,
+      });
     }
 
     const normCases = (Array.isArray(testCases) ? testCases : []).map((tc) => ({

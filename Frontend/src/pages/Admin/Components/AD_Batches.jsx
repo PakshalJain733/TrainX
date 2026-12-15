@@ -11,6 +11,8 @@ import { EVENTS } from "../../../utils/sharedStore";
 import { getLocalTodayISO, formatLocalDateTime } from "../../../utils/dateTime";
 import BatchSchedulePicker from "../../../components/ui/BatchSchedulePicker";
 import LeetCodeProblemConfig from "../../../components/ui/LeetCodeProblemConfig";
+import TestCasesActionBar from "../../../components/ui/TestCasesActionBar";
+import { generateExpectedOutputForInput } from "../../../utils/testCaseActions";
 import "../Styles/AD_Batches.css";
 
 /* ── Inline dropdown for Admin Batches (CSS: AdminBatches.css .admin-batch-select-*) ── */
@@ -1238,6 +1240,37 @@ export default function AdminBatches() {
                                 }}
                                 style={{ width: "70px", padding: "3px 6px", borderRadius: "6px", border: "1px solid #cbd5e1", fontSize: "11.5px" }}
                               />
+                              <button
+                                type="button"
+                                disabled={!taskForm.referenceSolution?.trim()}
+                                onClick={async () => {
+                                  try {
+                                    const out = await generateExpectedOutputForInput({
+                                      referenceSolution: taskForm.referenceSolution,
+                                      referenceLanguage: (taskForm.referenceLanguage || taskForm.language || "java").toLowerCase(),
+                                      input: tc.input || "",
+                                    });
+                                    const updated = [...taskForm.testCases];
+                                    updated[idx] = { ...updated[idx], expectedOutput: out };
+                                    setTaskForm((p) => ({ ...p, testCases: updated }));
+                                  } catch (err) {
+                                    alert(err.message || "Failed to generate expected output");
+                                  }
+                                }}
+                                title="Generate expected output using Reference Solution"
+                                style={{
+                                  padding: "3px 8px",
+                                  borderRadius: "6px",
+                                  border: "1px solid #cbd5e1",
+                                  background: "#ffffff",
+                                  fontSize: "11px",
+                                  fontWeight: 600,
+                                  cursor: !taskForm.referenceSolution?.trim() ? "not-allowed" : "pointer",
+                                  opacity: !taskForm.referenceSolution?.trim() ? 0.5 : 1,
+                                }}
+                              >
+                                Generate expected output
+                              </button>
                               {taskForm.testCases.length > 1 && (
                                 <button
                                   type="button"
@@ -1286,6 +1319,14 @@ export default function AdminBatches() {
                         </div>
                       ))}
                     </div>
+                    <TestCasesActionBar
+                      executionMode={taskForm.executionMode || "testcase"}
+                      testCases={taskForm.testCases || []}
+                      totalTaskPoints={taskForm.points || 100}
+                      referenceSolution={taskForm.referenceSolution || ""}
+                      referenceLanguage={(taskForm.referenceLanguage || taskForm.language || "java").toLowerCase()}
+                      onUpdateTestCases={(next) => setTaskForm((p) => ({ ...p, testCases: next }))}
+                    />
                   </div>
                   )}
 
@@ -1309,7 +1350,7 @@ export default function AdminBatches() {
                       >
                         <div>
                           <div style={{ fontSize: "13px", fontWeight: 700, color: "#0f172a" }}>Test Cases & Custom Input</div>
-                          <div style={{ fontSize: "11.5px", color: "#64748b", marginTop: "2px" }}>Output & Custom Input tabs on student side</div>
+                          <div style={{ fontSize: "11.5px", color: "#64748b", marginTop: "2px" }}>student writes a program, tests with Run, graded by test cases.</div>
                         </div>
                         <input
                           type="checkbox"
@@ -1334,7 +1375,7 @@ export default function AdminBatches() {
                       >
                         <div>
                           <div style={{ fontSize: "13px", fontWeight: 700, color: "#0f172a" }}>Interactive Terminal</div>
-                          <div style={{ fontSize: "11.5px", color: "#64748b", marginTop: "2px" }}>Single Output box for live user input & pass/fail</div>
+                          <div style={{ fontSize: "11.5px", color: "#64748b", marginTop: "2px" }}>student types input live in the console. Graded by test cases if you add them; otherwise accepted if it runs without errors.</div>
                         </div>
                         <input
                           type="checkbox"

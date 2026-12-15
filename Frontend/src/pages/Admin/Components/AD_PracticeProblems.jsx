@@ -9,6 +9,8 @@ import { getSharedCodingTasks, addSharedCodingTask, EVENTS } from "../../../util
 import CustomSelect from "../../../components/ui/CustomSelect";
 import GrantRetakeModal from "../../../components/Common/GrantRetakeModal";
 import LeetCodeProblemConfig from "../../../components/ui/LeetCodeProblemConfig";
+import TestCasesActionBar from "../../../components/ui/TestCasesActionBar";
+import { generateExpectedOutputForInput } from "../../../utils/testCaseActions";
 import "../Styles/AD_PracticeProblems.css";
 
 /* ── Dropdown for Admin PracticeProblems (Uses CustomSelect) ── */
@@ -1990,6 +1992,36 @@ export default function AdminPracticeProblems({ role = "admin" }) {
 
                       <button
                         type="button"
+                        disabled={!newProb.referenceSolution?.trim()}
+                        onClick={async () => {
+                          try {
+                            const out = await generateExpectedOutputForInput({
+                              referenceSolution: newProb.referenceSolution,
+                              referenceLanguage: (newProb.referenceLanguage || (newProb.language && newProb.language !== "All" ? newProb.language : "java")).toLowerCase(),
+                              input: formTestCase.input || "",
+                            });
+                            setFormTestCase((p) => ({ ...p, output: out }));
+                          } catch (err) {
+                            alert(err.message || "Failed to generate expected output");
+                          }
+                        }}
+                        title="Generate expected output using Reference Solution"
+                        style={{
+                          padding: "5px 10px",
+                          borderRadius: "6px",
+                          border: "1px solid #cbd5e1",
+                          background: "#ffffff",
+                          fontSize: "12px",
+                          fontWeight: 600,
+                          cursor: !newProb.referenceSolution?.trim() ? "not-allowed" : "pointer",
+                          opacity: !newProb.referenceSolution?.trim() ? 0.5 : 1,
+                        }}
+                      >
+                        Generate expected output
+                      </button>
+
+                      <button
+                        type="button"
                         onClick={handleAddTestCaseToForm}
                         disabled={!formTestCase.input.trim() && !formTestCase.output.trim()}
                         className={`tc-builder-add-btn ${formTestCase.input.trim() || formTestCase.output.trim() ? "tc-builder-add-btn--active" : "tc-builder-add-btn--disabled"}`}
@@ -2029,6 +2061,14 @@ export default function AdminPracticeProblems({ role = "admin" }) {
                       No test cases added yet. Use the form above to add test cases before saving!
                     </p>
                   )}
+                  <TestCasesActionBar
+                    executionMode={newProb.executionMode || "testcase"}
+                    testCases={newProb.testCases || []}
+                    totalTaskPoints={newProb.xp || 50}
+                    referenceSolution={newProb.referenceSolution || ""}
+                    referenceLanguage={(newProb.referenceLanguage || (newProb.language && newProb.language !== "All" ? newProb.language : "java")).toLowerCase()}
+                    onUpdateTestCases={(next) => setNewProb((p) => ({ ...p, testCases: next }))}
+                  />
                 </div>
 
                 {/* Student Console Mode (2 Toggles) */}
@@ -2052,7 +2092,7 @@ export default function AdminPracticeProblems({ role = "admin" }) {
                     >
                       <div>
                         <div style={{ fontSize: "12.5px", fontWeight: 700, color: "#0f172a" }}>Test Cases & Custom Input</div>
-                        <div style={{ fontSize: "11px", color: "#64748b" }}>Output & Custom Input tabs</div>
+                        <div style={{ fontSize: "11px", color: "#64748b" }}>student writes a program, tests with Run, graded by test cases.</div>
                       </div>
                       <input
                         type="checkbox"
@@ -2076,7 +2116,7 @@ export default function AdminPracticeProblems({ role = "admin" }) {
                     >
                       <div>
                         <div style={{ fontSize: "12.5px", fontWeight: 700, color: "#0f172a" }}>Interactive Terminal</div>
-                        <div style={{ fontSize: "11px", color: "#64748b" }}>Single Output box for live input</div>
+                        <div style={{ fontSize: "11px", color: "#64748b" }}>student types input live in the console. Graded by test cases if you add them; otherwise accepted if it runs without errors.</div>
                       </div>
                       <input
                         type="checkbox"
