@@ -397,91 +397,45 @@ export const markSelfAttendanceByCode = async (req, res, next) => {
     const cleanPrimary = primaryCode.toUpperCase();
     const cleanRaw = rawCode.toUpperCase();
 
-    // Find batch by code, name, or numeric ID
-    let targetBatchId = batch_id;
-
-    if (cleanPrimary.length > 0) {
-      // Check if primaryCode is formatted as "BATCH-X", "BTCH-X" or is numeric
-      let potentialId = null;
-      if (cleanPrimary.startsWith('BATCH-')) {
-        const parsed = parseInt(cleanPrimary.replace('BATCH-', ''), 10);
-        if (!isNaN(parsed)) potentialId = parsed;
-      } else if (cleanPrimary.startsWith('BTCH-')) {
-        const parsed = parseInt(cleanPrimary.replace('BTCH-', ''), 10);
-        if (!isNaN(parsed)) potentialId = parsed;
-      } else if (!isNaN(parseInt(cleanPrimary, 10))) {
-        potentialId = parseInt(cleanPrimary, 10);
-      }
-
-      let queryStr = `SELECT id, name, status, code_expires_at FROM batches WHERE UPPER(code) = ? OR UPPER(join_code) = ? OR UPPER(name) = ? OR UPPER(REPLACE(name, ' ', '')) = ? OR UPPER(code) = ? OR UPPER(join_code) = ?`;
-      let queryParams = [cleanPrimary, cleanPrimary, cleanPrimary, cleanPrimary.replace(/\s+/g, ''), cleanRaw, cleanRaw];
-
-      if (potentialId) {
-        queryStr += ` OR id = ?`;
-        queryParams.push(potentialId);
-      }
-      queryStr += ` LIMIT 1`;
-
-      const batchRows = await query(queryStr, queryParams);
-
-      if (batchRows && batchRows.length > 0) {
-        const foundB = batchRows[0];
-        if (foundB.status && (foundB.status.toLowerCase() === 'inactive' || foundB.status.toLowerCase() === 'archived')) {
-          return sendError(res, `Batch '${foundB.name}' is inactive and attendance cannot be marked.`, 400);
-        }
-        targetBatchId = foundB.id;
-      } else {
-        // Look up in attendance_sessions without querying non-existent 'status' column
-        const sessionRows = await query(
-          `SELECT batch_id FROM attendance_sessions WHERE UPPER(session_code) = ? OR UPPER(session_code) = ? LIMIT 1`,
-          [cleanPrimary, cleanRaw]
-        );
-        if (sessionRows && sessionRows.length > 0 && sessionRows[0].batch_id) {
-          targetBatchId = sessionRows[0].batch_id;
-        }
-      }
+    if (!cleanRaw) {
+      return sendError(res, 'No active QR attendance session found. Please scan the live QR code shown by your instructor.', 400);
     }
 
-    // If batch not found by code, fallback to student's enrolled batch in student_batches or students table
-    if (!targetBatchId) {
-      const sbRows = await query(
-        `SELECT sb.batch_id, b.name as batch_name FROM student_batches sb JOIN batches b ON sb.batch_id = b.id WHERE sb.user_id = ? LIMIT 1`,
-        [userId]
+    // Strict live QR session validation: only accept an active, unexpired QR code opened by an Admin/Instructor
+    await ensureActiveQrTable();
+    const nowMs = Date.now();
+    const activeQrRows = await query(
+      `SELECT id, college_id, batch_id, session_date, expires_at
+       FROM active_qr_sessions
+       WHERE is_active = 1
+         AND expires_at >= ?
+         AND (UPPER(qr_payload) = ? OR UPPER(qr_payload) = ?)
+       ORDER BY id DESC
+       LIMIT 1`,
+      [nowMs, cleanRaw, cleanPrimary]
+    );
+
+    if (!activeQrRows || activeQrRows.length === 0) {
+      return sendError(
+        res,
+        'Invalid or expired QR code. Please scan the live QR code currently displayed by your instructor.',
+        400
       );
-      if (sbRows && sbRows.length > 0 && sbRows[0].batch_id) {
-        targetBatchId = sbRows[0].batch_id;
-      }
     }
 
-    if (!targetBatchId) {
-      const userRows = await query(
-        `SELECT s.batch_id, b.name as batch_name FROM users u LEFT JOIN students s ON u.id = s.user_id LEFT JOIN batches b ON s.batch_id = b.id WHERE u.id = ? AND s.batch_id IS NOT NULL LIMIT 1`,
-        [userId]
-      );
-      if (userRows && userRows.length > 0 && userRows[0].batch_id) {
-        targetBatchId = userRows[0].batch_id;
-      }
-    }
-
-    // Fallback to first available active batch in system if still not assigned
-    if (!targetBatchId) {
-      const firstB = await query(`SELECT id FROM batches ORDER BY id ASC LIMIT 1`);
-      if (firstB && firstB.length > 0) {
-        targetBatchId = firstB[0].id;
-      }
-    }
+    const activeQr = activeQrRows[0];
+    let targetBatchId = activeQr.batch_id || batch_id;
+    const qrSessionDate = activeQr.session_date || todayStr;
 
     let batchCheck = [];
     if (targetBatchId) {
       batchCheck = await query(`SELECT id, status, name FROM batches WHERE id = ?`, [targetBatchId]);
     }
-
     if (!batchCheck || batchCheck.length === 0) {
-      const firstB = await query(`SELECT id, name FROM batches ORDER BY id ASC LIMIT 1`);
-      if (firstB && firstB.length > 0) {
-        targetBatchId = firstB[0].id;
-        batchCheck = firstB;
-      }
+      return sendError(res, 'Batch not found for this QR session.', 404);
+    }
+    if (batchCheck[0].status && (batchCheck[0].status.toLowerCase() === 'inactive' || batchCheck[0].status.toLowerCase() === 'archived')) {
+      return sendError(res, `Batch '${batchCheck[0].name}' is inactive and attendance cannot be marked.`, 400);
     }
 
     // Ensure student is registered in student_batches join table for this batch
@@ -500,11 +454,11 @@ export const markSelfAttendanceByCode = async (req, res, next) => {
 
     // Create or find dedicated session in attendance_sessions table
     const sessionObj = await findOrCreateAttendanceSession({
-      collegeId: validCollegeId,
+      collegeId: activeQr.college_id || validCollegeId,
       batchId: targetBatchId,
       sessionCode: primaryCode || 'VALIDATED',
       title: `${batchCheck[0]?.name || 'Training'} Session`,
-      sessionDate: todayStr,
+      sessionDate: qrSessionDate,
     });
 
     // Find user email/mobile to ensure attendance is recorded for user ID
@@ -813,7 +767,7 @@ export const getBatchAttendanceHistory = async (req, res, next) => {
         SUM(CASE WHEN a.status = 'present' THEN 1 ELSE 0 END) as present,
         SUM(CASE WHEN a.status = 'absent' THEN 1 ELSE 0 END) as absent,
         ROUND((SUM(CASE WHEN a.status = 'present' THEN 1 ELSE 0 END) / COUNT(a.id)) * 100) as rate,
-        COALESCE(MAX(u.name), 'System Admin') as savedBy,
+        COALESCE(MAX(u.name), 'QR Scan') as savedBy,
         DATE_FORMAT(MAX(COALESCE(a.updated_at, a.created_at, a.session_date)), '%b %d, %Y, %h:%i %p') as savedAt
       FROM attendance a
       LEFT JOIN batches b ON a.batch_id = b.id
@@ -828,7 +782,7 @@ export const getBatchAttendanceHistory = async (req, res, next) => {
     }
 
     queryStr += `
-      GROUP BY a.batch_id, DATE(a.session_date), a.marked_by
+      GROUP BY a.batch_id, DATE(a.session_date)
       ORDER BY MAX(a.session_date) DESC, a.batch_id ASC
       LIMIT ?
     `;
@@ -965,6 +919,170 @@ export const updateAttendanceSettings = async (req, res, next) => {
     const hoursPerSession = Math.round(raw * 10) / 10;
     await query('UPDATE colleges SET hours_per_session = ? WHERE id = ?', [hoursPerSession, collegeId]);
     return sendSuccess(res, 'Attendance settings updated', { hoursPerSession });
+  } catch (error) {
+    next(error);
+  }
+};
+
+let activeQrTableEnsured = false;
+const ensureActiveQrTable = async () => {
+  if (activeQrTableEnsured) return;
+  await query(`
+    CREATE TABLE IF NOT EXISTS active_qr_sessions (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      college_id INT NULL,
+      batch_id INT NOT NULL,
+      qr_payload VARCHAR(191) NOT NULL,
+      session_date VARCHAR(20) NOT NULL,
+      created_by INT NULL,
+      expires_at BIGINT NOT NULL,
+      is_active TINYINT(1) DEFAULT 1,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      INDEX idx_qr_payload (qr_payload),
+      INDEX idx_qr_batch_active (batch_id, is_active)
+    )
+  `);
+  activeQrTableEnsured = true;
+};
+
+/**
+ * POST /api/v1/attendance/qr-session
+ * Registers a live rotating QR code opened by an Admin/Instructor.
+ */
+export const startLiveQrSession = async (req, res, next) => {
+  try {
+    await ensureActiveQrTable();
+    const collegeId = await resolveCollegeId(req);
+    const createdBy = req.user?.userId || req.user?.id || null;
+    const { batch_id, batch_code, qr_payload, ttl_seconds, session_date } = req.body || {};
+
+    const cleanPayload = String(qr_payload || '').trim();
+    if (!cleanPayload) {
+      return sendError(res, 'qr_payload is required', 400);
+    }
+
+    let targetBatchId = batch_id ? Number(batch_id) : null;
+    if (!targetBatchId && batch_code) {
+      const bRows = await query(
+        `SELECT id FROM batches WHERE UPPER(code) = UPPER(?) OR UPPER(join_code) = UPPER(?) LIMIT 1`,
+        [String(batch_code).trim(), String(batch_code).trim()]
+      );
+      if (bRows && bRows.length > 0) targetBatchId = bRows[0].id;
+    }
+    if (!targetBatchId) {
+      return sendError(res, 'Valid batch_id or batch_code is required', 400);
+    }
+
+    const ttlMs = Math.min(600, Math.max(10, Number(ttl_seconds) || 60)) * 1000;
+    const graceMs = 20 * 1000; // 20s grace window so mid-scan rotations don't fail
+    const expiresAt = Date.now() + ttlMs + graceMs;
+    const effectiveDate = String(session_date || getISTDateString()).slice(0, 10);
+
+    // Expire any older QR sessions for this batch (leaving a 15s grace window if still active)
+    await query(
+      `UPDATE active_qr_sessions SET expires_at = LEAST(expires_at, ?) WHERE batch_id = ? AND is_active = 1`,
+      [Date.now() + 15000, targetBatchId]
+    );
+
+    await query(
+      `INSERT INTO active_qr_sessions (college_id, batch_id, qr_payload, session_date, created_by, expires_at, is_active)
+       VALUES (?, ?, ?, ?, ?, ?, 1)`,
+      [collegeId, targetBatchId, cleanPayload, effectiveDate, createdBy, expiresAt]
+    );
+
+    return sendSuccess(res, 'Live QR session registered', {
+      batch_id: targetBatchId,
+      qr_payload: cleanPayload,
+      expires_at: expiresAt,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * DELETE /api/v1/attendance/qr-session
+ * Closes any active live QR sessions for a batch when the Admin closes the QR modal.
+ */
+export const stopLiveQrSession = async (req, res, next) => {
+  try {
+    await ensureActiveQrTable();
+    const { batch_id, batch_code } = req.body || req.query || {};
+
+    let targetBatchId = batch_id ? Number(batch_id) : null;
+    if (!targetBatchId && batch_code) {
+      const bRows = await query(
+        `SELECT id FROM batches WHERE UPPER(code) = UPPER(?) OR UPPER(join_code) = UPPER(?) LIMIT 1`,
+        [String(batch_code).trim(), String(batch_code).trim()]
+      );
+      if (bRows && bRows.length > 0) targetBatchId = bRows[0].id;
+    }
+
+    if (targetBatchId) {
+      await query(
+        `UPDATE active_qr_sessions SET is_active = 0 WHERE batch_id = ? AND is_active = 1`,
+        [targetBatchId]
+      );
+    }
+
+    return sendSuccess(res, 'Live QR session closed');
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * DELETE /api/v1/attendance/session-roster
+ * Permanently deletes all attendance records (and scans) for a specific batch & session date.
+ */
+export const deleteSessionRoster = async (req, res, next) => {
+  try {
+    const batchId = req.query?.batch_id || req.body?.batch_id;
+    const date = req.query?.date || req.body?.date;
+    if (!batchId || !date) {
+      return sendError(res, 'batch_id and date are required', 400);
+    }
+
+    const role = (req.user?.role || '').toLowerCase();
+    const collegeId = await resolveCollegeId(req);
+
+    // Fetch affected users first so we can refresh their summaries cleanly
+    const affectedRows = await query(
+      `SELECT DISTINCT user_id FROM attendance
+       WHERE batch_id = ? AND DATE(session_date) = DATE(?)
+       ${role !== 'super_admin' && collegeId ? 'AND (college_id = ? OR college_id IS NULL)' : ''}`,
+      role !== 'super_admin' && collegeId ? [batchId, date, collegeId] : [batchId, date]
+    );
+
+    const delResult = await query(
+      `DELETE FROM attendance
+       WHERE batch_id = ? AND DATE(session_date) = DATE(?)
+       ${role !== 'super_admin' && collegeId ? 'AND (college_id = ? OR college_id IS NULL)' : ''}`,
+      role !== 'super_admin' && collegeId ? [batchId, date, collegeId] : [batchId, date]
+    );
+
+    try {
+      await query(
+        `DELETE FROM attendance_scans WHERE batch_id = ? AND DATE(session_date) = DATE(?)`,
+        [batchId, date]
+      );
+    } catch (_) {}
+
+    if (Array.isArray(affectedRows)) {
+      for (const row of affectedRows) {
+        if (row.user_id) {
+          await getStudentAttendanceSummaryService(row.user_id).catch(() => {});
+        }
+      }
+    }
+
+    appCache.invalidate('raw_perf_');
+
+    return sendSuccess(res, 'Attendance session roster deleted successfully', {
+      deletedCount: delResult?.affectedRows || 0,
+      batch_id: Number(batchId),
+      date,
+    });
   } catch (error) {
     next(error);
   }

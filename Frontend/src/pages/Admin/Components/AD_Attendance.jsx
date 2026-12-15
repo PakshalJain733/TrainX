@@ -4,7 +4,7 @@ import QRCode from "qrcode";
 import * as XLSX from "xlsx";
 import ExcelJS from "exceljs";
 import tpoHeaderBanner from "../../../assets/tpo-header.png";
-import { CheckCircle2, XCircle, QrCode, RefreshCw, Copy, Check, Calendar, CalendarCheck, Users, ShieldCheck, Download, Clock, Info, Sparkles, X, History, Eye, FileText, ArrowLeft, Zap, FileSpreadsheet, ChevronDown, Search } from "lucide-react";
+import { CheckCircle2, XCircle, QrCode, RefreshCw, Copy, Check, Calendar, CalendarCheck, Users, ShieldCheck, Download, Clock, Info, Sparkles, X, History, Eye, FileText, ArrowLeft, Zap, FileSpreadsheet, ChevronDown, Search, Trash2 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "../../../components/ui/Card";
 import { apiFetch } from "../../../utils/api";
 import { getLocalTodayISO } from "../../../utils/dateTime";
@@ -287,6 +287,35 @@ export default function AdminAttendance() {
   };
 
   const [rosterLoading, setRosterLoading] = useState(false);
+  const [deletingHistoryId, setDeletingHistoryId] = useState(null);
+
+  const handleDeleteHistoryRoster = async (rec) => {
+    if (!rec || !rec.batchId || !rec.date) return;
+    const confirmed = window.confirm(
+      `Delete attendance roster for "${rec.batchName || rec.batchCode}" on ${rec.date} (${rec.present}/${rec.total} records)? This cannot be undone.`
+    );
+    if (!confirmed) return;
+
+    setDeletingHistoryId(rec.id);
+    try {
+      await apiFetch(
+        `/attendance/session-roster?batch_id=${encodeURIComponent(rec.batchId)}&date=${encodeURIComponent(rec.date)}`,
+        { method: "DELETE" }
+      );
+      setHistoryRecords((prev) => prev.filter((item) => item.id !== rec.id));
+      if (selectedHistoryDetail && selectedHistoryDetail.id === rec.id) {
+        setSelectedHistoryDetail(null);
+      }
+      if (sessionDate === rec.date) {
+        fetchStudentsAndAttendance(false);
+      }
+    } catch (err) {
+      console.error("Failed to delete session roster:", err);
+      window.alert(err?.message || "Failed to delete attendance roster.");
+    } finally {
+      setDeletingHistoryId(null);
+    }
+  };
 
   const handleViewHistoryRoster = async (rec) => {
     setSelectedHistoryDetail(rec);
@@ -570,13 +599,25 @@ export default function AdminAttendance() {
     };
   }, [handleQrScanCheckIn]);
 
-  // Generate unique payload string
-    const generateNewQrCode = useCallback(() => {
+  // Generate unique payload string and register it on backend as a live QR session
+  const generateNewQrCode = useCallback(() => {
     const randomSalt = Math.random().toString(36).substring(2, 7).toUpperCase();
     const payload = `${selectedBatchCode || "JAVA-QRVL"}:${randomSalt}`;
     setQrCodePayload(payload);
     setTimeLeft(refreshIntervalSec);
-  }, [selectedBatchCode, refreshIntervalSec]);
+
+    const activeBatch = batches.find(b => b.code === selectedBatchCode);
+    apiFetch("/attendance/qr-session", {
+      method: "POST",
+      body: JSON.stringify({
+        batch_id: activeBatch?.id || null,
+        batch_code: selectedBatchCode,
+        qr_payload: payload,
+        ttl_seconds: refreshIntervalSec,
+        session_date: sessionDate,
+      }),
+    }).catch(() => {});
+  }, [selectedBatchCode, refreshIntervalSec, batches, sessionDate]);
 
   // Manual regenerate button resets auto-refresh counter
   const handleManualRegenerate = () => {
@@ -655,6 +696,14 @@ export default function AdminAttendance() {
 
   const closeQrModal = () => {
     setQrModalOpen(false);
+    const activeBatch = batches.find(b => b.code === selectedBatchCode);
+    apiFetch("/attendance/qr-session", {
+      method: "DELETE",
+      body: JSON.stringify({
+        batch_id: activeBatch?.id || null,
+        batch_code: selectedBatchCode,
+      }),
+    }).catch(() => {});
   };
 
   const copyQrPayload = () => {
@@ -1043,12 +1092,22 @@ export default function AdminAttendance() {
                               </span>
                             </td>
                             <td>
-                              <button
-                                onClick={() => handleViewHistoryRoster(rec)}
-                                style={{ display: "inline-flex", alignItems: "center", gap: "4px", padding: "5px 12px", borderRadius: "6px", fontSize: "12px", fontWeight: "600", background: "#eff6ff", color: "#1d4ed8", border: "1px solid #bfdbfe", cursor: "pointer", whiteSpace: "nowrap" }}
-                              >
-                                <Eye size={14} /> View Roster
-                              </button>
+                              <div style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
+                                <button
+                                  onClick={() => handleViewHistoryRoster(rec)}
+                                  style={{ display: "inline-flex", alignItems: "center", gap: "4px", padding: "5px 12px", borderRadius: "6px", fontSize: "12px", fontWeight: "600", background: "#eff6ff", color: "#1d4ed8", border: "1px solid #bfdbfe", cursor: "pointer", whiteSpace: "nowrap" }}
+                                >
+                                  <Eye size={14} /> View Roster
+                                </button>
+                                <button
+                                  onClick={() => handleDeleteHistoryRoster(rec)}
+                                  disabled={deletingHistoryId === rec.id}
+                                  title="Delete this attendance roster"
+                                  style={{ display: "inline-flex", alignItems: "center", gap: "4px", padding: "5px 10px", borderRadius: "6px", fontSize: "12px", fontWeight: "600", background: "#fef2f2", color: "#dc2626", border: "1px solid #fecaca", cursor: deletingHistoryId === rec.id ? "not-allowed" : "pointer", opacity: deletingHistoryId === rec.id ? 0.6 : 1, whiteSpace: "nowrap" }}
+                                >
+                                  <Trash2 size={13} /> {deletingHistoryId === rec.id ? "Deleting..." : "Delete"}
+                                </button>
+                              </div>
                             </td>
                           </tr>
                         ))

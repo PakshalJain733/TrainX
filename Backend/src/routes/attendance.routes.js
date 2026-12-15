@@ -18,6 +18,9 @@ import {
   getSessionRoster,
   getAttendanceSettings,
   updateAttendanceSettings,
+  startLiveQrSession,
+  stopLiveQrSession,
+  deleteSessionRoster,
 } from '../controllers/attendance.controller.js';
 import { authenticateToken } from '../middleware/auth.middleware.js';
 import { authorizeRoles } from '../middleware/role.middleware.js';
@@ -32,9 +35,12 @@ router.use(requireFeature('attendance'));
 
 // 0. Student mark self attendance present via QR scan or code
 router.post('/mark', markSelfAttendanceByCode);
+router.post('/qr-session', authorizeRoles(ROLES.SUPER_ADMIN, ROLES.COLLEGE_ADMIN, ROLES.COORDINATOR, ROLES.MENTOR), startLiveQrSession);
+router.delete('/qr-session', authorizeRoles(ROLES.SUPER_ADMIN, ROLES.COLLEGE_ADMIN, ROLES.COORDINATOR, ROLES.MENTOR), stopLiveQrSession);
 router.get('/scans', getMyAttendanceScans);
 router.get('/history-records', authorizeRoles(ROLES.SUPER_ADMIN, ROLES.COLLEGE_ADMIN, ROLES.COORDINATOR), getBatchAttendanceHistory);
 router.get('/session-roster', authorizeRoles(ROLES.SUPER_ADMIN, ROLES.COLLEGE_ADMIN, ROLES.COORDINATOR, ROLES.MENTOR), getSessionRoster);
+router.delete('/session-roster', authorizeRoles(ROLES.SUPER_ADMIN, ROLES.COLLEGE_ADMIN, ROLES.COORDINATOR), deleteSessionRoster);
 router.get('/settings', getAttendanceSettings);
 router.put('/settings', authorizeRoles(ROLES.SUPER_ADMIN, ROLES.COLLEGE_ADMIN, ROLES.COORDINATOR), updateAttendanceSettings);
 
