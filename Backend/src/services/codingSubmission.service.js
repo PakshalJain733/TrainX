@@ -46,24 +46,23 @@ export const evaluateCodeInSandbox = async ({ submittedCode: code, language, tes
   let runtimeError = false;
   let totalExecutionMs = 0;
 
-  for (let i = 0; i < testCases.length; i++) {
-    const tc = testCases[i];
-    if (compilationError || timedOut) break;
-
-    let runResult;
-    try {
-      runResult = await runCodeInSandbox({
+  const allRuns = await Promise.all(
+    testCases.map((tc) =>
+      runCodeInSandbox({
         language,
         code,
         stdin: tc.input || '',
         timeoutSeconds: 5,
         function_name: effectiveFunctionName,
-      });
-    } catch (error) {
-      if (error.statusCode) throw error;
-      throw error;
-    }
+      })
+    )
+  );
 
+  for (let i = 0; i < testCases.length; i++) {
+    const tc = testCases[i];
+    if (compilationError || timedOut) break;
+
+    const runResult = allRuns[i];
     totalExecutionMs += runResult.executionTime;
 
     if (runResult.compilationError) {
@@ -240,6 +239,7 @@ export const submitCodeAndSaveService = async ({ student_id, problem_id, code, l
           description: pRows[0].description,
           total_marks: pRows[0].points || 100,
           time_limit_ms: 3000,
+          execution_mode: pRows[0].execution_mode || 'testcase',
         };
         const tcRows = await query('SELECT * FROM coding_test_cases WHERE problem_id = ? ORDER BY id ASC', [numericProblemId]);
         if (tcRows && tcRows.length > 0) {
@@ -315,6 +315,7 @@ export const submitCodeAndSaveService = async ({ student_id, problem_id, code, l
           description: pRows[0].description,
           total_marks: pRows[0].points || 100,
           time_limit_ms: 3000,
+          execution_mode: pRows[0].execution_mode || 'testcase',
         };
         const tcRows = await query('SELECT * FROM coding_test_cases WHERE problem_id = ? ORDER BY id ASC', [numericProblemId]);
         if (tcRows && tcRows.length > 0) {
@@ -338,16 +339,21 @@ export const submitCodeAndSaveService = async ({ student_id, problem_id, code, l
     testCases = await findCodingTestCasesByProblemId(problem_id);
   }
 
+  const isInteractiveTask = (batchTaskRecord?.execution_mode || problem?.execution_mode) === 'interactive';
+  const hasRealTestCases = Array.isArray(testCases) && testCases.some(
+    (tc) => String(tc.input || '').trim() !== '' || String(tc.expected_output || '').trim() !== ''
+  );
+
   // If problem has no test cases configured at all
   if (!testCases || testCases.length === 0) {
-    if (!isBatchTask) {
+    if (!isBatchTask && !isInteractiveTask) {
       // In Coding Practice, reject evaluation with a clear informative error to prevent misleading results/marks
       const unconfiguredError = new Error('This problem is not configured for evaluation yet. Please contact your Mentor.');
       unconfiguredError.statusCode = 400;
       unconfiguredError.unconfigured = true;
       throw unconfiguredError;
     } else {
-      // Fallback for batch coursework if any legacy task has no test cases
+      // Fallback for batch coursework or interactive tasks with no test cases
       testCases = [{ id: 1, problem_id: problem.id, input: '', expected_output: '', is_hidden: false, weightage: 100 }];
     }
   }
@@ -443,21 +449,70 @@ export const submitCodeAndSaveService = async ({ student_id, problem_id, code, l
 
   const executed = [];
 
+  if (isInteractiveTask && !hasRealTestCases) {
+    const probeStdin = '10\n5\n20\n30\n';
+    const runResult = await runCodeInSandbox({ language, code, stdin: probeStdin, timeoutSeconds });
+    totalExecutionMs += runResult.executionTime;
+    const tc = testCases[0];
+    if (runResult.compilationError) {
+      overallCompilationError = true;
+      executed.push({
+        test_case_id: tc.id,
+        test_case_number: 1,
+        is_hidden: false,
+        passed: false,
+        execution_time_ms: runResult.executionTime,
+      });
+    } else if (runResult.timedOut) {
+      overallTimedOut = true;
+      executed.push({
+        test_case_id: tc.id,
+        test_case_number: 1,
+        is_hidden: false,
+        passed: false,
+        timed_out: true,
+        execution_time_ms: runResult.executionTime,
+      });
+    } else if (runResult.exitCode !== 0) {
+      overallRuntimeError = true;
+      executed.push({
+        test_case_id: tc.id,
+        test_case_number: 1,
+        is_hidden: false,
+        passed: false,
+        execution_time_ms: runResult.executionTime,
+        input: probeStdin,
+        expected_output: '',
+        actual_output: runResult.stdout,
+        stderr: runResult.stderr,
+      });
+    } else {
+      passedTests = 1;
+      executed.push({
+        test_case_id: tc.id,
+        test_case_number: 1,
+        is_hidden: false,
+        passed: true,
+        execution_time_ms: runResult.executionTime,
+        input: probeStdin,
+        expected_output: runResult.stdout,
+        actual_output: runResult.stdout,
+        stderr: runResult.stderr,
+      });
+    }
+  } else {
+  const allRuns = await Promise.all(
+    testCases.map((tc) =>
+      runCodeInSandbox({ language, code, stdin: tc.input || '', timeoutSeconds })
+    )
+  );
+
   for (let tcIdx = 0; tcIdx < testCases.length; tcIdx++) {
     const tc = testCases[tcIdx];
     const tcNumber = tcIdx + 1;
     if (overallCompilationError || overallTimedOut) break;
 
-    let runResult;
-    try {
-      runResult = await runCodeInSandbox({ language, code, stdin: tc.input || '', timeoutSeconds });
-    } catch (error) {
-      // Propagate controlled compiler service errors (503) so the controller
-      // can surface a clean message without crashing the backend.
-      if (error.statusCode) throw error;
-      throw error;
-    }
-
+    const runResult = allRuns[tcIdx];
     totalExecutionMs += runResult.executionTime;
 
     if (runResult.compilationError) {
@@ -515,6 +570,7 @@ export const submitCodeAndSaveService = async ({ student_id, problem_id, code, l
         stderr: runResult.stderr,
       });
     }
+  }
   }
 
   // If evaluation stopped early (compilation error / time limit exceeded),
