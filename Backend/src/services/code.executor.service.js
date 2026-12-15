@@ -729,7 +729,7 @@ case "\${LANGUAGE:-}" in
     [ -z "$JSRC" ] && { echo "No .java source file found" > compile_error.txt; exit 99; }
     javac -encoding UTF-8 -J-Xss64m -J-Djava.io.tmpdir=/workspace "$JSRC" 2> compile_error.txt || exit 99
     CLASS="\${JSRC%.java}"
-    exec java -Xss64m -Xmx192m -Djava.io.tmpdir=/workspace "$CLASS"
+    exec java -Dfile.encoding=UTF-8 -Xss64m -Xmx192m -Djava.io.tmpdir=/workspace "$CLASS"
     ;;
   python)
     python3 -m py_compile main.py 2> compile_error.txt || exit 99
@@ -870,7 +870,7 @@ export const startInteractiveSession = async ({
         await cleanup();
         return { writeStdin: () => {}, endStdin: () => {}, kill: () => {} };
       }
-      child = spawn('java', [className], { cwd: hostDir, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+      child = spawn('java', ['-Dfile.encoding=UTF-8', className], { cwd: hostDir, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
     } else {
       const compiler = langKey === 'c' ? 'gcc' : 'g++';
       const outBin = isWindows ? 'main.exe' : './main';
