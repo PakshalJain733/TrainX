@@ -232,6 +232,7 @@ export default function CodingPlatform() {
   const interactiveLogEndRef = useRef(null);
   const interactiveStderrRef = useRef("");
   const activeInteractiveSessionIdRef = useRef(null);
+  const interactiveReadyTimerRef = useRef(null);
   const [isRunning, setIsRunning] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [activeTab, setActiveTab] = useState("description");
@@ -946,15 +947,27 @@ export default function CodingPlatform() {
     sock.on("code:interactive:started", ({ sessionId } = {}) => {
       activeInteractiveSessionIdRef.current = sessionId || null;
       setInteractiveRunning(true);
-      setInteractiveStarted(true);
       setInteractiveStatus("running");
       setConsoleStatus("running");
-      setTimeout(() => interactiveInputRef.current?.focus(), 60);
+      if (interactiveReadyTimerRef.current) clearTimeout(interactiveReadyTimerRef.current);
+      // Fallback for silent stdin (no prompt printed): show input box only if still running after 2500ms
+      interactiveReadyTimerRef.current = setTimeout(() => {
+        setInteractiveStarted(true);
+        setTimeout(() => interactiveInputRef.current?.focus(), 30);
+      }, 2500);
     });
 
     sock.on("code:interactive:stdout", ({ sessionId, data } = {}) => {
       if (sessionId && activeInteractiveSessionIdRef.current && sessionId !== activeInteractiveSessionIdRef.current) return;
-      if (data) setInteractiveLog((prev) => prev + data);
+      if (data) {
+        setInteractiveLog((prev) => prev + data);
+        // Once output is printed, wait briefly (300ms) so fast no-input programs can exit without flashing the input box
+        if (interactiveReadyTimerRef.current) clearTimeout(interactiveReadyTimerRef.current);
+        interactiveReadyTimerRef.current = setTimeout(() => {
+          setInteractiveStarted(true);
+          setTimeout(() => interactiveInputRef.current?.focus(), 30);
+        }, 300);
+      }
     });
 
     sock.on("code:interactive:stderr", ({ sessionId, data } = {}) => {
@@ -964,7 +977,9 @@ export default function CodingPlatform() {
 
     sock.on("code:interactive:compile_error", ({ sessionId, error } = {}) => {
       if (sessionId && activeInteractiveSessionIdRef.current && sessionId !== activeInteractiveSessionIdRef.current) return;
+      if (interactiveReadyTimerRef.current) { clearTimeout(interactiveReadyTimerRef.current); interactiveReadyTimerRef.current = null; }
       setInteractiveRunning(false);
+      setInteractiveStarted(false);
       setInteractiveStatus("error");
       setConsoleStatus("ce");
       setInteractiveError({
@@ -975,7 +990,9 @@ export default function CodingPlatform() {
 
     sock.on("code:interactive:error", ({ sessionId, message } = {}) => {
       if (sessionId && activeInteractiveSessionIdRef.current && sessionId !== activeInteractiveSessionIdRef.current) return;
+      if (interactiveReadyTimerRef.current) { clearTimeout(interactiveReadyTimerRef.current); interactiveReadyTimerRef.current = null; }
       setInteractiveRunning(false);
+      setInteractiveStarted(false);
       setInteractiveStatus("error");
       setConsoleStatus("error");
       setInteractiveError({
@@ -986,7 +1003,9 @@ export default function CodingPlatform() {
 
     sock.on("code:interactive:exit", ({ sessionId, exitCode, timedOut, verdict, expectedOutput, errorDetail, sampleMatchMessage } = {}) => {
       if (sessionId && activeInteractiveSessionIdRef.current && sessionId !== activeInteractiveSessionIdRef.current) return;
+      if (interactiveReadyTimerRef.current) { clearTimeout(interactiveReadyTimerRef.current); interactiveReadyTimerRef.current = null; }
       setInteractiveRunning(false);
+      setInteractiveStarted(false);
       const isFail = timedOut || exitCode !== 0 || verdict === "Wrong Answer";
       setInteractiveStatus(isFail ? "error" : "done");
       setConsoleStatus(timedOut ? "tle" : isFail ? "error" : "success");
@@ -3013,7 +3032,7 @@ export default function CodingPlatform() {
                         ) : (!interactiveStarted && interactiveRunning ? (
                           <span style={{ color: '#94a3b8' }}>Compiling...</span>
                         ) : null)}
-                        {interactiveRunning && (interactiveStarted || interactiveLog) && (
+                        {interactiveRunning && interactiveStarted && (
                           <input
                             ref={interactiveInputRef}
                             type="text"
