@@ -1225,6 +1225,19 @@ export default function AdminBatches() {
                                 />
                                 <span>Hidden Test Case</span>
                               </label>
+                              <input
+                                type="number"
+                                min="1"
+                                placeholder="Marks"
+                                title="Marks / Weight for this test case (optional)"
+                                value={tc.weightage ?? ""}
+                                onChange={(e) => {
+                                  const updated = [...taskForm.testCases];
+                                  updated[idx].weightage = e.target.value ? Number(e.target.value) : "";
+                                  setTaskForm((p) => ({ ...p, testCases: updated }));
+                                }}
+                                style={{ width: "70px", padding: "3px 6px", borderRadius: "6px", border: "1px solid #cbd5e1", fontSize: "11.5px" }}
+                              />
                               {taskForm.testCases.length > 1 && (
                                 <button
                                   type="button"

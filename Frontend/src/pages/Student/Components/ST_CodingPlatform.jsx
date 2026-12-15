@@ -1665,8 +1665,34 @@ export default function CodingPlatform() {
         setConsoleStatus(verdictLabel === "Accepted" ? "success" : result.compilation_error ? "ce" : result.timed_out ? "tle" : "error");
         loadSubmissions();
       } else if (isInteractiveMode) {
-        if (result.compilation_error) {
-          setInteractiveError({ title: "Compile Error", message: "Compilation failed. Fix syntax errors and try again." });
+        if (result.is_interactive_graded) {
+          setInteractiveLog("");
+          if (result.compilation_error) {
+            setInteractiveVerdict(null);
+            setInteractiveError({ title: "Compile Error", message: result.formattedError || "Compilation failed. Fix syntax errors and try again." });
+          } else {
+            setInteractiveError(null);
+            const summaryLine = `${passed} / ${total} test cases passed — Marks: ${scoreVal} / ${totalMarksVal} pts`;
+            if (passed === total && total > 0) {
+              setInteractiveVerdict({ verdict: "Accepted", summary: summaryLine });
+            } else {
+              const firstFail = (result.test_results || []).find((tc) => !tc.passed && !tc.not_evaluated);
+              const isHiddenFail = Boolean(firstFail?.is_hidden);
+              setInteractiveVerdict({
+                verdict: result.timed_out ? "Time Limit Exceeded" : (firstFail?.reason || "Wrong Answer"),
+                summary: summaryLine,
+                hiddenFailed: isHiddenFail,
+                failedCase: !isHiddenFail && firstFail ? {
+                  input: firstFail.input ?? "",
+                  actualOutput: firstFail.actual_output ?? "",
+                  expectedOutput: firstFail.expected_output ?? "",
+                  stderr: firstFail.stderr ?? "",
+                } : null,
+              });
+            }
+          }
+        } else if (result.compilation_error) {
+          setInteractiveError({ title: "Compile Error", message: result.formattedError || "Compilation failed. Fix syntax errors and try again." });
         } else if (result.timed_out) {
           setInteractiveError({ title: "Time Limit Exceeded", message: "Your code took too long to execute." });
         } else if (passed === total && total > 0) {
@@ -3060,11 +3086,28 @@ export default function CodingPlatform() {
                         ) : (
                           <AlertCircle size={16} style={{ color: '#dc2626', flexShrink: 0, marginTop: '2px' }} />
                         )}
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', width: '100%' }}>
                           <span style={{ fontWeight: 700, fontSize: '13px', color: interactiveVerdict.verdict === 'Accepted' ? '#15803d' : '#dc2626' }}>
                             {interactiveVerdict.verdict}
+                            {interactiveVerdict.summary && (
+                              <span style={{ fontWeight: 600, color: '#475569', marginLeft: '8px', fontSize: '12px' }}>
+                                ({interactiveVerdict.summary})
+                              </span>
+                            )}
                           </span>
-                          {interactiveVerdict.verdict !== 'Accepted' && (
+                          {interactiveVerdict.hiddenFailed && (
+                            <span style={{ fontSize: '12.5px', color: '#991b1b', fontWeight: 600 }}>
+                              Hidden test case failed
+                            </span>
+                          )}
+                          {interactiveVerdict.failedCase && (
+                            <div style={{ marginTop: '6px', display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '12px', fontFamily: 'Consolas, monospace', background: '#ffffff', padding: '8px 10px', borderRadius: '6px', border: '1px solid #fecaca' }}>
+                              <div><strong style={{ color: '#64748b' }}>Input:</strong> <span style={{ color: '#0f172a', whiteSpace: 'pre-wrap' }}>{interactiveVerdict.failedCase.input || '(empty)'}</span></div>
+                              <div><strong style={{ color: '#64748b' }}>Your Output:</strong> <span style={{ color: '#dc2626', whiteSpace: 'pre-wrap' }}>{interactiveVerdict.failedCase.actualOutput || interactiveVerdict.failedCase.stderr || '(empty)'}</span></div>
+                              <div><strong style={{ color: '#64748b' }}>Expected:</strong> <span style={{ color: '#16a34a', whiteSpace: 'pre-wrap' }}>{interactiveVerdict.failedCase.expectedOutput || '(empty)'}</span></div>
+                            </div>
+                          )}
+                          {interactiveVerdict.verdict !== 'Accepted' && !interactiveVerdict.failedCase && !interactiveVerdict.hiddenFailed && (
                             <span style={{ fontSize: '12.5px', color: '#991b1b', lineHeight: 1.45 }}>
                               {interactiveVerdict.errorDetail || (interactiveVerdict.expectedOutput != null ? `Expected Output: ${interactiveVerdict.expectedOutput}` : 'Output did not match expected result. Check your logic and try again.')}
                             </span>

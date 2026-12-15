@@ -15,7 +15,21 @@ import {
 } from './code.executor.service.js';
 import { query } from '../config/db.js';
 import { formatISTDateTime } from '../utils/dateTime.js';
-import { runLeetCodeCasesInSandbox } from './leetcodeDriver.service.js';
+import { runLeetCodeCasesInSandbox, formatLeetCodeError } from './leetcodeDriver.service.js';
+import { matchesInteractiveExpected } from '../socket/code.socket.js';
+
+function formatProgramCompileError(language, rawStderr, code) {
+  const clean = String(rawStderr || '')
+    .replace(/\/workspace\//g, '')
+    .replace(/\bMain\.java:/g, 'Solution.java:')
+    .replace(/\bmain\.(cpp|c|py|js)/g, 'solution.$1');
+  const formatted = formatLeetCodeError(language, clean, code);
+  if (formatted && formatted.includes('Line ')) return formatted;
+  return String(rawStderr || '')
+    .replace(/\/workspace\//g, '')
+    .replace(/\b(Main\.java|main\.cpp|main\.c|main\.py|main\.js):/g, 'Line ')
+    .trim();
+}
 
 /**
  * Safe Evaluation Sandbox Layer:
@@ -586,6 +600,7 @@ export const submitCodeAndSaveService = async ({ student_id, problem_id, code, l
 
     if (runResult.compilationError) {
       overallCompilationError = true;
+      lcFormattedError = formatProgramCompileError(language, runResult.stderr || runResult.stdout, code);
       executed.push({
         test_case_id: tc.id,
         test_case_number: tcNumber,
@@ -604,6 +619,7 @@ export const submitCodeAndSaveService = async ({ student_id, problem_id, code, l
         is_hidden: Boolean(tc.is_hidden),
         passed: false,
         timed_out: true,
+        reason: 'Time Limit Exceeded',
         execution_time_ms: runResult.executionTime,
       });
       break;
@@ -614,7 +630,11 @@ export const submitCodeAndSaveService = async ({ student_id, problem_id, code, l
 
     const actual = normalizeOutput(runResult.stdout);
     const expected = normalizeOutput(tc.expected_output);
-    const passed = actual === expected;
+    const passed = !runtimeError && (
+      isInteractiveTask
+        ? matchesInteractiveExpected(actual, expected)
+        : actual === expected
+    );
 
     if (passed) passedTests += 1;
 
@@ -624,6 +644,7 @@ export const submitCodeAndSaveService = async ({ student_id, problem_id, code, l
         test_case_number: tcNumber,
         is_hidden: true,
         passed,
+        reason: runtimeError ? 'Runtime Error' : undefined,
         execution_time_ms: runResult.executionTime,
       });
     } else {
@@ -632,6 +653,7 @@ export const submitCodeAndSaveService = async ({ student_id, problem_id, code, l
         test_case_number: tcNumber,
         is_hidden: false,
         passed,
+        reason: runtimeError ? 'Runtime Error' : undefined,
         execution_time_ms: runResult.executionTime,
         input: tc.input,
         expected_output: tc.expected_output,
@@ -953,10 +975,11 @@ export const submitCodeAndSaveService = async ({ student_id, problem_id, code, l
     attempts_used: currentAttempts,
     attempts_remaining: remainingAttempts,
     max_attempts: 2,
+    formattedError: lcFormattedError || null,
+    is_interactive_graded: Boolean(isInteractiveTask && hasRealTestCases),
     ...(isLeetCodeMode
       ? {
           verdict: lcVerdict,
-          formattedError: lcFormattedError,
           runtime_ms: totalExecutionMs,
           memory_kb: lcMemoryKb,
           failed_case_index: lcFailedCaseIndex,

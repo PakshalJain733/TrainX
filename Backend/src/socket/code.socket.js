@@ -6,7 +6,7 @@ function escapeRegExp(str) {
   return String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-function matchesInteractiveExpected(stdoutText, expectedOutput) {
+export function matchesInteractiveExpected(stdoutText, expectedOutput) {
   const actual = String(stdoutText ?? '').trim();
   const expected = String(expectedOutput ?? '').trim();
   if (!expected) return actual === expected;

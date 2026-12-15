@@ -444,6 +444,15 @@ export function TrainerTasks() {
                           />
                           <span>Secret / Hidden Case</span>
                         </label>
+                        <input
+                          type="number"
+                          min="1"
+                          placeholder="Marks"
+                          title="Marks / Weight for this test case (optional)"
+                          value={tc.weightage ?? ""}
+                          onChange={(e) => handleTestCaseChange(idx, "weightage", e.target.value ? Number(e.target.value) : "")}
+                          style={{ width: "70px", padding: "3px 6px", borderRadius: "6px", border: "1px solid #cbd5e1", fontSize: "11.5px" }}
+                        />
                         {taskForm.testCases.length > 1 && (
                           <button
                             type="button"

@@ -456,6 +456,7 @@ export default function AdminPracticeProblems({ role = "admin" }) {
         expected_output: tc.expected_output || tc.output || tc.expectedOutput || "",
         isHidden: Boolean(tc.isHidden ?? tc.is_hidden),
         is_hidden: Boolean(tc.isHidden ?? tc.is_hidden),
+        weightage: tc.weightage ? Number(tc.weightage) : 1,
       })),
     });
     setFormTestCase({ input: "", output: "", isHidden: false });
@@ -520,6 +521,7 @@ export default function AdminPracticeProblems({ role = "admin" }) {
         output: tc.output || tc.expectedOutput || tc.expected_output || "",
         isHidden: Boolean(tc.isHidden ?? tc.is_hidden),
         is_hidden: Boolean(tc.isHidden ?? tc.is_hidden),
+        weightage: tc.weightage ? Number(tc.weightage) : 1,
       })),
     };
 
@@ -1976,6 +1978,15 @@ export default function AdminPracticeProblems({ role = "admin" }) {
                         />
                         <span>Hidden Test Case (Used for evaluation score)</span>
                       </label>
+                      <input
+                        type="number"
+                        min="1"
+                        placeholder="Marks"
+                        title="Marks / Weight for this test case (optional)"
+                        value={formTestCase.weightage ?? ""}
+                        onChange={(e) => setFormTestCase({ ...formTestCase, weightage: e.target.value ? Number(e.target.value) : "" })}
+                        style={{ width: "72px", padding: "4px 8px", borderRadius: "6px", border: "1px solid #cbd5e1", fontSize: "12px" }}
+                      />
 
                       <button
                         type="button"
