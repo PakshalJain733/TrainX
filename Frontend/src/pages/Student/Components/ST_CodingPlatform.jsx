@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Link, useParams, useLocation, useNavigate } from "react-router-dom";
-import { ArrowLeft, Play, CheckCircle2, Terminal, Code2, FileText, Check, Settings, Layout, ChevronDown, ChevronLeft, ChevronRight, Maximize2, Minimize2, Lock, AlertCircle, ShieldAlert, User, LogOut, BookOpen, ExternalLink, Sparkles, HelpCircle, X, Award, RotateCcw } from "lucide-react";
+import { ArrowLeft, Play, CheckCircle2, Terminal, Code2, FileText, Check, Settings, Layout, ChevronDown, ChevronLeft, ChevronRight, Maximize2, Minimize2, Lock, AlertCircle, ShieldAlert, User, LogOut, BookOpen, ExternalLink, Sparkles, HelpCircle, X, Award, RotateCcw, Plus, Copy } from "lucide-react";
 import MonacoCodeEditor from "../../../components/ui/MonacoCodeEditor";
-import LeetCodeWorkspace from "./LeetCodeWorkspace";
+import { parseJsonSafe, parseCaseInputsToParams, renderInlineMarkdown } from "../../../utils/leetcodeHelpers";
 import { useSystemMaintenance } from "../../../context/SystemMaintenanceContext";
 import { EVENTS } from "../../../utils/sharedStore";
 import { formatLocalDate, formatLocalDateTime } from "../../../utils/dateTime";
@@ -1017,9 +1017,46 @@ export default function CodingPlatform() {
   const isLeetCodeMode =
     (taskData?.execution_mode || taskData?.executionMode || "testcase") === "leetcode" ||
     (isLocalhost && new URLSearchParams(location.search || "").get("mode") === "leetcode");
-  const [lcSaveStatus, setLcSaveStatus] = useState("Saved");
-  const [lcSubmitResult, setLcSubmitResult] = useState(null);
 
+  const lcSignature = React.useMemo(() => {
+    const raw = parseJsonSafe(taskData?.function_signature, null);
+    if (raw && raw.functionName && Array.isArray(raw.params)) return raw;
+    return null;
+  }, [taskData]);
+  const hasValidLcSignature = Boolean(lcSignature);
+
+  const [lcCustomCases, setLcCustomCases] = useState([]);
+  const [lcBaseCases, setLcBaseCases] = useState([]);
+  const [lcActiveCaseIdx, setLcActiveCaseIdx] = useState(0);
+  const [lcActiveResultIdx, setLcActiveResultIdx] = useState(0);
+  const [lcResult, setLcResult] = useState(null);
+  const [lcCopiedKey, setLcCopiedKey] = useState(null);
+  const [lcSelectedSubId, setLcSelectedSubId] = useState(null);
+
+  useEffect(() => {
+    if (!isLeetCodeMode) return;
+    setConsoleTab("lc_testcase");
+    setLcResult(null);
+    setLcCustomCases([]);
+    setLcActiveCaseIdx(0);
+    if (!lcSignature) {
+      setLcBaseCases([]);
+      return;
+    }
+    const rawList = Array.isArray(taskData?.testCases) ? taskData.testCases : (Array.isArray(taskData?.test_cases) ? taskData.test_cases : []);
+    const visible = rawList.filter(tc => !(tc.is_hidden === true || tc.is_hidden === 1 || String(tc.is_hidden).toLowerCase() === 'true' || tc.isHidden === true || String(tc.isHidden) === 'true'));
+    setLcBaseCases(
+      visible.map((tc, i) => ({
+        id: tc.id || `base-${i}`,
+        params: parseCaseInputsToParams(tc.input, lcSignature.params),
+        expectedOutput: tc.expected_output ?? tc.expectedOutput ?? "",
+        isCustom: false,
+      }))
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isLeetCodeMode, taskData?.id, lcSignature]);
+
+  const lcAllCases = React.useMemo(() => [...lcBaseCases, ...lcCustomCases], [lcBaseCases, lcCustomCases]);
   const getLcDraftKey = (langKey) => `lc_code_${taskData?.id || taskId || "default"}_${langKey}`;
 
   useEffect(() => {
@@ -1028,25 +1065,22 @@ export default function CodingPlatform() {
     if (saved !== null) {
       setCode(saved);
     } else {
-      let starterObj = taskData?.starter_code;
-      if (typeof starterObj === "string") {
-        try { starterObj = JSON.parse(starterObj); } catch { starterObj = null; }
-      }
+      const starterObj = parseJsonSafe(taskData?.starter_code, null);
       if (starterObj && typeof starterObj === "object" && starterObj[selectedLang]) {
         setCode(starterObj[selectedLang]);
+      } else if (hasValidLcSignature) {
+        setCode("");
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isLeetCodeMode, taskData?.id, selectedLang]);
+  }, [isLeetCodeMode, taskData?.id, selectedLang, hasValidLcSignature]);
 
   useEffect(() => {
     if (!isLeetCodeMode || !taskData?.id) return;
-    setLcSaveStatus("Saving...");
     const timer = setTimeout(() => {
       try {
         localStorage.setItem(getLcDraftKey(selectedLang), typeof code === "string" ? code : String(code ?? ""));
       } catch { /* ignore */ }
-      setLcSaveStatus("Saved");
     }, 450);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1110,7 +1144,7 @@ export default function CodingPlatform() {
     interactiveInputRef.current?.focus();
   };
 
-  const handleRun = async (lcCasesPayload = null) => {
+  const handleRun = async () => {
     if (isRunning || isSubmitting) return;
     if (hasSubmitted && !isRetakeActive) {
       setConsoleStatus("error");
@@ -1133,9 +1167,34 @@ export default function CodingPlatform() {
       return;
     }
     if (isLeetCodeMode) {
+      if (!hasValidLcSignature) {
+        setConsoleTab("lc_result");
+        setConsoleStatus("error");
+        setLcResult({
+          verdict: "Configuration Error",
+          formattedError: "This problem has no function signature configured. Ask your trainer to set it up.",
+        });
+        return;
+      }
       setIsRunning(true);
-      setRunResult(null);
+      setConsoleTab("lc_result");
+      setConsoleStatus("running");
+      setLcResult(null);
+      setLcActiveResultIdx(0);
       try {
+        const casesPayload = lcAllCases.map((tc) => {
+          const obj = {};
+          lcSignature.params.forEach((p) => {
+            const raw = tc.params?.[p.name] ?? "";
+            obj[p.name] = parseJsonSafe(raw, raw);
+          });
+          return {
+            input: JSON.stringify(obj),
+            params: obj,
+            expectedOutput: tc.isCustom ? null : tc.expectedOutput,
+            isCustom: tc.isCustom,
+          };
+        });
         const res = await fetch(`${API_BASE}/code/run`, {
           method: "POST",
           headers: getAuthHeaders(),
@@ -1143,27 +1202,25 @@ export default function CodingPlatform() {
             execution_mode: "leetcode",
             language: selectedLang,
             code: typeof code === "string" ? code : String(code ?? ""),
-            function_signature: taskData?.function_signature || null,
-            testCases: Array.isArray(lcCasesPayload) ? lcCasesPayload : [],
+            function_signature: lcSignature,
+            testCases: casesPayload,
             problem_id: taskData?.id,
             source: isBatch ? "batch_task" : "practice_problem",
             task_id: taskId,
           }),
         });
         const json = await res.json();
+        const d = json?.data || json;
         if (!res.ok) {
-          setRunResult({
-            verdict: "Runtime Error",
-            formattedError: json?.message || "Execution failed.",
-          });
+          setConsoleStatus("error");
+          setLcResult({ verdict: "Runtime Error", formattedError: json?.message || "Execution failed." });
         } else {
-          setRunResult(json?.data || json);
+          setLcResult(d);
+          setConsoleStatus(d.allPassed || d.verdict === "Accepted" ? "success" : d.compileError ? "ce" : d.timedOut ? "tle" : "error");
         }
       } catch (err) {
-        setRunResult({
-          verdict: "Runtime Error",
-          formattedError: err?.message || "Network error during execution.",
-        });
+        setConsoleStatus("error");
+        setLcResult({ verdict: "Runtime Error", formattedError: err?.message || "Network error during execution." });
       } finally {
         setIsRunning(false);
       }
@@ -1488,6 +1545,15 @@ export default function CodingPlatform() {
       setConsoleStatus("error");
       return;
     }
+    if (isLeetCodeMode && !hasValidLcSignature) {
+      setConsoleTab("lc_result");
+      setConsoleStatus("error");
+      setLcResult({
+        verdict: "Configuration Error",
+        formattedError: "This problem has no function signature configured. Ask your trainer to set it up.",
+      });
+      return;
+    }
     setIsSubmitting(true);
     setRunResult(null);
     setConsoleStatus("running");
@@ -1530,20 +1596,6 @@ export default function CodingPlatform() {
       }
 
       const result = data.data || data;
-      if (isLeetCodeMode) {
-        setLcSubmitResult({
-          status: result.verdict || (result.status === "accepted" ? "Accepted" : "Wrong Answer"),
-          passed_count: result.passed_count ?? result.passed_tests ?? 0,
-          total_count: result.total_count ?? result.total_tests ?? 0,
-          runtime_ms: result.runtime_ms ?? result.execution_time_ms ?? 0,
-          memory_kb: result.memory_kb ?? null,
-          formattedError: result.formattedError || null,
-          failedCase: result.failedCase || null,
-          language: selectedLang,
-          code: currentCode,
-        });
-        loadSubmissions();
-      }
       const passed = result.passed_tests ?? 0;
       const total = result.total_tests ?? 0;
       const status = result.status || "";
@@ -1586,7 +1638,33 @@ export default function CodingPlatform() {
         return line;
       });
 
-      if (isInteractiveMode) {
+      if (isLeetCodeMode) {
+        setConsoleTab("lc_result");
+        const passedCnt = result.passed_count ?? result.passed_tests ?? 0;
+        const totalCnt = result.total_count ?? result.total_tests ?? 0;
+        const verdictLabel = result.verdict || (result.status === "accepted" ? "Accepted" : "Wrong Answer");
+        setLcResult({
+          isSubmit: true,
+          verdict: verdictLabel,
+          allPassed: verdictLabel === "Accepted",
+          passedCount: passedCnt,
+          totalCount: totalCnt,
+          runtimeMs: result.runtime_ms ?? result.execution_time_ms ?? 0,
+          memoryKb: result.memory_kb ?? null,
+          formattedError: result.formattedError || null,
+          failedCase: result.failedCase || null,
+          results: result.failedCase && !result.failedCase.isSecret
+            ? [{
+                passed: false,
+                input: result.failedCase.input,
+                actualOutput: result.failedCase.actualOutput,
+                expectedOutput: result.failedCase.expectedOutput,
+              }]
+            : [],
+        });
+        setConsoleStatus(verdictLabel === "Accepted" ? "success" : result.compilation_error ? "ce" : result.timed_out ? "tle" : "error");
+        loadSubmissions();
+      } else if (isInteractiveMode) {
         if (result.compilation_error) {
           setInteractiveError({ title: "Compile Error", message: "Compilation failed. Fix syntax errors and try again." });
         } else if (result.timed_out) {
@@ -1747,62 +1825,25 @@ export default function CodingPlatform() {
     submitRef.current = handleSubmit;
   });
 
-  const testCasesList = taskData?.testCases || taskData?.test_cases || [];
+  useEffect(() => {
+    if (!isLeetCodeMode) return;
+    const onKey = (e) => {
+      const mod = e.ctrlKey || e.metaKey;
+      if (!mod) return;
+      if (e.key === "'") {
+        e.preventDefault();
+        handleRun();
+      } else if (e.key === "Enter") {
+        e.preventDefault();
+        submitRef.current?.();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isLeetCodeMode, lcAllCases, selectedLang, code, hasValidLcSignature]);
 
-  if (!notFound && isLeetCodeMode) {
-    const normalizedLcSubs = (submissions || []).map((s) => {
-      const st = String(s.status || "").toLowerCase();
-      const label =
-        st === "accepted" || st === "passed"
-          ? "Accepted"
-          : st === "compilation_error"
-          ? "Compile Error"
-          : st === "time_limit_exceeded"
-          ? "Time Limit Exceeded"
-          : st === "runtime_error"
-          ? "Runtime Error"
-          : st === "wrong_answer" || st === "failed" || st === "partial"
-          ? "Wrong Answer"
-          : s.status || "Submitted";
-      return {
-        ...s,
-        status: label,
-        passed_count: s.passed_count ?? s.passed_test_cases ?? null,
-        total_count: s.total_count ?? s.total_test_cases ?? null,
-        code: s.code || s.submitted_code || "",
-        created_at: s.created_at || s.submitted_at || null,
-      };
-    });
-    return (
-      <LeetCodeWorkspace
-        taskData={taskData}
-        backTo={isBatchCoursework ? "/student/batches" : "/student/practice"}
-        language={selectedLang}
-        onLanguageChange={(newLang) => setSelectedLang(newLang)}
-        code={code}
-        onCodeChange={(val) => setCode(val ?? "")}
-        saveStatus={lcSaveStatus}
-        onResetCode={(tpl) => {
-          setCode(tpl);
-          try {
-            localStorage.setItem(getLcDraftKey(selectedLang), tpl);
-          } catch { /* ignore */ }
-          setLcSaveStatus("Saved");
-        }}
-        onRun={(casesPayload) => handleRun(casesPayload)}
-        onSubmit={() => handleSubmit()}
-        isRunning={isRunning}
-        isSubmitting={isSubmitting}
-        runResult={runResult}
-        submitResult={lcSubmitResult}
-        submissions={normalizedLcSubs}
-        loadingSubmissions={submissionsLoading}
-        onRefreshSubmissions={loadSubmissions}
-        studentInitials={getInitials(user?.name || "Student")}
-        preventCopyPaste={!isLocalhost}
-      />
-    );
-  }
+  const testCasesList = taskData?.testCases || taskData?.test_cases || [];
 
   return (
     <div className="student-page-inner student-page-inner--coding">
@@ -2144,15 +2185,52 @@ export default function CodingPlatform() {
                   </div>
 
                   <div className="cp-problem-desc">
-                    <p style={{ whiteSpace: "pre-wrap" }}>
-                      {taskData?.description || taskData?.desc || "Write a clean and optimized solution to solve this problem statement."}
-                    </p>
+                    {isLeetCodeMode ? (
+                      <div
+                        style={{ lineHeight: 1.65 }}
+                        dangerouslySetInnerHTML={{
+                          __html: renderInlineMarkdown(
+                            taskData?.description || taskData?.desc || "Write a clean and optimized solution to solve this problem statement."
+                          ).replace(/\n/g, "<br/>"),
+                        }}
+                      />
+                    ) : (
+                      <p style={{ whiteSpace: "pre-wrap" }}>
+                        {taskData?.description || taskData?.desc || "Write a clean and optimized solution to solve this problem statement."}
+                      </p>
+                    )}
                   </div>
                   
                   {!isInteractiveMode && (
                   <div className="cp-examples-container">
-                    <h4 className="cp-examples-title">Sample Test Cases</h4>
-                    {testCasesList && testCasesList.length > 0 ? (
+                    <h4 className="cp-examples-title">{isLeetCodeMode ? "Examples" : "Sample Test Cases"}</h4>
+                    {isLeetCodeMode && Array.isArray(parseJsonSafe(taskData?.examples_list, null)) && parseJsonSafe(taskData?.examples_list, []).length > 0 ? (
+                      parseJsonSafe(taskData?.examples_list, []).map((ex, idx) => (
+                        <div key={idx} className="cp-example-card">
+                          <div className="cp-example-header">Example {idx + 1}</div>
+                          <div className="cp-example-body">
+                            {ex.input && (
+                              <div className="cp-example-row">
+                                <span className="cp-example-key">Input:</span>
+                                <span className="cp-example-code">{ex.input}</span>
+                              </div>
+                            )}
+                            {ex.output && (
+                              <div className="cp-example-row">
+                                <span className="cp-example-key">Output:</span>
+                                <span className="cp-example-code">{ex.output}</span>
+                              </div>
+                            )}
+                            {ex.explanation && (
+                              <div className="cp-example-row">
+                                <span className="cp-example-key">Explanation:</span>
+                                <span dangerouslySetInnerHTML={{ __html: renderInlineMarkdown(ex.explanation) }} />
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      ))
+                    ) : testCasesList && testCasesList.length > 0 ? (
                       testCasesList
                         .filter(tc => !(tc.is_hidden === true || tc.is_hidden === 1 || String(tc.is_hidden).toLowerCase() === 'true' || tc.isHidden === true || String(tc.isHidden) === 'true'))
                         .map((tc, idx) => (
@@ -2181,6 +2259,38 @@ export default function CodingPlatform() {
                     )}
                   </div>
                   )}
+
+                  {isLeetCodeMode && (() => {
+                    const cList = parseJsonSafe(taskData?.constraints_list, []);
+                    const hList = parseJsonSafe(taskData?.hints, []);
+                    return (
+                      <>
+                        {Array.isArray(cList) && cList.length > 0 && (
+                          <div className="cp-examples-container">
+                            <h4 className="cp-examples-title">Constraints</h4>
+                            <ul style={{ margin: 0, paddingLeft: "18px", fontSize: "13px", color: "#334155", display: "flex", flexDirection: "column", gap: "6px" }}>
+                              {cList.map((c, i) => (
+                                <li key={i} dangerouslySetInnerHTML={{ __html: renderInlineMarkdown(c) }} />
+                              ))}
+                            </ul>
+                          </div>
+                        )}
+                        {Array.isArray(hList) && hList.length > 0 && (
+                          <div className="cp-examples-container">
+                            <h4 className="cp-examples-title">Hints</h4>
+                            <div style={{ display: "flex", flexDirection: "column", gap: "6px", fontSize: "13px", color: "#475569" }}>
+                              {hList.map((h, i) => (
+                                <div key={i} className="cp-example-card" style={{ padding: "8px 12px" }}>
+                                  <strong>Hint {i + 1}: </strong>
+                                  <span dangerouslySetInnerHTML={{ __html: renderInlineMarkdown(h) }} />
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </>
+                    );
+                  })()}
 
                   {taskData?.deadline && (
                     <div className="cp-deadline-notice" style={isTaskExpired ? { background: '#fef2f2', border: '1px solid #fecaca', color: '#991b1b' } : {}}>
@@ -2212,8 +2322,15 @@ export default function CodingPlatform() {
                         s.feedback &&
                         (s.feedback_by || !/^(Accepted|Wrong Answer|Partial|Compil(?:e|ation) Error|Runtime Error|Time Limit Exceeded)\b.*Passed\s+\d+\/\d+\s+test\s+cases/i.test(String(s.feedback).trim()))
                       );
+                      const subKey = s.id || i;
+                      const isExpanded = lcSelectedSubId === subKey;
+                      const subCode = s.code || s.submitted_code || "";
                       return (
-                        <div key={s.id || i} style={{ border: `1px solid ${isAccepted ? '#bbf7d0' : isPartial ? '#fde68a' : '#e2e8f0'}`, borderRadius: "12px", padding: "14px 16px", background: isAccepted ? "#f0fdf4" : "#ffffff", boxShadow: "0 1px 2px rgba(15, 23, 42, 0.04)" }}>
+                        <div
+                          key={subKey}
+                          onClick={() => subCode && setLcSelectedSubId(isExpanded ? null : subKey)}
+                          style={{ cursor: subCode ? "pointer" : "default", border: `1px solid ${isAccepted ? '#bbf7d0' : isPartial ? '#fde68a' : '#e2e8f0'}`, borderRadius: "12px", padding: "14px 16px", background: isAccepted ? "#f0fdf4" : "#ffffff", boxShadow: "0 1px 2px rgba(15, 23, 42, 0.04)" }}
+                        >
                           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px", marginBottom: "8px" }}>
                             <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                               <span style={{ fontWeight: 700, color: statusColor, background: statusBg, padding: "3px 10px", borderRadius: "999px", fontSize: "11.5px", letterSpacing: "0.02em" }}>
@@ -2234,7 +2351,11 @@ export default function CodingPlatform() {
                             </div>
                             <span style={{ fontSize: "12px", fontWeight: 500, color: "#64748b" }}>
                               {isInteractiveMode ? s.language : (
-                                <>{s.language} &bull; {s.passed_test_cases ?? 0}/{s.total_test_cases ?? 0} tests passed</>
+                                <>
+                                  {s.language} &bull; {s.passed_test_cases ?? 0}/{s.total_test_cases ?? 0} tests passed
+                                  {s.runtime_ms != null && <> &bull; {s.runtime_ms} ms</>}
+                                  {s.memory_kb != null && <> &bull; {(s.memory_kb / 1024).toFixed(1)} MB</>}
+                                </>
                               )}
                             </span>
                           </div>
@@ -2258,6 +2379,11 @@ export default function CodingPlatform() {
                                 {s.feedback}
                               </div>
                             </div>
+                          )}
+                          {isExpanded && subCode && (
+                            <pre style={{ marginTop: "10px", padding: "10px 12px", background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: "8px", fontSize: "12px", fontFamily: "Consolas, monospace", color: "#0f172a", overflowX: "auto", maxHeight: "240px", marginBottom: 0 }}>
+                              {subCode}
+                            </pre>
                           )}
                         </div>
                       );
@@ -2332,6 +2458,24 @@ export default function CodingPlatform() {
             <div className="cp-console">
               <div className="cp-console-header">
                 <div className="cp-console-title" style={{ display: 'flex', gap: '16px', alignItems: 'center' }}>
+                  {isLeetCodeMode ? (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      <Terminal size={14} />
+                      <span
+                        onClick={() => setConsoleTab("lc_testcase")}
+                        style={{ cursor: "pointer", color: consoleTab !== "lc_result" ? "#0f172a" : "#64748b", borderBottom: consoleTab !== "lc_result" ? "2px solid #0f172a" : "2px solid transparent", paddingBottom: "2px" }}
+                      >
+                        Testcase
+                      </span>
+                      <span style={{ color: '#cbd5e1', margin: '0 4px' }}>|</span>
+                      <span
+                        onClick={() => setConsoleTab("lc_result")}
+                        style={{ cursor: "pointer", color: consoleTab === "lc_result" ? "#0f172a" : "#64748b", borderBottom: consoleTab === "lc_result" ? "2px solid #0f172a" : "2px solid transparent", paddingBottom: "2px" }}
+                      >
+                        Test Result
+                      </span>
+                    </div>
+                  ) : (
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                     <Terminal size={14} />
                     <span 
@@ -2352,13 +2496,28 @@ export default function CodingPlatform() {
                       </>
                     )}
                   </div>
+                  )}
                   {consoleStatus === "running" && <span style={{ fontSize: 11, color: "#6366f1", fontWeight: 700 }}>● Running...</span>}
                   {consoleStatus === "success" && <span style={{ fontSize: 11, color: "#16a34a", fontWeight: 700 }}>● Success</span>}
                   {consoleStatus === "error" && <span style={{ fontSize: 11, color: "#dc2626", fontWeight: 700 }}>● Failed</span>}
                   {consoleStatus === "ce" && <span style={{ fontSize: 11, color: "#9333ea", fontWeight: 700 }}>● Compilation Error</span>}
                   {consoleStatus === "tle" && <span style={{ fontSize: 11, color: "#d97706", fontWeight: 700 }}>● Time Limit Exceeded</span>}
                 </div>
-                <div className="cp-console-actions">
+                <div className="cp-console-actions" style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                  {isLeetCodeMode && hasValidLcSignature && (
+                    <RotateCcw
+                      size={14}
+                      style={{ cursor: "pointer" }}
+                      title="Reset code to starter template"
+                      onClick={() => {
+                        if (!window.confirm("Reset code to the starter template?")) return;
+                        const starterObj = parseJsonSafe(taskData?.starter_code, null);
+                        const tpl = (starterObj && starterObj[selectedLang]) || "";
+                        setCode(tpl);
+                        try { localStorage.setItem(getLcDraftKey(selectedLang), tpl); } catch { /* ignore */ }
+                      }}
+                    />
+                  )}
                   <Layout
                     size={14}
                     style={{ cursor: "pointer" }}
@@ -2366,6 +2525,7 @@ export default function CodingPlatform() {
                       setConsoleOutput("");
                       setConsoleStatus("");
                       setRunResult(null);
+                      setLcResult(null);
                       setInteractiveLog("");
                       setInteractiveInput("");
                       setInteractiveVerdict(null);
@@ -2389,7 +2549,246 @@ export default function CodingPlatform() {
                   display: 'flex', flexDirection: 'column'
                 }}
               >
-                {!isInteractiveMode && consoleTab === "output" ? (
+                {isLeetCodeMode ? (
+                  !hasValidLcSignature ? (
+                    <div style={{ padding: "12px", borderRadius: "8px", background: "#fef2f2", border: "1px solid #fecaca", color: "#991b1b", fontSize: "13px", fontWeight: 600 }}>
+                      This problem has no function signature configured. Ask your trainer to set it up.
+                    </div>
+                  ) : consoleTab !== "lc_result" ? (
+                    <div style={{ display: "flex", flexDirection: "column", gap: "12px", width: "100%" }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                        {lcAllCases.map((tc, idx) => (
+                          <button
+                            key={tc.id}
+                            type="button"
+                            onClick={() => setLcActiveCaseIdx(idx)}
+                            style={{
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: "6px",
+                              padding: "4px 10px",
+                              borderRadius: "6px",
+                              border: lcActiveCaseIdx === idx ? "1.5px solid #4f46e5" : "1px solid #cbd5e1",
+                              background: lcActiveCaseIdx === idx ? "#eef2ff" : "#ffffff",
+                              color: lcActiveCaseIdx === idx ? "#312e81" : "#334155",
+                              fontSize: "12px",
+                              fontWeight: 600,
+                              cursor: "pointer",
+                            }}
+                          >
+                            <span>Case {idx + 1}</span>
+                            {tc.isCustom && (
+                              <X
+                                size={12}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  const cIdx = idx - lcBaseCases.length;
+                                  if (cIdx >= 0) {
+                                    setLcCustomCases((prev) => prev.filter((_, i) => i !== cIdx));
+                                    setLcActiveCaseIdx((prev) => Math.max(0, prev >= idx ? prev - 1 : prev));
+                                  }
+                                }}
+                              />
+                            )}
+                          </button>
+                        ))}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const tpl = lcAllCases[lcActiveCaseIdx] || lcAllCases[0];
+                            setLcCustomCases((prev) => [
+                              ...prev,
+                              { id: `custom-${Date.now()}`, params: { ...(tpl?.params || {}) }, expectedOutput: null, isCustom: true },
+                            ]);
+                            setLcActiveCaseIdx(lcAllCases.length);
+                          }}
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            width: "26px",
+                            height: "26px",
+                            borderRadius: "6px",
+                            border: "1px dashed #94a3b8",
+                            background: "#ffffff",
+                            color: "#475569",
+                            cursor: "pointer",
+                          }}
+                          title="Add custom test case"
+                        >
+                          <Plus size={14} />
+                        </button>
+                      </div>
+
+                      {lcAllCases[lcActiveCaseIdx] ? (
+                        <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                          {lcSignature.params.map((p) => (
+                            <div key={p.name} style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+                              <label style={{ fontSize: "12px", fontWeight: 600, color: "#64748b", fontFamily: "Consolas, monospace" }}>
+                                {p.name} =
+                              </label>
+                              <textarea
+                                rows={1}
+                                value={lcAllCases[lcActiveCaseIdx].params?.[p.name] ?? ""}
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  const baseLen = lcBaseCases.length;
+                                  if (lcActiveCaseIdx < baseLen) {
+                                    setLcBaseCases((prev) =>
+                                      prev.map((c, i) => (i === lcActiveCaseIdx ? { ...c, params: { ...c.params, [p.name]: val } } : c))
+                                    );
+                                  } else {
+                                    const cIdx = lcActiveCaseIdx - baseLen;
+                                    setLcCustomCases((prev) =>
+                                      prev.map((c, i) => (i === cIdx ? { ...c, params: { ...c.params, [p.name]: val } } : c))
+                                    );
+                                  }
+                                }}
+                                style={{
+                                  width: "100%",
+                                  padding: "7px 10px",
+                                  borderRadius: "6px",
+                                  border: "1px solid #cbd5e1",
+                                  background: "#ffffff",
+                                  color: "#0f172a",
+                                  fontFamily: "Consolas, monospace",
+                                  fontSize: "13px",
+                                  resize: "vertical",
+                                }}
+                              />
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <div style={{ color: "#64748b", fontSize: "13px" }}>
+                          Click + to add a test case.
+                        </div>
+                      )}
+                    </div>
+                  ) : isRunning || isSubmitting ? (
+                    <div style={{ color: "#64748b", fontSize: "13px" }}>Running test cases...</div>
+                  ) : !lcResult ? (
+                    <div style={{ color: "#64748b", fontSize: "13px" }}>Run or Submit your code to see test results.</div>
+                  ) : lcResult.formattedError ? (
+                    <div style={{ display: "flex", flexDirection: "column", gap: "8px", width: "100%" }}>
+                      <div style={{ fontSize: "16px", fontWeight: 700, color: lcResult.verdict?.includes("Time") || lcResult.verdict?.includes("Memory") ? "#d97706" : "#dc2626" }}>
+                        {lcResult.verdict || "Compile Error"}
+                      </div>
+                      <pre style={{ margin: 0, padding: "10px 12px", borderRadius: "8px", background: "#fef2f2", border: "1px solid #fecaca", color: "#991b1b", fontFamily: "Consolas, monospace", fontSize: "12.5px", lineHeight: 1.5, whiteSpace: "pre-wrap", overflowX: "auto" }}>
+                        {lcResult.formattedError}
+                      </pre>
+                    </div>
+                  ) : (
+                    <div style={{ display: "flex", flexDirection: "column", gap: "10px", width: "100%" }}>
+                      <div style={{ display: "flex", alignItems: "baseline", gap: "12px", flexWrap: "wrap" }}>
+                        <span style={{ fontSize: "16px", fontWeight: 700, color: lcResult.allPassed || lcResult.verdict === "Accepted" ? "#16a34a" : "#dc2626" }}>
+                          {lcResult.verdict || (lcResult.allPassed ? "Accepted" : "Wrong Answer")}
+                        </span>
+                        {lcResult.runtimeMs != null && (
+                          <span style={{ fontSize: "12.5px", color: "#64748b" }}>Runtime: {lcResult.runtimeMs} ms</span>
+                        )}
+                        {lcResult.memoryKb != null && (
+                          <span style={{ fontSize: "12.5px", color: "#64748b" }}>Memory: {(lcResult.memoryKb / 1024).toFixed(2)} MB</span>
+                        )}
+                        {lcResult.isSubmit && lcResult.totalCount != null && (
+                          <span style={{ fontSize: "12.5px", color: "#475569", fontWeight: 600 }}>
+                            {lcResult.passedCount ?? 0} / {lcResult.totalCount} testcases passed
+                          </span>
+                        )}
+                      </div>
+
+                      {lcResult.failedCase?.isSecret && (
+                        <div style={{ padding: "8px 12px", borderRadius: "6px", background: "#f8fafc", border: "1px solid #e2e8f0", fontSize: "12.5px", color: "#64748b" }}>
+                          Hidden test case details are masked by the instructor.
+                        </div>
+                      )}
+
+                      {Array.isArray(lcResult.results) && lcResult.results.length > 0 && (
+                        <>
+                          {!lcResult.isSubmit && (
+                            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                              {lcResult.results.map((rc, idx) => (
+                                <button
+                                  key={idx}
+                                  type="button"
+                                  onClick={() => setLcActiveResultIdx(idx)}
+                                  style={{
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    gap: "5px",
+                                    padding: "4px 10px",
+                                    borderRadius: "6px",
+                                    border: lcActiveResultIdx === idx ? "1.5px solid #4f46e5" : "1px solid #cbd5e1",
+                                    background: lcActiveResultIdx === idx ? "#eef2ff" : "#ffffff",
+                                    color: rc.passed ? "#16a34a" : "#dc2626",
+                                    fontSize: "12px",
+                                    fontWeight: 600,
+                                    cursor: "pointer",
+                                  }}
+                                >
+                                  <span>{rc.passed ? "✓" : "✗"}</span>
+                                  <span>Case {idx + 1}</span>
+                                </button>
+                              ))}
+                            </div>
+                          )}
+
+                          {(() => {
+                            const activeRc = lcResult.results[lcResult.isSubmit ? 0 : lcActiveResultIdx] || lcResult.results[0];
+                            if (!activeRc) return null;
+                            const parsedIn = parseCaseInputsToParams(activeRc.input, lcSignature.params);
+                            return (
+                              <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                                <div style={{ fontSize: "11.5px", fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>Input</div>
+                                {lcSignature.params.map((p) => (
+                                  <div key={p.name} style={{ padding: "6px 10px", borderRadius: "6px", background: "#f8fafc", border: "1px solid #e2e8f0", fontFamily: "Consolas, monospace", fontSize: "12.5px" }}>
+                                    <span style={{ color: "#64748b" }}>{p.name} = </span>
+                                    <span style={{ color: "#0f172a", fontWeight: 600 }}>{parsedIn[p.name] ?? ""}</span>
+                                  </div>
+                                ))}
+
+                                {activeRc.stdout && (
+                                  <>
+                                    <div style={{ fontSize: "11.5px", fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>Stdout</div>
+                                    <pre style={{ margin: 0, padding: "6px 10px", borderRadius: "6px", background: "#f8fafc", border: "1px solid #e2e8f0", fontFamily: "Consolas, monospace", fontSize: "12.5px", color: "#0f172a" }}>
+                                      {activeRc.stdout}
+                                    </pre>
+                                  </>
+                                )}
+
+                                <div style={{ fontSize: "11.5px", fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>Output</div>
+                                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "6px 10px", borderRadius: "6px", background: "#f8fafc", border: "1px solid #e2e8f0", fontFamily: "Consolas, monospace", fontSize: "12.5px", color: activeRc.passed ? "#0f172a" : "#dc2626" }}>
+                                  <span>{activeRc.actualOutput ?? ""}</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      navigator.clipboard?.writeText(String(activeRc.actualOutput ?? ""));
+                                      setLcCopiedKey("out");
+                                      setTimeout(() => setLcCopiedKey(null), 1200);
+                                    }}
+                                    style={{ background: "none", border: "none", cursor: "pointer", color: "#64748b", padding: "2px" }}
+                                    title="Copy Output"
+                                  >
+                                    {lcCopiedKey === "out" ? <Check size={13} color="#16a34a" /> : <Copy size={13} />}
+                                  </button>
+                                </div>
+
+                                {activeRc.expectedOutput !== null && activeRc.expectedOutput !== undefined && activeRc.expectedOutput !== "" && (
+                                  <>
+                                    <div style={{ fontSize: "11.5px", fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>Expected</div>
+                                    <div style={{ padding: "6px 10px", borderRadius: "6px", background: "#f8fafc", border: "1px solid #e2e8f0", fontFamily: "Consolas, monospace", fontSize: "12.5px", color: "#16a34a", fontWeight: 600 }}>
+                                      {activeRc.expectedOutput}
+                                    </div>
+                                  </>
+                                )}
+                              </div>
+                            );
+                          })()}
+                        </>
+                      )}
+                    </div>
+                  )
+                ) : !isInteractiveMode && consoleTab === "output" ? (
                   runResult ? (
                     runResult.isError ? (
                       <div style={{ width: '100%' }}>

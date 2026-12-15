@@ -36,12 +36,9 @@ export default function LeetCodeProblemConfig({
   const [validateResult, setValidateResult] = useState(null);
 
   const sig = config.function_signature || {
-    functionName: "solve",
+    functionName: "",
     returnType: "int[]",
-    params: [
-      { name: "nums", type: "int[]" },
-      { name: "target", type: "int" },
-    ],
+    params: [],
   };
 
   const starterMap = config.starter_code || {};
@@ -322,10 +319,10 @@ export default function LeetCodeProblemConfig({
             padding: 8,
             borderRadius: 6,
             border: "1px solid #cbd5e1",
-            fontFamily: "monospace",
+            fontFamily: "Consolas, monospace",
             fontSize: 12,
-            background: "#0f172a",
-            color: "#e2e8f0",
+            background: "#ffffff",
+            color: "#0f172a",
           }}
         />
       </div>

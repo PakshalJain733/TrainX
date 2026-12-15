@@ -133,6 +133,10 @@ export function TrainerTasks() {
   const handlePublishTask = async (e) => {
     e.preventDefault();
     if (!taskForm.title.trim() || !selectedBatchId) return;
+    if (taskForm.executionMode === "leetcode" && !taskForm.function_signature?.functionName?.trim()) {
+      setFeedback({ type: "error", message: "Please configure a Function Name in LeetCode Function Signature before publishing." });
+      return;
+    }
 
     setSubmittingTask(true);
     setFeedback({ type: "", message: "" });

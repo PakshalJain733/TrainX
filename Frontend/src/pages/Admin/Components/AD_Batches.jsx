@@ -600,6 +600,13 @@ export default function AdminBatches() {
   const handleTaskSubmit = async (e) => {
     e.preventDefault();
     if (!taskForm.title || !selectedBatch) return;
+    if (taskForm.executionMode === "leetcode" && !taskForm.function_signature?.functionName?.trim()) {
+      setBatchFeedback({
+        type: "error",
+        message: "Please configure a Function Name in LeetCode Function Signature before saving.",
+      });
+      return;
+    }
 
     const newTaskObj = {
       id: Date.now(),

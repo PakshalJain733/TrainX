@@ -470,6 +470,10 @@ export default function AdminPracticeProblems({ role = "admin" }) {
       alert("Cannot create problem: No batches assigned to you.");
       return;
     }
+    if (newProb.executionMode === "leetcode" && !newProb.function_signature?.functionName?.trim()) {
+      alert("Please configure a Function Name in LeetCode Function Signature before saving.");
+      return;
+    }
 
     const chosenBatchName = isMentor && batches.length > 0 && (!newProb.batch || newProb.batch === "All Batches")
       ? batches[0].name

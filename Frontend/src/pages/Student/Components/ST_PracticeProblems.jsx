@@ -50,7 +50,6 @@ export default function PracticeProblems() {
           isExpired: Boolean(p.isExpired || p.is_expired || (p.due_date && isDeadlinePassed(p.due_date))),
           attemptsCount: p.attempts_count ?? p.attemptsCount ?? 0,
           maxAttempts: p.max_attempts ?? 2,
-          acceptanceRate: p.acceptance_rate ?? p.acceptanceRate ?? (p.percentage != null ? Number(p.percentage).toFixed(1) : "—"),
         }));
         setProblemsList(mapped);
       } catch (err) {
@@ -73,8 +72,6 @@ export default function PracticeProblems() {
   }, []);
   const [selectedTopic, setSelectedTopic] = useState("All");
   const [statusFilter, setStatusFilter] = useState("All");
-  const [currentPage, setCurrentPage] = useState(1);
-  const pageSize = 20;
 
   const topics = ["All", "Arrays & Hashing", "Sliding Window", "Two Pointers", "Linked List", "Trees & Graphs", "Dynamic Programming", "Heap / Priority Queue"];
   const difficulties = ["All", "Easy", "Medium", "Hard"];
@@ -89,10 +86,6 @@ export default function PracticeProblems() {
                           (statusFilter === "Unsolved" && !prob.solved);
     return matchesSearch && matchesDiff && matchesTopic && matchesStatus;
   });
-
-  const totalPages = Math.max(1, Math.ceil(filteredProblems.length / pageSize));
-  const safePage = Math.min(currentPage, totalPages);
-  const paginatedProblems = filteredProblems.slice((safePage - 1) * pageSize, safePage * pageSize);
 
   const handleToggleSolved = (id) => {
     setProblemsList((prev) =>
@@ -288,7 +281,6 @@ export default function PracticeProblems() {
             <thead>
               <tr>
                 <th>Title</th>
-                <th>Acceptance</th>
                 <th>Topic</th>
                 <th>Difficulty</th>
                 <th>Status & Marks</th>
@@ -296,14 +288,14 @@ export default function PracticeProblems() {
               </tr>
             </thead>
             <tbody>
-              {paginatedProblems.length === 0 ? (
+              {filteredProblems.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="pp-empty-cell">
+                  <td colSpan={5} className="pp-empty-cell">
                     No practice problems found matching your filters.
                   </td>
                 </tr>
               ) : (
-                paginatedProblems.map((prob) => {
+                filteredProblems.map((prob) => {
                   const isSolved = prob.solved || prob.solveStatus === "Solved";
                   const isPartial = prob.solveStatus === "Partial";
                   const hasAttempted = prob.solveStatus === "Attempted";
@@ -321,13 +313,6 @@ export default function PracticeProblems() {
                     <tr key={prob.id} className="problem-row">
                       <td>
                         <div className="prob-title-box">
-                          {isSolved ? (
-                            <CheckCircle2 size={15} color="#00b8a3" style={{ flexShrink: 0 }} />
-                          ) : hasAttempted || isPartial ? (
-                            <Circle size={15} color="#ffb800" style={{ flexShrink: 0 }} />
-                          ) : (
-                            <span style={{ width: 15, display: "inline-block", flexShrink: 0 }} />
-                          )}
                           <Link
                             to={`/student/coding-platform/practice-${prob.id}`}
                             state={{ task: { ...prob, isExpired }, source: 'practice', enterFullscreen: true }}
@@ -363,9 +348,6 @@ export default function PracticeProblems() {
                             </span>
                           )}
                         </div>
-                      </td>
-                      <td style={{ fontSize: "13px", fontWeight: 600, color: "#64748b" }}>
-                        {prob.acceptanceRate !== "—" ? `${prob.acceptanceRate}%` : "—"}
                       </td>
                       <td>
                         <span className="topic-badge">{prob.topic}</span>
@@ -459,19 +441,6 @@ export default function PracticeProblems() {
               )}
             </tbody>
           </table>
-          {totalPages > 1 && (
-            <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 10, padding: "12px 16px" }}>
-              <Button size="sm" variant="outline" disabled={safePage <= 1} onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}>
-                Prev
-              </Button>
-              <span style={{ fontSize: 12.5, color: "#64748b" }}>
-                Page {safePage} of {totalPages}
-              </span>
-              <Button size="sm" variant="outline" disabled={safePage >= totalPages} onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}>
-                Next
-              </Button>
-            </div>
-          )}
         </div>
       </div>
     </div>
