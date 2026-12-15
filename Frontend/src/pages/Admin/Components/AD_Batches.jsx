@@ -1186,7 +1186,6 @@ export default function AdminBatches() {
                   </div>
 
                   {/* Test Cases Builder Section */}
-                  {(taskForm.executionMode || "testcase") !== "interactive" && (
                   <div className="test-cases-builder-card">
                     <div className="test-cases-header">
                       <div className="test-cases-header-left">
@@ -1331,7 +1330,6 @@ export default function AdminBatches() {
                       onUpdateTestCases={(next) => setTaskForm((p) => ({ ...p, testCases: next }))}
                     />
                   </div>
-                  )}
 
                   <div className="test-cases-section" style={{ marginTop: "16px" }}>
                     <label className="add-task-label" style={{ marginBottom: "10px", display: "block" }}>
