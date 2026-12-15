@@ -1,7 +1,10 @@
 import { sendSuccess, sendError } from '../utils/response.js';
-import { runCodeInSandbox, isLanguageSupported, getCanonicalLanguage } from '../services/code.executor.service.js';
+import { runCodeInSandbox, isLanguageSupported, getCanonicalLanguage, normalizeOutput } from '../services/code.executor.service.js';
+import { matchesInteractiveExpected } from '../socket/code.socket.js';
 import { submitCodeAndSaveService, getStudentSubmissionsService, evaluateCodeInSandbox } from '../services/codingSubmission.service.js';
 import { query } from '../config/db.js';
+import { generateAllStarterTemplates, normalizeSignature, SUPPORTED_TYPES } from '../services/leetcodeSignature.service.js';
+import { runLeetCodeCasesInSandbox, compareLeetCodeValues } from '../services/leetcodeDriver.service.js';
 
 /**
  * POST /api/v1/code/run
@@ -9,7 +12,7 @@ import { query } from '../config/db.js';
  */
 export const runCodeController = async (req, res, next) => {
   try {
-    const { language, code, stdin = '', function_name, functionName, problem_id, source, task_id, skipReference } = req.body || {};
+    const { language, code, stdin = '', function_name, functionName, problem_id, source, task_id, skipReference, execution_mode, executionMode, testCases: reqCases, function_signature: reqSig } = req.body || {};
 
     if (!language || !isLanguageSupported(language)) {
       return sendError(res, 'Unsupported or missing language', 400);
@@ -25,11 +28,13 @@ export const runCodeController = async (req, res, next) => {
 
     let refSolution = null;
     let refLanguage = null;
+    let dbMeta = null;
 
     if (!isNaN(numericProblemId) && isPractice) {
       try {
-        const pRows = await query('SELECT language, reference_solution, reference_language FROM practice_problems WHERE id = ? LIMIT 1', [numericProblemId]);
+        const pRows = await query('SELECT language, reference_solution, reference_language, execution_mode, function_signature, any_order, float_tolerance, time_limit_ms, memory_limit_mb FROM practice_problems WHERE id = ? LIMIT 1', [numericProblemId]);
         if (pRows && pRows.length > 0) {
+          dbMeta = pRows[0];
           if (pRows[0].language) {
             const canonicalRequired = getCanonicalLanguage(pRows[0].language);
             if (canonicalRequired) {
@@ -50,22 +55,95 @@ export const runCodeController = async (req, res, next) => {
     } else if (!skipReference && !isNaN(cleanTaskId) && cleanTaskId > 0) {
       try {
         if (isBatchTask) {
-          const btRows = await query('SELECT language, reference_solution, reference_language FROM batch_tasks WHERE id = ? LIMIT 1', [cleanTaskId]);
-          if (btRows && btRows.length > 0 && btRows[0].reference_solution && String(btRows[0].reference_solution).trim()) {
-            refSolution = btRows[0].reference_solution;
-            refLanguage = btRows[0].reference_language || btRows[0].language || language;
+          const btRows = await query('SELECT language, reference_solution, reference_language, execution_mode, function_signature, any_order, float_tolerance, time_limit_ms, memory_limit_mb FROM batch_tasks WHERE id = ? LIMIT 1', [cleanTaskId]);
+          if (btRows && btRows.length > 0) {
+            dbMeta = btRows[0];
+            if (btRows[0].reference_solution && String(btRows[0].reference_solution).trim()) {
+              refSolution = btRows[0].reference_solution;
+              refLanguage = btRows[0].reference_language || btRows[0].language || language;
+            }
           }
         }
         if (!refSolution && !isNaN(numericProblemId)) {
-          const cpRows = await query('SELECT reference_solution, reference_language FROM coding_problems WHERE id = ? LIMIT 1', [numericProblemId]);
-          if (cpRows && cpRows.length > 0 && cpRows[0].reference_solution && String(cpRows[0].reference_solution).trim()) {
-            refSolution = cpRows[0].reference_solution;
-            refLanguage = cpRows[0].reference_language || language;
+          const cpRows = await query('SELECT reference_solution, reference_language, execution_mode, function_signature, any_order, float_tolerance, time_limit_ms, memory_limit_mb FROM coding_problems WHERE id = ? LIMIT 1', [numericProblemId]);
+          if (cpRows && cpRows.length > 0) {
+            if (!dbMeta) dbMeta = cpRows[0];
+            if (cpRows[0].reference_solution && String(cpRows[0].reference_solution).trim()) {
+              refSolution = cpRows[0].reference_solution;
+              refLanguage = cpRows[0].reference_language || language;
+            }
           }
         }
       } catch (err) {
         console.warn('[runCodeController] reference solution lookup warning:', err.message);
       }
+    }
+
+    const effectiveExecMode = dbMeta?.execution_mode || execution_mode || executionMode || 'testcase';
+    if (effectiveExecMode === 'leetcode') {
+      let sig = dbMeta?.function_signature || reqSig;
+      if (typeof sig === 'string') {
+        try { sig = JSON.parse(sig); } catch { sig = null; }
+      }
+      const normSig = normalizeSignature(sig || {});
+      const casesToRun = Array.isArray(reqCases) ? reqCases : [];
+      const lcRes = await runLeetCodeCasesInSandbox({
+        language,
+        code,
+        functionSignature: normSig,
+        cases: casesToRun,
+        anyOrder: Boolean(dbMeta?.any_order),
+        floatTolerance: Number(dbMeta?.float_tolerance) || 1e-6,
+        timeLimitMs: Number(dbMeta?.time_limit_ms) || 2000,
+        memoryLimitMb: Number(dbMeta?.memory_limit_mb) || 256,
+        stopOnFail: false,
+      });
+
+      // Compute expected output via reference_solution for custom cases lacking expectedOutput
+      if (refSolution && lcRes.results && lcRes.results.length > 0) {
+        const missingIdxs = casesToRun
+          .map((c, idx) => ((c.expectedOutput === null || c.expectedOutput === undefined || String(c.expectedOutput).trim() === '') ? idx : -1))
+          .filter((idx) => idx >= 0);
+        if (missingIdxs.length > 0) {
+          try {
+            const refCases = missingIdxs.map((idx) => casesToRun[idx]);
+            const refRes = await runLeetCodeCasesInSandbox({
+              language: refLanguage || language,
+              code: refSolution,
+              functionSignature: normSig,
+              cases: refCases,
+              timeLimitMs: Number(dbMeta?.time_limit_ms) || 2000,
+              memoryLimitMb: Number(dbMeta?.memory_limit_mb) || 256,
+              stopOnFail: false,
+            });
+            if (refRes.results) {
+              missingIdxs.forEach((origIdx, k) => {
+                const rr = refRes.results[k];
+                const sr = lcRes.results[origIdx];
+                if (rr && sr && rr.actualOutput !== undefined) {
+                  sr.expectedOutput = rr.actualOutput;
+                  if (!sr.error) {
+                    sr.passed = compareLeetCodeValues(sr.actualOutput, rr.actualOutput, normSig.returnType, {
+                      anyOrder: Boolean(dbMeta?.any_order),
+                      floatTolerance: Number(dbMeta?.float_tolerance) || 1e-6,
+                    });
+                  }
+                }
+              });
+              const anyFail = lcRes.results.some((r) => !r.passed);
+              lcRes.allPassed = !anyFail && !lcRes.compileError && !lcRes.runtimeError && !lcRes.timedOut;
+              lcRes.passedCount = lcRes.results.filter((r) => r.passed).length;
+              if (!lcRes.compileError && !lcRes.runtimeError && !lcRes.timedOut) {
+                lcRes.verdict = lcRes.allPassed ? 'Accepted' : 'Wrong Answer';
+              }
+            }
+          } catch (refErr) {
+            console.warn('[runCodeController] LeetCode reference custom case warning:', refErr.message);
+          }
+        }
+      }
+
+      return sendSuccess(res, 'LeetCode execution completed', lcRes);
     }
 
     const safeStdin = typeof stdin === 'string' ? stdin : String(stdin ?? '');
@@ -244,6 +322,114 @@ export const evaluateCodeController = async (req, res, next) => {
     if (error.statusCode) {
       return sendError(res, error.message, error.statusCode);
     }
+    next(error);
+  }
+};
+
+/**
+ * POST /api/v1/code/starter-templates
+ * Single backend source of truth for generating 5-language starter templates from function_signature.
+ */
+export const starterTemplatesController = async (req, res, next) => {
+  try {
+    const signature = normalizeSignature(req.body?.function_signature || req.body || {});
+    const templates = generateAllStarterTemplates(signature);
+    return sendSuccess(res, 'Starter templates generated', {
+      function_signature: signature,
+      starter_code: templates,
+      supported_types: SUPPORTED_TYPES,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * POST /api/v1/code/validate
+ * Admin/Trainer validation of reference_solution against all LeetCode test cases before saving.
+ */
+export const validateCodeController = async (req, res, next) => {
+  try {
+    const {
+      execution_mode = 'leetcode',
+      output_matching = 'flexible',
+      language,
+      code,
+      function_signature,
+      testCases = [],
+      any_order = false,
+      float_tolerance = 1e-6,
+      time_limit_ms = 2000,
+      memory_limit_mb = 256,
+    } = req.body || {};
+
+    if (!language || !isLanguageSupported(language)) {
+      return sendError(res, 'Unsupported or missing language', 400);
+    }
+    if (!code || !String(code).trim()) {
+      return sendError(res, 'Reference solution code is required', 400);
+    }
+
+    if (execution_mode !== 'leetcode') {
+      const rawCases = Array.isArray(testCases) ? testCases : [];
+      const runs = await Promise.all(
+        rawCases.map((tc) =>
+          runCodeInSandbox({ language, code, stdin: tc.input || '' })
+        )
+      );
+      const results = runs.map((r, idx) => {
+        const tc = rawCases[idx] || {};
+        const expected = String(tc.expectedOutput ?? tc.expected_output ?? tc.output ?? '').trim();
+        const actual = normalizeOutput(r.stdout);
+        const expNorm = normalizeOutput(expected);
+        const hasErr = Boolean(r.compilationError || r.timedOut || r.exitCode !== 0);
+        const passed = !hasErr && (
+          execution_mode === 'interactive'
+            ? matchesInteractiveExpected(actual, expNorm, output_matching === 'exact' ? 'exact' : 'flexible')
+            : actual === expNorm
+        );
+        return {
+          index: idx,
+          passed,
+          input: tc.input || '',
+          actualOutput: r.compilationError ? (r.stderr || 'Compile Error') : (r.timedOut ? 'Time Limit Exceeded' : actual),
+          expectedOutput: expected,
+          error: r.compilationError ? 'Compile Error' : (r.timedOut ? 'Time Limit Exceeded' : (r.exitCode !== 0 ? (r.stderr || 'Runtime Error') : null)),
+        };
+      });
+      const allPassed = results.every((r) => r.passed);
+      return sendSuccess(res, 'Validation completed', {
+        allPassed,
+        total: rawCases.length,
+        passedCount: results.filter((r) => r.passed).length,
+        results,
+      });
+    }
+
+    const normCases = (Array.isArray(testCases) ? testCases : []).map((tc) => ({
+      input: tc.input || '{}',
+      expectedOutput: tc.expectedOutput ?? tc.expected_output ?? '',
+      isHidden: Boolean(tc.isHidden ?? tc.is_hidden),
+      isSecret: Boolean(tc.isSecret ?? tc.is_secret),
+    }));
+
+    const result = await runLeetCodeCasesInSandbox({
+      language,
+      code,
+      functionSignature: function_signature || {},
+      cases: normCases,
+      anyOrder: Boolean(any_order),
+      floatTolerance: Number(float_tolerance) || 1e-6,
+      timeLimitMs: Number(time_limit_ms) || 2000,
+      memoryLimitMb: Number(memory_limit_mb) || 256,
+      stopOnFail: true,
+    });
+
+    return sendSuccess(res, 'Validation completed', {
+      ...result,
+      total: normCases.length,
+    });
+  } catch (error) {
     next(error);
   }
 };

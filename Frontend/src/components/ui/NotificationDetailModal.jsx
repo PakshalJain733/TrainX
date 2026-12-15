@@ -210,16 +210,16 @@ export default function NotificationDetailModal({
         </div>
 
         {/* Actions Footer (only when there is a primary navigation action) */}
-        {(((taskUrl || notification.actionUrl) && onNavigate) || (isSupportTicket && !notification.actionUrl && onNavigate)) && (
+        {((!isTask && notification.actionUrl && onNavigate) || (isSupportTicket && !notification.actionUrl && onNavigate)) && (
           <div className="notif-modal-footer">
             <div className="notif-modal-footer-right">
-              {(taskUrl || notification.actionUrl) && onNavigate && (
+              {!isTask && notification.actionUrl && onNavigate && (
                 <button
                   className="notif-modal-btn notif-modal-btn-primary"
                   onClick={() => {
                     if (notification.unread && onMarkRead) onMarkRead(notification.id);
                     onClose();
-                    const target = normalizeActionTarget(taskUrl || notification.actionUrl);
+                    const target = normalizeActionTarget(notification.actionUrl);
                     onNavigate(target);
                   }}
                   style={{
@@ -228,7 +228,7 @@ export default function NotificationDetailModal({
                     color: '#ffffff'
                   }}
                 >
-                  <ExternalLink size={14} /> {isTask ? "Solve Task" : (notification.actionLabel || 'Review & Take Action')}
+                  <ExternalLink size={14} /> {notification.actionLabel || 'Review & Take Action'}
                 </button>
               )}
               {isSupportTicket && !notification.actionUrl && onNavigate && (

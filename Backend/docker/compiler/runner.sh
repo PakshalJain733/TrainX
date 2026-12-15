@@ -97,6 +97,7 @@ case "$LANG_RAW" in
     [ "$cc" -ne 0 ] && exit 0
     CLASS="${JSRC%.java}"
     run_program java \
+      -Dfile.encoding=UTF-8 \
       -Xss64m \
       -Xmx192m \
       -Djava.io.tmpdir=/workspace \

@@ -10,6 +10,9 @@ import { SectionHeader } from "../../../components/ui/SectionHeader";
 import { EVENTS } from "../../../utils/sharedStore";
 import { getLocalTodayISO, formatLocalDateTime } from "../../../utils/dateTime";
 import BatchSchedulePicker from "../../../components/ui/BatchSchedulePicker";
+import LeetCodeProblemConfig from "../../../components/ui/LeetCodeProblemConfig";
+import TestCasesActionBar from "../../../components/ui/TestCasesActionBar";
+import { generateExpectedOutputForInput } from "../../../utils/testCaseActions";
 import "../Styles/AD_Batches.css";
 
 /* ── Inline dropdown for Admin Batches (CSS: AdminBatches.css .admin-batch-select-*) ── */
@@ -599,6 +602,13 @@ export default function AdminBatches() {
   const handleTaskSubmit = async (e) => {
     e.preventDefault();
     if (!taskForm.title || !selectedBatch) return;
+    if (taskForm.executionMode === "leetcode" && !taskForm.function_signature?.functionName?.trim()) {
+      setBatchFeedback({
+        type: "error",
+        message: "Please configure a Function Name in LeetCode Function Signature before saving.",
+      });
+      return;
+    }
 
     const newTaskObj = {
       id: Date.now(),
@@ -632,6 +642,7 @@ export default function AdminBatches() {
           reference_solution: taskForm.referenceSolution || "",
           reference_language: taskForm.referenceLanguage || taskForm.language || "Java",
           execution_mode: taskForm.executionMode || "testcase",
+          output_matching: taskForm.outputMatching || "flexible",
         }),
       });
       setBatchFeedback({
@@ -1214,7 +1225,6 @@ export default function AdminBatches() {
                   </div>
 
                   {/* Test Cases Builder Section */}
-                  {(taskForm.executionMode || "testcase") !== "interactive" && (
                   <div className="test-cases-builder-card">
                     <div className="test-cases-header">
                       <div className="test-cases-header-left">
@@ -1256,6 +1266,50 @@ export default function AdminBatches() {
                                 />
                                 <span>Hidden Test Case</span>
                               </label>
+                              <input
+                                type="number"
+                                min="1"
+                                placeholder="Marks"
+                                title="Marks / Weight for this test case (optional)"
+                                value={tc.weightage ?? ""}
+                                onChange={(e) => {
+                                  const updated = [...taskForm.testCases];
+                                  updated[idx].weightage = e.target.value ? Number(e.target.value) : "";
+                                  setTaskForm((p) => ({ ...p, testCases: updated }));
+                                }}
+                                style={{ width: "70px", padding: "3px 6px", borderRadius: "6px", border: "1px solid #cbd5e1", fontSize: "11.5px" }}
+                              />
+                              <button
+                                type="button"
+                                disabled={!taskForm.referenceSolution?.trim()}
+                                onClick={async () => {
+                                  try {
+                                    const out = await generateExpectedOutputForInput({
+                                      referenceSolution: taskForm.referenceSolution,
+                                      referenceLanguage: (taskForm.referenceLanguage || taskForm.language || "java").toLowerCase(),
+                                      input: tc.input || "",
+                                    });
+                                    const updated = [...taskForm.testCases];
+                                    updated[idx] = { ...updated[idx], expectedOutput: out };
+                                    setTaskForm((p) => ({ ...p, testCases: updated }));
+                                  } catch (err) {
+                                    alert(err.message || "Failed to generate expected output");
+                                  }
+                                }}
+                                title="Generate expected output using Reference Solution"
+                                style={{
+                                  padding: "3px 8px",
+                                  borderRadius: "6px",
+                                  border: "1px solid #cbd5e1",
+                                  background: "#ffffff",
+                                  fontSize: "11px",
+                                  fontWeight: 600,
+                                  cursor: !taskForm.referenceSolution?.trim() ? "not-allowed" : "pointer",
+                                  opacity: !taskForm.referenceSolution?.trim() ? 0.5 : 1,
+                                }}
+                              >
+                                Generate expected output
+                              </button>
                               {taskForm.testCases.length > 1 && (
                                 <button
                                   type="button"
@@ -1304,8 +1358,17 @@ export default function AdminBatches() {
                         </div>
                       ))}
                     </div>
+                    <TestCasesActionBar
+                      executionMode={taskForm.executionMode || "testcase"}
+                      outputMatching={taskForm.outputMatching || "flexible"}
+                      onOutputMatchingChange={(val) => setTaskForm((p) => ({ ...p, outputMatching: val }))}
+                      testCases={taskForm.testCases || []}
+                      totalTaskPoints={taskForm.points || 100}
+                      referenceSolution={taskForm.referenceSolution || ""}
+                      referenceLanguage={(taskForm.referenceLanguage || taskForm.language || "java").toLowerCase()}
+                      onUpdateTestCases={(next) => setTaskForm((p) => ({ ...p, testCases: next }))}
+                    />
                   </div>
-                  )}
 
                   <div className="test-cases-section" style={{ marginTop: "16px" }}>
                     <label className="add-task-label" style={{ marginBottom: "10px", display: "block" }}>
@@ -1327,7 +1390,7 @@ export default function AdminBatches() {
                       >
                         <div>
                           <div style={{ fontSize: "13px", fontWeight: 700, color: "#0f172a" }}>Test Cases & Custom Input</div>
-                          <div style={{ fontSize: "11.5px", color: "#64748b", marginTop: "2px" }}>Output & Custom Input tabs on student side</div>
+                          <div style={{ fontSize: "11.5px", color: "#64748b", marginTop: "2px" }}>student writes a program, tests with Run, graded by test cases.</div>
                         </div>
                         <input
                           type="checkbox"
@@ -1352,7 +1415,7 @@ export default function AdminBatches() {
                       >
                         <div>
                           <div style={{ fontSize: "13px", fontWeight: 700, color: "#0f172a" }}>Interactive Terminal</div>
-                          <div style={{ fontSize: "11.5px", color: "#64748b", marginTop: "2px" }}>Single Output box for live user input & pass/fail</div>
+                          <div style={{ fontSize: "11.5px", color: "#64748b", marginTop: "2px" }}>student types input live in the console. Graded by test cases if you add them; otherwise accepted if it runs without errors.</div>
                         </div>
                         <input
                           type="checkbox"
@@ -1361,7 +1424,42 @@ export default function AdminBatches() {
                           style={{ width: "18px", height: "18px", accentColor: "#4f46e5", cursor: "pointer" }}
                         />
                       </label>
+
+                      <label
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          gap: "12px",
+                          padding: "12px 14px",
+                          borderRadius: "10px",
+                          border: taskForm.executionMode === "leetcode" ? "1.5px solid #16a34a" : "1px solid #e2e8f0",
+                          background: taskForm.executionMode === "leetcode" ? "#f0fdf4" : "#ffffff",
+                          cursor: "pointer",
+                        }}
+                      >
+                        <div>
+                          <div style={{ fontSize: "13px", fontWeight: 700, color: "#0f172a" }}>LeetCode Style</div>
+                          <div style={{ fontSize: "11.5px", color: "#64748b", marginTop: "2px" }}>Function signature, dark split IDE & JSON cases</div>
+                        </div>
+                        <input
+                          type="checkbox"
+                          checked={taskForm.executionMode === "leetcode"}
+                          onChange={() => setTaskForm((p) => ({ ...p, executionMode: "leetcode" }))}
+                          style={{ width: "18px", height: "18px", accentColor: "#16a34a", cursor: "pointer" }}
+                        />
+                      </label>
                     </div>
+                    {taskForm.executionMode === "leetcode" && (
+                      <LeetCodeProblemConfig
+                        config={taskForm}
+                        onChange={(updated) => setTaskForm((p) => ({ ...p, ...updated }))}
+                        testCases={taskForm.testCases || []}
+                        onTestCasesChange={(nextCases) => setTaskForm((p) => ({ ...p, testCases: nextCases }))}
+                        referenceSolution={taskForm.referenceSolution || ""}
+                        referenceLanguage={(taskForm.referenceLanguage || taskForm.language || "java").toLowerCase()}
+                      />
+                    )}
                   </div>
 
                   <div className="test-cases-section" style={{ marginTop: "16px" }}>

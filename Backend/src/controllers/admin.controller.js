@@ -1497,6 +1497,18 @@ export const createAdminPracticeProblem = async (req, res, next) => {
       referenceLanguage = null,
       execution_mode = 'testcase',
       executionMode = 'testcase',
+      output_matching = 'flexible',
+      outputMatching = 'flexible',
+      function_signature = null,
+      starter_code = null,
+      hints = null,
+      constraints_list = null,
+      examples_list = null,
+      editorial = null,
+      any_order = 0,
+      float_tolerance = 1e-6,
+      time_limit_ms = 2000,
+      memory_limit_mb = 256,
     } = req.body;
 
     if (!title || !title.trim()) {
@@ -1530,7 +1542,18 @@ export const createAdminPracticeProblem = async (req, res, next) => {
       language: language || lang || null,
       reference_solution: reference_solution !== null ? reference_solution : referenceSolution,
       reference_language: reference_language !== null ? reference_language : referenceLanguage,
-      execution_mode: (execution_mode === 'interactive' || executionMode === 'interactive') ? 'interactive' : 'testcase',
+      execution_mode: ['interactive', 'leetcode'].includes(execution_mode || executionMode) ? (execution_mode || executionMode) : 'testcase',
+      output_matching: (output_matching || outputMatching) === 'exact' ? 'exact' : 'flexible',
+      function_signature,
+      starter_code,
+      hints,
+      constraints_list,
+      examples_list,
+      editorial,
+      any_order,
+      float_tolerance,
+      time_limit_ms,
+      memory_limit_mb,
     });
 
     try {
@@ -1584,6 +1607,18 @@ export const updateAdminPracticeProblem = async (req, res, next) => {
       referenceLanguage,
       execution_mode,
       executionMode,
+      output_matching,
+      outputMatching,
+      function_signature,
+      starter_code,
+      hints,
+      constraints_list,
+      examples_list,
+      editorial,
+      any_order,
+      float_tolerance,
+      time_limit_ms,
+      memory_limit_mb,
     } = req.body;
 
     const rawDueDate = dueDate || due_date;
@@ -1614,7 +1649,11 @@ export const updateAdminPracticeProblem = async (req, res, next) => {
     const resolvedRefLang = resolvedRefSol ? (rawRefLang && String(rawRefLang).trim() ? String(rawRefLang).trim() : (resolvedLang || 'Java')) : null;
     const hasExecModeInBody = (execution_mode !== undefined || executionMode !== undefined);
     const rawExecMode = execution_mode !== undefined ? execution_mode : executionMode;
-    const resolvedExecMode = rawExecMode === 'interactive' ? 'interactive' : 'testcase';
+    const resolvedExecMode = ['interactive', 'leetcode'].includes(rawExecMode) ? rawExecMode : 'testcase';
+    const hasOutMatchInBody = (output_matching !== undefined || outputMatching !== undefined);
+    const rawOutMatch = output_matching !== undefined ? output_matching : outputMatching;
+    const resolvedOutMatch = rawOutMatch === 'exact' ? 'exact' : 'flexible';
+    const toJsonText = (v) => (v == null ? null : (typeof v === 'string' ? v : JSON.stringify(v)));
 
     try {
       if (hasLangInBody) {
@@ -1632,12 +1671,34 @@ export const updateAdminPracticeProblem = async (req, res, next) => {
                batch_id = COALESCE(?, batch_id)
                ${hasRefInBody ? ', reference_solution = ?, reference_language = ?' : ''}
                ${hasExecModeInBody ? ', execution_mode = ?' : ''}
+               ${hasOutMatchInBody ? ', output_matching = ?' : ''}
+               ${function_signature !== undefined ? ', function_signature = ?' : ''}
+               ${starter_code !== undefined ? ', starter_code = ?' : ''}
+               ${hints !== undefined ? ', hints = ?' : ''}
+               ${constraints_list !== undefined ? ', constraints_list = ?' : ''}
+               ${examples_list !== undefined ? ', examples_list = ?' : ''}
+               ${editorial !== undefined ? ', editorial = ?' : ''}
+               ${any_order !== undefined ? ', any_order = ?' : ''}
+               ${float_tolerance !== undefined ? ', float_tolerance = ?' : ''}
+               ${time_limit_ms !== undefined ? ', time_limit_ms = ?' : ''}
+               ${memory_limit_mb !== undefined ? ', memory_limit_mb = ?' : ''}
            WHERE id = ?`,
           [
             title?.trim() || null, description || null, difficulty || null, category || topic || null,
             tagsStr || null, points || xp || null, normalizedDueDate, resolvedLang, batchVal, validBatchId,
             ...(hasRefInBody ? [resolvedRefSol, resolvedRefLang] : []),
             ...(hasExecModeInBody ? [resolvedExecMode] : []),
+            ...(hasOutMatchInBody ? [resolvedOutMatch] : []),
+            ...(function_signature !== undefined ? [toJsonText(function_signature)] : []),
+            ...(starter_code !== undefined ? [toJsonText(starter_code)] : []),
+            ...(hints !== undefined ? [toJsonText(hints)] : []),
+            ...(constraints_list !== undefined ? [toJsonText(constraints_list)] : []),
+            ...(examples_list !== undefined ? [toJsonText(examples_list)] : []),
+            ...(editorial !== undefined ? [editorial] : []),
+            ...(any_order !== undefined ? [any_order ? 1 : 0] : []),
+            ...(float_tolerance !== undefined ? [Number(float_tolerance) || 1e-6] : []),
+            ...(time_limit_ms !== undefined ? [parseInt(time_limit_ms, 10) || 2000] : []),
+            ...(memory_limit_mb !== undefined ? [parseInt(memory_limit_mb, 10) || 256] : []),
             id,
           ]
         );
@@ -1655,12 +1716,34 @@ export const updateAdminPracticeProblem = async (req, res, next) => {
                batch_id = COALESCE(?, batch_id)
                ${hasRefInBody ? ', reference_solution = ?, reference_language = ?' : ''}
                ${hasExecModeInBody ? ', execution_mode = ?' : ''}
+               ${hasOutMatchInBody ? ', output_matching = ?' : ''}
+               ${function_signature !== undefined ? ', function_signature = ?' : ''}
+               ${starter_code !== undefined ? ', starter_code = ?' : ''}
+               ${hints !== undefined ? ', hints = ?' : ''}
+               ${constraints_list !== undefined ? ', constraints_list = ?' : ''}
+               ${examples_list !== undefined ? ', examples_list = ?' : ''}
+               ${editorial !== undefined ? ', editorial = ?' : ''}
+               ${any_order !== undefined ? ', any_order = ?' : ''}
+               ${float_tolerance !== undefined ? ', float_tolerance = ?' : ''}
+               ${time_limit_ms !== undefined ? ', time_limit_ms = ?' : ''}
+               ${memory_limit_mb !== undefined ? ', memory_limit_mb = ?' : ''}
            WHERE id = ?`,
           [
             title?.trim() || null, description || null, difficulty || null, category || topic || null,
             tagsStr || null, points || xp || null, normalizedDueDate, batchVal, validBatchId,
             ...(hasRefInBody ? [resolvedRefSol, resolvedRefLang] : []),
             ...(hasExecModeInBody ? [resolvedExecMode] : []),
+            ...(hasOutMatchInBody ? [resolvedOutMatch] : []),
+            ...(function_signature !== undefined ? [toJsonText(function_signature)] : []),
+            ...(starter_code !== undefined ? [toJsonText(starter_code)] : []),
+            ...(hints !== undefined ? [toJsonText(hints)] : []),
+            ...(constraints_list !== undefined ? [toJsonText(constraints_list)] : []),
+            ...(examples_list !== undefined ? [toJsonText(examples_list)] : []),
+            ...(editorial !== undefined ? [editorial] : []),
+            ...(any_order !== undefined ? [any_order ? 1 : 0] : []),
+            ...(float_tolerance !== undefined ? [Number(float_tolerance) || 1e-6] : []),
+            ...(time_limit_ms !== undefined ? [parseInt(time_limit_ms, 10) || 2000] : []),
+            ...(memory_limit_mb !== undefined ? [parseInt(memory_limit_mb, 10) || 256] : []),
             id,
           ]
         );

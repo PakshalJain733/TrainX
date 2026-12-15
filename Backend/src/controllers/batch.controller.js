@@ -144,7 +144,7 @@ function parseTaskRecord(t, isStudent = false) {
     parsedTc = parsedTc.filter(tc => !(tc.is_hidden === true || tc.is_hidden === 1 || String(tc.is_hidden).toLowerCase() === 'true' || tc.isHidden === true || String(tc.isHidden) === 'true'));
   }
   const hasRef = Boolean(t.reference_solution && String(t.reference_solution).trim());
-  const execMode = t.execution_mode === 'interactive' ? 'interactive' : 'testcase';
+  const execMode = ['interactive', 'leetcode'].includes(t.execution_mode) ? t.execution_mode : 'testcase';
   const base = {
     ...t,
     language: t.language || 'Java',
@@ -1269,7 +1269,7 @@ export const createBatchTask = async (req, res, next) => {
       }
     }
 
-    const { title, topic, difficulty, points, deadline, task_date, taskDate, date, desc, description, language, testCases, test_cases, reference_solution, referenceSolution, reference_language, referenceLanguage, execution_mode, executionMode } = req.body;
+    const { title, topic, difficulty, points, deadline, task_date, taskDate, date, desc, description, language, testCases, test_cases, reference_solution, referenceSolution, reference_language, referenceLanguage, execution_mode, executionMode, output_matching, outputMatching, function_signature, starter_code, hints, constraints_list, examples_list, editorial, any_order, float_tolerance, time_limit_ms, memory_limit_mb, tags } = req.body;
 
     if (!title || typeof title !== 'string' || !title.trim()) {
       return sendError(res, 'Task title is required', 400);
@@ -1289,13 +1289,20 @@ export const createBatchTask = async (req, res, next) => {
     const refLangRaw = reference_language !== undefined ? reference_language : referenceLanguage;
     const refLangVal = refSolVal ? (refLangRaw && String(refLangRaw).trim() ? String(refLangRaw).trim() : taskLang) : null;
     const rawExecMode = execution_mode !== undefined ? execution_mode : executionMode;
-    const execModeVal = rawExecMode === 'interactive' ? 'interactive' : 'testcase';
+    const execModeVal = ['interactive', 'leetcode'].includes(rawExecMode) ? rawExecMode : 'testcase';
+    const outMatchVal = (output_matching || outputMatching) === 'exact' ? 'exact' : 'flexible';
+    const toJsonText = (v) => (v == null ? null : (typeof v === 'string' ? v : JSON.stringify(v)));
 
     const createdBy = req.user?.userId || req.user?.id || null;
     const result = await query(
-      `INSERT INTO batch_tasks (batch_id, title, topic, difficulty, points, deadline, task_date, description, language, test_cases, reference_solution, reference_language, execution_mode, created_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [cleanBatchId, title.trim(), taskTopic, taskDiff, taskPoints, taskDeadline, scheduledDate, taskDesc, taskLang, testCasesJson, refSolVal, refLangVal, execModeVal, createdBy]
+      `INSERT INTO batch_tasks (batch_id, title, topic, difficulty, points, deadline, task_date, description, language, test_cases, reference_solution, reference_language, execution_mode, output_matching, function_signature, starter_code, hints, constraints_list, examples_list, editorial, any_order, float_tolerance, time_limit_ms, memory_limit_mb, tags, created_by)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        cleanBatchId, title.trim(), taskTopic, taskDiff, taskPoints, taskDeadline, scheduledDate, taskDesc, taskLang, testCasesJson, refSolVal, refLangVal, execModeVal, outMatchVal,
+        toJsonText(function_signature), toJsonText(starter_code), toJsonText(hints), toJsonText(constraints_list), toJsonText(examples_list), editorial || null,
+        any_order ? 1 : 0, Number(float_tolerance) || 1e-6, parseInt(time_limit_ms, 10) || 2000, parseInt(memory_limit_mb, 10) || 256, toJsonText(tags),
+        createdBy
+      ]
     );
 
     const [newTask] = await query('SELECT * FROM batch_tasks WHERE id = ?', [result.insertId]);
@@ -1454,7 +1461,7 @@ export const updateBatchTask = async (req, res, next) => {
       testCasesJson = typeof tc === 'string' ? tc : JSON.stringify(tc);
     }
 
-    const { reference_solution, referenceSolution, reference_language, referenceLanguage, execution_mode, executionMode } = req.body;
+    const { reference_solution, referenceSolution, reference_language, referenceLanguage, execution_mode, executionMode, output_matching, outputMatching, function_signature, starter_code, hints, constraints_list, examples_list, editorial, any_order, float_tolerance, time_limit_ms, memory_limit_mb, tags } = req.body;
     const hasRefSol = reference_solution !== undefined || referenceSolution !== undefined;
     const refSolRaw = reference_solution !== undefined ? reference_solution : referenceSolution;
     const refSolVal = hasRefSol ? (refSolRaw && String(refSolRaw).trim() ? String(refSolRaw) : null) : taskRow.reference_solution;
@@ -1466,14 +1473,33 @@ export const updateBatchTask = async (req, res, next) => {
     const hasExecMode = execution_mode !== undefined || executionMode !== undefined;
     const rawExecMode = execution_mode !== undefined ? execution_mode : executionMode;
     const execModeVal = hasExecMode
-      ? (rawExecMode === 'interactive' ? 'interactive' : 'testcase')
-      : (taskRow.execution_mode === 'interactive' ? 'interactive' : 'testcase');
+      ? (['interactive', 'leetcode'].includes(rawExecMode) ? rawExecMode : 'testcase')
+      : (['interactive', 'leetcode'].includes(taskRow.execution_mode) ? taskRow.execution_mode : 'testcase');
+    const hasOutMatch = output_matching !== undefined || outputMatching !== undefined;
+    const rawOutMatch = output_matching !== undefined ? output_matching : outputMatching;
+    const outMatchVal = hasOutMatch ? (rawOutMatch === 'exact' ? 'exact' : 'flexible') : (taskRow.output_matching === 'exact' ? 'exact' : 'flexible');
+    const toJsonText = (v, fallback) => (v === undefined ? fallback : (v === null ? null : (typeof v === 'string' ? v : JSON.stringify(v))));
 
     await query(
       `UPDATE batch_tasks 
-       SET title = ?, topic = ?, difficulty = ?, points = ?, deadline = ?, task_date = ?, description = ?, language = ?, test_cases = ?, reference_solution = ?, reference_language = ?, execution_mode = ?
+       SET title = ?, topic = ?, difficulty = ?, points = ?, deadline = ?, task_date = ?, description = ?, language = ?, test_cases = ?, reference_solution = ?, reference_language = ?, execution_mode = ?, output_matching = ?,
+           function_signature = ?, starter_code = ?, hints = ?, constraints_list = ?, examples_list = ?, editorial = ?, any_order = ?, float_tolerance = ?, time_limit_ms = ?, memory_limit_mb = ?, tags = ?
        WHERE id = ?`,
-      [taskTitle, taskTopic, taskDiff, taskPoints, taskDeadline, scheduledDate, taskDesc, taskLang, testCasesJson, refSolVal, refLangVal, execModeVal, cleanTaskId]
+      [
+        taskTitle, taskTopic, taskDiff, taskPoints, taskDeadline, scheduledDate, taskDesc, taskLang, testCasesJson, refSolVal, refLangVal, execModeVal, outMatchVal,
+        toJsonText(function_signature, taskRow.function_signature ?? null),
+        toJsonText(starter_code, taskRow.starter_code ?? null),
+        toJsonText(hints, taskRow.hints ?? null),
+        toJsonText(constraints_list, taskRow.constraints_list ?? null),
+        toJsonText(examples_list, taskRow.examples_list ?? null),
+        editorial !== undefined ? editorial : (taskRow.editorial ?? null),
+        any_order !== undefined ? (any_order ? 1 : 0) : (taskRow.any_order ? 1 : 0),
+        float_tolerance !== undefined ? (Number(float_tolerance) || 1e-6) : (taskRow.float_tolerance ?? 1e-6),
+        time_limit_ms !== undefined ? (parseInt(time_limit_ms, 10) || 2000) : (taskRow.time_limit_ms ?? 2000),
+        memory_limit_mb !== undefined ? (parseInt(memory_limit_mb, 10) || 256) : (taskRow.memory_limit_mb ?? 256),
+        toJsonText(tags, taskRow.tags ?? null),
+        cleanTaskId
+      ]
     );
 
     const [updatedTask] = await query('SELECT * FROM batch_tasks WHERE id = ?', [cleanTaskId]);

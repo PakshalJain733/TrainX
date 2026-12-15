@@ -8,6 +8,9 @@ import { toLocalDateISO, formatLocalDate } from "../../../utils/dateTime";
 import { getSharedCodingTasks, addSharedCodingTask, EVENTS } from "../../../utils/sharedStore";
 import CustomSelect from "../../../components/ui/CustomSelect";
 import GrantRetakeModal from "../../../components/Common/GrantRetakeModal";
+import LeetCodeProblemConfig from "../../../components/ui/LeetCodeProblemConfig";
+import TestCasesActionBar from "../../../components/ui/TestCasesActionBar";
+import { generateExpectedOutputForInput } from "../../../utils/testCaseActions";
 import "../Styles/AD_PracticeProblems.css";
 
 /* ── Dropdown for Admin PracticeProblems (Uses CustomSelect) ── */
@@ -447,6 +450,7 @@ export default function AdminPracticeProblems({ role = "admin" }) {
       referenceLanguage: p.referenceLanguage || p.reference_language || (p.language && p.language !== "All" ? p.language : "Java"),
       referenceSolution: p.referenceSolution || p.reference_solution || "",
       executionMode: p.executionMode || p.execution_mode || "testcase",
+      outputMatching: p.outputMatching || p.output_matching || "flexible",
       testCases: rawTestCases.map((tc, idx) => ({
         id: tc.id || `tc-${idx}-${Date.now()}`,
         input: tc.input || "",
@@ -455,6 +459,7 @@ export default function AdminPracticeProblems({ role = "admin" }) {
         expected_output: tc.expected_output || tc.output || tc.expectedOutput || "",
         isHidden: Boolean(tc.isHidden ?? tc.is_hidden),
         is_hidden: Boolean(tc.isHidden ?? tc.is_hidden),
+        weightage: tc.weightage ? Number(tc.weightage) : 1,
       })),
     });
     setFormTestCase({ input: "", output: "", isHidden: false });
@@ -467,6 +472,10 @@ export default function AdminPracticeProblems({ role = "admin" }) {
 
     if (isMentor && batches.length === 0) {
       alert("Cannot create problem: No batches assigned to you.");
+      return;
+    }
+    if (newProb.executionMode === "leetcode" && !newProb.function_signature?.functionName?.trim()) {
+      alert("Please configure a Function Name in LeetCode Function Signature before saving.");
       return;
     }
 
@@ -498,6 +507,17 @@ export default function AdminPracticeProblems({ role = "admin" }) {
       reference_solution: newProb.referenceSolution || "",
       reference_language: newProb.referenceLanguage || (newProb.language && newProb.language !== "All" ? newProb.language : "Java"),
       execution_mode: newProb.executionMode || "testcase",
+      output_matching: newProb.outputMatching || "flexible",
+      function_signature: newProb.function_signature || null,
+      starter_code: newProb.starter_code || null,
+      hints: newProb.hints || null,
+      constraints_list: newProb.constraints_list || null,
+      examples_list: newProb.examples_list || null,
+      editorial: newProb.editorial || null,
+      any_order: Boolean(newProb.any_order),
+      float_tolerance: Number(newProb.float_tolerance) || 1e-6,
+      time_limit_ms: Number(newProb.time_limit_ms) || 2000,
+      memory_limit_mb: Number(newProb.memory_limit_mb) || 256,
       testCases: (newProb.testCases || []).map(tc => ({
         input: tc.input || "",
         expected_output: tc.expectedOutput || tc.output || tc.expected_output || "",
@@ -505,6 +525,7 @@ export default function AdminPracticeProblems({ role = "admin" }) {
         output: tc.output || tc.expectedOutput || tc.expected_output || "",
         isHidden: Boolean(tc.isHidden ?? tc.is_hidden),
         is_hidden: Boolean(tc.isHidden ?? tc.is_hidden),
+        weightage: tc.weightage ? Number(tc.weightage) : 1,
       })),
     };
 
@@ -1961,6 +1982,45 @@ export default function AdminPracticeProblems({ role = "admin" }) {
                         />
                         <span>Hidden Test Case (Used for evaluation score)</span>
                       </label>
+                      <input
+                        type="number"
+                        min="1"
+                        placeholder="Marks"
+                        title="Marks / Weight for this test case (optional)"
+                        value={formTestCase.weightage ?? ""}
+                        onChange={(e) => setFormTestCase({ ...formTestCase, weightage: e.target.value ? Number(e.target.value) : "" })}
+                        style={{ width: "72px", padding: "4px 8px", borderRadius: "6px", border: "1px solid #cbd5e1", fontSize: "12px" }}
+                      />
+
+                      <button
+                        type="button"
+                        disabled={!newProb.referenceSolution?.trim()}
+                        onClick={async () => {
+                          try {
+                            const out = await generateExpectedOutputForInput({
+                              referenceSolution: newProb.referenceSolution,
+                              referenceLanguage: (newProb.referenceLanguage || (newProb.language && newProb.language !== "All" ? newProb.language : "java")).toLowerCase(),
+                              input: formTestCase.input || "",
+                            });
+                            setFormTestCase((p) => ({ ...p, output: out }));
+                          } catch (err) {
+                            alert(err.message || "Failed to generate expected output");
+                          }
+                        }}
+                        title="Generate expected output using Reference Solution"
+                        style={{
+                          padding: "5px 10px",
+                          borderRadius: "6px",
+                          border: "1px solid #cbd5e1",
+                          background: "#ffffff",
+                          fontSize: "12px",
+                          fontWeight: 600,
+                          cursor: !newProb.referenceSolution?.trim() ? "not-allowed" : "pointer",
+                          opacity: !newProb.referenceSolution?.trim() ? 0.5 : 1,
+                        }}
+                      >
+                        Generate expected output
+                      </button>
 
                       <button
                         type="button"
@@ -2003,6 +2063,16 @@ export default function AdminPracticeProblems({ role = "admin" }) {
                       No test cases added yet. Use the form above to add test cases before saving!
                     </p>
                   )}
+                  <TestCasesActionBar
+                    executionMode={newProb.executionMode || "testcase"}
+                    outputMatching={newProb.outputMatching || "flexible"}
+                    onOutputMatchingChange={(val) => setNewProb((p) => ({ ...p, outputMatching: val }))}
+                    testCases={newProb.testCases || []}
+                    totalTaskPoints={newProb.xp || 50}
+                    referenceSolution={newProb.referenceSolution || ""}
+                    referenceLanguage={(newProb.referenceLanguage || (newProb.language && newProb.language !== "All" ? newProb.language : "java")).toLowerCase()}
+                    onUpdateTestCases={(next) => setNewProb((p) => ({ ...p, testCases: next }))}
+                  />
                 </div>
 
                 {/* Student Console Mode (2 Toggles) */}
@@ -2026,7 +2096,7 @@ export default function AdminPracticeProblems({ role = "admin" }) {
                     >
                       <div>
                         <div style={{ fontSize: "12.5px", fontWeight: 700, color: "#0f172a" }}>Test Cases & Custom Input</div>
-                        <div style={{ fontSize: "11px", color: "#64748b" }}>Output & Custom Input tabs</div>
+                        <div style={{ fontSize: "11px", color: "#64748b" }}>student writes a program, tests with Run, graded by test cases.</div>
                       </div>
                       <input
                         type="checkbox"
@@ -2050,7 +2120,7 @@ export default function AdminPracticeProblems({ role = "admin" }) {
                     >
                       <div>
                         <div style={{ fontSize: "12.5px", fontWeight: 700, color: "#0f172a" }}>Interactive Terminal</div>
-                        <div style={{ fontSize: "11px", color: "#64748b" }}>Single Output box for live input</div>
+                        <div style={{ fontSize: "11px", color: "#64748b" }}>student types input live in the console. Graded by test cases if you add them; otherwise accepted if it runs without errors.</div>
                       </div>
                       <input
                         type="checkbox"
@@ -2059,7 +2129,41 @@ export default function AdminPracticeProblems({ role = "admin" }) {
                         style={{ width: "16px", height: "16px", accentColor: "#4f46e5", cursor: "pointer" }}
                       />
                     </label>
+                    <label
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        gap: "10px",
+                        padding: "10px 12px",
+                        borderRadius: "8px",
+                        border: newProb.executionMode === "leetcode" ? "1.5px solid #16a34a" : "1px solid #e2e8f0",
+                        background: newProb.executionMode === "leetcode" ? "#f0fdf4" : "#ffffff",
+                        cursor: "pointer",
+                      }}
+                    >
+                      <div>
+                        <div style={{ fontSize: "12.5px", fontWeight: 700, color: "#0f172a" }}>LeetCode Style</div>
+                        <div style={{ fontSize: "11px", color: "#64748b" }}>Function signature & JSON cases</div>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={newProb.executionMode === "leetcode"}
+                        onChange={() => setNewProb((p) => ({ ...p, executionMode: "leetcode" }))}
+                        style={{ width: "16px", height: "16px", accentColor: "#16a34a", cursor: "pointer" }}
+                      />
+                    </label>
                   </div>
+                  {newProb.executionMode === "leetcode" && (
+                    <LeetCodeProblemConfig
+                      config={newProb}
+                      onChange={(updated) => setNewProb((p) => ({ ...p, ...updated }))}
+                      testCases={newProb.testCases || []}
+                      onTestCasesChange={(nextCases) => setNewProb((p) => ({ ...p, testCases: nextCases }))}
+                      referenceSolution={newProb.referenceSolution || ""}
+                      referenceLanguage={(newProb.referenceLanguage || newProb.language || "java").toLowerCase()}
+                    />
+                  )}
                 </div>
 
                 {/* Reference Solution (Optional) */}

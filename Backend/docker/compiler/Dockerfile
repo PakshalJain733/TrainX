@@ -24,6 +24,9 @@ RUN useradd --create-home --uid 10001 --shell /bin/sh codeuser
 COPY runner.sh /opt/runner.sh
 RUN sed -i -e 's/\r$//' /opt/runner.sh && chmod +x /opt/runner.sh && chown codeuser:codeuser /opt/runner.sh
 
+# Set UTF-8 locale so Java and compilers handle Unicode output (e.g. ₹) cleanly.
+ENV LANG=C.utf8 LC_ALL=C.utf8
+
 # The workspace is bind-mounted read/write from the Node.js host.
 WORKDIR /workspace
 

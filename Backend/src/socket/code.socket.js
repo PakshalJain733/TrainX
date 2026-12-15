@@ -6,12 +6,17 @@ function escapeRegExp(str) {
   return String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-function matchesInteractiveExpected(stdoutText, expectedOutput) {
-  const actual = String(stdoutText ?? '').trim();
-  const expected = String(expectedOutput ?? '').trim();
+export function matchesInteractiveExpected(stdoutText, expectedOutput, matchingMode = 'flexible') {
+  const actual = String(stdoutText ?? '').replace(/\r\n/g, '\n').trim();
+  const expected = String(expectedOutput ?? '').replace(/\r\n/g, '\n').trim();
   if (!expected) return actual === expected;
   if (actual === expected) return true;
-  const lines = actual.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  if (matchingMode !== 'exact') {
+    const flexActual = actual.replace(/\s+/g, '');
+    const flexExpected = expected.replace(/\s+/g, '');
+    if (flexActual === flexExpected) return true;
+  }
+  const lines = actual.split('\n').map((l) => l.trim()).filter(Boolean);
   const lastLine = lines.length > 0 ? lines[lines.length - 1] : actual;
   if (lastLine === expected) return true;
   const trailingRe = new RegExp(`(?:^|[\\s:=])${escapeRegExp(expected)}$`);
@@ -39,32 +44,41 @@ async function evaluateInteractiveOutcome({ language, code, functionName, proble
   let sampleInput = null;
   let sampleExpected = null;
   let problemDescription = null;
+  let visibleCases = [];
+  let hasAnyTestCases = false;
+  let outputMatching = 'flexible';
 
   try {
     if (!isNaN(numericProblemId) && isPractice) {
-      const pRows = await query('SELECT language, description, reference_solution, reference_language FROM practice_problems WHERE id = ? LIMIT 1', [numericProblemId]);
+      const pRows = await query('SELECT language, description, reference_solution, reference_language, output_matching FROM practice_problems WHERE id = ? LIMIT 1', [numericProblemId]);
       if (pRows && pRows.length > 0) {
         problemDescription = pRows[0].description || null;
+        if (pRows[0].output_matching === 'exact') outputMatching = 'exact';
         if (pRows[0].reference_solution && String(pRows[0].reference_solution).trim()) {
           refSolution = pRows[0].reference_solution;
           refLanguage = pRows[0].reference_language || pRows[0].language || language;
         }
       }
-      const tcRows = await query(
-        'SELECT input, expected_output FROM coding_test_cases WHERE problem_id = ? AND COALESCE(is_hidden, 0) = 0 ORDER BY id ASC LIMIT 1',
+      const allTcRows = await query(
+        'SELECT input, expected_output, is_hidden FROM coding_test_cases WHERE problem_id = ? ORDER BY id ASC',
         [numericProblemId]
       );
-      if (tcRows && tcRows.length > 0) {
-        const trimmedTcIn = tcRows[0].input != null ? String(tcRows[0].input).trim() : '';
-        sampleInput = trimmedTcIn !== '' ? String(tcRows[0].input) : null;
-        const trimmedTcExp = tcRows[0].expected_output != null ? String(tcRows[0].expected_output).trim() : '';
-        sampleExpected = trimmedTcExp !== '' ? trimmedTcExp : null;
+      if (allTcRows && allTcRows.length > 0) {
+        hasAnyTestCases = true;
+        visibleCases = allTcRows.filter((tc) => !tc.is_hidden);
+        if (visibleCases.length > 0) {
+          const trimmedTcIn = visibleCases[0].input != null ? String(visibleCases[0].input).trim() : '';
+          sampleInput = trimmedTcIn !== '' ? String(visibleCases[0].input) : null;
+          const trimmedTcExp = visibleCases[0].expected_output != null ? String(visibleCases[0].expected_output).trim() : '';
+          sampleExpected = trimmedTcExp !== '' ? trimmedTcExp : null;
+        }
       }
     } else if (!isNaN(cleanTaskId) && cleanTaskId > 0) {
       if (isBatchTask) {
-        const btRows = await query('SELECT language, description, test_cases, reference_solution, reference_language FROM batch_tasks WHERE id = ? LIMIT 1', [cleanTaskId]);
+        const btRows = await query('SELECT language, description, test_cases, reference_solution, reference_language, output_matching FROM batch_tasks WHERE id = ? LIMIT 1', [cleanTaskId]);
         if (btRows && btRows.length > 0) {
           problemDescription = btRows[0].description || null;
+          if (btRows[0].output_matching === 'exact') outputMatching = 'exact';
           if (btRows[0].reference_solution && String(btRows[0].reference_solution).trim()) {
             refSolution = btRows[0].reference_solution;
             refLanguage = btRows[0].reference_language || btRows[0].language || language;
@@ -72,9 +86,11 @@ async function evaluateInteractiveOutcome({ language, code, functionName, proble
           if (btRows[0].test_cases) {
             try {
               const parsed = typeof btRows[0].test_cases === 'string' ? JSON.parse(btRows[0].test_cases) : btRows[0].test_cases;
-              const pub = Array.isArray(parsed)
-                ? parsed.find((tc) => !(tc.is_hidden === true || tc.is_hidden === 1 || String(tc.is_hidden).toLowerCase() === 'true' || tc.isHidden === true || String(tc.isHidden) === 'true'))
-                : null;
+              if (Array.isArray(parsed) && parsed.length > 0) {
+                hasAnyTestCases = true;
+                visibleCases = parsed.filter((tc) => !(tc.is_hidden === true || tc.is_hidden === 1 || String(tc.is_hidden).toLowerCase() === 'true' || tc.isHidden === true || String(tc.isHidden) === 'true'));
+              }
+              const pub = visibleCases[0] || null;
               if (pub) {
                 const trimmedIn = pub.input != null ? String(pub.input).trim() : '';
                 sampleInput = trimmedIn !== '' ? String(pub.input) : null;
@@ -96,6 +112,26 @@ async function evaluateInteractiveOutcome({ language, code, functionName, proble
     }
   } catch (err) {
     console.warn('[CodeSocket] Problem metadata lookup warning:', err.message);
+  }
+
+  if (hasAnyTestCases) {
+    const typedNorm = String(stdinText ?? '').replace(/\r\n/g, '\n').replace(/\s+$/, '');
+    const matchedIdx = visibleCases.findIndex((tc) => {
+      const tcIn = String(tc.input ?? '').replace(/\r\n/g, '\n').replace(/\s+$/, '');
+      return tcIn === typedNorm;
+    });
+    if (matchedIdx < 0) {
+      return { verdict: null, expectedOutput: null, errorDetail: null, sampleMatchMessage: null };
+    }
+    const matchedCase = visibleCases[matchedIdx];
+    const exp = String(matchedCase.expected_output ?? matchedCase.expectedOutput ?? matchedCase.output ?? '').trim();
+    const isMatch = matchesInteractiveExpected(stdoutText, exp, outputMatching);
+    return {
+      verdict: isMatch ? 'Accepted' : 'Wrong Answer',
+      expectedOutput: exp,
+      errorDetail: null,
+      sampleMatchMessage: isMatch ? `Matches Sample Case ${matchedIdx + 1}: Accepted` : `Wrong Answer, expected: ${exp}`,
+    };
   }
 
   if (refSolution && isLanguageSupported(refLanguage || language)) {
@@ -251,6 +287,7 @@ export function registerCodeSocketHandlers(codeNs) {
             let verdict = null;
             let expectedOutput = null;
             let errorDetail = null;
+            let sampleMatchMessage = null;
             if (exitCode === 0 && !timedOut) {
               const evalRes = await evaluateInteractiveOutcome({
                 language,
@@ -265,8 +302,9 @@ export function registerCodeSocketHandlers(codeNs) {
               verdict = evalRes.verdict;
               expectedOutput = evalRes.expectedOutput;
               errorDetail = evalRes.errorDetail;
+              sampleMatchMessage = evalRes.sampleMatchMessage || null;
             }
-            socket.emit('code:interactive:exit', { sessionId, exitCode, timedOut, executionTime, verdict, expectedOutput, errorDetail });
+            socket.emit('code:interactive:exit', { sessionId, exitCode, timedOut, executionTime, verdict, expectedOutput, errorDetail, sampleMatchMessage });
           },
           onError: (message) => {
             if (activeSessionId === sessionId) {
@@ -274,6 +312,11 @@ export function registerCodeSocketHandlers(codeNs) {
               activeSessionId = null;
             }
             socket.emit('code:interactive:error', { sessionId, message });
+          },
+          onExecStarted: () => {
+            if (activeSessionId === sessionId) {
+              socket.emit('code:interactive:exec_started', { sessionId });
+            }
           },
         });
 

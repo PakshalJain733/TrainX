@@ -17,6 +17,9 @@ import {
 } from "lucide-react";
 import { apiFetch } from "../../../utils/api";
 import CustomSelect from "../../../components/ui/CustomSelect";
+import LeetCodeProblemConfig from "../../../components/ui/LeetCodeProblemConfig";
+import TestCasesActionBar from "../../../components/ui/TestCasesActionBar";
+import { generateExpectedOutputForInput } from "../../../utils/testCaseActions";
 import "../Styles/TR_Batches.css";
 
 export function TrainerTasks() {
@@ -132,6 +135,10 @@ export function TrainerTasks() {
   const handlePublishTask = async (e) => {
     e.preventDefault();
     if (!taskForm.title.trim() || !selectedBatchId) return;
+    if (taskForm.executionMode === "leetcode" && !taskForm.function_signature?.functionName?.trim()) {
+      setFeedback({ type: "error", message: "Please configure a Function Name in LeetCode Function Signature before publishing." });
+      return;
+    }
 
     setSubmittingTask(true);
     setFeedback({ type: "", message: "" });
@@ -148,7 +155,17 @@ export function TrainerTasks() {
         reference_language: taskForm.referenceLanguage || taskForm.language || "Java",
         reference_solution: taskForm.referenceSolution || "",
         execution_mode: taskForm.executionMode || "testcase",
-        starter_code: taskForm.starterCode,
+        output_matching: taskForm.outputMatching || "flexible",
+        starter_code: taskForm.starter_code || taskForm.starterCode,
+        function_signature: taskForm.function_signature || null,
+        hints: taskForm.hints || null,
+        constraints_list: taskForm.constraints_list || null,
+        examples_list: taskForm.examples_list || null,
+        editorial: taskForm.editorial || null,
+        any_order: Boolean(taskForm.any_order),
+        float_tolerance: Number(taskForm.float_tolerance) || 1e-6,
+        time_limit_ms: Number(taskForm.time_limit_ms) || 2000,
+        memory_limit_mb: Number(taskForm.memory_limit_mb) || 256,
         test_cases: JSON.stringify(taskForm.testCases)
       };
 
@@ -430,6 +447,44 @@ export function TrainerTasks() {
                           />
                           <span>Secret / Hidden Case</span>
                         </label>
+                        <input
+                          type="number"
+                          min="1"
+                          placeholder="Marks"
+                          title="Marks / Weight for this test case (optional)"
+                          value={tc.weightage ?? ""}
+                          onChange={(e) => handleTestCaseChange(idx, "weightage", e.target.value ? Number(e.target.value) : "")}
+                          style={{ width: "70px", padding: "3px 6px", borderRadius: "6px", border: "1px solid #cbd5e1", fontSize: "11.5px" }}
+                        />
+                        <button
+                          type="button"
+                          disabled={!taskForm.referenceSolution?.trim()}
+                          onClick={async () => {
+                            try {
+                              const out = await generateExpectedOutputForInput({
+                                referenceSolution: taskForm.referenceSolution,
+                                referenceLanguage: (taskForm.referenceLanguage || taskForm.language || "java").toLowerCase(),
+                                input: tc.input || "",
+                              });
+                              handleTestCaseChange(idx, "expectedOutput", out);
+                            } catch (err) {
+                              alert(err.message || "Failed to generate expected output");
+                            }
+                          }}
+                          title="Generate expected output using Reference Solution"
+                          style={{
+                            padding: "3px 8px",
+                            borderRadius: "6px",
+                            border: "1px solid #cbd5e1",
+                            background: "#ffffff",
+                            fontSize: "11px",
+                            fontWeight: 600,
+                            cursor: !taskForm.referenceSolution?.trim() ? "not-allowed" : "pointer",
+                            opacity: !taskForm.referenceSolution?.trim() ? 0.5 : 1,
+                          }}
+                        >
+                          Generate expected output
+                        </button>
                         {taskForm.testCases.length > 1 && (
                           <button
                             type="button"
@@ -470,6 +525,16 @@ export function TrainerTasks() {
                   </div>
                 ))}
               </div>
+              <TestCasesActionBar
+                executionMode={taskForm.executionMode || "testcase"}
+                outputMatching={taskForm.outputMatching || "flexible"}
+                onOutputMatchingChange={(val) => setTaskForm((prev) => ({ ...prev, outputMatching: val }))}
+                testCases={taskForm.testCases || []}
+                totalTaskPoints={taskForm.points || 100}
+                referenceSolution={taskForm.referenceSolution || ""}
+                referenceLanguage={(taskForm.referenceLanguage || taskForm.language || "java").toLowerCase()}
+                onUpdateTestCases={(next) => setTaskForm((prev) => ({ ...prev, testCases: next }))}
+              />
             </div>
 
             <div className="trainer-task-section" style={{ marginTop: "16px" }}>
@@ -492,7 +557,7 @@ export function TrainerTasks() {
                 >
                   <div>
                     <div style={{ fontSize: "12.5px", fontWeight: 700, color: "#0f172a" }}>Test Cases & Custom Input</div>
-                    <div style={{ fontSize: "11px", color: "#64748b" }}>Output & Custom Input tabs</div>
+                    <div style={{ fontSize: "11px", color: "#64748b" }}>student writes a program, tests with Run, graded by test cases.</div>
                   </div>
                   <input
                     type="checkbox"
@@ -516,7 +581,7 @@ export function TrainerTasks() {
                 >
                   <div>
                     <div style={{ fontSize: "12.5px", fontWeight: 700, color: "#0f172a" }}>Interactive Terminal</div>
-                    <div style={{ fontSize: "11px", color: "#64748b" }}>Single Output box for live input</div>
+                    <div style={{ fontSize: "11px", color: "#64748b" }}>student types input live in the console. Graded by test cases if you add them; otherwise accepted if it runs without errors.</div>
                   </div>
                   <input
                     type="checkbox"
@@ -525,7 +590,41 @@ export function TrainerTasks() {
                     style={{ width: "16px", height: "16px", accentColor: "#4f46e5", cursor: "pointer" }}
                   />
                 </label>
+                <label
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: "10px",
+                    padding: "10px 12px",
+                    borderRadius: "8px",
+                    border: taskForm.executionMode === "leetcode" ? "1.5px solid #16a34a" : "1px solid #e2e8f0",
+                    background: taskForm.executionMode === "leetcode" ? "#f0fdf4" : "#ffffff",
+                    cursor: "pointer",
+                  }}
+                >
+                  <div>
+                    <div style={{ fontSize: "12.5px", fontWeight: 700, color: "#0f172a" }}>LeetCode Style</div>
+                    <div style={{ fontSize: "11px", color: "#64748b" }}>Function signature & JSON cases</div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={taskForm.executionMode === "leetcode"}
+                    onChange={() => setTaskForm((prev) => ({ ...prev, executionMode: "leetcode" }))}
+                    style={{ width: "16px", height: "16px", accentColor: "#16a34a", cursor: "pointer" }}
+                  />
+                </label>
               </div>
+              {taskForm.executionMode === "leetcode" && (
+                <LeetCodeProblemConfig
+                  config={taskForm}
+                  onChange={(updated) => setTaskForm((prev) => ({ ...prev, ...updated }))}
+                  testCases={taskForm.testCases || []}
+                  onTestCasesChange={(nextCases) => setTaskForm((prev) => ({ ...prev, testCases: nextCases }))}
+                  referenceSolution={taskForm.referenceSolution || ""}
+                  referenceLanguage={(taskForm.referenceLanguage || taskForm.language || "java").toLowerCase()}
+                />
+              )}
             </div>
 
             <div className="trainer-task-section" style={{ marginTop: "16px" }}>
