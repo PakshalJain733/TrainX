@@ -642,6 +642,7 @@ export default function AdminBatches() {
           reference_solution: taskForm.referenceSolution || "",
           reference_language: taskForm.referenceLanguage || taskForm.language || "Java",
           execution_mode: taskForm.executionMode || "testcase",
+          output_matching: taskForm.outputMatching || "flexible",
         }),
       });
       setBatchFeedback({
@@ -1321,6 +1322,8 @@ export default function AdminBatches() {
                     </div>
                     <TestCasesActionBar
                       executionMode={taskForm.executionMode || "testcase"}
+                      outputMatching={taskForm.outputMatching || "flexible"}
+                      onOutputMatchingChange={(val) => setTaskForm((p) => ({ ...p, outputMatching: val }))}
                       testCases={taskForm.testCases || []}
                       totalTaskPoints={taskForm.points || 100}
                       referenceSolution={taskForm.referenceSolution || ""}

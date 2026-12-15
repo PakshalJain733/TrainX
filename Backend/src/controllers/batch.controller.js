@@ -1269,7 +1269,7 @@ export const createBatchTask = async (req, res, next) => {
       }
     }
 
-    const { title, topic, difficulty, points, deadline, task_date, taskDate, date, desc, description, language, testCases, test_cases, reference_solution, referenceSolution, reference_language, referenceLanguage, execution_mode, executionMode, function_signature, starter_code, hints, constraints_list, examples_list, editorial, any_order, float_tolerance, time_limit_ms, memory_limit_mb, tags } = req.body;
+    const { title, topic, difficulty, points, deadline, task_date, taskDate, date, desc, description, language, testCases, test_cases, reference_solution, referenceSolution, reference_language, referenceLanguage, execution_mode, executionMode, output_matching, outputMatching, function_signature, starter_code, hints, constraints_list, examples_list, editorial, any_order, float_tolerance, time_limit_ms, memory_limit_mb, tags } = req.body;
 
     if (!title || typeof title !== 'string' || !title.trim()) {
       return sendError(res, 'Task title is required', 400);
@@ -1290,14 +1290,15 @@ export const createBatchTask = async (req, res, next) => {
     const refLangVal = refSolVal ? (refLangRaw && String(refLangRaw).trim() ? String(refLangRaw).trim() : taskLang) : null;
     const rawExecMode = execution_mode !== undefined ? execution_mode : executionMode;
     const execModeVal = ['interactive', 'leetcode'].includes(rawExecMode) ? rawExecMode : 'testcase';
+    const outMatchVal = (output_matching || outputMatching) === 'exact' ? 'exact' : 'flexible';
     const toJsonText = (v) => (v == null ? null : (typeof v === 'string' ? v : JSON.stringify(v)));
 
     const createdBy = req.user?.userId || req.user?.id || null;
     const result = await query(
-      `INSERT INTO batch_tasks (batch_id, title, topic, difficulty, points, deadline, task_date, description, language, test_cases, reference_solution, reference_language, execution_mode, function_signature, starter_code, hints, constraints_list, examples_list, editorial, any_order, float_tolerance, time_limit_ms, memory_limit_mb, tags, created_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO batch_tasks (batch_id, title, topic, difficulty, points, deadline, task_date, description, language, test_cases, reference_solution, reference_language, execution_mode, output_matching, function_signature, starter_code, hints, constraints_list, examples_list, editorial, any_order, float_tolerance, time_limit_ms, memory_limit_mb, tags, created_by)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
-        cleanBatchId, title.trim(), taskTopic, taskDiff, taskPoints, taskDeadline, scheduledDate, taskDesc, taskLang, testCasesJson, refSolVal, refLangVal, execModeVal,
+        cleanBatchId, title.trim(), taskTopic, taskDiff, taskPoints, taskDeadline, scheduledDate, taskDesc, taskLang, testCasesJson, refSolVal, refLangVal, execModeVal, outMatchVal,
         toJsonText(function_signature), toJsonText(starter_code), toJsonText(hints), toJsonText(constraints_list), toJsonText(examples_list), editorial || null,
         any_order ? 1 : 0, Number(float_tolerance) || 1e-6, parseInt(time_limit_ms, 10) || 2000, parseInt(memory_limit_mb, 10) || 256, toJsonText(tags),
         createdBy
@@ -1460,7 +1461,7 @@ export const updateBatchTask = async (req, res, next) => {
       testCasesJson = typeof tc === 'string' ? tc : JSON.stringify(tc);
     }
 
-    const { reference_solution, referenceSolution, reference_language, referenceLanguage, execution_mode, executionMode, function_signature, starter_code, hints, constraints_list, examples_list, editorial, any_order, float_tolerance, time_limit_ms, memory_limit_mb, tags } = req.body;
+    const { reference_solution, referenceSolution, reference_language, referenceLanguage, execution_mode, executionMode, output_matching, outputMatching, function_signature, starter_code, hints, constraints_list, examples_list, editorial, any_order, float_tolerance, time_limit_ms, memory_limit_mb, tags } = req.body;
     const hasRefSol = reference_solution !== undefined || referenceSolution !== undefined;
     const refSolRaw = reference_solution !== undefined ? reference_solution : referenceSolution;
     const refSolVal = hasRefSol ? (refSolRaw && String(refSolRaw).trim() ? String(refSolRaw) : null) : taskRow.reference_solution;
@@ -1474,15 +1475,18 @@ export const updateBatchTask = async (req, res, next) => {
     const execModeVal = hasExecMode
       ? (['interactive', 'leetcode'].includes(rawExecMode) ? rawExecMode : 'testcase')
       : (['interactive', 'leetcode'].includes(taskRow.execution_mode) ? taskRow.execution_mode : 'testcase');
+    const hasOutMatch = output_matching !== undefined || outputMatching !== undefined;
+    const rawOutMatch = output_matching !== undefined ? output_matching : outputMatching;
+    const outMatchVal = hasOutMatch ? (rawOutMatch === 'exact' ? 'exact' : 'flexible') : (taskRow.output_matching === 'exact' ? 'exact' : 'flexible');
     const toJsonText = (v, fallback) => (v === undefined ? fallback : (v === null ? null : (typeof v === 'string' ? v : JSON.stringify(v))));
 
     await query(
       `UPDATE batch_tasks 
-       SET title = ?, topic = ?, difficulty = ?, points = ?, deadline = ?, task_date = ?, description = ?, language = ?, test_cases = ?, reference_solution = ?, reference_language = ?, execution_mode = ?,
+       SET title = ?, topic = ?, difficulty = ?, points = ?, deadline = ?, task_date = ?, description = ?, language = ?, test_cases = ?, reference_solution = ?, reference_language = ?, execution_mode = ?, output_matching = ?,
            function_signature = ?, starter_code = ?, hints = ?, constraints_list = ?, examples_list = ?, editorial = ?, any_order = ?, float_tolerance = ?, time_limit_ms = ?, memory_limit_mb = ?, tags = ?
        WHERE id = ?`,
       [
-        taskTitle, taskTopic, taskDiff, taskPoints, taskDeadline, scheduledDate, taskDesc, taskLang, testCasesJson, refSolVal, refLangVal, execModeVal,
+        taskTitle, taskTopic, taskDiff, taskPoints, taskDeadline, scheduledDate, taskDesc, taskLang, testCasesJson, refSolVal, refLangVal, execModeVal, outMatchVal,
         toJsonText(function_signature, taskRow.function_signature ?? null),
         toJsonText(starter_code, taskRow.starter_code ?? null),
         toJsonText(hints, taskRow.hints ?? null),

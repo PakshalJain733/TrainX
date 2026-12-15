@@ -172,6 +172,7 @@ export const createPracticeProblemModel = async ({
   reference_solution = null,
   reference_language = null,
   execution_mode = 'testcase',
+  output_matching = 'flexible',
   function_signature = null,
   starter_code = null,
   hints = null,
@@ -188,6 +189,7 @@ export const createPracticeProblemModel = async ({
   const refSolVal = reference_solution && String(reference_solution).trim() ? String(reference_solution) : null;
   const refLangVal = refSolVal ? (reference_language && String(reference_language).trim() ? String(reference_language).trim() : (langVal || 'Java')) : null;
   const execModeVal = ['interactive', 'leetcode'].includes(execution_mode) ? execution_mode : 'testcase';
+  const outMatchVal = output_matching === 'exact' ? 'exact' : 'flexible';
   const toJsonText = (v) => (v == null ? null : (typeof v === 'string' ? v : JSON.stringify(v)));
 
   // Validate college_id foreign key against colleges table
@@ -233,10 +235,10 @@ export const createPracticeProblemModel = async ({
   try {
     res = await query(
       `INSERT INTO practice_problems 
-        (college_id, batch_id, batch_name, title, description, difficulty, category, tags, points, due_date, created_by, language, reference_solution, reference_language, execution_mode, function_signature, starter_code, hints, constraints_list, examples_list, editorial, any_order, float_tolerance, time_limit_ms, memory_limit_mb) 
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        (college_id, batch_id, batch_name, title, description, difficulty, category, tags, points, due_date, created_by, language, reference_solution, reference_language, execution_mode, output_matching, function_signature, starter_code, hints, constraints_list, examples_list, editorial, any_order, float_tolerance, time_limit_ms, memory_limit_mb) 
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
-        validCollegeId, validBatchId, batch_name || 'All Batches', title.trim(), description || '', difficulty, category, tagsStr, points || 100, due_date || null, validCreatedBy, langVal, refSolVal, refLangVal, execModeVal,
+        validCollegeId, validBatchId, batch_name || 'All Batches', title.trim(), description || '', difficulty, category, tagsStr, points || 100, due_date || null, validCreatedBy, langVal, refSolVal, refLangVal, execModeVal, outMatchVal,
         toJsonText(function_signature), toJsonText(starter_code), toJsonText(hints), toJsonText(constraints_list), toJsonText(examples_list), editorial || null,
         any_order ? 1 : 0, Number(float_tolerance) || 1e-6, parseInt(time_limit_ms, 10) || 2000, parseInt(memory_limit_mb, 10) || 256,
       ]

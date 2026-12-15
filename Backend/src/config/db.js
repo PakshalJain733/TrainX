@@ -145,6 +145,7 @@ export const checkDatabaseConnection = async () => {
         { name: 'memory_limit_mb', def: 'INT NOT NULL DEFAULT 256' },
         { name: 'difficulty', def: 'VARCHAR(20) NULL' },
         { name: 'tags', def: 'LONGTEXT NULL' },
+        { name: 'output_matching', def: "VARCHAR(20) NOT NULL DEFAULT 'flexible'" },
       ];
       for (const tbl of ['batch_tasks', 'practice_problems', 'coding_problems']) {
         const tblExists = await query(

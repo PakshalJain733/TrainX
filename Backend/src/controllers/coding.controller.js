@@ -352,6 +352,7 @@ export const validateCodeController = async (req, res, next) => {
   try {
     const {
       execution_mode = 'leetcode',
+      output_matching = 'flexible',
       language,
       code,
       function_signature,
@@ -384,7 +385,7 @@ export const validateCodeController = async (req, res, next) => {
         const hasErr = Boolean(r.compilationError || r.timedOut || r.exitCode !== 0);
         const passed = !hasErr && (
           execution_mode === 'interactive'
-            ? matchesInteractiveExpected(actual, expNorm)
+            ? matchesInteractiveExpected(actual, expNorm, output_matching === 'exact' ? 'exact' : 'flexible')
             : actual === expNorm
         );
         return {

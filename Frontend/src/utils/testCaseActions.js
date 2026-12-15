@@ -36,6 +36,7 @@ export async function generateExpectedOutputForInput({ referenceSolution, refere
 
 export async function validateReferenceAgainstCases({
   executionMode = "interactive",
+  outputMatching = "flexible",
   referenceSolution,
   referenceLanguage,
   testCases = [],
@@ -49,6 +50,7 @@ export async function validateReferenceAgainstCases({
     },
     body: JSON.stringify({
       execution_mode: executionMode,
+      output_matching: outputMatching,
       language: (referenceLanguage || "java").toLowerCase(),
       code: referenceSolution,
       testCases: testCases.map((tc) => ({

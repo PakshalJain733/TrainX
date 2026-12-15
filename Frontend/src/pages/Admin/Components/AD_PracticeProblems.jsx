@@ -450,6 +450,7 @@ export default function AdminPracticeProblems({ role = "admin" }) {
       referenceLanguage: p.referenceLanguage || p.reference_language || (p.language && p.language !== "All" ? p.language : "Java"),
       referenceSolution: p.referenceSolution || p.reference_solution || "",
       executionMode: p.executionMode || p.execution_mode || "testcase",
+      outputMatching: p.outputMatching || p.output_matching || "flexible",
       testCases: rawTestCases.map((tc, idx) => ({
         id: tc.id || `tc-${idx}-${Date.now()}`,
         input: tc.input || "",
@@ -506,6 +507,7 @@ export default function AdminPracticeProblems({ role = "admin" }) {
       reference_solution: newProb.referenceSolution || "",
       reference_language: newProb.referenceLanguage || (newProb.language && newProb.language !== "All" ? newProb.language : "Java"),
       execution_mode: newProb.executionMode || "testcase",
+      output_matching: newProb.outputMatching || "flexible",
       function_signature: newProb.function_signature || null,
       starter_code: newProb.starter_code || null,
       hints: newProb.hints || null,
@@ -2063,6 +2065,8 @@ export default function AdminPracticeProblems({ role = "admin" }) {
                   )}
                   <TestCasesActionBar
                     executionMode={newProb.executionMode || "testcase"}
+                    outputMatching={newProb.outputMatching || "flexible"}
+                    onOutputMatchingChange={(val) => setNewProb((p) => ({ ...p, outputMatching: val }))}
                     testCases={newProb.testCases || []}
                     totalTaskPoints={newProb.xp || 50}
                     referenceSolution={newProb.referenceSolution || ""}

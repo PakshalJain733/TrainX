@@ -1497,6 +1497,8 @@ export const createAdminPracticeProblem = async (req, res, next) => {
       referenceLanguage = null,
       execution_mode = 'testcase',
       executionMode = 'testcase',
+      output_matching = 'flexible',
+      outputMatching = 'flexible',
       function_signature = null,
       starter_code = null,
       hints = null,
@@ -1541,6 +1543,7 @@ export const createAdminPracticeProblem = async (req, res, next) => {
       reference_solution: reference_solution !== null ? reference_solution : referenceSolution,
       reference_language: reference_language !== null ? reference_language : referenceLanguage,
       execution_mode: ['interactive', 'leetcode'].includes(execution_mode || executionMode) ? (execution_mode || executionMode) : 'testcase',
+      output_matching: (output_matching || outputMatching) === 'exact' ? 'exact' : 'flexible',
       function_signature,
       starter_code,
       hints,
@@ -1604,6 +1607,8 @@ export const updateAdminPracticeProblem = async (req, res, next) => {
       referenceLanguage,
       execution_mode,
       executionMode,
+      output_matching,
+      outputMatching,
       function_signature,
       starter_code,
       hints,
@@ -1645,6 +1650,9 @@ export const updateAdminPracticeProblem = async (req, res, next) => {
     const hasExecModeInBody = (execution_mode !== undefined || executionMode !== undefined);
     const rawExecMode = execution_mode !== undefined ? execution_mode : executionMode;
     const resolvedExecMode = ['interactive', 'leetcode'].includes(rawExecMode) ? rawExecMode : 'testcase';
+    const hasOutMatchInBody = (output_matching !== undefined || outputMatching !== undefined);
+    const rawOutMatch = output_matching !== undefined ? output_matching : outputMatching;
+    const resolvedOutMatch = rawOutMatch === 'exact' ? 'exact' : 'flexible';
     const toJsonText = (v) => (v == null ? null : (typeof v === 'string' ? v : JSON.stringify(v)));
 
     try {
@@ -1663,6 +1671,7 @@ export const updateAdminPracticeProblem = async (req, res, next) => {
                batch_id = COALESCE(?, batch_id)
                ${hasRefInBody ? ', reference_solution = ?, reference_language = ?' : ''}
                ${hasExecModeInBody ? ', execution_mode = ?' : ''}
+               ${hasOutMatchInBody ? ', output_matching = ?' : ''}
                ${function_signature !== undefined ? ', function_signature = ?' : ''}
                ${starter_code !== undefined ? ', starter_code = ?' : ''}
                ${hints !== undefined ? ', hints = ?' : ''}
@@ -1679,6 +1688,7 @@ export const updateAdminPracticeProblem = async (req, res, next) => {
             tagsStr || null, points || xp || null, normalizedDueDate, resolvedLang, batchVal, validBatchId,
             ...(hasRefInBody ? [resolvedRefSol, resolvedRefLang] : []),
             ...(hasExecModeInBody ? [resolvedExecMode] : []),
+            ...(hasOutMatchInBody ? [resolvedOutMatch] : []),
             ...(function_signature !== undefined ? [toJsonText(function_signature)] : []),
             ...(starter_code !== undefined ? [toJsonText(starter_code)] : []),
             ...(hints !== undefined ? [toJsonText(hints)] : []),
@@ -1706,6 +1716,7 @@ export const updateAdminPracticeProblem = async (req, res, next) => {
                batch_id = COALESCE(?, batch_id)
                ${hasRefInBody ? ', reference_solution = ?, reference_language = ?' : ''}
                ${hasExecModeInBody ? ', execution_mode = ?' : ''}
+               ${hasOutMatchInBody ? ', output_matching = ?' : ''}
                ${function_signature !== undefined ? ', function_signature = ?' : ''}
                ${starter_code !== undefined ? ', starter_code = ?' : ''}
                ${hints !== undefined ? ', hints = ?' : ''}
@@ -1722,6 +1733,7 @@ export const updateAdminPracticeProblem = async (req, res, next) => {
             tagsStr || null, points || xp || null, normalizedDueDate, batchVal, validBatchId,
             ...(hasRefInBody ? [resolvedRefSol, resolvedRefLang] : []),
             ...(hasExecModeInBody ? [resolvedExecMode] : []),
+            ...(hasOutMatchInBody ? [resolvedOutMatch] : []),
             ...(function_signature !== undefined ? [toJsonText(function_signature)] : []),
             ...(starter_code !== undefined ? [toJsonText(starter_code)] : []),
             ...(hints !== undefined ? [toJsonText(hints)] : []),

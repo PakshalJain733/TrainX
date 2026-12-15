@@ -155,6 +155,7 @@ export function TrainerTasks() {
         reference_language: taskForm.referenceLanguage || taskForm.language || "Java",
         reference_solution: taskForm.referenceSolution || "",
         execution_mode: taskForm.executionMode || "testcase",
+        output_matching: taskForm.outputMatching || "flexible",
         starter_code: taskForm.starter_code || taskForm.starterCode,
         function_signature: taskForm.function_signature || null,
         hints: taskForm.hints || null,
@@ -526,6 +527,8 @@ export function TrainerTasks() {
               </div>
               <TestCasesActionBar
                 executionMode={taskForm.executionMode || "testcase"}
+                outputMatching={taskForm.outputMatching || "flexible"}
+                onOutputMatchingChange={(val) => setTaskForm((prev) => ({ ...prev, outputMatching: val }))}
                 testCases={taskForm.testCases || []}
                 totalTaskPoints={taskForm.points || 100}
                 referenceSolution={taskForm.referenceSolution || ""}

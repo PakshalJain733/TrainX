@@ -6,12 +6,17 @@ function escapeRegExp(str) {
   return String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-export function matchesInteractiveExpected(stdoutText, expectedOutput) {
-  const actual = String(stdoutText ?? '').trim();
-  const expected = String(expectedOutput ?? '').trim();
+export function matchesInteractiveExpected(stdoutText, expectedOutput, matchingMode = 'flexible') {
+  const actual = String(stdoutText ?? '').replace(/\r\n/g, '\n').trim();
+  const expected = String(expectedOutput ?? '').replace(/\r\n/g, '\n').trim();
   if (!expected) return actual === expected;
   if (actual === expected) return true;
-  const lines = actual.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  if (matchingMode !== 'exact') {
+    const flexActual = actual.replace(/\s+/g, ' ').trim();
+    const flexExpected = expected.replace(/\s+/g, ' ').trim();
+    if (flexActual === flexExpected) return true;
+  }
+  const lines = actual.split('\n').map((l) => l.trim()).filter(Boolean);
   const lastLine = lines.length > 0 ? lines[lines.length - 1] : actual;
   if (lastLine === expected) return true;
   const trailingRe = new RegExp(`(?:^|[\\s:=])${escapeRegExp(expected)}$`);
@@ -41,12 +46,14 @@ async function evaluateInteractiveOutcome({ language, code, functionName, proble
   let problemDescription = null;
   let visibleCases = [];
   let hasAnyTestCases = false;
+  let outputMatching = 'flexible';
 
   try {
     if (!isNaN(numericProblemId) && isPractice) {
-      const pRows = await query('SELECT language, description, reference_solution, reference_language FROM practice_problems WHERE id = ? LIMIT 1', [numericProblemId]);
+      const pRows = await query('SELECT language, description, reference_solution, reference_language, output_matching FROM practice_problems WHERE id = ? LIMIT 1', [numericProblemId]);
       if (pRows && pRows.length > 0) {
         problemDescription = pRows[0].description || null;
+        if (pRows[0].output_matching === 'exact') outputMatching = 'exact';
         if (pRows[0].reference_solution && String(pRows[0].reference_solution).trim()) {
           refSolution = pRows[0].reference_solution;
           refLanguage = pRows[0].reference_language || pRows[0].language || language;
@@ -68,9 +75,10 @@ async function evaluateInteractiveOutcome({ language, code, functionName, proble
       }
     } else if (!isNaN(cleanTaskId) && cleanTaskId > 0) {
       if (isBatchTask) {
-        const btRows = await query('SELECT language, description, test_cases, reference_solution, reference_language FROM batch_tasks WHERE id = ? LIMIT 1', [cleanTaskId]);
+        const btRows = await query('SELECT language, description, test_cases, reference_solution, reference_language, output_matching FROM batch_tasks WHERE id = ? LIMIT 1', [cleanTaskId]);
         if (btRows && btRows.length > 0) {
           problemDescription = btRows[0].description || null;
+          if (btRows[0].output_matching === 'exact') outputMatching = 'exact';
           if (btRows[0].reference_solution && String(btRows[0].reference_solution).trim()) {
             refSolution = btRows[0].reference_solution;
             refLanguage = btRows[0].reference_language || btRows[0].language || language;
@@ -117,7 +125,7 @@ async function evaluateInteractiveOutcome({ language, code, functionName, proble
     }
     const matchedCase = visibleCases[matchedIdx];
     const exp = String(matchedCase.expected_output ?? matchedCase.expectedOutput ?? matchedCase.output ?? '').trim();
-    const isMatch = matchesInteractiveExpected(stdoutText, exp);
+    const isMatch = matchesInteractiveExpected(stdoutText, exp, outputMatching);
     return {
       verdict: isMatch ? 'Accepted' : 'Wrong Answer',
       expectedOutput: exp,

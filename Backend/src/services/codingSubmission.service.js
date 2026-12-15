@@ -630,9 +630,10 @@ export const submitCodeAndSaveService = async ({ student_id, problem_id, code, l
 
     const actual = normalizeOutput(runResult.stdout);
     const expected = normalizeOutput(tc.expected_output);
+    const outputMatchingMode = (batchTaskRecord?.output_matching || problem?.output_matching) === 'exact' ? 'exact' : 'flexible';
     const passed = !runtimeError && (
       isInteractiveTask
-        ? matchesInteractiveExpected(actual, expected)
+        ? matchesInteractiveExpected(actual, expected, outputMatchingMode)
         : actual === expected
     );
 

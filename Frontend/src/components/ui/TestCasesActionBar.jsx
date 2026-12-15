@@ -4,6 +4,8 @@ import { generateExpectedOutputForInput, validateReferenceAgainstCases } from ".
 
 export default function TestCasesActionBar({
   executionMode = "testcase",
+  outputMatching = "flexible",
+  onOutputMatchingChange,
   testCases = [],
   totalTaskPoints = 100,
   referenceSolution = "",
@@ -66,6 +68,7 @@ export default function TestCasesActionBar({
     try {
       const res = await validateReferenceAgainstCases({
         executionMode,
+        outputMatching,
         referenceSolution,
         referenceLanguage,
         testCases,
@@ -81,8 +84,23 @@ export default function TestCasesActionBar({
   return (
     <div style={{ marginTop: "8px", display: "flex", flexDirection: "column", gap: "8px" }}>
       {executionMode === "interactive" && (
-        <div style={{ fontSize: "11.5px", color: "#475569" }}>
-          Input = exactly what the student would type, one entry per line, in the order the program reads it. Expected Output = exactly what the program should print.
+        <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+          <div style={{ fontSize: "11.5px", color: "#475569" }}>
+            Input = exactly what the student would type, one entry per line, in the order the program reads it. Expected Output: Include prompts exactly as the program prints them, e.g. Enter two numbers: 15. Spaces and line breaks are ignored in Flexible mode.
+          </div>
+          {onOutputMatchingChange && (
+            <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "12px", color: "#334155" }}>
+              <label style={{ fontWeight: 600 }}>Output matching:</label>
+              <select
+                value={outputMatching || "flexible"}
+                onChange={(e) => onOutputMatchingChange(e.target.value)}
+                style={{ padding: "4px 8px", borderRadius: "6px", border: "1px solid #cbd5e1", fontSize: "12px", background: "#ffffff" }}
+              >
+                <option value="flexible">Flexible (ignore extra spaces &amp; line breaks)</option>
+                <option value="exact">Exact (match exact line breaks &amp; spaces)</option>
+              </select>
+            </div>
+          )}
         </div>
       )}
 
