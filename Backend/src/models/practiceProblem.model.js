@@ -262,10 +262,10 @@ export const createPracticeProblemModel = async ({
 
     try {
       await query(
-        `INSERT INTO coding_problems (id, title, description, difficulty, category) 
-         VALUES (?, ?, ?, ?, ?) 
-         ON DUPLICATE KEY UPDATE title = VALUES(title), description = VALUES(description), difficulty = VALUES(difficulty), category = VALUES(category)`,
-        [probId, title.trim(), description || '', difficulty, category]
+        `INSERT INTO coding_problems (id, title, description, difficulty, category, execution_mode, output_matching) 
+         VALUES (?, ?, ?, ?, ?, ?, ?) 
+         ON DUPLICATE KEY UPDATE title = VALUES(title), description = VALUES(description), difficulty = VALUES(difficulty), category = VALUES(category), execution_mode = VALUES(execution_mode), output_matching = VALUES(output_matching)`,
+        [probId, title.trim(), description || '', difficulty, category, execModeVal, outMatchVal]
       );
     } catch (e) {
       console.warn('[Practice Problem Model] coding_problems sync notice:', e.message);

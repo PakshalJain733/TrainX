@@ -120,7 +120,7 @@ export const checkDatabaseConnection = async () => {
             await query(`ALTER TABLE ${tbl} ADD COLUMN reference_language VARCHAR(50) DEFAULT NULL`);
             console.log(`[Database Migration] Added column reference_language to ${tbl}.`);
           }
-          if ((tbl === 'batch_tasks' || tbl === 'practice_problems') && !colSet.has('execution_mode')) {
+          if ((tbl === 'batch_tasks' || tbl === 'practice_problems' || tbl === 'coding_problems') && !colSet.has('execution_mode')) {
             await query(`ALTER TABLE ${tbl} ADD COLUMN execution_mode VARCHAR(20) DEFAULT 'testcase'`);
             console.log(`[Database Migration] Added column execution_mode to ${tbl}.`);
           }

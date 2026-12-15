@@ -12,8 +12,8 @@ export function matchesInteractiveExpected(stdoutText, expectedOutput, matchingM
   if (!expected) return actual === expected;
   if (actual === expected) return true;
   if (matchingMode !== 'exact') {
-    const flexActual = actual.replace(/\s+/g, ' ').trim();
-    const flexExpected = expected.replace(/\s+/g, ' ').trim();
+    const flexActual = actual.replace(/\s+/g, '');
+    const flexExpected = expected.replace(/\s+/g, '');
     if (flexActual === flexExpected) return true;
   }
   const lines = actual.split('\n').map((l) => l.trim()).filter(Boolean);

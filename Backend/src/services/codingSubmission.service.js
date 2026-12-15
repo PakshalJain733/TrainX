@@ -255,6 +255,7 @@ export const submitCodeAndSaveService = async ({ student_id, problem_id, code, l
           total_marks: pRows[0].points || 100,
           time_limit_ms: 3000,
           execution_mode: pRows[0].execution_mode || 'testcase',
+          output_matching: pRows[0].output_matching || 'flexible',
         };
         const tcRows = await query('SELECT * FROM coding_test_cases WHERE problem_id = ? ORDER BY id ASC', [numericProblemId]);
         if (tcRows && tcRows.length > 0) {
@@ -331,6 +332,7 @@ export const submitCodeAndSaveService = async ({ student_id, problem_id, code, l
           total_marks: pRows[0].points || 100,
           time_limit_ms: 3000,
           execution_mode: pRows[0].execution_mode || 'testcase',
+          output_matching: pRows[0].output_matching || 'flexible',
         };
         const tcRows = await query('SELECT * FROM coding_test_cases WHERE problem_id = ? ORDER BY id ASC', [numericProblemId]);
         if (tcRows && tcRows.length > 0) {

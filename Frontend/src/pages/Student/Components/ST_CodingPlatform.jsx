@@ -1665,6 +1665,7 @@ export default function CodingPlatform() {
         setConsoleStatus(verdictLabel === "Accepted" ? "success" : result.compilation_error ? "ce" : result.timed_out ? "tle" : "error");
         loadSubmissions();
       } else if (isInteractiveMode) {
+        setInteractiveRunning(false);
         if (result.is_interactive_graded) {
           setInteractiveLog("");
           if (result.compilation_error) {
