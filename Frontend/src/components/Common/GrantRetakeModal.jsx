@@ -63,10 +63,22 @@ export default function GrantRetakeModal({
       setReason('');
       setSearchTerm('');
       setFeedback({ type: '', message: '' });
-      fetchEligibleStudents();
       fetchRetakesHistory();
     }
   }, [isOpen, targetId, targetType]);
+
+  // Fetch eligible students from backend (debounced when searching)
+  useEffect(() => {
+    if (!isOpen || !targetId) return;
+    if (!searchTerm.trim()) {
+      fetchEligibleStudents('');
+      return;
+    }
+    const timer = setTimeout(() => {
+      fetchEligibleStudents(searchTerm);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [searchTerm, isOpen, targetId, targetType]);
 
   // Handle escape key
   useEffect(() => {
@@ -184,7 +196,7 @@ export default function GrantRetakeModal({
         setSelectedStudentIds(new Set());
         setReason('');
         // Refresh both lists
-        fetchEligibleStudents();
+        fetchEligibleStudents(searchTerm);
         fetchRetakesHistory();
         if (onRetakeGranted) onRetakeGranted();
       } else {
@@ -222,7 +234,7 @@ export default function GrantRetakeModal({
           message: `Retake revoked successfully for ${studentName || 'student'}.`,
         });
         fetchRetakesHistory();
-        fetchEligibleStudents();
+        fetchEligibleStudents(searchTerm);
         if (onRetakeGranted) onRetakeGranted();
       } else {
         setFeedback({
