@@ -39,12 +39,12 @@ const exportRosterToExcel = async (record) => {
     },
   });
 
-  // Column definitions (total width ~90 chars ≈ 630px, matches banner proportions cleanly)
+  // Column definitions (total width ~96 chars, matches banner proportions cleanly)
   worksheet.columns = [
     { key: "srNo", width: 8 },
     { key: "rollNo", width: 18 },
-    { key: "department", width: 14 },
-    { key: "name", width: 36 },
+    { key: "name", width: 32 },
+    { key: "department", width: 24 },
     { key: "status", width: 14 },
   ];
 
@@ -85,39 +85,87 @@ const exportRosterToExcel = async (record) => {
     right: { style: "thin", color: { argb: "FFCBD5E1" } },
   };
 
-  // Heading row: Attendance Sheet of <Batch Name>
-  const batchTitle = record.batchName || record.batchCode || "Batch";
+  // Heading row: <Batch Name> Training
+  const rawBatchTitle = String(record.batchName || record.batchCode || "Batch").trim();
+  const formattedTitle = /training$/i.test(rawBatchTitle) ? rawBatchTitle : `${rawBatchTitle} Training`;
   worksheet.mergeCells("A5:E5");
   const titleCell = worksheet.getCell("A5");
-  titleCell.value = `Attendance Sheet of ${batchTitle}`;
+  titleCell.value = formattedTitle;
   titleCell.font = { bold: true, size: 14, color: { argb: "FF0F172A" } };
   titleCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF1F5F9" } };
   titleCell.alignment = { horizontal: "center", vertical: "middle" };
   titleCell.border = thinBorder;
   worksheet.getRow(5).height = 28;
 
-  // Date & summary row
+  // Normalize & sort rows by Department (A-Z), then Roll Number (natural order)
   const normalizedRows = record.roster.map((student) => ({
     ...student,
     status: String(student.status || "").toLowerCase() === "present" ? "Present" : "Absent",
   }));
-  const totalCount = normalizedRows.length;
-  const presentCount = normalizedRows.filter((s) => s.status === "Present").length;
-  const absentCount = totalCount - presentCount;
-  worksheet.mergeCells("A6:E6");
-  const metaCell = worksheet.getCell("A6");
-  metaCell.value = `Date: ${record.date || ""}    |    Batch Code: ${record.batchCode || ""}    |    Present: ${presentCount} / ${totalCount}    |    Absent: ${absentCount}`;
-  metaCell.font = { bold: true, size: 10.5, color: { argb: "FF334155" } };
-  metaCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF8FAFC" } };
-  metaCell.alignment = { horizontal: "center", vertical: "middle" };
-  metaCell.border = thinBorder;
-  worksheet.getRow(6).height = 22;
+  const sortedRows = [...normalizedRows].sort((a, b) => {
+    const deptA = String(a.department || "").trim();
+    const deptB = String(b.department || "").trim();
+    const deptCmp = deptA.localeCompare(deptB, undefined, { sensitivity: "base" });
+    if (deptCmp !== 0) return deptCmp;
+    const rollA = String(a.rollNo || "").trim();
+    const rollB = String(b.rollNo || "").trim();
+    return rollA.localeCompare(rollB, undefined, { numeric: true, sensitivity: "base" });
+  });
 
-  // Blank spacer row
-  worksheet.getRow(7).height = 8;
+  // Summary row (Row 6): Trainer | Batch Code | Present / Total Enrolled | Absent Count
+  const totalCount = sortedRows.length;
+  const presentCount = sortedRows.filter((s) => s.status === "Present").length;
+  const absentCount = totalCount - presentCount;
+  const trainerName = String(record.trainer || record.trainerName || record.savedBy || "Not Assigned").trim();
+
+  worksheet.mergeCells("A6:B6");
+  const trainerCell = worksheet.getCell("A6");
+  trainerCell.value = `Trainer: ${trainerName}`;
+  trainerCell.font = { bold: true, size: 10.5, color: { argb: "FF334155" } };
+  trainerCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF8FAFC" } };
+  trainerCell.alignment = { horizontal: "center", vertical: "middle" };
+  trainerCell.border = thinBorder;
+
+  const batchCodeCell = worksheet.getCell("C6");
+  batchCodeCell.value = `Batch Code: ${record.batchCode || ""}`;
+  batchCodeCell.font = { bold: true, size: 10.5, color: { argb: "FF334155" } };
+  batchCodeCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF8FAFC" } };
+  batchCodeCell.alignment = { horizontal: "center", vertical: "middle" };
+  batchCodeCell.border = thinBorder;
+
+  const presentCell = worksheet.getCell("D6");
+  presentCell.value = `Present: ${presentCount} / ${totalCount} (Enrolled: ${totalCount})`;
+  presentCell.font = { bold: true, size: 10.5, color: { argb: "FF15803D" } };
+  presentCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF0FDF4" } };
+  presentCell.alignment = { horizontal: "center", vertical: "middle" };
+  presentCell.border = thinBorder;
+
+  const absentCell = worksheet.getCell("E6");
+  absentCell.value = `Absent: ${absentCount}`;
+  absentCell.font = { bold: true, size: 10.5, color: { argb: "FFB91C1C" } };
+  absentCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFEF2F2" } };
+  absentCell.alignment = { horizontal: "center", vertical: "middle" };
+  absentCell.border = thinBorder;
+
+  worksheet.getRow(6).height = 24;
+
+  // Row 7: Left ("Attendance Sheet") | Right ("Date: YYYY-MM-DD")
+  worksheet.mergeCells("A7:C7");
+  const sheetLabelCell = worksheet.getCell("A7");
+  sheetLabelCell.value = "Attendance Sheet";
+  sheetLabelCell.font = { bold: true, size: 11, color: { argb: "FF0F172A" } };
+  sheetLabelCell.alignment = { horizontal: "left", vertical: "middle", indent: 1 };
+
+  worksheet.mergeCells("D7:E7");
+  const dateRightCell = worksheet.getCell("D7");
+  dateRightCell.value = `Date: ${record.date || ""}`;
+  dateRightCell.font = { bold: true, size: 11, color: { argb: "FF0F172A" } };
+  dateRightCell.alignment = { horizontal: "right", vertical: "middle", indent: 1 };
+
+  worksheet.getRow(7).height = 22;
 
   // Table header row (Row 8)
-  const headers = ["Sr No", "Roll Number", "Department", "Full Name", "Status"];
+  const headers = ["Sr No", "Roll Number", "Full Name", "Department", "Status"];
   const headerRow = worksheet.getRow(8);
   headerRow.values = headers;
   headerRow.height = 24;
@@ -134,12 +182,12 @@ const exportRosterToExcel = async (record) => {
   });
 
   // Student rows (Row 9+)
-  normalizedRows.forEach((student, idx) => {
+  sortedRows.forEach((student, idx) => {
     const row = worksheet.addRow([
       idx + 1,
       student.rollNo || "",
-      student.department || "",
       student.name || "",
+      student.department || "",
       student.status,
     ]);
     row.height = 20;
@@ -147,7 +195,7 @@ const exportRosterToExcel = async (record) => {
       cell.border = thinBorder;
       cell.font = { size: 10.5, color: { argb: "FF0F172A" } };
       cell.alignment = {
-        horizontal: colNumber === 4 ? "left" : "center",
+        horizontal: colNumber === 3 ? "left" : "center",
         vertical: "middle",
       };
       if (colNumber === 5) {
@@ -964,7 +1012,15 @@ export default function AdminAttendance() {
                         Session Date: {selectedHistoryDetail.date}
                       </span>
                       <button
-                        onClick={() => exportRosterToExcel(selectedHistoryDetail)}
+                        onClick={() => {
+                          const matchedBatch = batches.find(
+                            (b) => String(b.id) === String(selectedHistoryDetail.batchId) || b.code === selectedHistoryDetail.batchCode
+                          );
+                          exportRosterToExcel({
+                            ...selectedHistoryDetail,
+                            trainer: selectedHistoryDetail.trainer || matchedBatch?.trainer || matchedBatch?.mentor || "",
+                          });
+                        }}
                         style={{ display: "inline-flex", alignItems: "center", gap: "6px", padding: "6px 14px", background: "linear-gradient(135deg, #15803d 0%, #16a34a 100%)", color: "#ffffff", border: "none", borderRadius: "6px", fontSize: "12px", fontWeight: "600", cursor: "pointer", boxShadow: "0 2px 6px rgba(22, 163, 74, 0.25)" }}
                       >
                         <FileSpreadsheet size={15} /> Export Excel (.xlsx)
