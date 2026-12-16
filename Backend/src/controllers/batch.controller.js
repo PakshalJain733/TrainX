@@ -974,6 +974,20 @@ export const getMyBatches = async (req, res, next) => {
   }
 };
 
+const normalizeTaskDayKey = (task) => {
+  const raw = String(task?.task_date || task?.taskDate || '').trim();
+  if (/^\d{4}-\d{2}-\d{2}/.test(raw)) return raw.slice(0, 10);
+  if (/^\d{2}-\d{2}-\d{4}$/.test(raw)) {
+    const [d, m, y] = raw.split('-');
+    return `${y}-${m}-${d}`;
+  }
+  if (task?.created_at) {
+    const d = new Date(task.created_at);
+    if (!isNaN(d.getTime())) return d.toISOString().slice(0, 10);
+  }
+  return '9999-12-31';
+};
+
 export const getBatchTasks = async (req, res, next) => {
   try {
     await ensureTables();
@@ -1130,7 +1144,22 @@ export const getBatchTasks = async (req, res, next) => {
       };
     });
 
-    return sendSuccess(res, 'Batch tasks retrieved', formatted);
+    let visibleTasks = formatted;
+    if (isStudent && formatted.length > 0) {
+      const dayKeys = Array.from(new Set(formatted.map(normalizeTaskDayKey))).sort();
+      let unlockedUpToDay = dayKeys[dayKeys.length - 1];
+      for (const dayKey of dayKeys) {
+        const dayTasks = formatted.filter((t) => normalizeTaskDayKey(t) === dayKey);
+        const allDayDone = dayTasks.every((t) => t.status === 'Completed' || t.alreadySubmitted);
+        if (!allDayDone) {
+          unlockedUpToDay = dayKey;
+          break;
+        }
+      }
+      visibleTasks = formatted.filter((t) => normalizeTaskDayKey(t) <= unlockedUpToDay);
+    }
+
+    return sendSuccess(res, 'Batch tasks retrieved', visibleTasks);
   } catch (error) {
     next(error);
   }
@@ -1174,6 +1203,32 @@ export const getTaskById = async (req, res, next) => {
       );
       if (!enrollment || enrollment.length === 0) {
         return sendError(res, 'Access denied. You are not enrolled in the batch this task belongs to.', 403);
+      }
+
+      // Enforce day-by-day sequential unlocking for students
+      const batchDayTasks = await query(
+        `SELECT id, task_date, created_at FROM batch_tasks WHERE batch_id = ? ORDER BY id ASC`,
+        [targetTask.batch_id]
+      );
+      if (Array.isArray(batchDayTasks) && batchDayTasks.length > 0) {
+        const subTaskRows = await query(
+          `SELECT DISTINCT task_id FROM task_submissions WHERE user_id = ? AND batch_id = ?`,
+          [studentId, targetTask.batch_id]
+        );
+        const submittedTaskIds = new Set((subTaskRows || []).map((r) => Number(r.task_id)));
+        const dayKeys = Array.from(new Set(batchDayTasks.map(normalizeTaskDayKey))).sort();
+        let unlockedUpToDay = dayKeys[dayKeys.length - 1];
+        for (const dayKey of dayKeys) {
+          const tasksOnDay = batchDayTasks.filter((t) => normalizeTaskDayKey(t) === dayKey);
+          const allDayDone = tasksOnDay.every((t) => submittedTaskIds.has(Number(t.id)));
+          if (!allDayDone) {
+            unlockedUpToDay = dayKey;
+            break;
+          }
+        }
+        if (normalizeTaskDayKey(targetTask) > unlockedUpToDay) {
+          return sendError(res, 'Please complete all previous day tasks before accessing this task.', 403);
+        }
       }
     }
 
