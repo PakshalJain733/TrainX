@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { apiFetch } from '../../../utils/api';
 import {
   Layers,
@@ -23,7 +24,11 @@ import {
   Sparkles,
   CheckSquare,
   AlertTriangle,
-  FileSpreadsheet
+  FileSpreadsheet,
+  Download,
+  Maximize2,
+  Minimize2,
+  MessageSquare
 } from "lucide-react";
 import { downloadBatchTaskReport } from "../../../utils/batchReportExporter";
 import { formatLocalDateTime } from "../../../utils/dateTime";
@@ -103,6 +108,7 @@ export default function Batches() {
   // Code inspection modal state
   const [viewingCodeSubmission, setViewingCodeSubmission] = useState(null);
   const [codeCopied, setCodeCopied] = useState(false);
+  const [isCodeFullScreen, setIsCodeFullScreen] = useState(false);
   const [reviewFeedbackText, setReviewFeedbackText] = useState("");
   const [savingFeedback, setSavingFeedback] = useState(false);
   const [feedbackSuccess, setFeedbackSuccess] = useState(false);
@@ -197,8 +203,28 @@ export default function Batches() {
   const handleOpenCodeModal = (submission) => {
     setViewingCodeSubmission(submission);
     setCodeCopied(false);
-    setReviewFeedbackText(submission.feedback || "");
+    setIsCodeFullScreen(false);
+    setReviewFeedbackText(submission.instructor_feedback || "");
     setFeedbackSuccess(false);
+  };
+
+  const downloadSubmissionCode = (sub) => {
+    if (!sub) return;
+    const code = sub.code_submission || sub.submitted_code || "";
+    const lang = (sub.language || "java").toLowerCase();
+    const ext = lang === "python" ? "py" : lang.includes("c++") || lang.includes("cpp") ? "cpp" : "java";
+    const studentName = (sub.name || "Student").replace(/[^a-zA-Z0-9]/g, "_");
+    const taskName = (sub.task_title || "Solution").replace(/[^a-zA-Z0-9]/g, "_");
+    const filename = `${studentName}_${taskName}.${ext}`;
+    const blob = new Blob([code], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   const handleAddQuickFeedback = (text) => {
@@ -213,19 +239,22 @@ export default function Batches() {
     try {
       await apiFetch(`/mentor/submissions/${viewingCodeSubmission.id}/feedback`, {
         method: "POST",
-        body: JSON.stringify({ feedback: reviewFeedbackText })
+        body: JSON.stringify({
+          instructor_feedback: reviewFeedbackText,
+          submission_type: viewingCodeSubmission.submission_type
+        })
       });
 
-      // Update state locally
+      // Update state locally without touching auto-evaluation feedback
       if (batchDetails && Array.isArray(batchDetails.submissions)) {
         setBatchDetails((prev) => ({
           ...prev,
           submissions: prev.submissions.map((sub) =>
-            sub.id === viewingCodeSubmission.id ? { ...sub, feedback: reviewFeedbackText } : sub
+            sub.id === viewingCodeSubmission.id ? { ...sub, instructor_feedback: reviewFeedbackText } : sub
           )
         }));
       }
-      setViewingCodeSubmission((prev) => (prev ? { ...prev, feedback: reviewFeedbackText } : null));
+      setViewingCodeSubmission((prev) => (prev ? { ...prev, instructor_feedback: reviewFeedbackText } : null));
       setFeedbackSuccess(true);
       setTimeout(() => setFeedbackSuccess(false), 3000);
     } catch (err) {
@@ -1099,147 +1128,498 @@ export default function Batches() {
       {/* ─────────────────────────────────────────────────────────────
           MODAL: VIEW CODE SUBMISSION & MENTOR REVIEW FEEDBACK
       ───────────────────────────────────────────────────────────── */}
-      {viewingCodeSubmission && (
-        <div className="mentor-code-modal-backdrop" onClick={() => setViewingCodeSubmission(null)}>
-          <div className="mentor-code-modal-card" onClick={(e) => e.stopPropagation()}>
-            {/* Modal Header */}
-            <div className="mentor-code-modal-header">
-              <div className="mentor-code-modal-title-wrap">
-                <div className="mentor-code-modal-icon">
-                  <FileText size={18} />
-                </div>
-                <div>
-                  <h3 className="mentor-code-modal-heading">
-                    {viewingCodeSubmission.name || "Student"} — {viewingCodeSubmission.task_title || "Assignment"}
-                  </h3>
-                  <p className="mentor-code-modal-meta">
-                    Submitted on{" "}
-                    {viewingCodeSubmission.submitted_at
-                      ? formatLocalDateTime(viewingCodeSubmission.submitted_at, "Recently")
-                      : "Recently"}{" "}
-                    • Language: <strong>{String(viewingCodeSubmission.language || "Java").toUpperCase()}</strong> •
-                    Score: <strong>{viewingCodeSubmission.marks_obtained ?? viewingCodeSubmission.score ?? 0} pts</strong>
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setViewingCodeSubmission(null)}
-                className="mentor-code-modal-close"
-              >
-                <X size={18} />
-              </button>
-            </div>
+      {viewingCodeSubmission && (() => {
+        const rawCode = viewingCodeSubmission.code_submission || viewingCodeSubmission.submitted_code || "";
+        const submissionLang = (viewingCodeSubmission.language || "java").toLowerCase();
+        const fileExtension = submissionLang === "python" ? "py" : submissionLang.includes("c++") || submissionLang.includes("cpp") ? "cpp" : "java";
+        const fileName = `Solution.${fileExtension}`;
+        const isPassed = viewingCodeSubmission.status === "Passed" || viewingCodeSubmission.status === "Completed";
+        const isPartial = viewingCodeSubmission.status === "Partial";
+        const marksVal = viewingCodeSubmission.marks_obtained ?? viewingCodeSubmission.score ?? 0;
+        const maxPoints = viewingCodeSubmission.total_marks || 100;
 
-            {/* Modal Body */}
-            <div className="mentor-code-modal-body">
-              {/* Code Pre Box */}
-              <div className="mentor-code-box">
-                <div className="mentor-code-box-header">
-                  <span className="mentor-code-box-lang">
-                    {String(viewingCodeSubmission.language || "Java").toUpperCase()}
+        return createPortal(
+          <div
+            style={{
+              position: "fixed",
+              inset: 0,
+              backgroundColor: "rgba(15, 23, 42, 0.65)",
+              backdropFilter: "blur(8px)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              zIndex: 100000,
+              padding: isCodeFullScreen ? "0px" : "16px",
+              transition: "all 0.2s ease"
+            }}
+            onClick={() => {
+              setViewingCodeSubmission(null);
+              setIsCodeFullScreen(false);
+            }}
+          >
+            <div
+              style={{
+                background: "#ffffff",
+                borderRadius: isCodeFullScreen ? "0px" : "16px",
+                width: isCodeFullScreen ? "100vw" : "min(940px, calc(100vw - 32px))",
+                height: isCodeFullScreen ? "100vh" : "auto",
+                maxWidth: isCodeFullScreen ? "100vw" : "940px",
+                maxHeight: isCodeFullScreen ? "100vh" : "90vh",
+                display: "flex",
+                flexDirection: "column",
+                boxShadow: "0 25px 50px -12px rgba(15, 23, 42, 0.25)",
+                overflow: "hidden",
+                border: isCodeFullScreen ? "none" : "1px solid #cbd5e1"
+              }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Clean Header Bar */}
+              <div style={{
+                padding: "16px 24px",
+                borderBottom: "1px solid #e2e8f0",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                background: "#ffffff",
+                flexWrap: "wrap",
+                gap: "12px",
+                flexShrink: 0
+              }}>
+                {/* Left: Student Info */}
+                <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+                  <div style={{
+                    width: "40px",
+                    height: "40px",
+                    borderRadius: "10px",
+                    background: "rgba(79, 70, 229, 0.08)",
+                    color: "#4f46e5",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center"
+                  }}>
+                    <Code2 size={22} />
+                  </div>
+                  <div>
+                    <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                      <h3 style={{ fontSize: "17px", fontWeight: "800", color: "#0f172a", margin: 0 }}>
+                        {viewingCodeSubmission.name || "Student"}&apos;s Submitted Code
+                      </h3>
+                      <span style={{
+                        fontSize: "11.5px",
+                        fontWeight: 700,
+                        padding: "2px 8px",
+                        borderRadius: "6px",
+                        background: "#f1f5f9",
+                        color: "#334155",
+                        fontFamily: "monospace"
+                      }}>
+                        {viewingCodeSubmission.roll_number || "N/A"}
+                      </span>
+                    </div>
+                    <p style={{ fontSize: "12px", color: "#64748b", margin: "2px 0 0 0" }}>
+                      Task: <strong style={{ color: "#334155" }}>{viewingCodeSubmission.task_title || "Assignment"}</strong>
+                      {viewingCodeSubmission.department ? ` • ${viewingCodeSubmission.department}` : ""}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Right: Badges & Actions */}
+                <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                  <span style={{
+                    background: "#4f46e5",
+                    color: "#ffffff",
+                    padding: "4px 10px",
+                    borderRadius: "6px",
+                    fontWeight: 700,
+                    fontSize: "11.5px"
+                  }}>
+                    {(viewingCodeSubmission.language || "Java").toUpperCase()}
                   </span>
+                  <span style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "5px",
+                    padding: "4px 10px",
+                    borderRadius: "6px",
+                    fontWeight: 700,
+                    fontSize: "11.5px",
+                    background: isPassed ? "#dcfce7" : isPartial ? "#fef3c7" : "#fee2e2",
+                    color: isPassed ? "#15803d" : isPartial ? "#b45309" : "#b91c1c",
+                    border: `1px solid ${isPassed ? "#bbf7d0" : isPartial ? "#fde68a" : "#fecaca"}`
+                  }}>
+                    <span style={{ width: "6px", height: "6px", borderRadius: "50%", background: "currentColor" }} />
+                    {viewingCodeSubmission.status || "Submitted"}
+                  </span>
+                  <span style={{
+                    background: "#f8fafc",
+                    color: "#0f172a",
+                    padding: "4px 10px",
+                    borderRadius: "6px",
+                    fontWeight: 700,
+                    fontSize: "12px",
+                    border: "1px solid #e2e8f0"
+                  }}>
+                    Score: {marksVal} / {maxPoints} pts
+                  </span>
+
                   <button
                     type="button"
-                    onClick={() =>
-                      handleCopyCode(
-                        viewingCodeSubmission.code_submission || viewingCodeSubmission.submitted_code
-                      )
-                    }
-                    className="mentor-code-copy-btn"
+                    onClick={() => handleCopyCode(rawCode)}
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: "5px",
+                      padding: "5px 12px",
+                      background: codeCopied ? "#16a34a" : "#ffffff",
+                      color: codeCopied ? "#ffffff" : "#334155",
+                      border: `1px solid ${codeCopied ? "#16a34a" : "#cbd5e1"}`,
+                      borderRadius: "6px",
+                      fontSize: "12px",
+                      fontWeight: 600,
+                      cursor: "pointer",
+                      transition: "all 0.15s ease"
+                    }}
                   >
                     {codeCopied ? <Check size={13} /> : <Copy size={13} />}
-                    <span>{codeCopied ? "Copied!" : "Copy Code"}</span>
+                    {codeCopied ? "Copied!" : "Copy Code"}
                   </button>
-                </div>
-                <pre className="mentor-code-pre">
-                  <code>
-                    {viewingCodeSubmission.code_submission ||
-                      viewingCodeSubmission.submitted_code ||
-                      "// No code submitted"}
-                  </code>
-                </pre>
-              </div>
 
-              {/* Mentor Code Review Feedback Section */}
-              <div className="mentor-feedback-card">
-                <div className="mentor-feedback-header">
-                  <div className="mentor-feedback-title-row">
-                    <span className="mentor-feedback-title">Instructor & Mentor Code Review Feedback</span>
-                    <span className="mentor-feedback-optional-pill">Optional</span>
-                  </div>
-                  <p className="mentor-feedback-subtitle">
-                    Provide optional comments, code quality feedback, edge-case guidance, or optimization tips for the student.
-                  </p>
-                </div>
-
-                {/* Quick Feedback Suggestions */}
-                <div className="mentor-quick-feedback-row">
-                  {QUICK_FEEDBACK_OPTIONS.map((opt, i) => (
-                    <button
-                      key={i}
-                      type="button"
-                      onClick={() => handleAddQuickFeedback(opt)}
-                      className="mentor-quick-feedback-pill"
-                    >
-                      {opt}
-                    </button>
-                  ))}
-                </div>
-
-                {/* Feedback Input Area */}
-                <textarea
-                  rows={4}
-                  placeholder="Enter code review feedback, recommendations, or algorithmic guidance..."
-                  value={reviewFeedbackText}
-                  onChange={(e) => setReviewFeedbackText(e.target.value)}
-                  className="mentor-feedback-textarea"
-                />
-
-                <div className="mentor-feedback-action-row">
-                  {feedbackSuccess && (
-                    <span className="mentor-feedback-success-msg">
-                      <Check size={14} />
-                      <span>Feedback saved successfully and updated for student!</span>
-                    </span>
-                  )}
                   <button
                     type="button"
-                    onClick={handleSaveFeedback}
-                    disabled={savingFeedback}
-                    className="mentor-save-feedback-btn"
+                    onClick={() => downloadSubmissionCode(viewingCodeSubmission)}
+                    title="Download Solution"
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: "5px",
+                      padding: "5px 12px",
+                      background: "#ffffff",
+                      color: "#334155",
+                      border: "1px solid #cbd5e1",
+                      borderRadius: "6px",
+                      fontSize: "12px",
+                      fontWeight: 600,
+                      cursor: "pointer"
+                    }}
                   >
-                    {savingFeedback ? (
-                      <>
-                        <RefreshCw size={14} className="mentor-spin" />
-                        <span>Saving...</span>
-                      </>
-                    ) : (
-                      <>
-                        <Check size={14} />
-                        <span>
-                          {viewingCodeSubmission.feedback ? "Update Feedback" : "Save Feedback (Optional)"}
-                        </span>
-                      </>
-                    )}
+                    <Download size={13} />
+                    Download
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setIsCodeFullScreen(!isCodeFullScreen)}
+                    title={isCodeFullScreen ? "Exit Fullscreen" : "Fullscreen"}
+                    style={{
+                      background: "#ffffff",
+                      border: "1px solid #cbd5e1",
+                      borderRadius: "6px",
+                      width: "32px",
+                      height: "32px",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      color: "#475569",
+                      cursor: "pointer"
+                    }}
+                  >
+                    {isCodeFullScreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setViewingCodeSubmission(null);
+                      setIsCodeFullScreen(false);
+                    }}
+                    style={{
+                      background: "#f1f5f9",
+                      border: "none",
+                      borderRadius: "6px",
+                      width: "32px",
+                      height: "32px",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      color: "#64748b",
+                      cursor: "pointer"
+                    }}
+                    onMouseEnter={(e) => { e.currentTarget.style.background = "#fee2e2"; e.currentTarget.style.color = "#dc2626"; }}
+                    onMouseLeave={(e) => { e.currentTarget.style.background = "#f1f5f9"; e.currentTarget.style.color = "#64748b"; }}
+                  >
+                    <X size={16} />
                   </button>
                 </div>
               </div>
-            </div>
 
-            {/* Modal Footer */}
-            <div className="mentor-code-modal-footer">
-              <button
-                type="button"
-                onClick={() => setViewingCodeSubmission(null)}
-                className="mentor-modal-close-btn"
-              >
-                Close
-              </button>
+              {/* Modal Body: Plain Code + Auto-Evaluation + Instructor Feedback */}
+              <div style={{
+                padding: "20px 24px",
+                overflowY: "auto",
+                display: "flex",
+                flexDirection: "column",
+                gap: "16px",
+                background: "#f8fafc"
+              }}>
+                {/* Plain Code Snippet Box */}
+                <div style={{
+                  flexShrink: 0,
+                  display: "flex",
+                  flexDirection: "column",
+                  borderRadius: "10px",
+                  overflow: "hidden",
+                  border: "1px solid #1e293b",
+                  background: "#0f172a",
+                  boxShadow: "0 4px 6px -1px rgba(0, 0, 0, 0.1)"
+                }}>
+                  <div style={{
+                    padding: "8px 16px",
+                    background: "#1e293b",
+                    borderBottom: "1px solid #334155",
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center"
+                  }}>
+                    <span style={{ fontSize: "12px", color: "#94a3b8", fontFamily: "monospace", fontWeight: 600 }}>
+                      {fileName}
+                    </span>
+                    <span style={{ fontSize: "11px", color: "#64748b", fontFamily: "monospace" }}>
+                      {rawCode.length} characters
+                    </span>
+                  </div>
+                  <pre style={{
+                    margin: 0,
+                    padding: "16px 20px",
+                    color: "#f8fafc",
+                    fontFamily: "'JetBrains Mono', 'Fira Code', Consolas, Monaco, monospace",
+                    fontSize: "13.5px",
+                    lineHeight: "1.65",
+                    whiteSpace: "pre",
+                    maxHeight: isCodeFullScreen ? "calc(100vh - 280px)" : "420px",
+                    overflowY: "auto",
+                    overflowX: "auto",
+                    scrollbarWidth: "thin",
+                    scrollbarColor: "#64748b #0f172a"
+                  }}>
+                    <code>{rawCode || "// No code submitted by student"}</code>
+                  </pre>
+                </div>
+
+                {/* Auto-Evaluation Result Banner */}
+                <div style={{
+                  flexShrink: 0,
+                  padding: "12px 16px",
+                  borderRadius: "10px",
+                  background: isPassed ? "#f0fdf4" : viewingCodeSubmission.status === "Compilation Error" ? "#fef2f2" : "#ffffff",
+                  border: `1px solid ${isPassed ? "#bbf7d0" : viewingCodeSubmission.status === "Compilation Error" ? "#fecaca" : "#e2e8f0"}`
+                }}>
+                  <div style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: "8px",
+                    marginBottom: viewingCodeSubmission.feedback ? "8px" : "0"
+                  }}>
+                    <div style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "8px",
+                      fontSize: "13px",
+                      fontWeight: 700,
+                      color: isPassed ? "#15803d" : viewingCodeSubmission.status === "Compilation Error" ? "#991b1b" : "#334155"
+                    }}>
+                      <Terminal size={15} />
+                      <span>
+                        {viewingCodeSubmission.status === "Compilation Error"
+                          ? "Compilation / Runtime Error Details"
+                          : "Auto-Evaluation: " + (viewingCodeSubmission.status || "Submitted")}
+                      </span>
+                    </div>
+                    <span style={{
+                      fontSize: "12px",
+                      fontWeight: 700,
+                      color: isPassed ? "#15803d" : "#475569"
+                    }}>
+                      Score: {marksVal} / {maxPoints} pts
+                    </span>
+                  </div>
+                  {viewingCodeSubmission.feedback && (
+                    <pre style={{
+                      margin: 0,
+                      padding: "10px 14px",
+                      background: "#0f172a",
+                      color: isPassed ? "#86efac" : viewingCodeSubmission.status === "Compilation Error" ? "#fca5a5" : "#94a3b8",
+                      borderRadius: "8px",
+                      fontFamily: "monospace",
+                      fontSize: "12px",
+                      lineHeight: "1.5",
+                      whiteSpace: "pre-wrap",
+                      wordBreak: "break-word",
+                      maxHeight: "160px",
+                      overflow: "auto",
+                      scrollbarWidth: "thin",
+                      scrollbarColor: "#64748b #0f172a"
+                    }}>
+                      {viewingCodeSubmission.feedback}
+                    </pre>
+                  )}
+                </div>
+
+                {/* Instructor & Mentor Code Review Feedback (Optional) */}
+                <div style={{
+                  flexShrink: 0,
+                  borderRadius: "10px",
+                  background: "#ffffff",
+                  border: "1px solid #e2e8f0",
+                  padding: "16px",
+                  boxShadow: "0 1px 3px rgba(0, 0, 0, 0.04)"
+                }}>
+                  <div style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    marginBottom: "6px"
+                  }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                      <MessageSquare size={16} color="#4f46e5" />
+                      <span style={{ fontSize: "13.5px", fontWeight: 700, color: "#0f172a" }}>
+                        Instructor &amp; Mentor Feedback
+                      </span>
+                      <span style={{
+                        fontSize: "11px",
+                        fontWeight: 600,
+                        padding: "2px 8px",
+                        borderRadius: "9999px",
+                        background: "#f1f5f9",
+                        color: "#64748b"
+                      }}>
+                        Optional
+                      </span>
+                    </div>
+                    {feedbackSuccess && (
+                      <span style={{
+                        fontSize: "12px",
+                        fontWeight: 600,
+                        color: "#16a34a",
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "4px"
+                      }}>
+                        <Check size={14} /> Feedback saved successfully!
+                      </span>
+                    )}
+                  </div>
+                  <p style={{ fontSize: "12px", color: "#64748b", margin: "0 0 10px 0" }}>
+                    Give optional comments, edge-case suggestions, or performance feedback to the student.
+                  </p>
+
+                  {/* Quick Feedback Suggestions */}
+                  <div className="mentor-quick-feedback-row" style={{ marginBottom: "10px" }}>
+                    {QUICK_FEEDBACK_OPTIONS.map((opt, i) => (
+                      <button
+                        key={i}
+                        type="button"
+                        onClick={() => handleAddQuickFeedback(opt)}
+                        className="mentor-quick-feedback-pill"
+                      >
+                        {opt}
+                      </button>
+                    ))}
+                  </div>
+
+                  <textarea
+                    value={reviewFeedbackText}
+                    onChange={(e) => setReviewFeedbackText(e.target.value)}
+                    placeholder="Write code feedback, suggestions, or pointers for the student (optional)..."
+                    rows={3}
+                    style={{
+                      width: "100%",
+                      padding: "10px 14px",
+                      borderRadius: "8px",
+                      border: "1px solid #cbd5e1",
+                      fontSize: "13px",
+                      fontFamily: "inherit",
+                      outline: "none",
+                      resize: "vertical",
+                      background: "#f8fafc",
+                      color: "#0f172a",
+                      boxSizing: "border-box",
+                      transition: "border-color 0.15s ease"
+                    }}
+                    onFocus={(e) => (e.target.style.borderColor = "#4f46e5")}
+                    onBlur={(e) => (e.target.style.borderColor = "#cbd5e1")}
+                  />
+                  <div style={{ display: "flex", justifyContent: "flex-end", marginTop: "8px" }}>
+                    <button
+                      type="button"
+                      onClick={handleSaveFeedback}
+                      disabled={savingFeedback}
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: "6px",
+                        padding: "6px 16px",
+                        background: "#4f46e5",
+                        color: "#ffffff",
+                        border: "none",
+                        borderRadius: "6px",
+                        fontSize: "12px",
+                        fontWeight: 600,
+                        cursor: savingFeedback ? "not-allowed" : "pointer",
+                        opacity: savingFeedback ? 0.7 : 1,
+                        transition: "all 0.15s ease"
+                      }}
+                      onMouseEnter={(e) => { if (!savingFeedback) e.currentTarget.style.background = "#4338ca"; }}
+                      onMouseLeave={(e) => { if (!savingFeedback) e.currentTarget.style.background = "#4f46e5"; }}
+                    >
+                      {savingFeedback ? <RefreshCw size={12} className="mentor-spin" /> : <Check size={12} />}
+                      {savingFeedback ? "Saving..." : viewingCodeSubmission.instructor_feedback ? "Update Feedback" : "Save Feedback"}
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Modal Footer */}
+              <div style={{
+                padding: "12px 24px",
+                borderTop: "1px solid #e2e8f0",
+                background: "#ffffff",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                flexShrink: 0
+              }}>
+                <div style={{ display: "flex", alignItems: "center", gap: "6px", color: "#64748b", fontSize: "12px" }}>
+                  <Clock size={14} />
+                  <span>Submitted: {viewingCodeSubmission.submitted_at ? formatLocalDateTime(viewingCodeSubmission.submitted_at, "N/A") : "N/A"}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setViewingCodeSubmission(null);
+                    setIsCodeFullScreen(false);
+                  }}
+                  style={{
+                    padding: "8px 18px",
+                    background: "#e2e8f0",
+                    color: "#334155",
+                    border: "none",
+                    borderRadius: "8px",
+                    fontSize: "12.5px",
+                    fontWeight: 700,
+                    cursor: "pointer"
+                  }}
+                  onMouseEnter={(e) => (e.currentTarget.style.background = "#cbd5e1")}
+                  onMouseLeave={(e) => (e.currentTarget.style.background = "#e2e8f0")}
+                >
+                  Close
+                </button>
+              </div>
             </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        );
+      })()}
     </div>
   );
 }

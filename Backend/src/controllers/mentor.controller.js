@@ -2532,7 +2532,9 @@ export const getMentorBatchDetails = async (req, res, next) => {
                   ts.status, 
                   COALESCE(ts.marks_obtained, ts.score, 0) AS marks_obtained,
                   COALESCE(ts.score, ts.marks_obtained, 0) AS score,
-                  ts.feedback, 
+                  ts.feedback,
+                  ts.instructor_feedback,
+                  'task' AS submission_type,
                   ts.submitted_at,
                   COALESCE(bt.language, 'Java') AS language,
                   COALESCE(bt.title, CONCAT('Task #', ts.task_id)) AS task_title,
@@ -2546,8 +2548,9 @@ export const getMentorBatchDetails = async (req, res, next) => {
              LEFT JOIN students s ON s.user_id = u.id
              LEFT JOIN batch_tasks bt ON ts.task_id = bt.id
             WHERE ts.batch_id = ?
+              AND ts.user_id IN (${inPlaceholders(studentUserIds)})
             ORDER BY ts.submitted_at DESC`,
-          [numericBatchId]
+          [numericBatchId, ...studentUserIds]
         );
         taskSubmissionsList = subRows || [];
       } catch (e) {
@@ -2563,6 +2566,8 @@ export const getMentorBatchDetails = async (req, res, next) => {
                   COALESCE(cs.marks, cs.score, 0) AS marks_obtained,
                   COALESCE(cs.score, cs.marks, 0) AS score,
                   cs.feedback,
+                  cs.instructor_feedback,
+                  'coding' AS submission_type,
                   cs.submitted_at,
                   COALESCE(cs.language, 'Java') AS language,
                   COALESCE(cp.title, CONCAT('Problem #', cs.problem_id)) AS task_title,
@@ -2687,7 +2692,8 @@ export const getMentorBatchDetails = async (req, res, next) => {
 export const saveMentorSubmissionFeedback = async (req, res, next) => {
   try {
     const { submissionId } = req.params;
-    const { feedback } = req.body;
+    const { instructor_feedback, feedback, submission_type } = req.body;
+    const reviewText = instructor_feedback !== undefined ? instructor_feedback : (feedback ?? '');
     const cleanId = parseInt(String(submissionId).replace(/[^0-9]/g, ''), 10);
     if (!cleanId) {
       return sendError(res, 'Invalid submission ID', 400);
@@ -2695,16 +2701,35 @@ export const saveMentorSubmissionFeedback = async (req, res, next) => {
 
     const mentorName = req.user?.name || 'Mentor';
 
-    await query(`UPDATE task_submissions SET feedback = ? WHERE id = ?`, [feedback, cleanId]);
-
+    // Ensure instructor_feedback column exists on both tables (idempotent)
     try {
-      await query(
-        `UPDATE coding_submissions SET feedback = ?, feedback_by = ?, feedback_at = NOW() WHERE id = ?`,
-        [feedback, mentorName, cleanId]
-      );
+      await query(`ALTER TABLE task_submissions ADD COLUMN instructor_feedback TEXT NULL`);
+    } catch (e) {}
+    try {
+      await query(`ALTER TABLE coding_submissions ADD COLUMN instructor_feedback TEXT NULL`);
     } catch (e) {}
 
-    return sendSuccess(res, 'Feedback saved successfully', { feedback, feedback_by: mentorName });
+    if (submission_type === 'coding') {
+      await query(
+        `UPDATE coding_submissions SET instructor_feedback = ?, feedback_by = ?, feedback_at = NOW() WHERE id = ?`,
+        [reviewText, mentorName, cleanId]
+      );
+    } else if (submission_type === 'task') {
+      await query(`UPDATE task_submissions SET instructor_feedback = ? WHERE id = ?`, [reviewText, cleanId]);
+    } else {
+      await query(`UPDATE task_submissions SET instructor_feedback = ? WHERE id = ?`, [reviewText, cleanId]);
+      try {
+        await query(
+          `UPDATE coding_submissions SET instructor_feedback = ?, feedback_by = ?, feedback_at = NOW() WHERE id = ?`,
+          [reviewText, mentorName, cleanId]
+        );
+      } catch (e) {}
+    }
+
+    return sendSuccess(res, 'Feedback saved successfully', {
+      instructor_feedback: reviewText,
+      feedback_by: mentorName
+    });
   } catch (error) {
     next(error);
   }
