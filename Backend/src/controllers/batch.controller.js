@@ -764,6 +764,16 @@ export const joinBatch = async (req, res, next) => {
       return sendError(res, `Batch '${foundBatch.name}' has been deleted and cannot be joined.`, 400);
     }
 
+    // 3. Block joining if the batch join code has expired
+    const expiresAtMs = foundBatch.code_expires_at ? Number(foundBatch.code_expires_at) : null;
+    if (expiresAtMs && Number.isFinite(expiresAtMs) && expiresAtMs > 0 && expiresAtMs < Date.now()) {
+      return sendError(
+        res,
+        `The join code for '${foundBatch.name}' has expired. Please ask your admin for a new join code.`,
+        400
+      );
+    }
+
     // 3. If batch exists in database but was inactive or archived, reactivate it so the student can access it
     if (batchStatus !== 'active') {
       try {

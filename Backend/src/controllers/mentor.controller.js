@@ -223,7 +223,7 @@ export const loadMentorStudents = async (mentorId) => {
  * actually exist; every other database error is propagated.
  */
 const loadMentorMetrics = async (userIds = []) => {
-  const metrics = { attendance: new Map(), summary: new Map(), assessment: new Map(), coding: new Map(), interview: new Map(), weekly: new Map() };
+  const metrics = { attendance: new Map(), summary: new Map(), assessment: new Map(), coding: new Map(), tasks: new Map(), interview: new Map(), weekly: new Map() };
   if (userIds.length === 0) return metrics;
 
   const availability = await tableAvailabilityMap([
@@ -231,6 +231,7 @@ const loadMentorMetrics = async (userIds = []) => {
     'attendance_summary',
     'assessment_attempts',
     'coding_submissions',
+    'task_submissions',
     'interview_sessions',
     'weekly_reports',
   ]);
@@ -299,6 +300,26 @@ const loadMentorMetrics = async (userIds = []) => {
       ).then((rows) => {
         (rows || []).forEach((r) => metrics.coding.set(Number(r.student_id), r));
       })
+    );
+  }
+
+  if (availability.task_submissions) {
+    jobs.push(
+      query(
+        `SELECT ts.user_id,
+                ROUND(AVG(LEAST(100, (COALESCE(ts.marks_obtained, ts.score, 0) / NULLIF(COALESCE(bt.points, 100), 0)) * 100)), 1) AS avg_percentage,
+                COUNT(*) AS submissions,
+                COUNT(DISTINCT CASE WHEN LOWER(COALESCE(ts.status, '')) IN ('passed', 'completed', 'accepted')
+                                      OR COALESCE(ts.marks_obtained, ts.score, 0) >= COALESCE(bt.points, 100) THEN ts.task_id END) AS solved,
+                COALESCE(SUM(COALESCE(ts.marks_obtained, ts.score, 0)), 0) AS total_marks
+           FROM task_submissions ts
+           LEFT JOIN batch_tasks bt ON ts.task_id = bt.id
+          WHERE ts.user_id IN (${placeholders})
+          GROUP BY ts.user_id`,
+        userIds
+      ).then((rows) => {
+        (rows || []).forEach((r) => metrics.tasks.set(Number(r.user_id), r));
+      }).catch(() => {})
     );
   }
 
@@ -467,11 +488,22 @@ const buildStudentMetrics = (student, metrics) => {
   const attendance = resolveAttendance(userId, metrics);
   const assessmentRow = metrics.assessment.get(userId);
   const codingRow = metrics.coding.get(userId);
+  const taskRow = metrics.tasks.get(userId);
   const interviewRow = metrics.interview.get(userId);
+
+  const codingSubCount = codingRow ? toInt(codingRow.submissions) : 0;
+  const taskSubCount = taskRow ? toInt(taskRow.submissions) : 0;
+  const totalCodingSubs = codingSubCount + taskSubCount;
+  let combinedCodingAvg = null;
+  if (totalCodingSubs > 0) {
+    const codingSum = codingSubCount > 0 ? Number(codingRow.avg_percentage || 0) * codingSubCount : 0;
+    const taskSum = taskSubCount > 0 ? Number(taskRow.avg_percentage || 0) * taskSubCount : 0;
+    combinedCodingAvg = round1((codingSum + taskSum) / totalCodingSubs);
+  }
 
   const components = {
     assessment: assessmentRow ? round1(assessmentRow.avg_percentage) : null,
-    coding: codingRow ? round1(codingRow.avg_percentage) : null,
+    coding: combinedCodingAvg,
     interview: interviewRow ? round1(interviewRow.avg_score) : null,
     attendance: attendance.percentage,
   };
@@ -508,8 +540,8 @@ const buildStudentMetrics = (student, metrics) => {
     assessment: components.assessment,
     assessmentAttempts: assessmentRow ? toInt(assessmentRow.attempts) : 0,
     coding: components.coding,
-    codingSubmissions: codingRow ? toInt(codingRow.submissions) : 0,
-    codingSolved: codingRow ? toInt(codingRow.solved) : 0,
+    codingSubmissions: totalCodingSubs,
+    codingSolved: (codingRow ? toInt(codingRow.solved) : 0) + (taskRow ? toInt(taskRow.solved) : 0),
     interview: components.interview,
     interviewSessions: interviewRow ? toInt(interviewRow.sessions) : 0,
     attendance: components.attendance,

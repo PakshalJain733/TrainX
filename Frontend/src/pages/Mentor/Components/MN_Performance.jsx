@@ -35,14 +35,17 @@ function MiniBar({ value, target = 70 }) {
 // ── Student Detail Panel ───────────────────────────────────────────────────
 function StudentDetailPanel({ student, onClose }) {
   if (!student) return null;
-  const { color: oc } = statusStyle(student.overallScore);
+  const overallVal = student.overallScore ?? 0;
+  const { color: oc } = statusStyle(overallVal);
+  const fmtPct = (val) => (val !== null && val !== undefined && Number.isFinite(Number(val)) ? `${val}%` : "0%");
+  const subParts = [student.department, student.batch || "No Batch"].filter(Boolean);
 
   return (
     <div className="mentor-perf-detail-panel">
       <div className="mentor-perf-panel-header">
         <div>
           <h3 className="mentor-perf-panel-title">{student.name}</h3>
-          <p className="mentor-perf-panel-sub">{student.department} · {student.batch}</p>
+          <p className="mentor-perf-panel-sub">{subParts.join(" · ")}</p>
         </div>
         <button className="mentor-perf-panel-close" onClick={onClose}>← Back to List</button>
       </div>
@@ -50,12 +53,14 @@ function StudentDetailPanel({ student, onClose }) {
       {/* KPI Grid */}
       <div className="mentor-perf-detail-grid">
         {[
-          { label: "Overall Score", value: `${student.overallScore}%`, color: oc },
-          { label: "Assessment", value: `${student.assessment}%` },
-          { label: "Coding", value: `${student.coding}%` },
-          { label: "Interview", value: `${student.interview}%` },
-          { label: "Attendance", value: `${student.attendance}%` },
-          { label: "Milestone", value: `${student.milestone}%` },
+          { label: "Overall Score", value: fmtPct(student.overallScore), color: oc },
+          { label: "Assessment", value: fmtPct(student.assessment) },
+          { label: "Coding", value: fmtPct(student.coding) },
+          { label: "Interview", value: fmtPct(student.interview) },
+          { label: "Attendance", value: fmtPct(student.attendance) },
+          ...(student.milestone !== null && student.milestone !== undefined
+            ? [{ label: "Milestone", value: fmtPct(student.milestone) }]
+            : []),
         ].map((k, i) => (
           <div key={i} className="mentor-perf-detail-kpi">
             <span className="mentor-perf-detail-kpi-label">{k.label}</span>
