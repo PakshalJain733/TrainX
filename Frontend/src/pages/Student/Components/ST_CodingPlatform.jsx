@@ -142,12 +142,12 @@ function isDeadlinePassed(deadline) {
 }
 
 const STARTER_TEMPLATES = {
-  python: `# Write your Python solution here\nimport sys\n\ndef main():\n    # Read input from standard input\n    # lines = sys.stdin.read().splitlines()\n    pass\n\nif __name__ == '__main__':\n    main()\n`,
-  node: `// Write your JavaScript (Node.js) solution here\nconst fs = require('fs');\n\nfunction main() {\n    // const input = fs.readFileSync(0, 'utf-8').trim();\n}\n\nmain();\n`,
-  cpp: `// Write your C++ solution here\n#include <iostream>\nusing namespace std;\n\nint main() {\n    ios_base::sync_with_stdio(false);\n    cin.tie(NULL);\n    \n    return 0;\n}\n`,
-  c: `// Write your C solution here\n#include <stdio.h>\n\nint main() {\n    return 0;\n}\n`,
-  java: `// Write your Java solution here\nimport java.util.Scanner;\n\npublic class Solution {\n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        \n    }\n}\n`,
-  sql: `-- Write your SQL query here\nSELECT * FROM solution;\n`
+  python: ``,
+  node: ``,
+  cpp: ``,
+  c: ``,
+  java: ``,
+  sql: ``
 };
 
 function normalizeLanguageKey(lang = "") {
@@ -1618,6 +1618,10 @@ export default function CodingPlatform() {
           setConsoleOutput(`🔒 ${msg || "Maximum submission limit reached."}`);
         } else if (msg.includes("Docker") || msg.includes("unavailable")) {
           setConsoleOutput(`⚠️ Compiler service is currently unavailable. Please try again later.`);
+        } else if (msg.toLowerCase().includes("scanner class is not allowed")) {
+          setConsoleStatus("ce");
+          setRunResult({ verdict: "Compile Error", isError: true, errorText: msg });
+          setConsoleOutput("");
         } else {
           setConsoleOutput(`❌ Submission failed: ${msg || "Unknown error"}`);
         }
@@ -2417,7 +2421,7 @@ export default function CodingPlatform() {
                           </div>
                           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "8px", fontSize: "12px", color: "#475569" }}>
                             <span>
-                              Score: <strong style={{ color: "#0f172a" }}>{marksVal}</strong> / {taskData?.points || 100} pts ({s.percentage ?? 0}%)
+                              Score: <strong style={{ color: "#0f172a" }}>{marksVal}</strong> / {taskData?.points || 100} pts ({s.percentage ?? Math.round((marksVal / (taskData?.points || 100)) * 100)}%)
                             </span>
                             {s.submitted_at && (
                               <span style={{ color: "#94a3b8", fontSize: "11.5px" }}>
