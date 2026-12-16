@@ -18,7 +18,7 @@ import { formatISTDateTime } from '../utils/dateTime.js';
 import { runLeetCodeCasesInSandbox, formatLeetCodeError } from './leetcodeDriver.service.js';
 import { matchesInteractiveExpected } from '../socket/code.socket.js';
 
-function formatProgramCompileError(language, rawStderr, code) {
+export function formatProgramCompileError(language, rawStderr, code) {
   const clean = String(rawStderr || '')
     .replace(/\/workspace\//g, '')
     .replace(/\bMain\.java:/g, 'Solution.java:')
@@ -29,6 +29,27 @@ function formatProgramCompileError(language, rawStderr, code) {
     .replace(/\/workspace\//g, '')
     .replace(/\b(Main\.java|main\.cpp|main\.c|main\.py|main\.js):/g, 'Line ')
     .trim();
+}
+
+export const JAVA_SCANNER_DISALLOWED_MSG =
+  'Error: Scanner class is not allowed because this question does not require user input.';
+
+export function usesJavaScanner(code) {
+  if (!code || typeof code !== 'string') return false;
+  // Strip block comments, line comments, and double-quoted string literals
+  const stripped = code
+    .replace(/\/\*[\s\S]*?\*\//g, ' ')
+    .replace(/\/\/.*$/gm, ' ')
+    .replace(/"(?:\\.|[^"\\])*"/g, '""');
+  return /\bScanner\b/.test(stripped);
+}
+
+export function getDisallowedJavaScannerError({ language, code, testCases = [] }) {
+  if (getCanonicalLanguage(language) !== 'java') return null;
+  if (!Array.isArray(testCases) || testCases.length === 0) return null;
+  const questionRequiresInput = testCases.some((tc) => String(tc?.input ?? '').trim() !== '');
+  if (questionRequiresInput) return null;
+  return usesJavaScanner(code) ? JAVA_SCANNER_DISALLOWED_MSG : null;
 }
 
 /**
@@ -51,6 +72,32 @@ export const evaluateCodeInSandbox = async ({ submittedCode: code, language, tes
       runtime_error: false,
       execution_time_ms: 0,
       results: [],
+    };
+  }
+
+  const scannerErr = getDisallowedJavaScannerError({ language, code, testCases });
+  if (scannerErr) {
+    return {
+      sandbox: 'docker',
+      total_test_cases: testCases.length,
+      passed_test_cases: 0,
+      compilation_error: true,
+      timed_out: false,
+      runtime_error: false,
+      execution_time_ms: 0,
+      error: scannerErr,
+      results: testCases.map((tc, i) => {
+        const base = {
+          test_case_id: tc.id,
+          test_case_number: i + 1,
+          is_hidden: Boolean(tc.is_hidden),
+          passed: false,
+          execution_time_ms: 0,
+        };
+        return Boolean(tc.is_hidden)
+          ? base
+          : { ...base, input: tc.input, expected_output: tc.expected_output, actual_output: '', stderr: scannerErr };
+      }),
     };
   }
 
@@ -586,6 +633,12 @@ export const submitCodeAndSaveService = async ({ student_id, problem_id, code, l
       });
     }
   } else {
+  const scannerErr = getDisallowedJavaScannerError({ language, code, testCases });
+  if (scannerErr) {
+    const err = new Error(scannerErr);
+    err.statusCode = 400;
+    throw err;
+  }
   const allRuns = await Promise.all(
     testCases.map((tc) =>
       runCodeInSandbox({ language, code, stdin: tc.input || '', timeoutSeconds })
