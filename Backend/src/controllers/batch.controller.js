@@ -1144,7 +1144,7 @@ export const getBatchTasks = async (req, res, next) => {
       };
     });
 
-    let visibleTasks = formatted;
+    let responseTasks = formatted;
     if (isStudent && formatted.length > 0) {
       const dayKeys = Array.from(new Set(formatted.map(normalizeTaskDayKey))).sort();
       let unlockedUpToDay = dayKeys[dayKeys.length - 1];
@@ -1156,10 +1156,17 @@ export const getBatchTasks = async (req, res, next) => {
           break;
         }
       }
-      visibleTasks = formatted.filter((t) => normalizeTaskDayKey(t) <= unlockedUpToDay);
+      responseTasks = formatted.map((t) => {
+        const locked = normalizeTaskDayKey(t) > unlockedUpToDay;
+        return {
+          ...t,
+          isLocked: locked,
+          lockReason: locked ? "Complete previous day's tasks to unlock" : '',
+        };
+      });
     }
 
-    return sendSuccess(res, 'Batch tasks retrieved', visibleTasks);
+    return sendSuccess(res, 'Batch tasks retrieved', responseTasks);
   } catch (error) {
     next(error);
   }

@@ -32,6 +32,7 @@ import {
 } from "lucide-react";
 import { downloadBatchTaskReport } from "../../../utils/batchReportExporter";
 import { formatLocalDateTime } from "../../../utils/dateTime";
+import CustomSelect from "../../../components/ui/CustomSelect";
 
 import "../Styles/MN_Batches.css";
 
@@ -107,6 +108,7 @@ export default function Batches() {
 
   // Code inspection modal state
   const [viewingCodeSubmission, setViewingCodeSubmission] = useState(null);
+  const [viewingTaskQuestion, setViewingTaskQuestion] = useState(null);
   const [codeCopied, setCodeCopied] = useState(false);
   const [isCodeFullScreen, setIsCodeFullScreen] = useState(false);
   const [reviewFeedbackText, setReviewFeedbackText] = useState("");
@@ -711,20 +713,20 @@ export default function Batches() {
                       )}
                     </div>
 
-                    <div className="mentor-select-wrapper">
-                      <Filter size={14} className="mentor-filter-icon" />
-                      <select
+                    <div style={{ minWidth: "205px" }}>
+                      <CustomSelect
                         value={statusFilter}
-                        onChange={(e) => setStatusFilter(e.target.value)}
-                        className="mentor-status-select"
-                      >
-                        <option value="all">All Results</option>
-                        <option value="passed">Passed / Accepted</option>
-                        <option value="partial">Partial</option>
-                        <option value="error">Compilation Errors</option>
-                        <option value="failed">Failed / Wrong Answer</option>
-                        <option value="submitted">Submitted</option>
-                      </select>
+                        onChange={(val) => setStatusFilter(val)}
+                        icon={Filter}
+                        options={[
+                          { value: "all", label: "All Results" },
+                          { value: "passed", label: "Passed / Accepted" },
+                          { value: "partial", label: "Partial" },
+                          { value: "error", label: "Compilation Errors" },
+                          { value: "failed", label: "Failed / Wrong Answer" },
+                          { value: "submitted", label: "Submitted" }
+                        ]}
+                      />
                     </div>
                   </div>
                 </div>
@@ -912,7 +914,32 @@ export default function Batches() {
                             </div>
                           </div>
 
-                          <div className="mentor-task-card-footer">
+                          <div className="mentor-task-card-footer" style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                            <button
+                              type="button"
+                              onClick={() => setViewingTaskQuestion(task)}
+                              style={{
+                                display: "inline-flex",
+                                alignItems: "center",
+                                justifyContent: "center",
+                                gap: "6px",
+                                padding: "8px 12px",
+                                borderRadius: "10px",
+                                border: "1px solid #cbd5e1",
+                                background: "#f8fafc",
+                                color: "#334155",
+                                fontSize: "12.5px",
+                                fontWeight: 700,
+                                cursor: "pointer",
+                                whiteSpace: "nowrap",
+                                transition: "all 0.15s ease"
+                              }}
+                              onMouseEnter={(e) => { e.currentTarget.style.background = "#eef2ff"; e.currentTarget.style.borderColor = "#a5b4fc"; e.currentTarget.style.color = "#4f46e5"; }}
+                              onMouseLeave={(e) => { e.currentTarget.style.background = "#f8fafc"; e.currentTarget.style.borderColor = "#cbd5e1"; e.currentTarget.style.color = "#334155"; }}
+                            >
+                              <FileText size={13} />
+                              <span>View Question</span>
+                            </button>
                             <button
                               type="button"
                               onClick={() => {
@@ -920,6 +947,7 @@ export default function Batches() {
                                 setSearchTerm(task.title);
                               }}
                               className="mentor-task-view-sub-btn"
+                              style={{ flex: 1 }}
                             >
                               <span>Inspect Submissions ({task.totalSubmissions || 0})</span>
                               <ArrowRight size={13} />
@@ -1128,6 +1156,319 @@ export default function Batches() {
       {/* ─────────────────────────────────────────────────────────────
           MODAL: VIEW CODE SUBMISSION & MENTOR REVIEW FEEDBACK
       ───────────────────────────────────────────────────────────── */}
+      {viewingTaskQuestion && (() => {
+        const parseJsonList = (val) => {
+          if (Array.isArray(val)) return val;
+          if (!val || typeof val !== "string") return [];
+          try {
+            const parsed = JSON.parse(val);
+            return Array.isArray(parsed) ? parsed : [];
+          } catch {
+            return [];
+          }
+        };
+
+        const testCases = parseJsonList(viewingTaskQuestion.test_cases);
+        const examples = parseJsonList(viewingTaskQuestion.examples_list);
+        const constraints = parseJsonList(viewingTaskQuestion.constraints_list);
+        const hints = parseJsonList(viewingTaskQuestion.hints);
+
+        return createPortal(
+          <div
+            style={{
+              position: "fixed",
+              inset: 0,
+              backgroundColor: "rgba(15, 23, 42, 0.65)",
+              backdropFilter: "blur(8px)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              zIndex: 100000,
+              padding: "16px"
+            }}
+            onClick={() => setViewingTaskQuestion(null)}
+          >
+            <div
+              style={{
+                background: "#ffffff",
+                borderRadius: "16px",
+                width: "min(820px, calc(100vw - 32px))",
+                maxHeight: "90vh",
+                display: "flex",
+                flexDirection: "column",
+                boxShadow: "0 25px 50px -12px rgba(15, 23, 42, 0.25)",
+                overflow: "hidden",
+                border: "1px solid #cbd5e1"
+              }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Header */}
+              <div style={{
+                padding: "16px 24px",
+                borderBottom: "1px solid #e2e8f0",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: "12px",
+                background: "#ffffff",
+                flexShrink: 0
+              }}>
+                <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+                  <div style={{
+                    width: "40px",
+                    height: "40px",
+                    borderRadius: "10px",
+                    background: "rgba(79, 70, 229, 0.08)",
+                    color: "#4f46e5",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    flexShrink: 0
+                  }}>
+                    <FileText size={20} />
+                  </div>
+                  <div>
+                    <h3 style={{ fontSize: "17px", fontWeight: 800, color: "#0f172a", margin: 0 }}>
+                      {viewingTaskQuestion.title || "Task Question"}
+                    </h3>
+                    <p style={{ fontSize: "12px", color: "#64748b", margin: "2px 0 0 0" }}>
+                      {viewingTaskQuestion.topic || "General Assignment"}
+                      {viewingTaskQuestion.task_date ? ` • Scheduled: ${viewingTaskQuestion.task_date}` : ""}
+                      {viewingTaskQuestion.deadline ? ` • Due: ${viewingTaskQuestion.deadline}` : ""}
+                    </p>
+                  </div>
+                </div>
+                <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                  <span style={{
+                    background: "#fef3c7",
+                    color: "#b45309",
+                    padding: "4px 10px",
+                    borderRadius: "6px",
+                    fontWeight: 700,
+                    fontSize: "11.5px"
+                  }}>
+                    {viewingTaskQuestion.difficulty || "Medium"}
+                  </span>
+                  <span style={{
+                    background: "#e0f2fe",
+                    color: "#0369a1",
+                    padding: "4px 10px",
+                    borderRadius: "6px",
+                    fontWeight: 700,
+                    fontSize: "11.5px"
+                  }}>
+                    {viewingTaskQuestion.points || 100} pts
+                  </span>
+                  <span style={{
+                    background: "#4f46e5",
+                    color: "#ffffff",
+                    padding: "4px 10px",
+                    borderRadius: "6px",
+                    fontWeight: 700,
+                    fontSize: "11.5px"
+                  }}>
+                    {String(viewingTaskQuestion.language || "Java").toUpperCase()}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setViewingTaskQuestion(null)}
+                    style={{
+                      background: "#f1f5f9",
+                      border: "none",
+                      borderRadius: "6px",
+                      width: "32px",
+                      height: "32px",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      color: "#64748b",
+                      cursor: "pointer"
+                    }}
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
+              </div>
+
+              {/* Body */}
+              <div style={{
+                padding: "20px 24px",
+                overflowY: "auto",
+                display: "flex",
+                flexDirection: "column",
+                gap: "16px",
+                background: "#f8fafc"
+              }}>
+                {/* Problem Statement / Description */}
+                <div style={{
+                  background: "#ffffff",
+                  border: "1px solid #e2e8f0",
+                  borderRadius: "10px",
+                  padding: "16px"
+                }}>
+                  <div style={{ fontSize: "12.5px", fontWeight: 700, color: "#4f46e5", textTransform: "uppercase", letterSpacing: "0.04em", marginBottom: "8px" }}>
+                    Problem Statement / Question
+                  </div>
+                  <div style={{ fontSize: "13.5px", color: "#1e293b", lineHeight: 1.65, whiteSpace: "pre-wrap" }}>
+                    {viewingTaskQuestion.description || "No problem description provided."}
+                  </div>
+                </div>
+
+                {/* Examples */}
+                {examples.length > 0 && (
+                  <div style={{
+                    background: "#ffffff",
+                    border: "1px solid #e2e8f0",
+                    borderRadius: "10px",
+                    padding: "16px"
+                  }}>
+                    <div style={{ fontSize: "12.5px", fontWeight: 700, color: "#0f172a", textTransform: "uppercase", letterSpacing: "0.04em", marginBottom: "10px" }}>
+                      Examples ({examples.length})
+                    </div>
+                    <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                      {examples.map((ex, i) => (
+                        <div key={i} style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: "8px", padding: "10px 12px", fontSize: "12.5px" }}>
+                          {ex.input !== undefined && (
+                            <div style={{ marginBottom: "4px" }}>
+                              <strong style={{ color: "#475569" }}>Input: </strong>
+                              <code style={{ fontFamily: "monospace", color: "#0f172a" }}>{String(ex.input)}</code>
+                            </div>
+                          )}
+                          {ex.output !== undefined && (
+                            <div style={{ marginBottom: ex.explanation ? "4px" : 0 }}>
+                              <strong style={{ color: "#475569" }}>Output: </strong>
+                              <code style={{ fontFamily: "monospace", color: "#0f172a" }}>{String(ex.output)}</code>
+                            </div>
+                          )}
+                          {ex.explanation && (
+                            <div style={{ color: "#64748b", marginTop: "4px" }}>
+                              <strong>Explanation:</strong> {ex.explanation}
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Constraints */}
+                {constraints.length > 0 && (
+                  <div style={{
+                    background: "#ffffff",
+                    border: "1px solid #e2e8f0",
+                    borderRadius: "10px",
+                    padding: "16px"
+                  }}>
+                    <div style={{ fontSize: "12.5px", fontWeight: 700, color: "#0f172a", textTransform: "uppercase", letterSpacing: "0.04em", marginBottom: "8px" }}>
+                      Constraints
+                    </div>
+                    <ul style={{ margin: 0, paddingLeft: "18px", fontSize: "13px", color: "#334155", lineHeight: 1.6 }}>
+                      {constraints.map((c, i) => (
+                        <li key={i}>{typeof c === "string" ? c : JSON.stringify(c)}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {/* Test Cases */}
+                {testCases.length > 0 && (
+                  <div style={{
+                    background: "#ffffff",
+                    border: "1px solid #e2e8f0",
+                    borderRadius: "10px",
+                    padding: "16px"
+                  }}>
+                    <div style={{ fontSize: "12.5px", fontWeight: 700, color: "#0f172a", textTransform: "uppercase", letterSpacing: "0.04em", marginBottom: "10px" }}>
+                      Test Cases ({testCases.length})
+                    </div>
+                    <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                      {testCases.map((tc, i) => (
+                        <div key={i} style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: "8px", padding: "10px 12px" }}>
+                          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "6px" }}>
+                            <span style={{ fontSize: "12px", fontWeight: 700, color: "#334155" }}>Test Case #{i + 1}</span>
+                            <span style={{
+                              fontSize: "11px",
+                              fontWeight: 600,
+                              padding: "2px 8px",
+                              borderRadius: "9999px",
+                              background: tc.isHidden ? "#fef3c7" : "#dcfce7",
+                              color: tc.isHidden ? "#b45309" : "#15803d"
+                            }}>
+                              {tc.isHidden ? "Hidden" : "Sample"}
+                            </span>
+                          </div>
+                          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
+                            <div>
+                              <div style={{ fontSize: "11px", fontWeight: 600, color: "#64748b", marginBottom: "4px" }}>Input</div>
+                              <pre style={{ margin: 0, padding: "8px 10px", borderRadius: "6px", background: "#0f172a", color: "#e2e8f0", fontSize: "12px", fontFamily: "monospace", whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
+                                {tc.input ?? tc.stdin ?? "(empty)"}
+                              </pre>
+                            </div>
+                            <div>
+                              <div style={{ fontSize: "11px", fontWeight: 600, color: "#64748b", marginBottom: "4px" }}>Expected Output</div>
+                              <pre style={{ margin: 0, padding: "8px 10px", borderRadius: "6px", background: "#0f172a", color: "#86efac", fontSize: "12px", fontFamily: "monospace", whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
+                                {tc.expectedOutput ?? tc.expected_output ?? tc.output ?? ""}
+                              </pre>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Hints */}
+                {hints.length > 0 && (
+                  <div style={{
+                    background: "#ffffff",
+                    border: "1px solid #e2e8f0",
+                    borderRadius: "10px",
+                    padding: "16px"
+                  }}>
+                    <div style={{ fontSize: "12.5px", fontWeight: 700, color: "#0f172a", textTransform: "uppercase", letterSpacing: "0.04em", marginBottom: "8px" }}>
+                      Hints
+                    </div>
+                    <ul style={{ margin: 0, paddingLeft: "18px", fontSize: "13px", color: "#334155", lineHeight: 1.6 }}>
+                      {hints.map((h, i) => (
+                        <li key={i}>{typeof h === "string" ? h : JSON.stringify(h)}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+
+              {/* Footer */}
+              <div style={{
+                padding: "12px 24px",
+                borderTop: "1px solid #e2e8f0",
+                background: "#ffffff",
+                display: "flex",
+                justifyContent: "flex-end",
+                flexShrink: 0
+              }}>
+                <button
+                  type="button"
+                  onClick={() => setViewingTaskQuestion(null)}
+                  style={{
+                    padding: "8px 18px",
+                    background: "#e2e8f0",
+                    color: "#334155",
+                    border: "none",
+                    borderRadius: "8px",
+                    fontSize: "12.5px",
+                    fontWeight: 700,
+                    cursor: "pointer"
+                  }}
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        );
+      })()}
+
       {viewingCodeSubmission && (() => {
         const rawCode = viewingCodeSubmission.code_submission || viewingCodeSubmission.submitted_code || "";
         const submissionLang = (viewingCodeSubmission.language || "java").toLowerCase();

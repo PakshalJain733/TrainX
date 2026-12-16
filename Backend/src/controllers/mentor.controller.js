@@ -2509,7 +2509,8 @@ export const getMentorBatchDetails = async (req, res, next) => {
       try {
         batchTasks = (await query(
           `SELECT bt.id, bt.batch_id, bt.title, bt.topic, bt.difficulty, bt.points, bt.deadline, bt.task_date, bt.description,
-                  COALESCE(bt.language, 'Java') AS language, bt.created_at, bt.test_cases
+                  COALESCE(bt.language, 'Java') AS language, bt.created_at, bt.test_cases,
+                  bt.examples_list, bt.constraints_list, bt.hints
              FROM batch_tasks bt
             WHERE bt.batch_id = ?
             ORDER BY bt.id DESC`,
