@@ -120,9 +120,9 @@ export const getEligibleStudentsForRetake = async (req, res, next) => {
       const params = [cleanId, cleanId, cleanId, cleanId, batchIdNum, batchIdStr, batchIdNum, batchIdStr];
 
       if (search) {
-        sql += ` AND (u.name LIKE ? OR u.email LIKE ? OR s.roll_number LIKE ?)`;
+        sql += ` AND (u.name LIKE ? OR u.email LIKE ? OR s.roll_number LIKE ? OR s.clg_id LIKE ?)`;
         const wildcard = `%${search}%`;
-        params.push(wildcard, wildcard, wildcard);
+        params.push(wildcard, wildcard, wildcard, wildcard);
       }
 
       sql += ` ORDER BY u.name ASC LIMIT 100`;
@@ -168,9 +168,9 @@ export const getEligibleStudentsForRetake = async (req, res, next) => {
       }
 
       if (search) {
-        sql += ` AND (u.name LIKE ? OR u.email LIKE ? OR s.roll_number LIKE ?)`;
+        sql += ` AND (u.name LIKE ? OR u.email LIKE ? OR s.roll_number LIKE ? OR s.clg_id LIKE ?)`;
         const wildcard = `%${search}%`;
-        params.push(wildcard, wildcard, wildcard);
+        params.push(wildcard, wildcard, wildcard, wildcard);
       }
 
       sql += ` ORDER BY u.name ASC LIMIT 100`;
