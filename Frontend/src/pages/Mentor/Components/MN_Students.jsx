@@ -395,12 +395,14 @@ export default function Students() {
                     <td className="mentor-actions-cell">
                       <div className="mentor-action-btn-group">
                         <button
+                          type="button"
                           className="mentor-action-btn mentor-btn-meet"
                           onClick={() => openCallModalForStudent(s)}
                           title={`Call ${s.name} for a video meeting`}
+                          aria-label={`Call ${s.name} for a video meeting`}
+                          style={{ padding: "0 10px", minWidth: "34px", height: "32px", justifyContent: "center" }}
                         >
-                          <Video size={13} />
-                          <span>Call to Meet</span>
+                          <Video size={15} />
                         </button>
                         <button
                           type="button"

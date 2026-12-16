@@ -2320,6 +2320,183 @@ export const getMentorNotifications = async (req, res, next) => {
   }
 };
 
+export const getMentorBroadcasts = async (req, res, next) => {
+  try {
+    const mentorId = requireMentor(req, res);
+    if (!mentorId) return;
+
+    const rows = await query(
+      `SELECT MAX(id) AS id,
+              title,
+              message AS desc_text,
+              message AS body,
+              category,
+              priority,
+              target,
+              created_by,
+              created_by_name,
+              sender_role,
+              MIN(created_at) AS created_at,
+              COUNT(*) AS recipient_count
+         FROM notifications
+        WHERE created_by = ?
+          AND category = 'Broadcast'
+        GROUP BY title, message, category, priority, target, created_by, created_by_name, sender_role, DATE_FORMAT(created_at, '%Y-%m-%d %H:%i')
+        ORDER BY MAX(id) DESC
+        LIMIT 50`,
+      [mentorId]
+    ).catch(() => []);
+
+    const formatted = (rows || []).map((r) => ({
+      ...r,
+      desc: r.desc_text || r.body || '',
+      time: r.created_at,
+    }));
+
+    return sendSuccess(res, 'Mentor broadcasts retrieved successfully', formatted);
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const createMentorBroadcast = async (req, res, next) => {
+  try {
+    const mentorId = requireMentor(req, res);
+    if (!mentorId) return;
+
+    const {
+      title,
+      message,
+      target = 'All Allocated Batches',
+      priority = 'General Announcement',
+    } = req.body || {};
+
+    if (!title || !String(title).trim()) {
+      return sendError(res, 'Broadcast title is required', 400);
+    }
+    if (!message || !String(message).trim()) {
+      return sendError(res, 'Broadcast message is required', 400);
+    }
+
+    const mentees = await loadMentorStudents(mentorId);
+    if (!Array.isArray(mentees) || mentees.length === 0) {
+      return sendError(res, 'You have no assigned mentees to send notifications to.', 400);
+    }
+
+    const normalizedTarget = String(target || 'All Allocated Batches').trim();
+    const isAllMentees =
+      !normalizedTarget ||
+      ['all', 'all allocated batches', 'all mentees', 'all students'].includes(normalizedTarget.toLowerCase());
+
+    let targetMentees = mentees;
+    if (!isAllMentees) {
+      const targetLower = normalizedTarget.toLowerCase();
+      targetMentees = mentees.filter((m) => {
+        const bName = String(m.batch_name || '').trim().toLowerCase();
+        const bId = m.batch_id != null ? String(m.batch_id) : '';
+        return bName === targetLower || bId === normalizedTarget;
+      });
+
+      // Fallback: check student_batches enrollment for mentor's assigned batches matching target name
+      if (targetMentees.length === 0) {
+        const collegeId = getCollegeId(req);
+        const assignedBatchIds = await getMentorAssignedBatchIds(mentorId, collegeId);
+        if (assignedBatchIds.length > 0) {
+          const matchedBatches = await query(
+            `SELECT id FROM batches WHERE id IN (${inPlaceholders(assignedBatchIds)}) AND LOWER(TRIM(name)) = ?`,
+            [...assignedBatchIds, targetLower]
+          ).catch(() => []);
+          const matchedBatchIds = new Set((matchedBatches || []).map((b) => Number(b.id)));
+          if (matchedBatchIds.size > 0) {
+            const menteeIds = mentees.map((m) => Number(m.user_id)).filter(Boolean);
+            const sbRows = await query(
+              `SELECT DISTINCT user_id FROM student_batches WHERE batch_id IN (${inPlaceholders(Array.from(matchedBatchIds))}) AND user_id IN (${inPlaceholders(menteeIds)})`,
+              [...Array.from(matchedBatchIds), ...menteeIds]
+            ).catch(() => []);
+            const allowedSet = new Set((sbRows || []).map((r) => Number(r.user_id)));
+            targetMentees = mentees.filter((m) => allowedSet.has(Number(m.user_id)));
+          }
+        }
+      }
+    }
+
+    const recipientUserIds = Array.from(
+      new Set(targetMentees.map((m) => Number(m.user_id)).filter(Boolean))
+    );
+
+    if (recipientUserIds.length === 0) {
+      return sendError(res, `No assigned mentees found for '${normalizedTarget}'.`, 400);
+    }
+
+    const [mentorRow] = (await query(`SELECT name, college_id FROM users WHERE id = ? LIMIT 1`, [mentorId]).catch(() => [])) || [];
+    const mentorName = mentorRow?.name || req.user?.name || 'Mentor';
+    const collegeId = mentorRow?.college_id || getCollegeId(req) || null;
+
+    let firstCreatedId = null;
+    for (const uid of recipientUserIds) {
+      const created = await createNotification({
+        user_id: uid,
+        college_id: collegeId,
+        title: String(title).trim(),
+        message: String(message).trim(),
+        type: 'alert',
+        category: 'Broadcast',
+        priority,
+        target: normalizedTarget,
+        created_by: mentorId,
+        actor_user_id: mentorId,
+        created_by_name: mentorName,
+        sender_role: 'Mentor',
+        action_url: '/student/notifications',
+        action_label: 'View Notice',
+        action_color: '#4f46e5',
+      }).catch(() => null);
+      if (!firstCreatedId && created?.id) firstCreatedId = created.id;
+    }
+
+    return sendSuccess(res, `Broadcast sent to ${recipientUserIds.length} mentee(s)`, {
+      id: firstCreatedId || Date.now(),
+      title: String(title).trim(),
+      message: String(message).trim(),
+      target: normalizedTarget,
+      priority,
+      recipientCount: recipientUserIds.length,
+    }, 201);
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const deleteMentorBroadcast = async (req, res, next) => {
+  try {
+    const mentorId = requireMentor(req, res);
+    if (!mentorId) return;
+
+    const cleanId = parseInt(String(req.params.id || '').replace(/[^0-9]/g, ''), 10);
+    if (!cleanId) {
+      return sendError(res, 'Invalid broadcast ID', 400);
+    }
+
+    const [targetRow] = (await query(
+      `SELECT id, title, message, created_by FROM notifications WHERE id = ? AND created_by = ? LIMIT 1`,
+      [cleanId, mentorId]
+    )) || [];
+
+    if (!targetRow) {
+      return sendError(res, 'Broadcast not found or not owned by you', 404);
+    }
+
+    await query(
+      `DELETE FROM notifications WHERE created_by = ? AND category = 'Broadcast' AND title = ? AND message = ?`,
+      [mentorId, targetRow.title, targetRow.message]
+    );
+
+    return sendSuccess(res, 'Broadcast deleted successfully');
+  } catch (error) {
+    next(error);
+  }
+};
+
 export const getMentorMenteeInterviews = async (req, res, next) => {
   try {
     const mentorId = requireMentor(req, res);
