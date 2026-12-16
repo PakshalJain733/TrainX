@@ -1759,9 +1759,20 @@ export default function CodingPlatform() {
       }
       // Immediately inject current submission result so the submissions tab is populated without delay
       if (isBatch && result) {
+        const resStatus = String(result.status || 'submitted').toLowerCase();
+        const immediateVerdict = (resStatus === 'accepted' || resStatus === 'passed')
+          ? 'Accepted'
+          : resStatus === 'compilation_error'
+          ? 'Compile Error'
+          : resStatus === 'time_limit_exceeded'
+          ? 'Time Limit Exceeded'
+          : resStatus === 'runtime_error'
+          ? 'Runtime Error'
+          : 'Wrong Answer';
         const currentBatchSub = {
           id: result.submission?.id || Date.now(),
-          status: String(result.status || 'submitted').toLowerCase(),
+          status: resStatus,
+          verdict: immediateVerdict,
           marks: result.marks ?? result.score ?? 0,
           score: result.marks ?? result.score ?? 0,
           percentage: result.percentage ?? 0,
@@ -1806,20 +1817,25 @@ export default function CodingPlatform() {
           if (res.ok && data?.success && data?.data) {
             const t = data.data;
             const subs = Array.isArray(t.submissions) ? t.submissions : (t.submission ? [t.submission] : []);
-            batchSubmissions = subs.map((sub, idx) => ({
-              id: sub.id,
-              status: (sub.status || '').toLowerCase(),
-              marks: sub.score ?? sub.marks_obtained ?? 0,
-              score: sub.score ?? sub.marks_obtained ?? 0,
-              percentage: sub.status === 'Passed' ? 100 : (sub.status === 'Partial' ? 50 : 0),
-              passed_test_cases: sub.status === 'Passed' ? (taskData?.testCases?.length || 1) : 0,
-              total_test_cases: taskData?.testCases?.length || 1,
-              language: taskData?.language || 'Java',
-              submitted_at: sub.submitted_at,
-              attempt_number: sub.attempt_number || (idx + 1),
-              is_retake: Boolean(sub.is_retake),
-              feedback: sub.feedback,
-            }));
+            batchSubmissions = subs.map((sub, idx) => {
+              const rawScore = sub.score ?? sub.marks_obtained ?? 0;
+              const maxPts = taskData?.points || 100;
+              return {
+                id: sub.id,
+                status: (sub.status || '').toLowerCase(),
+                verdict: sub.verdict || null,
+                marks: rawScore,
+                score: rawScore,
+                percentage: sub.percentage ?? (maxPts > 0 ? Math.round((rawScore / maxPts) * 100) : (sub.status === 'Passed' ? 100 : 0)),
+                passed_test_cases: sub.status === 'Passed' ? (taskData?.testCases?.length || 1) : 0,
+                total_test_cases: taskData?.testCases?.length || 1,
+                language: taskData?.language || 'Java',
+                submitted_at: sub.submitted_at,
+                attempt_number: sub.attempt_number || (idx + 1),
+                is_retake: Boolean(sub.is_retake),
+                feedback: sub.feedback,
+              };
+            });
           }
         } catch (err) {
           console.warn("[loadSubmissions] Failed fetching batch task submissions:", err);
@@ -1827,20 +1843,25 @@ export default function CodingPlatform() {
 
         // Fallback to taskData?.submissions if detail fetch returned empty
         if (batchSubmissions.length === 0 && Array.isArray(taskData?.submissions) && taskData.submissions.length > 0) {
-          batchSubmissions = taskData.submissions.map((sub, idx) => ({
-            id: sub.id,
-            status: (sub.status || '').toLowerCase(),
-            marks: sub.score ?? sub.marks_obtained ?? 0,
-            score: sub.score ?? sub.marks_obtained ?? 0,
-            percentage: sub.status === 'Passed' ? 100 : 0,
-            passed_test_cases: sub.status === 'Passed' ? (taskData.testCases?.length || 1) : 0,
-            total_test_cases: taskData.testCases?.length || 1,
-            language: taskData.language || 'Java',
-            submitted_at: sub.submitted_at,
-            attempt_number: sub.attempt_number || (idx + 1),
-            is_retake: Boolean(sub.is_retake),
-            feedback: sub.feedback,
-          }));
+          batchSubmissions = taskData.submissions.map((sub, idx) => {
+            const rawScore = sub.score ?? sub.marks_obtained ?? 0;
+            const maxPts = taskData.points || 100;
+            return {
+              id: sub.id,
+              status: (sub.status || '').toLowerCase(),
+              verdict: sub.verdict || null,
+              marks: rawScore,
+              score: rawScore,
+              percentage: sub.percentage ?? (maxPts > 0 ? Math.round((rawScore / maxPts) * 100) : (sub.status === 'Passed' ? 100 : 0)),
+              passed_test_cases: sub.status === 'Passed' ? (taskData.testCases?.length || 1) : 0,
+              total_test_cases: taskData.testCases?.length || 1,
+              language: taskData.language || 'Java',
+              submitted_at: sub.submitted_at,
+              attempt_number: sub.attempt_number || (idx + 1),
+              is_retake: Boolean(sub.is_retake),
+              feedback: sub.feedback,
+            };
+          });
         }
 
         setSubmissions(batchSubmissions);
@@ -2371,11 +2392,18 @@ export default function CodingPlatform() {
                 ) : (
                   <div style={{ display: "flex", flexDirection: "column", gap: "10px", padding: "4px 0" }}>
                     {submissions.map((s, i) => {
-                      const isAccepted = s.status === "accepted" || s.status === "passed";
-                      const isPartial = s.status === "partial" || (!isAccepted && (s.passed_test_cases ?? 0) > 0);
-                      const statusColor = isAccepted ? "#16a34a" : isPartial ? "#d97706" : s.status === "compilation_error" ? "#9333ea" : s.status === "time_limit_exceeded" ? "#d97706" : "#dc2626";
-                      const statusBg = isAccepted ? "#dcfce7" : isPartial ? "#fef3c7" : s.status === "compilation_error" ? "#f3e8ff" : s.status === "time_limit_exceeded" ? "#fef3c7" : "#fee2e2";
-                      const statusLabel = isAccepted ? "Accepted" : isPartial ? "Partially Accepted" : s.status === "compilation_error" ? "Compilation Error" : s.status === "time_limit_exceeded" ? "Time Limit Exceeded" : "Wrong Answer";
+                      const rawVerdict = s.verdict ? String(s.verdict).trim() : null;
+                      const isAccepted = rawVerdict
+                        ? rawVerdict === "Accepted"
+                        : (s.status === "accepted" || s.status === "passed");
+                      const isPartial = !rawVerdict && (s.status === "partial" || (!isAccepted && (s.passed_test_cases ?? 0) > 0));
+                      const isCompileErr = rawVerdict ? /compil/i.test(rawVerdict) : s.status === "compilation_error";
+                      const isTle = rawVerdict ? /time limit/i.test(rawVerdict) : s.status === "time_limit_exceeded";
+                      const statusColor = isAccepted ? "#16a34a" : isPartial ? "#d97706" : isCompileErr ? "#9333ea" : isTle ? "#d97706" : "#dc2626";
+                      const statusBg = isAccepted ? "#dcfce7" : isPartial ? "#fef3c7" : isCompileErr ? "#f3e8ff" : isTle ? "#fef3c7" : "#fee2e2";
+                      const statusLabel = rawVerdict
+                        ? rawVerdict
+                        : (isAccepted ? "Accepted" : isPartial ? "Partially Accepted" : isCompileErr ? "Compilation Error" : isTle ? "Time Limit Exceeded" : "Wrong Answer");
                       const marksVal = s.marks ?? s.score ?? 0;
                       const attemptNum = submissions.length - i;
                       const hasInstructorFeedback = Boolean(

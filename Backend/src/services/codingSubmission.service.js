@@ -872,6 +872,15 @@ export const submitCodeAndSaveService = async ({ student_id, problem_id, code, l
     const taskStatus = (status === 'accepted' || status === 'passed')
       ? 'Passed'
       : (passedTests > 0 ? 'Submitted' : 'Failed');
+    const granularVerdict = (status === 'accepted' || status === 'passed')
+      ? 'Accepted'
+      : overallCompilationError
+      ? 'Compile Error'
+      : overallTimedOut
+      ? 'Time Limit Exceeded'
+      : overallRuntimeError
+      ? 'Runtime Error'
+      : 'Wrong Answer';
     const detailLabel = (status === 'accepted' || status === 'passed')
       ? 'Passed'
       : (passedTests > 0 ? 'Partial' : (overallCompilationError ? 'Compilation Error' : (overallTimedOut ? 'Time Limit Exceeded' : 'Wrong Answer')));
@@ -891,13 +900,14 @@ export const submitCodeAndSaveService = async ({ student_id, problem_id, code, l
 
         const insRes = await query(
           `INSERT INTO task_submissions 
-            (task_id, user_id, batch_id, status, score, marks_obtained, submitted_code, code_submission, feedback, attempt_number, is_retake, retake_permission_id, submitted_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, NOW())`,
+            (task_id, user_id, batch_id, status, verdict, score, marks_obtained, submitted_code, code_submission, feedback, attempt_number, is_retake, retake_permission_id, submitted_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, NOW())`,
           [
             batchTaskRecord.id,
             student.id || student_id,
             batchTaskRecord.batch_id || null,
             taskStatus,
+            granularVerdict,
             score,
             score,
             code,
@@ -925,6 +935,7 @@ export const submitCodeAndSaveService = async ({ student_id, problem_id, code, l
           await query(
             `UPDATE task_submissions 
              SET status = ?, 
+                 verdict = ?,
                  score = ?, 
                  marks_obtained = ?, 
                  submitted_code = ?, 
@@ -935,6 +946,7 @@ export const submitCodeAndSaveService = async ({ student_id, problem_id, code, l
              WHERE id = ?`,
             [
               taskStatus,
+              granularVerdict,
               score,
               score,
               code,
@@ -947,13 +959,14 @@ export const submitCodeAndSaveService = async ({ student_id, problem_id, code, l
         } else {
           await query(
             `INSERT INTO task_submissions 
-              (task_id, user_id, batch_id, status, score, marks_obtained, submitted_code, code_submission, feedback, attempt_number, is_retake, submitted_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, NOW())`,
+              (task_id, user_id, batch_id, status, verdict, score, marks_obtained, submitted_code, code_submission, feedback, attempt_number, is_retake, submitted_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, NOW())`,
             [
               batchTaskRecord.id,
               student.id || student_id,
               batchTaskRecord.batch_id || null,
               taskStatus,
+              granularVerdict,
               score,
               score,
               code,

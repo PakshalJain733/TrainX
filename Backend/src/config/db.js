@@ -186,6 +186,19 @@ export const checkDatabaseConnection = async () => {
         }
       }
 
+      // Add nullable granular verdict column to task_submissions
+      const tsExists = await query(
+        `SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'task_submissions'`
+      );
+      if (tsExists && tsExists.length > 0) {
+        const verdictCol = await query(
+          `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'task_submissions' AND COLUMN_NAME = 'verdict'`
+        );
+        if (!verdictCol || verdictCol.length === 0) {
+          await query(`ALTER TABLE task_submissions ADD COLUMN verdict VARCHAR(50) NULL DEFAULT NULL`);
+        }
+      }
+
       const tcExists = await query(
         `SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'coding_test_cases'`
       );
