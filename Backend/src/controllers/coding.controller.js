@@ -1,7 +1,7 @@
 import { sendSuccess, sendError } from '../utils/response.js';
 import { runCodeInSandbox, isLanguageSupported, getCanonicalLanguage, normalizeOutput } from '../services/code.executor.service.js';
 import { matchesInteractiveExpected } from '../socket/code.socket.js';
-import { submitCodeAndSaveService, getStudentSubmissionsService, evaluateCodeInSandbox } from '../services/codingSubmission.service.js';
+import { submitCodeAndSaveService, getStudentSubmissionsService, evaluateCodeInSandbox, getDisallowedJavaScannerError, usesJavaScanner, JAVA_SCANNER_DISALLOWED_MSG } from '../services/codingSubmission.service.js';
 import { query } from '../config/db.js';
 import { generateAllStarterTemplates, normalizeSignature, SUPPORTED_TYPES } from '../services/leetcodeSignature.service.js';
 import { runLeetCodeCasesInSandbox, compareLeetCodeValues } from '../services/leetcodeDriver.service.js';
@@ -148,6 +148,38 @@ export const runCodeController = async (req, res, next) => {
 
     const safeStdin = typeof stdin === 'string' ? stdin : String(stdin ?? '');
     const fnName = function_name || functionName;
+
+    // Reject Java Scanner when running against a problem/task whose test cases require no input
+    if (safeStdin.trim() === '' && getCanonicalLanguage(language) === 'java' && usesJavaScanner(code)) {
+      let problemTestCases = Array.isArray(reqCases) ? reqCases : [];
+      if (problemTestCases.length === 0) {
+        try {
+          if (isBatchTask && !isNaN(cleanTaskId) && cleanTaskId > 0) {
+            const btRows = await query('SELECT test_cases FROM batch_tasks WHERE id = ? LIMIT 1', [cleanTaskId]);
+            if (btRows?.[0]?.test_cases) {
+              const parsed = typeof btRows[0].test_cases === 'string' ? JSON.parse(btRows[0].test_cases) : btRows[0].test_cases;
+              if (Array.isArray(parsed)) problemTestCases = parsed;
+            }
+          } else if (!isNaN(numericProblemId) && numericProblemId > 0) {
+            const tcRows = await query('SELECT input FROM coding_test_cases WHERE problem_id = ?', [numericProblemId]);
+            if (Array.isArray(tcRows)) problemTestCases = tcRows;
+          }
+        } catch (tcErr) {
+          console.warn('[runCodeController] test cases lookup warning:', tcErr.message);
+        }
+      }
+      if (problemTestCases.length > 0 && !problemTestCases.some((tc) => String(tc?.input ?? '').trim() !== '')) {
+        return sendSuccess(res, 'Code executed successfully', {
+          stdout: '',
+          stderr: JAVA_SCANNER_DISALLOWED_MSG,
+          exitCode: 1,
+          compilationError: true,
+          timedOut: false,
+          executionTime: 0,
+        });
+      }
+    }
+
     const shouldRunRef = Boolean(!skipReference && refSolution && isLanguageSupported(refLanguage || language));
 
     const [result, refResult] = await Promise.all([
@@ -372,6 +404,23 @@ export const validateCodeController = async (req, res, next) => {
 
     if (execution_mode !== 'leetcode') {
       const rawCases = Array.isArray(testCases) ? testCases : [];
+      const scannerErr = getDisallowedJavaScannerError({ language, code, testCases: rawCases });
+      if (scannerErr) {
+        const results = rawCases.map((tc, idx) => ({
+          index: idx,
+          passed: false,
+          input: tc.input || '',
+          actualOutput: scannerErr,
+          expectedOutput: String(tc.expectedOutput ?? tc.expected_output ?? tc.output ?? '').trim(),
+          error: scannerErr,
+        }));
+        return sendSuccess(res, 'Validation completed', {
+          allPassed: false,
+          total: rawCases.length,
+          passedCount: 0,
+          results,
+        });
+      }
       const runs = await Promise.all(
         rawCases.map((tc) =>
           runCodeInSandbox({ language, code, stdin: tc.input || '' })

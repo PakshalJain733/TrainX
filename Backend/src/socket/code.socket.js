@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
-import { startInteractiveSession, runCodeInSandbox, isLanguageSupported } from '../services/code.executor.service.js';
+import { startInteractiveSession, runCodeInSandbox, isLanguageSupported, getCanonicalLanguage } from '../services/code.executor.service.js';
 import { query } from '../config/db.js';
+import { getDisallowedJavaScannerError, usesJavaScanner, JAVA_SCANNER_DISALLOWED_MSG, formatProgramCompileError } from '../services/codingSubmission.service.js';
 
 function escapeRegExp(str) {
   return String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -250,6 +251,41 @@ export function registerCodeSocketHandlers(codeNs) {
       activeStdinChunks = stdinChunks;
       activeStdoutChunks = stdoutChunks;
 
+      // Block Java Scanner if the problem/task test cases require no user input
+      if (getCanonicalLanguage(language) === 'java' && usesJavaScanner(code)) {
+        try {
+          const isPractice = source === 'practice' || source === 'practice_problem' || String(task_id || '').toLowerCase().startsWith('practice');
+          const isBatchTask = source === 'batch_task' || String(task_id || '').toLowerCase().startsWith('task');
+          const numericProblemId = parseInt(problem_id, 10);
+          const cleanTaskId = parseInt(String(task_id || problem_id || '').replace(/[^0-9]/g, ''), 10);
+          let tcList = [];
+
+          if (!isNaN(numericProblemId) && isPractice) {
+            const rows = await query('SELECT input FROM coding_test_cases WHERE problem_id = ?', [numericProblemId]);
+            if (Array.isArray(rows)) tcList = rows;
+          } else if (isBatchTask && !isNaN(cleanTaskId) && cleanTaskId > 0) {
+            const btRows = await query('SELECT test_cases FROM batch_tasks WHERE id = ? LIMIT 1', [cleanTaskId]);
+            if (btRows?.[0]?.test_cases) {
+              const parsed = typeof btRows[0].test_cases === 'string' ? JSON.parse(btRows[0].test_cases) : btRows[0].test_cases;
+              if (Array.isArray(parsed)) tcList = parsed;
+            }
+          } else if (!isNaN(numericProblemId) && numericProblemId > 0) {
+            const rows = await query('SELECT input FROM coding_test_cases WHERE problem_id = ?', [numericProblemId]);
+            if (Array.isArray(rows)) tcList = rows;
+          }
+
+          const scannerErr = getDisallowedJavaScannerError({ language, code, testCases: tcList });
+          if (scannerErr) {
+            activeSession = null;
+            activeSessionId = null;
+            socket.emit('code:interactive:compile_error', { sessionId, error: scannerErr || JAVA_SCANNER_DISALLOWED_MSG });
+            return;
+          }
+        } catch (chkErr) {
+          console.warn('[CodeSocket] Scanner check warning:', chkErr.message);
+        }
+      }
+
       let session = null;
       try {
         session = await startInteractiveSession({
@@ -273,7 +309,9 @@ export function registerCodeSocketHandlers(codeNs) {
               activeSession = null;
               activeSessionId = null;
             }
-            socket.emit('code:interactive:compile_error', { sessionId, error });
+            const canonicalLang = getCanonicalLanguage(language) || String(language || '').toLowerCase();
+            const formattedError = formatProgramCompileError(canonicalLang, error, code);
+            socket.emit('code:interactive:compile_error', { sessionId, error: formattedError || error });
           },
           onExit: async ({ exitCode, timedOut, executionTime }) => {
             if (killedSessionIds.has(sessionId)) {
