@@ -3079,7 +3079,7 @@ export default function CodingPlatform() {
                           />
                         )}
                       </>
-                    ) : interactiveError ? null : (
+                    ) : (interactiveError || interactiveVerdict?.verdict || runResult) ? null : (
                       <span style={{ color: '#94a3b8' }}>Click Run to execute interactively.</span>
                     )}
                     {interactiveError && (
