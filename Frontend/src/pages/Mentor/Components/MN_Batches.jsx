@@ -370,8 +370,7 @@ export default function Batches() {
                 </div>
                 <h1 className="mentor-batch-detail-title">{selectedBatch.name || "Batch Workspace"}</h1>
                 <p className="mentor-batch-detail-meta">
-                  {selectedBatch.college || "College"} • {selectedBatch.department || "Department"} •{" "}
-                  {selectedBatch.schedule || "Regular Schedule"}
+                  {selectedBatch.college || "College"} • {selectedBatch.schedule || "Regular Schedule"}
                 </p>
               </div>
 
@@ -1397,20 +1396,56 @@ export default function Batches() {
                               {tc.isHidden ? "Hidden" : "Sample"}
                             </span>
                           </div>
-                          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
-                            <div>
-                              <div style={{ fontSize: "11px", fontWeight: 600, color: "#64748b", marginBottom: "4px" }}>Input</div>
-                              <pre style={{ margin: 0, padding: "8px 10px", borderRadius: "6px", background: "#0f172a", color: "#e2e8f0", fontSize: "12px", fontFamily: "monospace", whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
-                                {tc.input ?? tc.stdin ?? "(empty)"}
-                              </pre>
-                            </div>
-                            <div>
-                              <div style={{ fontSize: "11px", fontWeight: 600, color: "#64748b", marginBottom: "4px" }}>Expected Output</div>
-                              <pre style={{ margin: 0, padding: "8px 10px", borderRadius: "6px", background: "#0f172a", color: "#86efac", fontSize: "12px", fontFamily: "monospace", whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
-                                {tc.expectedOutput ?? tc.expected_output ?? tc.output ?? ""}
-                              </pre>
-                            </div>
-                          </div>
+                          {(() => {
+                            const rawInput = tc.input ?? tc.stdin ?? "";
+                            const hasInput = String(rawInput).trim() !== "";
+                            const rawExpected = tc.expectedOutput ?? tc.expected_output ?? tc.output ?? "";
+                            const hasExpected = String(rawExpected).trim() !== "";
+                            return (
+                              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px", alignItems: "stretch" }}>
+                                <div style={{ display: "flex", flexDirection: "column" }}>
+                                  <div style={{ fontSize: "11px", fontWeight: 600, color: "#64748b", marginBottom: "4px" }}>Input</div>
+                                  <pre style={{
+                                    flex: 1,
+                                    margin: 0,
+                                    padding: "10px 12px",
+                                    borderRadius: "8px",
+                                    background: "#0f172a",
+                                    color: hasInput ? "#e2e8f0" : "#64748b",
+                                    fontStyle: hasInput ? "normal" : "italic",
+                                    fontSize: "12px",
+                                    fontFamily: "monospace",
+                                    whiteSpace: "pre-wrap",
+                                    wordBreak: "break-word",
+                                    minHeight: "42px",
+                                    boxSizing: "border-box"
+                                  }}>
+                                    {hasInput ? rawInput : "(No input)"}
+                                  </pre>
+                                </div>
+                                <div style={{ display: "flex", flexDirection: "column" }}>
+                                  <div style={{ fontSize: "11px", fontWeight: 600, color: "#64748b", marginBottom: "4px" }}>Expected Output</div>
+                                  <pre style={{
+                                    flex: 1,
+                                    margin: 0,
+                                    padding: "10px 12px",
+                                    borderRadius: "8px",
+                                    background: "#0f172a",
+                                    color: hasExpected ? "#86efac" : "#64748b",
+                                    fontStyle: hasExpected ? "normal" : "italic",
+                                    fontSize: "12px",
+                                    fontFamily: "monospace",
+                                    whiteSpace: "pre-wrap",
+                                    wordBreak: "break-word",
+                                    minHeight: "42px",
+                                    boxSizing: "border-box"
+                                  }}>
+                                    {hasExpected ? rawExpected : "(No output)"}
+                                  </pre>
+                                </div>
+                              </div>
+                            );
+                          })()}
                         </div>
                       ))}
                     </div>

@@ -7,6 +7,7 @@ import { Badge } from "../../../components/ui/Badge";
 import { Button } from "../../../components/ui/Button";
 import { apiFetch } from "../../../utils/api";
 import { formatLocalDate } from "../../../utils/dateTime";
+import { generateUpcomingBatchSessions } from "../../../utils/batchScheduleUtils";
 import "../Styles/MN_Overview.css";
 
 const unwrap = (response) => {
@@ -130,7 +131,11 @@ export default function Overview() {
   const overviewData = overview && typeof overview === "object" ? overview : {};
   const mentor = overviewData.user || overviewData.mentor || overviewData;
   const fetchedList = getList(overviewData, ["sessions", "upcomingSessions", "liveSessions", "upcoming_sessions"]);
-  const sessionsList = fetchedList.length > 0 ? fetchedList : liveSessionsData;
+  const manualSessions = fetchedList.length > 0 ? fetchedList : liveSessionsData;
+  const batchScheduledSessions = generateUpcomingBatchSessions(batches, { maxPerBatch: 4, lookaheadDays: 30 });
+  const sessionsList = [...manualSessions, ...batchScheduledSessions]
+    .sort((a, b) => String(a?.date || "9999-12-31").localeCompare(String(b?.date || "9999-12-31")))
+    .slice(0, 6);
 
   const rawFullName = mentorUser.name || asText(firstValue(mentor, ["name", "fullName", "full_name"]));
   const email = mentorUser.email || asText(firstValue(mentor, ["email"])) || "";

@@ -187,6 +187,7 @@ export default function AdminBatches() {
   const [selectedBatch, setSelectedBatch] = useState(null);
   const [batchTab, setBatchTab] = useState("students"); // 'students' | 'leaderboard' | 'addTask' | 'assignedTasks'
   const [batchStudents, setBatchStudents] = useState([]);
+  const [rosterSearchQuery, setRosterSearchQuery] = useState("");
   const [batchLeaderboard, setBatchLeaderboard] = useState([]);
   const [batchTasks, setBatchTasks] = useState([]);
   const [batchFeedback, setBatchFeedback] = useState({ type: "", message: "" });
@@ -538,6 +539,7 @@ export default function AdminBatches() {
     setLoadingSubmissions(true);
     setTaskSubmissions([]);
     setSubmissionSearch("");
+    setRosterSearchQuery("");
     setSubmissionFilter("all");
     try {
       const res = await apiFetch(`/batches/tasks/${task.id}/submissions`);
@@ -1022,7 +1024,19 @@ export default function AdminBatches() {
           )}
 
           {/* TAB 1: Enrolled Students */}
-          {batchTab === "students" && (
+          {batchTab === "students" && (() => {
+            const q = rosterSearchQuery.trim().toLowerCase();
+            const filteredRosterStudents = !q
+              ? batchStudents
+              : batchStudents.filter((st) => {
+                  const name = String(st.name || st.fullName || "").toLowerCase();
+                  const roll = String(st.roll_number || st.rollNo || "").toLowerCase();
+                  const dept = String(st.department || "").toLowerCase();
+                  const email = String(st.email || "").toLowerCase();
+                  return name.includes(q) || roll.includes(q) || dept.includes(q) || email.includes(q);
+                });
+
+            return (
             <div className="batch-tab-section">
               <div className="batch-tab-header" style={{ marginBottom: "20px", display: "flex", justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: "12px" }}>
                 <div>
@@ -1031,7 +1045,51 @@ export default function AdminBatches() {
                     All active students currently enrolled in <strong style={{ color: "#334155" }}>{selectedBatch.name}</strong>
                   </p>
                 </div>
-                <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+                  <div style={{ position: "relative", minWidth: "260px" }}>
+                    <Search size={15} style={{ position: "absolute", left: "12px", top: "50%", transform: "translateY(-50%)", color: "#94a3b8", pointerEvents: "none" }} />
+                    <input
+                      type="text"
+                      value={rosterSearchQuery}
+                      onChange={(e) => setRosterSearchQuery(e.target.value)}
+                      placeholder="Search name, roll no, dept, email..."
+                      style={{
+                        width: "100%",
+                        padding: "8px 32px 8px 36px",
+                        borderRadius: "10px",
+                        border: "1px solid #cbd5e1",
+                        fontSize: "13px",
+                        color: "#0f172a",
+                        background: "#ffffff",
+                        outline: "none",
+                        boxSizing: "border-box"
+                      }}
+                      onFocus={(e) => (e.target.style.borderColor = "#4f46e5")}
+                      onBlur={(e) => (e.target.style.borderColor = "#cbd5e1")}
+                    />
+                    {rosterSearchQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setRosterSearchQuery("")}
+                        title="Clear search"
+                        style={{
+                          position: "absolute",
+                          right: "8px",
+                          top: "50%",
+                          transform: "translateY(-50%)",
+                          background: "transparent",
+                          border: "none",
+                          color: "#94a3b8",
+                          cursor: "pointer",
+                          display: "flex",
+                          alignItems: "center",
+                          padding: "2px"
+                        }}
+                      >
+                        <X size={14} />
+                      </button>
+                    )}
+                  </div>
                   <span style={{ fontSize: "12.5px", fontWeight: "700", color: "#4f46e5", background: "#eef2ff", padding: "6px 14px", borderRadius: "20px", border: "1px solid #c7d2fe", display: "inline-flex", alignItems: "center", gap: "6px" }}>
                     <Users size={14} /> {batchStudents.length} {batchStudents.length === 1 ? "Student" : "Students"} Enrolled
                   </span>
@@ -1042,6 +1100,30 @@ export default function AdminBatches() {
                   <Users size={44} className="admin-empty-state-icon" />
                   <p className="admin-empty-state-title" style={{ fontSize: "16px" }}>No students currently enrolled</p>
                   <p className="admin-empty-state-sub" style={{ fontSize: "14px" }}>Students can use code <strong style={{ color: "#4f46e5" }}>{selectedBatch.joinCode}</strong> to self-enroll into this batch.</p>
+                </div>
+              ) : filteredRosterStudents.length === 0 ? (
+                <div className="admin-empty-state-card" style={{ padding: "48px 20px" }}>
+                  <Search size={40} className="admin-empty-state-icon" />
+                  <p className="admin-empty-state-title" style={{ fontSize: "16px" }}>No matching students found</p>
+                  <p className="admin-empty-state-sub" style={{ fontSize: "14px", marginBottom: "14px" }}>
+                    No enrolled student matched &quot;{rosterSearchQuery}&quot;.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setRosterSearchQuery("")}
+                    style={{
+                      padding: "7px 16px",
+                      borderRadius: "8px",
+                      border: "1px solid #cbd5e1",
+                      background: "#ffffff",
+                      color: "#334155",
+                      fontSize: "13px",
+                      fontWeight: 600,
+                      cursor: "pointer"
+                    }}
+                  >
+                    Clear Search
+                  </button>
                 </div>
               ) : (
                 <div className="admin-users-table-card">
@@ -1057,7 +1139,7 @@ export default function AdminBatches() {
                         </tr>
                       </thead>
                       <tbody>
-                        {batchStudents.map((st) => (
+                        {filteredRosterStudents.map((st) => (
                           <tr key={st.id}>
                             <td>
                               <div className="user-cell">
@@ -1098,7 +1180,8 @@ export default function AdminBatches() {
                 </div>
               )}
             </div>
-          )}
+            );
+          })()}
 
           {/* TAB 2: Batch Leaderboard */}
           {batchTab === "leaderboard" && (
