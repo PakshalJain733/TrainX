@@ -1878,6 +1878,9 @@ export default function CodingPlatform() {
                 attempt_number: sub.attempt_number || (idx + 1),
                 is_retake: Boolean(sub.is_retake),
                 feedback: sub.feedback,
+                instructor_feedback: sub.instructor_feedback || null,
+                instructor_feedback_by: sub.instructor_feedback_by || sub.feedback_by || null,
+                instructor_feedback_at: sub.instructor_feedback_at || sub.feedback_at || null,
               };
             });
           }
@@ -2450,10 +2453,13 @@ export default function CodingPlatform() {
                         : (isAccepted ? "Accepted" : isPartial ? "Partially Accepted" : isCompileErr ? "Compilation Error" : isTle ? "Time Limit Exceeded" : "Wrong Answer");
                       const marksVal = s.marks ?? s.score ?? 0;
                       const attemptNum = submissions.length - i;
-                      const hasInstructorFeedback = Boolean(
+                      const hasLegacyInstructorFeedback = Boolean(
                         s.feedback &&
                         (s.feedback_by || !/^(Accepted|Wrong Answer|Partial|Compil(?:e|ation) Error|Runtime Error|Time Limit Exceeded)\b.*Passed\s+\d+\/\d+\s+test\s+cases/i.test(String(s.feedback).trim()))
                       );
+                      const reviewFeedbackText = s.instructor_feedback || (hasLegacyInstructorFeedback && !(isInteractiveMode && !s.feedback_by && /test case/i.test(String(s.feedback || ''))) ? s.feedback : "");
+                      const reviewFeedbackBy = s.instructor_feedback_by || s.feedback_by || "Instructor / Mentor";
+                      const reviewFeedbackAt = s.instructor_feedback_at || s.feedback_at || null;
                       const subKey = s.id || i;
                       const isExpanded = lcSelectedSubId === subKey;
                       const subCode = s.code || s.submitted_code || "";
@@ -2501,14 +2507,14 @@ export default function CodingPlatform() {
                               </span>
                             )}
                           </div>
-                          {hasInstructorFeedback && !(isInteractiveMode && !s.feedback_by && /test case/i.test(String(s.feedback || ''))) && (
+                          {reviewFeedbackText && (
                             <div style={{ marginTop: "10px", padding: "8px 12px", background: "#f8fafc", borderLeft: "3px solid #6366f1", borderRadius: "6px" }}>
                               <div style={{ fontSize: "11px", fontWeight: 700, color: "#4f46e5", marginBottom: "3px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                                <span>{s.feedback_by ? `Feedback (${s.feedback_by})` : "Feedback"}</span>
-                                {s.feedback_at && <span style={{ fontWeight: 400, color: "#94a3b8" }}>{formatLocalDate(s.feedback_at, "")}</span>}
+                                <span>{`Feedback (${reviewFeedbackBy})`}</span>
+                                {reviewFeedbackAt && <span style={{ fontWeight: 400, color: "#94a3b8" }}>{formatLocalDate(reviewFeedbackAt, "")}</span>}
                               </div>
                               <div style={{ fontSize: "12px", color: "#334155", whiteSpace: "pre-wrap" }}>
-                                {s.feedback}
+                                {reviewFeedbackText}
                               </div>
                             </div>
                           )}
