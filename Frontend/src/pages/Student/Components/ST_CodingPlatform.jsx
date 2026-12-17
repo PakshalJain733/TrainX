@@ -584,6 +584,7 @@ export default function CodingPlatform() {
     if (!isProctoredSession || hasSubmitted) return;
 
     let armTimer = null;
+    let blurTimer = null;
     // For batch coursework tasks, arm proctoring after initialization even if browser is not native fullscreen.
     // For practice sessions, keep fullscreen-based arming.
     if (isProctorActive && (isFullscreen || isBatchCoursework)) {
@@ -602,15 +603,32 @@ export default function CodingPlatform() {
 
     const handleVisibilityChange = () => {
       if (document.hidden && proctorArmedRef.current && !hasSubmitted) {
+        if (blurTimer) {
+          clearTimeout(blurTimer);
+          blurTimer = null;
+        }
         handleTabSwitchEvent();
       }
     };
 
-    const handleWindowBlur = () => {
-      // Window blur indicates focus left the examination window (e.g. switching windows, floating overlay interactions)
-      if (proctorArmedRef.current && !hasSubmitted) {
-        handleTabSwitchEvent();
+    const handleWindowFocus = () => {
+      if (blurTimer) {
+        clearTimeout(blurTimer);
+        blurTimer = null;
       }
+    };
+
+    const handleWindowBlur = () => {
+      // Allow a 2s grace period for dismissing OS notifications / antivirus popups;
+      // if focus does not return, count a 3-strike violation instead of locking immediately.
+      if (!proctorArmedRef.current || hasSubmitted) return;
+      if (blurTimer) clearTimeout(blurTimer);
+      blurTimer = setTimeout(() => {
+        blurTimer = null;
+        if (proctorArmedRef.current && !hasSubmitted && !document.hasFocus() && !document.hidden) {
+          handleProctorViolation("window_blur", "Focus left the examination window.");
+        }
+      }, 2000);
     };
 
     const handleKeyDown = (e) => {
@@ -650,12 +668,15 @@ export default function CodingPlatform() {
     };
 
     document.addEventListener("visibilitychange", handleVisibilityChange);
+    window.addEventListener("focus", handleWindowFocus);
     window.addEventListener("blur", handleWindowBlur);
     window.addEventListener("keydown", handleKeyDown, true);
 
     return () => {
       if (armTimer) clearTimeout(armTimer);
+      if (blurTimer) clearTimeout(blurTimer);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
+      window.removeEventListener("focus", handleWindowFocus);
       window.removeEventListener("blur", handleWindowBlur);
       window.removeEventListener("keydown", handleKeyDown, true);
     };

@@ -81,13 +81,19 @@ function FieldLabel({ icon, children, htmlFor }) {
 }
 
 // ── Auth token storage helper ────────────────────────────
-// Store in both sessionStorage and localStorage so any new tab/window
-// in the same browser stays logged in automatically.
-function storeAuthToken(token) {
+// sessionStorage → Remember Me is OFF (cleared when tab/browser closes)
+// localStorage   → Remember Me is ON  (persists across tabs & restarts)
+function storeAuthToken(token, remember = false) {
   sessionStorage.setItem("token", token);
   sessionStorage.setItem("authToken", token);
-  localStorage.setItem("token", token);
-  localStorage.setItem("authToken", token);
+  if (remember) {
+    localStorage.setItem("token", token);
+    localStorage.setItem("authToken", token);
+  } else {
+    localStorage.removeItem("token");
+    localStorage.removeItem("authToken");
+    localStorage.removeItem("auth_token");
+  }
 }
 
 function Login() {
@@ -327,12 +333,21 @@ function Login() {
       if (jwtRole) mergedUser.role = jwtRole;
     }
 
+    const shouldPersist = Boolean(rememberMeRef.current || rememberMe || serverUser?.remember_me || serverUser?.rememberMe);
     sessionStorage.setItem("user", JSON.stringify(mergedUser));
-    localStorage.setItem("user", JSON.stringify(mergedUser));
+    if (shouldPersist) {
+      localStorage.setItem("user", JSON.stringify(mergedUser));
+    } else {
+      localStorage.removeItem("user");
+    }
     if (mergedUser.role) {
       const normalizedRole = String(mergedUser.role).toLowerCase();
       sessionStorage.setItem("role", normalizedRole);
-      localStorage.setItem("role", normalizedRole);
+      if (shouldPersist) {
+        localStorage.setItem("role", normalizedRole);
+      } else {
+        localStorage.removeItem("role");
+      }
     }
 
     // Set flag for First Login Profile Update Alert
