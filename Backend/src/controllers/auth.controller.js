@@ -280,11 +280,18 @@ export const updateProfile = async (req, res, next) => {
     const allowed = [
       'name', 'mobile_number', 'phone', 'gender', 'city', 'emergency_contact',
       'skills', 'target_track', 'track', 'avatar_url', 'bio', 'year', 'division', 'semester',
-      'department', 'department_id', 'experience', 'specialization', 'area_of_expertise'
+      'department', 'department_id', 'experience', 'specialization', 'area_of_expertise', 'cgpa'
     ];
     const safeData = {};
     for (const key of allowed) {
       if (req.body[key] !== undefined) safeData[key] = req.body[key];
+    }
+    if (safeData.cgpa !== undefined && safeData.cgpa !== null && String(safeData.cgpa).trim() !== '') {
+      const parsedCgpa = parseFloat(safeData.cgpa);
+      if (isNaN(parsedCgpa) || parsedCgpa < 0 || parsedCgpa > 10) {
+        return sendError(res, 'CGPA must be a number between 0 and 10.', 400);
+      }
+      safeData.cgpa = parsedCgpa;
     }
     const updated = await updateUserModel(userId, safeData);
     return sendSuccess(res, 'Profile updated successfully in database', updated);

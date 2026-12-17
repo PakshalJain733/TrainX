@@ -212,11 +212,18 @@ export const updateStudentProfile = async (req, res, next) => {
     // Security Allowlist: prevent mass assignment and privilege escalation (role, is_approved, college_id)
     const allowed = [
       'name', 'mobile_number', 'phone', 'gender', 'city', 'emergency_contact',
-      'skills', 'target_track', 'track', 'avatar_url', 'bio', 'year', 'division', 'semester', 'roll_number'
+      'skills', 'target_track', 'track', 'avatar_url', 'bio', 'year', 'division', 'semester', 'roll_number', 'cgpa'
     ];
     const safeData = { is_profile_updated: true };
     for (const key of allowed) {
       if (req.body[key] !== undefined) safeData[key] = req.body[key];
+    }
+    if (safeData.cgpa !== undefined && safeData.cgpa !== null && String(safeData.cgpa).trim() !== '') {
+      const parsedCgpa = parseFloat(safeData.cgpa);
+      if (isNaN(parsedCgpa) || parsedCgpa < 0 || parsedCgpa > 10) {
+        return sendError(res, 'CGPA must be a number between 0 and 10.', 400);
+      }
+      safeData.cgpa = parsedCgpa;
     }
     const updated = await updateUserModel(userId, safeData);
 
