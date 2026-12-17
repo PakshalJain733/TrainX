@@ -34,9 +34,9 @@ function extractSampleFromDescription(desc) {
   return { input, expected };
 }
 
-async function evaluateInteractiveOutcome({ language, code, functionName, problem_id, source, task_id, stdinText, stdoutText }) {
+async function fetchInteractiveProblemMeta({ language, problem_id, source, task_id }) {
   const isPractice = source === 'practice' || source === 'practice_problem' || String(task_id || '').toLowerCase().startsWith('practice');
-  const isBatchTask = source === 'batch_task';
+  const isBatchTask = source === 'batch_task' || String(task_id || '').toLowerCase().startsWith('task');
   const numericProblemId = parseInt(problem_id, 10);
   const cleanTaskId = parseInt(String(task_id || problem_id || '').replace(/[^0-9]/g, ''), 10);
 
@@ -115,24 +115,41 @@ async function evaluateInteractiveOutcome({ language, code, functionName, proble
     console.warn('[CodeSocket] Problem metadata lookup warning:', err.message);
   }
 
+  return { refSolution, refLanguage, sampleInput, sampleExpected, problemDescription, visibleCases, hasAnyTestCases, outputMatching };
+}
+
+async function evaluateInteractiveOutcome({ language, code, functionName, problem_id, source, task_id, stdinText, stdoutText, preloadedMeta = null }) {
+  const {
+    refSolution,
+    refLanguage,
+    sampleInput,
+    sampleExpected,
+    problemDescription,
+    visibleCases,
+    hasAnyTestCases,
+    outputMatching,
+  } = preloadedMeta || await fetchInteractiveProblemMeta({ language, problem_id, source, task_id });
+
   if (hasAnyTestCases) {
     const typedNorm = String(stdinText ?? '').replace(/\r\n/g, '\n').replace(/\s+$/, '');
     const matchedIdx = visibleCases.findIndex((tc) => {
       const tcIn = String(tc.input ?? '').replace(/\r\n/g, '\n').replace(/\s+$/, '');
       return tcIn === typedNorm;
     });
-    if (matchedIdx < 0) {
+    if (matchedIdx >= 0) {
+      const matchedCase = visibleCases[matchedIdx];
+      const exp = String(matchedCase.expected_output ?? matchedCase.expectedOutput ?? matchedCase.output ?? '').trim();
+      const isMatch = matchesInteractiveExpected(stdoutText, exp, outputMatching);
+      return {
+        verdict: isMatch ? 'Accepted' : 'Wrong Answer',
+        expectedOutput: exp,
+        errorDetail: null,
+        sampleMatchMessage: isMatch ? 'Accepted (Matches Expected Output)' : `Wrong Answer, expected: ${exp}`,
+      };
+    }
+    if (!refSolution) {
       return { verdict: null, expectedOutput: null, errorDetail: null, sampleMatchMessage: null };
     }
-    const matchedCase = visibleCases[matchedIdx];
-    const exp = String(matchedCase.expected_output ?? matchedCase.expectedOutput ?? matchedCase.output ?? '').trim();
-    const isMatch = matchesInteractiveExpected(stdoutText, exp, outputMatching);
-    return {
-      verdict: isMatch ? 'Accepted' : 'Wrong Answer',
-      expectedOutput: exp,
-      errorDetail: null,
-      sampleMatchMessage: isMatch ? `Matches Sample Case ${matchedIdx + 1}: Accepted` : `Wrong Answer, expected: ${exp}`,
-    };
   }
 
   if (refSolution && isLanguageSupported(refLanguage || language)) {
@@ -145,11 +162,12 @@ async function evaluateInteractiveOutcome({ language, code, functionName, proble
       });
       if (refRes && !refRes.compilationError && !refRes.timedOut && refRes.exitCode === 0) {
         const expectedOutput = String(refRes.stdout ?? '').trim();
-        const isMatch = matchesInteractiveExpected(stdoutText, expectedOutput);
+        const isMatch = matchesInteractiveExpected(stdoutText, expectedOutput, outputMatching);
         return {
           verdict: isMatch ? 'Accepted' : 'Wrong Answer',
           expectedOutput,
           errorDetail: isMatch ? null : `Expected Output: ${expectedOutput}`,
+          sampleMatchMessage: isMatch ? 'Accepted (Matches Expected Output)' : `Wrong Answer, expected: ${expectedOutput}`,
         };
       }
     } catch (err) {
@@ -224,9 +242,11 @@ export function registerCodeSocketHandlers(codeNs) {
     let activeSessionId = null;
     let activeStdinChunks = [];
     let activeStdoutChunks = [];
+    let pendingStdin = [];
     const killedSessionIds = new Set();
 
     const killActiveSession = async () => {
+      pendingStdin = [];
       if (activeSession) {
         const s = activeSession;
         if (activeSessionId) killedSessionIds.add(activeSessionId);
@@ -286,6 +306,8 @@ export function registerCodeSocketHandlers(codeNs) {
         }
       }
 
+      const metaPromise = fetchInteractiveProblemMeta({ language, problem_id, source, task_id }).catch(() => null);
+
       let session = null;
       try {
         session = await startInteractiveSession({
@@ -326,23 +348,60 @@ export function registerCodeSocketHandlers(codeNs) {
             let expectedOutput = null;
             let errorDetail = null;
             let sampleMatchMessage = null;
+            const stdinText = stdinChunks.join('');
+            const stdoutText = stdoutChunks.join('').trim();
+            const meta = await metaPromise;
+
             if (exitCode === 0 && !timedOut) {
-              const evalRes = await evaluateInteractiveOutcome({
-                language,
-                code,
-                functionName: functionName || function_name,
-                problem_id,
-                source,
-                task_id,
-                stdinText: stdinChunks.join(''),
-                stdoutText: stdoutChunks.join('').trim(),
+              const typedNorm = String(stdinText ?? '').replace(/\r\n/g, '\n').replace(/\s+$/, '');
+              const matchedVisible = meta?.hasAnyTestCases && meta.visibleCases.some((tc) => {
+                const tcIn = String(tc.input ?? '').replace(/\r\n/g, '\n').replace(/\s+$/, '');
+                return tcIn === typedNorm;
               });
-              verdict = evalRes.verdict;
-              expectedOutput = evalRes.expectedOutput;
-              errorDetail = evalRes.errorDetail;
-              sampleMatchMessage = evalRes.sampleMatchMessage || null;
+
+              if (matchedVisible || !meta?.refSolution) {
+                const evalRes = await evaluateInteractiveOutcome({
+                  language,
+                  code,
+                  functionName: functionName || function_name,
+                  problem_id,
+                  source,
+                  task_id,
+                  stdinText,
+                  stdoutText,
+                  preloadedMeta: meta,
+                });
+                verdict = evalRes.verdict;
+                expectedOutput = evalRes.expectedOutput;
+                errorDetail = evalRes.errorDetail;
+                sampleMatchMessage = evalRes.sampleMatchMessage || null;
+                socket.emit('code:interactive:exit', { sessionId, exitCode, timedOut, executionTime, verdict, expectedOutput, errorDetail, sampleMatchMessage });
+              } else {
+                socket.emit('code:interactive:exit', { sessionId, exitCode, timedOut, executionTime, verdict: null, expectedOutput: null, errorDetail: null, sampleMatchMessage: null });
+                const evalRes = await evaluateInteractiveOutcome({
+                  language,
+                  code,
+                  functionName: functionName || function_name,
+                  problem_id,
+                  source,
+                  task_id,
+                  stdinText,
+                  stdoutText,
+                  preloadedMeta: meta,
+                });
+                if (evalRes.verdict) {
+                  socket.emit('code:interactive:verdict', {
+                    sessionId,
+                    verdict: evalRes.verdict,
+                    expectedOutput: evalRes.expectedOutput,
+                    errorDetail: evalRes.errorDetail,
+                    sampleMatchMessage: evalRes.sampleMatchMessage || null,
+                  });
+                }
+              }
+            } else {
+              socket.emit('code:interactive:exit', { sessionId, exitCode, timedOut, executionTime, verdict, expectedOutput, errorDetail, sampleMatchMessage });
             }
-            socket.emit('code:interactive:exit', { sessionId, exitCode, timedOut, executionTime, verdict, expectedOutput, errorDetail, sampleMatchMessage });
           },
           onError: (message) => {
             if (activeSessionId === sessionId) {
@@ -360,6 +419,13 @@ export function registerCodeSocketHandlers(codeNs) {
 
         if (activeSessionId === sessionId) {
           activeSession = session;
+          if (pendingStdin.length > 0) {
+            for (const chunk of pendingStdin) {
+              activeStdinChunks.push(chunk);
+              activeSession.writeStdin(chunk);
+            }
+            pendingStdin = [];
+          }
           socket.emit('code:interactive:started', { sessionId });
         } else {
           await Promise.resolve(session?.kill?.()).catch(() => {});
@@ -377,8 +443,13 @@ export function registerCodeSocketHandlers(codeNs) {
     });
 
     socket.on('code:interactive:stdin', (payload = {}) => {
-      if (!activeSession) return;
       const text = typeof payload === 'string' ? payload : (payload?.data ?? '');
+      if (!activeSession) {
+        if (activeSessionId && text) {
+          pendingStdin.push(text);
+        }
+        return;
+      }
       activeStdinChunks.push(text);
       activeSession.writeStdin(text);
     });

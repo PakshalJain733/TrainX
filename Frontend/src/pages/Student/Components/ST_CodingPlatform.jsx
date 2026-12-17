@@ -226,6 +226,7 @@ export default function CodingPlatform() {
   const [interactiveInput, setInteractiveInput] = useState("");
   const [interactiveStatus, setInteractiveStatus] = useState(""); // "", "running", "done", "error"
   const [interactiveVerdict, setInteractiveVerdict] = useState(null);
+  const [interactiveWaitingOutput, setInteractiveWaitingOutput] = useState(false);
   const [interactiveError, setInteractiveError] = useState(null);
   const interactiveSocketRef = useRef(null);
   const interactiveInputRef = useRef(null);
@@ -739,6 +740,7 @@ export default function CodingPlatform() {
       setInteractiveVerdict(null);
       setInteractiveRunning(false);
       setInteractiveStarted(false);
+      setInteractiveWaitingOutput(false);
       if (interactiveSocketRef.current) {
         try { interactiveSocketRef.current.emit("code:interactive:stop"); } catch (_) {}
       }
@@ -989,6 +991,7 @@ export default function CodingPlatform() {
       if (sessionId && activeInteractiveSessionIdRef.current && sessionId !== activeInteractiveSessionIdRef.current) return;
       if (data) {
         setInteractiveLog((prev) => prev + data);
+        setInteractiveWaitingOutput(false);
         if (interactiveExecStartedRef.current) {
           if (interactiveReadyTimerRef.current) clearTimeout(interactiveReadyTimerRef.current);
           // Process produced output; wait 250ms idle (no exit) to confirm it is waiting for stdin
@@ -1036,6 +1039,7 @@ export default function CodingPlatform() {
       if (interactiveReadyTimerRef.current) { clearTimeout(interactiveReadyTimerRef.current); interactiveReadyTimerRef.current = null; }
       setInteractiveRunning(false);
       setInteractiveStarted(false);
+      setInteractiveWaitingOutput(false);
       const isFail = timedOut || exitCode !== 0 || verdict === "Wrong Answer";
       setInteractiveStatus(isFail ? "error" : "done");
       setConsoleStatus(timedOut ? "tle" : isFail ? "error" : "success");
@@ -1051,6 +1055,15 @@ export default function CodingPlatform() {
           message: interactiveStderrRef.current.trim() || `Process exited with code ${exitCode}`,
         });
       }
+    });
+
+    sock.on("code:interactive:verdict", ({ sessionId, verdict, expectedOutput, errorDetail, sampleMatchMessage } = {}) => {
+      if (sessionId && activeInteractiveSessionIdRef.current && sessionId !== activeInteractiveSessionIdRef.current) return;
+      if (!verdict) return;
+      const isFail = verdict === "Wrong Answer";
+      setInteractiveStatus(isFail ? "error" : "done");
+      setConsoleStatus(isFail ? "error" : "success");
+      setInteractiveVerdict({ verdict, expectedOutput, errorDetail, sampleMatchMessage });
     });
 
     sock.on("code:interactive:stopped", () => {
@@ -1147,6 +1160,10 @@ export default function CodingPlatform() {
 
   const handleStartInteractive = () => {
     if (!code || !String(code).trim()) return;
+    if (interactiveReadyTimerRef.current) {
+      clearTimeout(interactiveReadyTimerRef.current);
+      interactiveReadyTimerRef.current = null;
+    }
     activeInteractiveSessionIdRef.current = null;
     setConsoleTab(isInteractiveMode ? "output" : "interactive");
     setInteractiveLog("");
@@ -1158,6 +1175,7 @@ export default function CodingPlatform() {
     setConsoleStatus("running");
     setInteractiveRunning(true);
     setInteractiveStarted(false);
+    setInteractiveWaitingOutput(false);
     interactiveExecStartedRef.current = false;
 
     const sock = ensureInteractiveSocket();
@@ -1191,7 +1209,12 @@ export default function CodingPlatform() {
     interactiveSocketRef.current.emit("code:interactive:stdin", { data: `${line}\n` });
     setInteractiveLog((prev) => prev + `${line}\n`);
     setInteractiveInput("");
-    interactiveInputRef.current?.focus();
+    setInteractiveWaitingOutput(true);
+    if (interactiveReadyTimerRef.current) clearTimeout(interactiveReadyTimerRef.current);
+    interactiveReadyTimerRef.current = setTimeout(() => {
+      setInteractiveWaitingOutput(false);
+      setTimeout(() => interactiveInputRef.current?.focus(), 30);
+    }, 1200);
   };
 
   const handleRun = async () => {
@@ -2638,6 +2661,7 @@ export default function CodingPlatform() {
                       setInteractiveLog("");
                       setInteractiveInput("");
                       setInteractiveVerdict(null);
+                      setInteractiveWaitingOutput(false);
                       setInteractiveError(null);
                       interactiveStderrRef.current = "";
                       setInteractiveStatus("");
@@ -3095,7 +3119,7 @@ export default function CodingPlatform() {
                         ) : (!interactiveStarted && interactiveRunning ? (
                           <span style={{ color: '#94a3b8' }}>Compiling...</span>
                         ) : null)}
-                        {interactiveRunning && interactiveStarted && (
+                        {interactiveRunning && interactiveStarted && !interactiveWaitingOutput && (
                           <input
                             ref={interactiveInputRef}
                             type="text"
@@ -3154,6 +3178,18 @@ export default function CodingPlatform() {
                           === Code Exited With Errors ===
                         </pre>
                       </div>
+                    )}
+                    {!interactiveRunning && interactiveStatus === 'done' && !interactiveError && !interactiveVerdict?.verdict && interactiveLog && (
+                      <pre style={{
+                        margin: '14px 0 0 0',
+                        fontFamily: "Consolas, 'Courier New', ui-monospace, SFMono-Regular, Menlo, Monaco, monospace",
+                        fontSize: '13px',
+                        lineHeight: 1.55,
+                        color: '#16a34a',
+                        fontWeight: 600,
+                      }}>
+                        === Code Executed Successfully ===
+                      </pre>
                     )}
                     {interactiveVerdict?.verdict && (
                       <div
