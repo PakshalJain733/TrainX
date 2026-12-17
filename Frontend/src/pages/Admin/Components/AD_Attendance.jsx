@@ -114,6 +114,7 @@ const exportRosterToExcel = async (record) => {
 
   // Summary row (Row 6): Trainer | Batch Code | Present / Total Enrolled | Absent Count
   const totalCount = sortedRows.length;
+  const portalTotal = Number(record.portalTotalStudents) || totalCount;
   const presentCount = sortedRows.filter((s) => s.status === "Present").length;
   const absentCount = totalCount - presentCount;
   const trainerName = String(record.trainer || record.trainerName || record.savedBy || "Not Assigned").trim();
@@ -134,7 +135,7 @@ const exportRosterToExcel = async (record) => {
   batchCodeCell.border = thinBorder;
 
   const presentCell = worksheet.getCell("D6");
-  presentCell.value = `Present: ${presentCount} / ${totalCount} (Enrolled: ${totalCount})`;
+  presentCell.value = `Present: ${presentCount} / ${portalTotal}`;
   presentCell.font = { bold: true, size: 10.5, color: { argb: "FF15803D" } };
   presentCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF0FDF4" } };
   presentCell.alignment = { horizontal: "center", vertical: "middle" };

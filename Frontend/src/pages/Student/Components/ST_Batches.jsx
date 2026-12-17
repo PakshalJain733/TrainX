@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
-import { Users, Calendar, Clock, BookOpen, ArrowUpRight, Code2, Database, Layers, CheckCircle2, FileText, Video, PlayCircle, AlertCircle, Clock3, CalendarDays, CheckSquare, Square, Award, Flame, Check, X, KeyRound, Loader2, ArrowRight, Medal, Crown, RotateCcw } from "lucide-react";
+import { Users, Calendar, Clock, BookOpen, ArrowUpRight, Code2, Database, Layers, CheckCircle2, FileText, Video, PlayCircle, AlertCircle, Clock3, CalendarDays, CheckSquare, Square, Award, Flame, Check, X, KeyRound, Loader2, ArrowRight, Medal, Crown, RotateCcw, Lock } from "lucide-react";
 import { Badge } from "../../../components/ui/Badge";
 import { getApiBaseUrl, getAuthToken } from "../../../utils/api.js";
 import "../Styles/ST_Batches.css";
@@ -197,6 +197,8 @@ export default function Batches() {
             urgent: isNearDeadline || finalStatus === 'Overdue',
             status: finalStatus,
             isExpired,
+            isLocked: Boolean(t.isLocked),
+            lockReason: t.lockReason || "",
             platform: t.platform || "coding",
             points: Number(t.points) || 100,
             scoreObtained: t.scoreObtained ?? t.marksObtained ?? null,
@@ -581,16 +583,14 @@ export default function Batches() {
                       else if (platform === "gd") taskHref = `/student/ai-interview`;
                       else if (platform === "submission") taskHref = `/student/coding-platform/task-${task.id}`;
 
-                      return (
-                        <Link
-                          to={taskHref}
-                          state={{ task: { ...task, retakeAvailable: Boolean(task.retakeAvailable) }, batchTasks: batchTasksList, batchId: selectedBatch?.id, fromBatchCoursework: true, enterFullscreen: true, isRetake: Boolean(task.retakeAvailable) }}
-                          key={idx}
-                          className={`cw-item-row ${task.urgent ? "cw-item-row--urgent" : ""}`}
-                        >
+                      const isLocked = Boolean(task.isLocked);
+                      const rowContent = (
+                        <>
                           <div className="cw-item-left">
                             <span className="cw-task-num-badge">{task.taskNumber}</span>
-                            {task.status === "Completed" ? (
+                            {isLocked ? (
+                              <Lock size={18} style={{ color: "#64748b", flexShrink: 0 }} />
+                            ) : task.status === "Completed" ? (
                               <CheckCircle2 size={18} className="cw-item-icon-done" />
                             ) : (task.status === "Overdue" || task.status === "Expired" || task.status === "Failed") ? (
                               <AlertCircle size={18} style={{ color: "#dc2626", flexShrink: 0 }} />
@@ -608,15 +608,23 @@ export default function Batches() {
                                   </>
                                 )}
                                 <span>•</span>
-                                <span className={(task.status === "Overdue" || task.status === "Expired" || task.urgent) ? "cw-item-due--urgent" : ""}>
+                                <span className={(!isLocked && (task.status === "Overdue" || task.status === "Expired" || task.urgent)) ? "cw-item-due--urgent" : ""}>
                                   {task.due}
                                 </span>
+                                {isLocked && (
+                                  <>
+                                    <span>•</span>
+                                    <span style={{ color: "#64748b", fontWeight: 600 }}>
+                                      {task.lockReason || "Complete previous day's tasks to unlock"}
+                                    </span>
+                                  </>
+                                )}
                               </p>
                             </div>
                           </div>
 
                           <div className="cw-item-right" style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                            {task.retakeAvailable && (
+                            {!isLocked && task.retakeAvailable && (
                               <span
                                 style={{
                                   fontSize: "11px",
@@ -639,22 +647,69 @@ export default function Batches() {
                                 {task.scoreObtained} / {task.points} pts
                               </span>
                             )}
-                            <Badge
-                              variant={
-                                task.status === "Completed"
-                                  ? "success"
-                                  : (task.status === "Overdue" || task.status === "Expired" || task.status === "Failed")
-                                  ? "danger"
-                                  : task.status === "Partial"
-                                  ? "warning"
-                                  : task.urgent
-                                  ? "danger"
-                                  : "secondary"
-                              }
-                            >
-                              {task.status}
-                            </Badge>
+                            {isLocked ? (
+                              <span
+                                style={{
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  gap: "5px",
+                                  padding: "4px 10px",
+                                  borderRadius: "9999px",
+                                  fontSize: "11.5px",
+                                  fontWeight: 700,
+                                  background: "#f1f5f9",
+                                  color: "#475569",
+                                  border: "1px solid #cbd5e1"
+                                }}
+                              >
+                                <Lock size={12} /> Locked
+                              </span>
+                            ) : (
+                              <Badge
+                                variant={
+                                  task.status === "Completed"
+                                    ? "success"
+                                    : (task.status === "Overdue" || task.status === "Expired" || task.status === "Failed")
+                                    ? "danger"
+                                    : task.status === "Partial"
+                                    ? "warning"
+                                    : task.urgent
+                                    ? "danger"
+                                    : "secondary"
+                                }
+                              >
+                                {task.status}
+                              </Badge>
+                            )}
                           </div>
+                        </>
+                      );
+
+                      if (isLocked) {
+                        return (
+                          <div
+                            key={idx}
+                            title={task.lockReason || "Complete previous day's tasks to unlock"}
+                            className="cw-item-row"
+                            style={{
+                              opacity: 0.72,
+                              cursor: "not-allowed",
+                              background: "#f8fafc"
+                            }}
+                          >
+                            {rowContent}
+                          </div>
+                        );
+                      }
+
+                      return (
+                        <Link
+                          to={taskHref}
+                          state={{ task: { ...task, retakeAvailable: Boolean(task.retakeAvailable) }, batchTasks: batchTasksList, batchId: selectedBatch?.id, fromBatchCoursework: true, enterFullscreen: true, isRetake: Boolean(task.retakeAvailable) }}
+                          key={idx}
+                          className={`cw-item-row ${task.urgent ? "cw-item-row--urgent" : ""}`}
+                        >
+                          {rowContent}
                         </Link>
                       );
                     })

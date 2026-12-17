@@ -7,6 +7,7 @@ import { Badge } from "../../../components/ui/Badge";
 import { Button } from "../../../components/ui/Button";
 import { apiFetch } from "../../../utils/api";
 import { formatLocalDate } from "../../../utils/dateTime";
+import { generateUpcomingBatchSessions } from "../../../utils/batchScheduleUtils";
 import "../Styles/MN_Overview.css";
 
 const unwrap = (response) => {
@@ -130,7 +131,11 @@ export default function Overview() {
   const overviewData = overview && typeof overview === "object" ? overview : {};
   const mentor = overviewData.user || overviewData.mentor || overviewData;
   const fetchedList = getList(overviewData, ["sessions", "upcomingSessions", "liveSessions", "upcoming_sessions"]);
-  const sessionsList = fetchedList.length > 0 ? fetchedList : liveSessionsData;
+  const manualSessions = fetchedList.length > 0 ? fetchedList : liveSessionsData;
+  const batchScheduledSessions = generateUpcomingBatchSessions(batches, { maxPerBatch: 4, lookaheadDays: 30 });
+  const sessionsList = [...manualSessions, ...batchScheduledSessions]
+    .sort((a, b) => String(a?.date || "9999-12-31").localeCompare(String(b?.date || "9999-12-31")))
+    .slice(0, 6);
 
   const rawFullName = mentorUser.name || asText(firstValue(mentor, ["name", "fullName", "full_name"]));
   const email = mentorUser.email || asText(firstValue(mentor, ["email"])) || "";
@@ -377,41 +382,78 @@ export default function Overview() {
               View All <ChevronRight size={14} />
             </Link>
           </CardHeader>
-          <CardContent style={{ padding: "16px", display: "flex", flexDirection: "column", gap: "12px" }}>
+          <CardContent style={{ padding: "16px" }}>
             {loading ? (
               <div className="mn-sessions-loading">Loading sessions...</div>
             ) : sessionsList.length === 0 ? (
               <div className="mn-sessions-empty">No sessions scheduled.</div>
             ) : (
-              sessionsList.map((session, index) => {
-                const title = asText(firstValue(session, ["title", "subject", "name"])) || "N/A";
-                const batch = asText(firstValue(session, ["batch", "batchName", "batch_name"])) || "N/A";
-                const date = formatDate(firstValue(session, ["date", "sessionDate", "session_date", "scheduledAt"]));
-                const time = asText(firstValue(session, ["time", "startTime", "start_time"])) || "N/A";
-                const room = asText(firstValue(session, ["room", "location", "venue"])) || "N/A";
-                const status = asText(firstValue(session, ["status", "state"])) || "N/A";
-                return (
-                  <div
-                    key={asText(firstValue(session, ["id", "sessionId", "session_id"])) || index}
-                    className="mn-session-card"
-                  >
-                    <div className="mn-session-header-row">
-                      <span className="mn-session-date-badge">
-                        {date}
-                      </span>
-                      <span className="mn-session-status-badge">{status}</span>
+              <div
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "12px",
+                  maxHeight: "210px",
+                  overflowY: "auto",
+                  paddingRight: "4px",
+                  scrollbarWidth: "thin",
+                  scrollbarColor: "#cbd5e1 transparent"
+                }}
+              >
+                {sessionsList.map((session, index) => {
+                  const title = asText(firstValue(session, ["title", "subject", "name"])) || "N/A";
+                  const batch = asText(firstValue(session, ["batch", "batchName", "batch_name"])) || "N/A";
+                  const date = formatDate(firstValue(session, ["date", "sessionDate", "session_date", "scheduledAt"]));
+                  const time = asText(firstValue(session, ["time", "startTime", "start_time"])) || "Batch Schedule";
+                  const room = asText(firstValue(session, ["room", "location", "venue"])) || "N/A";
+                  const status = asText(firstValue(session, ["status", "state"])) || "Scheduled";
+                  return (
+                    <div
+                      key={asText(firstValue(session, ["id", "sessionId", "session_id"])) || index}
+                      className="mn-session-card"
+                      style={{ flexShrink: 0 }}
+                    >
+                      <div className="mn-session-header-row">
+                        <span className="mn-session-date-badge">
+                          {date}
+                        </span>
+                        <span className="mn-session-status-badge">{status}</span>
+                      </div>
+                      <div>
+                        <h4 className="mn-session-title">{title}</h4>
+                        <p className="mn-session-batch">{batch}</p>
+                      </div>
+                      <div
+                        className="mn-session-footer-row"
+                        style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px", minWidth: 0 }}
+                      >
+                        <span
+                          className="mn-session-time"
+                          style={{ whiteSpace: "nowrap", flexShrink: 0, display: "inline-flex", alignItems: "center", gap: "5px" }}
+                        >
+                          <Clock size={13} /> {time}
+                        </span>
+                        <span
+                          className="mn-session-room"
+                          title={room}
+                          style={{
+                            minWidth: 0,
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                            whiteSpace: "nowrap",
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: "5px"
+                          }}
+                        >
+                          <MapPin size={13} className="mn-session-room-icon" style={{ flexShrink: 0 }} />
+                          <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{room}</span>
+                        </span>
+                      </div>
                     </div>
-                    <div>
-                      <h4 className="mn-session-title">{title}</h4>
-                      <p className="mn-session-batch">{batch}</p>
-                    </div>
-                    <div className="mn-session-footer-row">
-                      <span className="mn-session-time"><Clock size={13} /> {time}</span>
-                      <span className="mn-session-room"><MapPin size={13} className="mn-session-room-icon" /> {room}</span>
-                    </div>
-                  </div>
-                );
-              })
+                  );
+                })}
+              </div>
             )}
           </CardContent>
         </Card>

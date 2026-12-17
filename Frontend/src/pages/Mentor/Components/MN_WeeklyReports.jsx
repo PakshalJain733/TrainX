@@ -404,9 +404,40 @@ export default function WeeklyReports() {
             <Plus size={16} />
             <span>Fill Weekly Report Form</span>
           </button>
-          <button type="button" className="mentor-btn-secondary" onClick={loadReports} disabled={loading}>
-            <RefreshCw size={15} className={loading ? "animate-spin" : ""} />
-            <span>Refresh</span>
+          <button
+            type="button"
+            className="mentor-btn-secondary"
+            onClick={loadReports}
+            disabled={loading}
+            style={{
+              padding: "10px 16px",
+              borderRadius: "10px",
+              border: "1px solid #cbd5e1",
+              background: "#ffffff",
+              color: "#334155",
+              fontSize: "12.5px",
+              fontWeight: 600,
+              cursor: loading ? "not-allowed" : "pointer",
+              opacity: loading ? 0.7 : 1,
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "6px",
+              boxShadow: "0 1px 2px rgba(0, 0, 0, 0.04)",
+              transition: "all 0.15s ease"
+            }}
+            onMouseEnter={(e) => {
+              if (!loading) {
+                e.currentTarget.style.background = "#f8fafc";
+                e.currentTarget.style.borderColor = "#94a3b8";
+              }
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.background = "#ffffff";
+              e.currentTarget.style.borderColor = "#cbd5e1";
+            }}
+          >
+            <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
+            <span>{loading ? "Refreshing..." : "Refresh"}</span>
           </button>
         </div>
       </div>

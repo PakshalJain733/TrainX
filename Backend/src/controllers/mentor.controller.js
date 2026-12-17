@@ -223,7 +223,7 @@ export const loadMentorStudents = async (mentorId) => {
  * actually exist; every other database error is propagated.
  */
 const loadMentorMetrics = async (userIds = []) => {
-  const metrics = { attendance: new Map(), summary: new Map(), assessment: new Map(), coding: new Map(), interview: new Map(), weekly: new Map() };
+  const metrics = { attendance: new Map(), summary: new Map(), assessment: new Map(), coding: new Map(), tasks: new Map(), interview: new Map(), weekly: new Map() };
   if (userIds.length === 0) return metrics;
 
   const availability = await tableAvailabilityMap([
@@ -231,6 +231,7 @@ const loadMentorMetrics = async (userIds = []) => {
     'attendance_summary',
     'assessment_attempts',
     'coding_submissions',
+    'task_submissions',
     'interview_sessions',
     'weekly_reports',
   ]);
@@ -299,6 +300,26 @@ const loadMentorMetrics = async (userIds = []) => {
       ).then((rows) => {
         (rows || []).forEach((r) => metrics.coding.set(Number(r.student_id), r));
       })
+    );
+  }
+
+  if (availability.task_submissions) {
+    jobs.push(
+      query(
+        `SELECT ts.user_id,
+                ROUND(AVG(LEAST(100, (COALESCE(ts.marks_obtained, ts.score, 0) / NULLIF(COALESCE(bt.points, 100), 0)) * 100)), 1) AS avg_percentage,
+                COUNT(*) AS submissions,
+                COUNT(DISTINCT CASE WHEN LOWER(COALESCE(ts.status, '')) IN ('passed', 'completed', 'accepted')
+                                      OR COALESCE(ts.marks_obtained, ts.score, 0) >= COALESCE(bt.points, 100) THEN ts.task_id END) AS solved,
+                COALESCE(SUM(COALESCE(ts.marks_obtained, ts.score, 0)), 0) AS total_marks
+           FROM task_submissions ts
+           LEFT JOIN batch_tasks bt ON ts.task_id = bt.id
+          WHERE ts.user_id IN (${placeholders})
+          GROUP BY ts.user_id`,
+        userIds
+      ).then((rows) => {
+        (rows || []).forEach((r) => metrics.tasks.set(Number(r.user_id), r));
+      }).catch(() => {})
     );
   }
 
@@ -467,11 +488,22 @@ const buildStudentMetrics = (student, metrics) => {
   const attendance = resolveAttendance(userId, metrics);
   const assessmentRow = metrics.assessment.get(userId);
   const codingRow = metrics.coding.get(userId);
+  const taskRow = metrics.tasks.get(userId);
   const interviewRow = metrics.interview.get(userId);
+
+  const codingSubCount = codingRow ? toInt(codingRow.submissions) : 0;
+  const taskSubCount = taskRow ? toInt(taskRow.submissions) : 0;
+  const totalCodingSubs = codingSubCount + taskSubCount;
+  let combinedCodingAvg = null;
+  if (totalCodingSubs > 0) {
+    const codingSum = codingSubCount > 0 ? Number(codingRow.avg_percentage || 0) * codingSubCount : 0;
+    const taskSum = taskSubCount > 0 ? Number(taskRow.avg_percentage || 0) * taskSubCount : 0;
+    combinedCodingAvg = round1((codingSum + taskSum) / totalCodingSubs);
+  }
 
   const components = {
     assessment: assessmentRow ? round1(assessmentRow.avg_percentage) : null,
-    coding: codingRow ? round1(codingRow.avg_percentage) : null,
+    coding: combinedCodingAvg,
     interview: interviewRow ? round1(interviewRow.avg_score) : null,
     attendance: attendance.percentage,
   };
@@ -508,8 +540,8 @@ const buildStudentMetrics = (student, metrics) => {
     assessment: components.assessment,
     assessmentAttempts: assessmentRow ? toInt(assessmentRow.attempts) : 0,
     coding: components.coding,
-    codingSubmissions: codingRow ? toInt(codingRow.submissions) : 0,
-    codingSolved: codingRow ? toInt(codingRow.solved) : 0,
+    codingSubmissions: totalCodingSubs,
+    codingSolved: (codingRow ? toInt(codingRow.solved) : 0) + (taskRow ? toInt(taskRow.solved) : 0),
     interview: components.interview,
     interviewSessions: interviewRow ? toInt(interviewRow.sessions) : 0,
     attendance: components.attendance,
@@ -2288,6 +2320,183 @@ export const getMentorNotifications = async (req, res, next) => {
   }
 };
 
+export const getMentorBroadcasts = async (req, res, next) => {
+  try {
+    const mentorId = requireMentor(req, res);
+    if (!mentorId) return;
+
+    const rows = await query(
+      `SELECT MAX(id) AS id,
+              title,
+              message AS desc_text,
+              message AS body,
+              category,
+              priority,
+              target,
+              created_by,
+              created_by_name,
+              sender_role,
+              MIN(created_at) AS created_at,
+              COUNT(*) AS recipient_count
+         FROM notifications
+        WHERE created_by = ?
+          AND category = 'Broadcast'
+        GROUP BY title, message, category, priority, target, created_by, created_by_name, sender_role, DATE_FORMAT(created_at, '%Y-%m-%d %H:%i')
+        ORDER BY MAX(id) DESC
+        LIMIT 50`,
+      [mentorId]
+    ).catch(() => []);
+
+    const formatted = (rows || []).map((r) => ({
+      ...r,
+      desc: r.desc_text || r.body || '',
+      time: r.created_at,
+    }));
+
+    return sendSuccess(res, 'Mentor broadcasts retrieved successfully', formatted);
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const createMentorBroadcast = async (req, res, next) => {
+  try {
+    const mentorId = requireMentor(req, res);
+    if (!mentorId) return;
+
+    const {
+      title,
+      message,
+      target = 'All Allocated Batches',
+      priority = 'General Announcement',
+    } = req.body || {};
+
+    if (!title || !String(title).trim()) {
+      return sendError(res, 'Broadcast title is required', 400);
+    }
+    if (!message || !String(message).trim()) {
+      return sendError(res, 'Broadcast message is required', 400);
+    }
+
+    const mentees = await loadMentorStudents(mentorId);
+    if (!Array.isArray(mentees) || mentees.length === 0) {
+      return sendError(res, 'You have no assigned mentees to send notifications to.', 400);
+    }
+
+    const normalizedTarget = String(target || 'All Allocated Batches').trim();
+    const isAllMentees =
+      !normalizedTarget ||
+      ['all', 'all allocated batches', 'all mentees', 'all students'].includes(normalizedTarget.toLowerCase());
+
+    let targetMentees = mentees;
+    if (!isAllMentees) {
+      const targetLower = normalizedTarget.toLowerCase();
+      targetMentees = mentees.filter((m) => {
+        const bName = String(m.batch_name || '').trim().toLowerCase();
+        const bId = m.batch_id != null ? String(m.batch_id) : '';
+        return bName === targetLower || bId === normalizedTarget;
+      });
+
+      // Fallback: check student_batches enrollment for mentor's assigned batches matching target name
+      if (targetMentees.length === 0) {
+        const collegeId = getCollegeId(req);
+        const assignedBatchIds = await getMentorAssignedBatchIds(mentorId, collegeId);
+        if (assignedBatchIds.length > 0) {
+          const matchedBatches = await query(
+            `SELECT id FROM batches WHERE id IN (${inPlaceholders(assignedBatchIds)}) AND LOWER(TRIM(name)) = ?`,
+            [...assignedBatchIds, targetLower]
+          ).catch(() => []);
+          const matchedBatchIds = new Set((matchedBatches || []).map((b) => Number(b.id)));
+          if (matchedBatchIds.size > 0) {
+            const menteeIds = mentees.map((m) => Number(m.user_id)).filter(Boolean);
+            const sbRows = await query(
+              `SELECT DISTINCT user_id FROM student_batches WHERE batch_id IN (${inPlaceholders(Array.from(matchedBatchIds))}) AND user_id IN (${inPlaceholders(menteeIds)})`,
+              [...Array.from(matchedBatchIds), ...menteeIds]
+            ).catch(() => []);
+            const allowedSet = new Set((sbRows || []).map((r) => Number(r.user_id)));
+            targetMentees = mentees.filter((m) => allowedSet.has(Number(m.user_id)));
+          }
+        }
+      }
+    }
+
+    const recipientUserIds = Array.from(
+      new Set(targetMentees.map((m) => Number(m.user_id)).filter(Boolean))
+    );
+
+    if (recipientUserIds.length === 0) {
+      return sendError(res, `No assigned mentees found for '${normalizedTarget}'.`, 400);
+    }
+
+    const [mentorRow] = (await query(`SELECT name, college_id FROM users WHERE id = ? LIMIT 1`, [mentorId]).catch(() => [])) || [];
+    const mentorName = mentorRow?.name || req.user?.name || 'Mentor';
+    const collegeId = mentorRow?.college_id || getCollegeId(req) || null;
+
+    let firstCreatedId = null;
+    for (const uid of recipientUserIds) {
+      const created = await createNotification({
+        user_id: uid,
+        college_id: collegeId,
+        title: String(title).trim(),
+        message: String(message).trim(),
+        type: 'alert',
+        category: 'Broadcast',
+        priority,
+        target: normalizedTarget,
+        created_by: mentorId,
+        actor_user_id: mentorId,
+        created_by_name: mentorName,
+        sender_role: 'Mentor',
+        action_url: '/student/notifications',
+        action_label: 'View Notice',
+        action_color: '#4f46e5',
+      }).catch(() => null);
+      if (!firstCreatedId && created?.id) firstCreatedId = created.id;
+    }
+
+    return sendSuccess(res, `Broadcast sent to ${recipientUserIds.length} mentee(s)`, {
+      id: firstCreatedId || Date.now(),
+      title: String(title).trim(),
+      message: String(message).trim(),
+      target: normalizedTarget,
+      priority,
+      recipientCount: recipientUserIds.length,
+    }, 201);
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const deleteMentorBroadcast = async (req, res, next) => {
+  try {
+    const mentorId = requireMentor(req, res);
+    if (!mentorId) return;
+
+    const cleanId = parseInt(String(req.params.id || '').replace(/[^0-9]/g, ''), 10);
+    if (!cleanId) {
+      return sendError(res, 'Invalid broadcast ID', 400);
+    }
+
+    const [targetRow] = (await query(
+      `SELECT id, title, message, created_by FROM notifications WHERE id = ? AND created_by = ? LIMIT 1`,
+      [cleanId, mentorId]
+    )) || [];
+
+    if (!targetRow) {
+      return sendError(res, 'Broadcast not found or not owned by you', 404);
+    }
+
+    await query(
+      `DELETE FROM notifications WHERE created_by = ? AND category = 'Broadcast' AND title = ? AND message = ?`,
+      [mentorId, targetRow.title, targetRow.message]
+    );
+
+    return sendSuccess(res, 'Broadcast deleted successfully');
+  } catch (error) {
+    next(error);
+  }
+};
+
 export const getMentorMenteeInterviews = async (req, res, next) => {
   try {
     const mentorId = requireMentor(req, res);
@@ -2509,7 +2718,8 @@ export const getMentorBatchDetails = async (req, res, next) => {
       try {
         batchTasks = (await query(
           `SELECT bt.id, bt.batch_id, bt.title, bt.topic, bt.difficulty, bt.points, bt.deadline, bt.task_date, bt.description,
-                  COALESCE(bt.language, 'Java') AS language, bt.created_at, bt.test_cases
+                  COALESCE(bt.language, 'Java') AS language, bt.created_at, bt.test_cases,
+                  bt.examples_list, bt.constraints_list, bt.hints
              FROM batch_tasks bt
             WHERE bt.batch_id = ?
             ORDER BY bt.id DESC`,
@@ -2532,7 +2742,9 @@ export const getMentorBatchDetails = async (req, res, next) => {
                   ts.status, 
                   COALESCE(ts.marks_obtained, ts.score, 0) AS marks_obtained,
                   COALESCE(ts.score, ts.marks_obtained, 0) AS score,
-                  ts.feedback, 
+                  ts.feedback,
+                  ts.instructor_feedback,
+                  'task' AS submission_type,
                   ts.submitted_at,
                   COALESCE(bt.language, 'Java') AS language,
                   COALESCE(bt.title, CONCAT('Task #', ts.task_id)) AS task_title,
@@ -2546,8 +2758,9 @@ export const getMentorBatchDetails = async (req, res, next) => {
              LEFT JOIN students s ON s.user_id = u.id
              LEFT JOIN batch_tasks bt ON ts.task_id = bt.id
             WHERE ts.batch_id = ?
+              AND ts.user_id IN (${inPlaceholders(studentUserIds)})
             ORDER BY ts.submitted_at DESC`,
-          [numericBatchId]
+          [numericBatchId, ...studentUserIds]
         );
         taskSubmissionsList = subRows || [];
       } catch (e) {
@@ -2563,6 +2776,8 @@ export const getMentorBatchDetails = async (req, res, next) => {
                   COALESCE(cs.marks, cs.score, 0) AS marks_obtained,
                   COALESCE(cs.score, cs.marks, 0) AS score,
                   cs.feedback,
+                  cs.instructor_feedback,
+                  'coding' AS submission_type,
                   cs.submitted_at,
                   COALESCE(cs.language, 'Java') AS language,
                   COALESCE(cp.title, CONCAT('Problem #', cs.problem_id)) AS task_title,
@@ -2687,7 +2902,8 @@ export const getMentorBatchDetails = async (req, res, next) => {
 export const saveMentorSubmissionFeedback = async (req, res, next) => {
   try {
     const { submissionId } = req.params;
-    const { feedback } = req.body;
+    const { instructor_feedback, feedback, submission_type } = req.body;
+    const reviewText = instructor_feedback !== undefined ? instructor_feedback : (feedback ?? '');
     const cleanId = parseInt(String(submissionId).replace(/[^0-9]/g, ''), 10);
     if (!cleanId) {
       return sendError(res, 'Invalid submission ID', 400);
@@ -2695,16 +2911,35 @@ export const saveMentorSubmissionFeedback = async (req, res, next) => {
 
     const mentorName = req.user?.name || 'Mentor';
 
-    await query(`UPDATE task_submissions SET feedback = ? WHERE id = ?`, [feedback, cleanId]);
-
+    // Ensure instructor_feedback column exists on both tables (idempotent)
     try {
-      await query(
-        `UPDATE coding_submissions SET feedback = ?, feedback_by = ?, feedback_at = NOW() WHERE id = ?`,
-        [feedback, mentorName, cleanId]
-      );
+      await query(`ALTER TABLE task_submissions ADD COLUMN instructor_feedback TEXT NULL`);
+    } catch (e) {}
+    try {
+      await query(`ALTER TABLE coding_submissions ADD COLUMN instructor_feedback TEXT NULL`);
     } catch (e) {}
 
-    return sendSuccess(res, 'Feedback saved successfully', { feedback, feedback_by: mentorName });
+    if (submission_type === 'coding') {
+      await query(
+        `UPDATE coding_submissions SET instructor_feedback = ?, feedback_by = ?, feedback_at = NOW() WHERE id = ?`,
+        [reviewText, mentorName, cleanId]
+      );
+    } else if (submission_type === 'task') {
+      await query(`UPDATE task_submissions SET instructor_feedback = ? WHERE id = ?`, [reviewText, cleanId]);
+    } else {
+      await query(`UPDATE task_submissions SET instructor_feedback = ? WHERE id = ?`, [reviewText, cleanId]);
+      try {
+        await query(
+          `UPDATE coding_submissions SET instructor_feedback = ?, feedback_by = ?, feedback_at = NOW() WHERE id = ?`,
+          [reviewText, mentorName, cleanId]
+        );
+      } catch (e) {}
+    }
+
+    return sendSuccess(res, 'Feedback saved successfully', {
+      instructor_feedback: reviewText,
+      feedback_by: mentorName
+    });
   } catch (error) {
     next(error);
   }

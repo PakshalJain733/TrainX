@@ -35,31 +35,118 @@ function MiniBar({ value, target = 70 }) {
 // ── Student Detail Panel ───────────────────────────────────────────────────
 function StudentDetailPanel({ student, onClose }) {
   if (!student) return null;
-  const { color: oc } = statusStyle(student.overallScore);
+  const overallVal = student.overallScore ?? 0;
+  const { color: oc, bg: obg } = statusStyle(overallVal);
+  const fmtPct = (val) => (val !== null && val !== undefined && Number.isFinite(Number(val)) ? `${val}%` : "0%");
+  const numPct = (val) => (val !== null && val !== undefined && Number.isFinite(Number(val)) ? Math.min(100, Math.max(0, Number(val))) : 0);
+  const subParts = [student.department, student.batch || "No Batch"].filter(Boolean);
+  const initials = String(student.name || "S").split(" ").filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("") || "S";
+
+  const kpis = [
+    {
+      label: "Overall Score",
+      value: fmtPct(student.overallScore),
+      pct: numPct(student.overallScore),
+      color: oc,
+      sub: student.status || "Good"
+    },
+    {
+      label: "Assessment",
+      value: fmtPct(student.assessment),
+      pct: numPct(student.assessment),
+      color: "#4f46e5",
+      sub: `${student.assessmentAttempts || 0} attempts`
+    },
+    {
+      label: "Coding",
+      value: fmtPct(student.coding),
+      pct: numPct(student.coding),
+      color: "#0284c7",
+      sub: `${student.codingSubmissions || 0} submissions`
+    },
+    {
+      label: "Interview",
+      value: fmtPct(student.interview),
+      pct: numPct(student.interview),
+      color: "#7c3aed",
+      sub: `${student.interviewSessions || 0} sessions`
+    },
+    {
+      label: "Attendance",
+      value: fmtPct(student.attendance),
+      pct: numPct(student.attendance),
+      color: numPct(student.attendance) >= 75 ? "#16a34a" : "#d97706",
+      sub: `${student.attendancePresent || 0}/${student.attendanceSessions || 0} present`
+    },
+    ...(student.milestone !== null && student.milestone !== undefined
+      ? [{ label: "Milestone", value: fmtPct(student.milestone), pct: numPct(student.milestone), color: "#059669", sub: "Roadmap progress" }]
+      : []),
+  ];
 
   return (
     <div className="mentor-perf-detail-panel">
       <div className="mentor-perf-panel-header">
-        <div>
-          <h3 className="mentor-perf-panel-title">{student.name}</h3>
-          <p className="mentor-perf-panel-sub">{student.department} · {student.batch}</p>
+        <div style={{ display: "flex", alignItems: "center", gap: "14px" }}>
+          <div style={{
+            width: "46px",
+            height: "46px",
+            borderRadius: "12px",
+            background: "#eef2ff",
+            color: "#4f46e5",
+            fontWeight: 800,
+            fontSize: "16px",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            flexShrink: 0
+          }}>
+            {initials}
+          </div>
+          <div>
+            <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+              <h3 className="mentor-perf-panel-title" style={{ margin: 0 }}>{student.name}</h3>
+              {student.rollNo && (
+                <span style={{
+                  fontSize: "11px",
+                  fontWeight: 700,
+                  padding: "2px 8px",
+                  borderRadius: "6px",
+                  background: "#f1f5f9",
+                  color: "#475569",
+                  fontFamily: "monospace"
+                }}>
+                  {student.rollNo}
+                </span>
+              )}
+              {student.status && (
+                <span style={{
+                  fontSize: "11px",
+                  fontWeight: 700,
+                  padding: "2px 9px",
+                  borderRadius: "9999px",
+                  background: obg,
+                  color: oc
+                }}>
+                  {student.status}
+                </span>
+              )}
+            </div>
+            <p className="mentor-perf-panel-sub" style={{ marginTop: "3px" }}>{subParts.join(" · ")}</p>
+          </div>
         </div>
         <button className="mentor-perf-panel-close" onClick={onClose}>← Back to List</button>
       </div>
 
       {/* KPI Grid */}
       <div className="mentor-perf-detail-grid">
-        {[
-          { label: "Overall Score", value: `${student.overallScore}%`, color: oc },
-          { label: "Assessment", value: `${student.assessment}%` },
-          { label: "Coding", value: `${student.coding}%` },
-          { label: "Interview", value: `${student.interview}%` },
-          { label: "Attendance", value: `${student.attendance}%` },
-          { label: "Milestone", value: `${student.milestone}%` },
-        ].map((k, i) => (
-          <div key={i} className="mentor-perf-detail-kpi">
+        {kpis.map((k, i) => (
+          <div key={i} className="mentor-perf-detail-kpi" style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
             <span className="mentor-perf-detail-kpi-label">{k.label}</span>
             <span className="mentor-perf-detail-kpi-val" style={{ color: k.color || "#0f172a" }}>{k.value}</span>
+            <div style={{ width: "100%", height: "5px", borderRadius: "9999px", background: "#e2e8f0", overflow: "hidden" }}>
+              <div style={{ width: `${k.pct}%`, height: "100%", borderRadius: "9999px", background: k.color || "#4f46e5", transition: "width 0.3s ease" }} />
+            </div>
+            <span style={{ fontSize: "11px", color: "#64748b", fontWeight: 500 }}>{k.sub}</span>
           </div>
         ))}
       </div>
@@ -75,14 +162,36 @@ function StudentDetailPanel({ student, onClose }) {
           </div>
         ) : (
           <div className="mentor-perf-weak-list">
-            {student.weakAreas.map((w, i) => (
-              <div key={i} className="mentor-perf-weak-item">
-                <AlertTriangle size={14} color="#ef4444" />
-                <span className="mentor-perf-weak-item-name">{w.skill}</span>
-                <span className="mentor-perf-weak-item-score">{w.score}%</span>
-                <span className="mentor-perf-weak-target">Target: {w.target}%</span>
-              </div>
-            ))}
+            {student.weakAreas.map((w, i) => {
+              const areaLabel = w.area || w.skill || w.name || "Skill Area";
+              const gap = Math.max(0, Number(w.target || 0) - Number(w.score || 0));
+              return (
+                <div key={i} className="mentor-perf-weak-item" style={{ justifyContent: "space-between", gap: "12px" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                    <AlertTriangle size={15} color="#ef4444" style={{ flexShrink: 0 }} />
+                    <span className="mentor-perf-weak-item-name" style={{ fontWeight: 700, color: "#991b1b" }}>
+                      {areaLabel}
+                    </span>
+                  </div>
+                  <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                    <span className="mentor-perf-weak-item-score" style={{ fontWeight: 700 }}>{w.score}%</span>
+                    <span className="mentor-perf-weak-target">Target: {w.target}%</span>
+                    {gap > 0 && (
+                      <span style={{
+                        fontSize: "11px",
+                        fontWeight: 700,
+                        padding: "2px 8px",
+                        borderRadius: "9999px",
+                        background: "#fee2e2",
+                        color: "#b91c1c"
+                      }}>
+                        -{gap}% gap
+                      </span>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
           </div>
         )}
       </div>

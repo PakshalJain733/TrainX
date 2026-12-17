@@ -29,6 +29,9 @@ import {
   updateMentorSupportTicket,
   escalateMentorSupportTicket,
   updateMentorProfile,
+  getMentorBroadcasts,
+  createMentorBroadcast,
+  deleteMentorBroadcast,
 } from '../controllers/mentor.controller.js';
 import {
   getAdminPracticeProblems,
@@ -107,9 +110,10 @@ router.delete('/materials/:id', materialsWrite, deleteStudyMaterial);
 router.delete('/study-materials/:id', materialsWrite, deleteStudyMaterial);
 
 router.get('/notifications', mentorOnly, getMentorNotifications);
-router.get('/broadcast', mentorOnly, getMentorNotifications);
-router.post('/broadcast', mentorOnly, createCoordinatorBroadcast);
-router.delete('/broadcast/:id', mentorOnly, deleteAdminBroadcast);
+// Broadcasts strictly scoped to this mentor's assigned mentees
+router.get('/broadcast', mentorOnly, getMentorBroadcasts);
+router.post('/broadcast', mentorOnly, createMentorBroadcast);
+router.delete('/broadcast/:id', mentorOnly, deleteMentorBroadcast);
 
 // Mentor Support Tickets & Escalation to College Admin
 const supportTicketsAccess = authorizeRoles(ROLES.MENTOR, ROLES.COLLEGE_ADMIN, ROLES.SUPER_ADMIN, ROLES.COORDINATOR);

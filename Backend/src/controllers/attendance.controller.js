@@ -764,6 +764,11 @@ export const getBatchAttendanceHistory = async (req, res, next) => {
         COALESCE(MAX(b.name), 'Training Batch') as batchName,
         COALESCE(MAX(b.join_code), MAX(b.code), CONCAT('BATCH-', a.batch_id)) as batchCode,
         COALESCE(NULLIF(TRIM(MAX(b.trainer)), ''), NULLIF(TRIM(MAX(b.mentor)), ''), '') as trainer,
+        (SELECT COUNT(DISTINCT u_tot.id)
+         FROM users u_tot
+         WHERE LOWER(u_tot.role) = 'student'
+           AND COALESCE(u_tot.is_active, 1) = 1
+           AND (u_tot.college_id = COALESCE(MAX(b.college_id), ?) OR ? IS NULL)) as portalTotalStudents,
         COUNT(a.id) as total,
         SUM(CASE WHEN a.status = 'present' THEN 1 ELSE 0 END) as present,
         SUM(CASE WHEN a.status = 'absent' THEN 1 ELSE 0 END) as absent,
@@ -775,7 +780,7 @@ export const getBatchAttendanceHistory = async (req, res, next) => {
       LEFT JOIN users u ON a.marked_by = u.id
       WHERE (a.college_id = ? OR ? IS NULL)
     `;
-    const params = [collegeId, collegeId];
+    const params = [collegeId, collegeId, collegeId, collegeId];
 
     if (batch_id) {
       queryStr += ` AND a.batch_id = ?`;
@@ -808,6 +813,7 @@ export const getBatchAttendanceHistory = async (req, res, next) => {
       batchCode: row.batchCode,
       batchName: row.batchName,
       trainer: row.trainer || '',
+      portalTotalStudents: Number(row.portalTotalStudents) || Number(row.total) || 0,
       total: Number(row.total) || 0,
       present: Number(row.present) || 0,
       absent: Number(row.absent) || 0,
