@@ -188,6 +188,7 @@ export default function AdminBatches() {
   const [batchTab, setBatchTab] = useState("students"); // 'students' | 'leaderboard' | 'addTask' | 'assignedTasks'
   const [batchStudents, setBatchStudents] = useState([]);
   const [rosterSearchQuery, setRosterSearchQuery] = useState("");
+  const [rosterDeptFilter, setRosterDeptFilter] = useState("ALL");
   const [batchLeaderboard, setBatchLeaderboard] = useState([]);
   const [batchTasks, setBatchTasks] = useState([]);
   const [batchFeedback, setBatchFeedback] = useState({ type: "", message: "" });
@@ -589,7 +590,7 @@ export default function AdminBatches() {
     if (!selectedBatch?.id) return;
     setDownloadingReport(true);
     try {
-      const result = await downloadBatchTaskReport(selectedBatch.id, selectedBatch.name);
+      const result = await downloadBatchTaskReport(selectedBatch.id, selectedBatch.name, rosterDeptFilter);
       setBatchFeedback({
         type: result.success ? "success" : "error",
         message: result.message,
@@ -976,7 +977,11 @@ export default function AdminBatches() {
               title="Download Task Submission Report (.xlsx)"
             >
               <FileSpreadsheet size={16} />
-              {downloadingReport ? "Generating Report..." : "Download Report"}
+              {downloadingReport
+                ? "Generating Report..."
+                : rosterDeptFilter !== "ALL"
+                ? `Download Report (${rosterDeptFilter})`
+                : "Download Report"}
             </button>
           </div>
         </div>
@@ -1025,16 +1030,27 @@ export default function AdminBatches() {
 
           {/* TAB 1: Enrolled Students */}
           {batchTab === "students" && (() => {
+            const deptOptions = Array.from(
+              new Set(
+                batchStudents
+                  .map((st) => String(st.department || "").trim())
+                  .filter(Boolean)
+              )
+            ).sort((a, b) => a.localeCompare(b));
+
             const q = rosterSearchQuery.trim().toLowerCase();
-            const filteredRosterStudents = !q
-              ? batchStudents
-              : batchStudents.filter((st) => {
-                  const name = String(st.name || st.fullName || "").toLowerCase();
-                  const roll = String(st.roll_number || st.rollNo || "").toLowerCase();
-                  const dept = String(st.department || "").toLowerCase();
-                  const email = String(st.email || "").toLowerCase();
-                  return name.includes(q) || roll.includes(q) || dept.includes(q) || email.includes(q);
-                });
+            const filteredRosterStudents = batchStudents.filter((st) => {
+              const deptVal = String(st.department || "").trim();
+              if (rosterDeptFilter !== "ALL" && deptVal.toLowerCase() !== rosterDeptFilter.toLowerCase()) {
+                return false;
+              }
+              if (!q) return true;
+              const name = String(st.name || st.fullName || "").toLowerCase();
+              const roll = String(st.roll_number || st.rollNo || "").toLowerCase();
+              const dept = deptVal.toLowerCase();
+              const email = String(st.email || "").toLowerCase();
+              return name.includes(q) || roll.includes(q) || dept.includes(q) || email.includes(q);
+            });
 
             return (
             <div className="batch-tab-section">
@@ -1090,8 +1106,31 @@ export default function AdminBatches() {
                       </button>
                     )}
                   </div>
+                  <select
+                    value={rosterDeptFilter}
+                    onChange={(e) => setRosterDeptFilter(e.target.value)}
+                    title="Filter by Department for Roster & Report"
+                    style={{
+                      padding: "8px 12px",
+                      borderRadius: "10px",
+                      border: "1px solid #cbd5e1",
+                      fontSize: "13px",
+                      fontWeight: "600",
+                      color: "#0f172a",
+                      background: "#ffffff",
+                      outline: "none",
+                      cursor: "pointer"
+                    }}
+                  >
+                    <option value="ALL">All Departments</option>
+                    {deptOptions.map((dept) => (
+                      <option key={dept} value={dept}>
+                        {dept}
+                      </option>
+                    ))}
+                  </select>
                   <span style={{ fontSize: "12.5px", fontWeight: "700", color: "#4f46e5", background: "#eef2ff", padding: "6px 14px", borderRadius: "20px", border: "1px solid #c7d2fe", display: "inline-flex", alignItems: "center", gap: "6px" }}>
-                    <Users size={14} /> {batchStudents.length} {batchStudents.length === 1 ? "Student" : "Students"} Enrolled
+                    <Users size={14} /> {filteredRosterStudents.length} {filteredRosterStudents.length === 1 ? "Student" : "Students"} {rosterDeptFilter !== "ALL" ? `(${rosterDeptFilter})` : "Enrolled"}
                   </span>
                 </div>
               </div>

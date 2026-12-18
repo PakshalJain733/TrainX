@@ -838,6 +838,30 @@ export const getMentorBatches = async (req, res, next) => {
 
     const students = await loadMentorStudentsWithMetrics(mentorId);
 
+    // Compute real batch task completion % from batch_tasks & batch_task_submissions
+    const taskCountMap = new Map();
+    const submissionCountMap = new Map();
+    try {
+      const btRows = await query(
+        `SELECT batch_id, COUNT(*) AS task_count
+         FROM batch_tasks
+         WHERE batch_id IN (${inPlaceholders(batchIds)})
+         GROUP BY batch_id`,
+        batchIds
+      );
+      (btRows || []).forEach((r) => taskCountMap.set(toInt(r.batch_id), toInt(r.task_count)));
+
+      const btsRows = await query(
+        `SELECT bt.batch_id, COUNT(DISTINCT CONCAT(bts.task_id, ':', bts.user_id)) AS submitted_count
+         FROM batch_task_submissions bts
+         JOIN batch_tasks bt ON bt.id = bts.task_id
+         WHERE bt.batch_id IN (${inPlaceholders(batchIds)})
+         GROUP BY bt.batch_id`,
+        batchIds
+      );
+      (btsRows || []).forEach((r) => submissionCountMap.set(toInt(r.batch_id), toInt(r.submitted_count)));
+    } catch (_) {}
+
     const batches = (batchRows || []).map((row) => {
       const bid = toInt(row.id);
       const roster = students.filter((s) => s.batchId === bid);
@@ -845,7 +869,14 @@ export const getMentorBatches = async (req, res, next) => {
       const status = row.status === 'inactive' ? 'Inactive' : 'Active';
       const realEnrolled = countMap.get(bid) || (Number(row.students) > 0 ? Number(row.students) : roster.length);
       const batchCode = row.code || row.join_code || `B-${bid}`;
-      const progress = row.progress !== null && row.progress !== undefined ? Number(row.progress) : 0;
+      const taskCount = taskCountMap.get(bid) || 0;
+      const submittedCount = submissionCountMap.get(bid) || 0;
+      let progress = row.progress !== null && row.progress !== undefined ? Number(row.progress) : 0;
+      if (taskCount > 0 && realEnrolled > 0) {
+        progress = Math.min(100, Math.round((submittedCount / (taskCount * realEnrolled)) * 100));
+      } else if (progress === 0 && withRecords.length > 0) {
+        progress = average(withRecords.map((s) => s.overallScore));
+      }
 
       return {
         id: `b-${bid}`,

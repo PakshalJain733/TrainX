@@ -33,7 +33,7 @@ function shortDeptCode(raw) {
  * matching the College TPO Attendance Sheet layout (TPO header, title, summary bar,
  * sorted student rows, and color-coded task statuses).
  */
-export async function downloadBatchTaskReport(batchId, batchName = "") {
+export async function downloadBatchTaskReport(batchId, batchName = "", departmentFilter = "ALL") {
   if (!batchId) {
     throw new Error("Batch ID is required");
   }
@@ -46,7 +46,19 @@ export async function downloadBatchTaskReport(batchId, batchName = "") {
   }
 
   const reportData = res?.data || res;
-  const students = reportData?.students || [];
+  const rawStudents = reportData?.students || [];
+  const normalizedDeptFilter = String(departmentFilter || "ALL").trim();
+  const isDeptFiltered = normalizedDeptFilter && normalizedDeptFilter.toUpperCase() !== "ALL";
+  const students = isDeptFiltered
+    ? rawStudents.filter((s) => {
+        const rawDept = String(s.department || "").trim();
+        const shortDept = shortDeptCode(rawDept);
+        return (
+          shortDept.toLowerCase() === normalizedDeptFilter.toLowerCase() ||
+          rawDept.toLowerCase() === normalizedDeptFilter.toLowerCase()
+        );
+      })
+    : rawStudents;
   const tasks = reportData?.tasks || [];
   const batchMeta = reportData?.batch || {};
   const effectiveBatchName = batchName || batchMeta?.name || `Batch_${cleanBatchId}`;
@@ -55,7 +67,9 @@ export async function downloadBatchTaskReport(batchId, batchName = "") {
   if (!students || students.length === 0) {
     return {
       success: false,
-      message: `No student records found to generate task report for "${effectiveBatchName}".`,
+      message: isDeptFiltered
+        ? `No student records found for department "${normalizedDeptFilter}" in "${effectiveBatchName}".`
+        : `No student records found to generate task report for "${effectiveBatchName}".`,
     };
   }
 
@@ -155,7 +169,7 @@ export async function downloadBatchTaskReport(batchId, batchName = "") {
 
   // Row 5: Heading (<Batch Name> Training)
   const rawBatchTitle = String(effectiveBatchName || "Batch").trim();
-  const formattedTitle = /training$/i.test(rawBatchTitle) ? rawBatchTitle : `${rawBatchTitle} Training`;
+  const formattedTitle = rawBatchTitle;
   worksheet.mergeCells(`A5:${lastCol}5`);
   const titleCell = worksheet.getCell("A5");
   titleCell.value = formattedTitle;
@@ -310,7 +324,8 @@ export async function downloadBatchTaskReport(batchId, batchName = "") {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = `${effectiveBatchName.replace(/[^a-zA-Z0-9_-]/g, "_")}_Task_Report.xlsx`;
+  const safeDeptSuffix = isDeptFiltered ? `_${normalizedDeptFilter.replace(/[^a-zA-Z0-9_-]/g, "_")}` : "";
+  link.download = `${effectiveBatchName.replace(/[^a-zA-Z0-9_-]/g, "_")}${safeDeptSuffix}_Task_Report.xlsx`;
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
@@ -318,7 +333,9 @@ export async function downloadBatchTaskReport(batchId, batchName = "") {
 
   return {
     success: true,
-    message: `Task submission report for "${effectiveBatchName}" downloaded successfully!`,
+    message: isDeptFiltered
+      ? `Task submission report for "${effectiveBatchName}" (${normalizedDeptFilter}) downloaded successfully!`
+      : `Task submission report for "${effectiveBatchName}" downloaded successfully!`,
   };
 }
 
