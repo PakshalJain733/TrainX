@@ -242,6 +242,7 @@ export async function initializeDatabase() {
     `);
 
     try { await conn.query(`ALTER TABLE students ADD COLUMN mobile_number VARCHAR(20) NULL AFTER roll_number`); } catch (_) { }
+    try { await conn.query(`ALTER TABLE students ADD COLUMN academic_year VARCHAR(30) NULL AFTER year`); } catch (_) { }
     try { await conn.query(`UPDATE students s JOIN users u ON s.user_id = u.id SET s.mobile_number = u.mobile_number WHERE s.mobile_number IS NULL OR s.mobile_number = ''`); } catch (_) { }
     try { await conn.query(`ALTER TABLE students ADD COLUMN gender VARCHAR(50) NULL`); } catch (_) { }
     try { await conn.query(`ALTER TABLE students ADD COLUMN city VARCHAR(100) NULL`); } catch (_) { }

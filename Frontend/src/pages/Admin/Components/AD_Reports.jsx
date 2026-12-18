@@ -37,7 +37,6 @@ const INITIAL_FILTERS = {
   search: "",
   startDate: "",
   endDate: "",
-  status: "all",
 };
 
 export default function AD_Reports() {
@@ -91,7 +90,6 @@ export default function AD_Reports() {
       if (filters.search.trim()) qs.set("search", filters.search.trim());
       if (filters.startDate) qs.set("startDate", filters.startDate);
       if (filters.endDate) qs.set("endDate", filters.endDate);
-      if (filters.status !== "all") qs.set("status", filters.status);
       qs.set("page", String(extra.page ?? page));
       qs.set("limit", String(extra.limit ?? 25));
       if (extra.exportAll) qs.set("exportAll", "true");
@@ -404,10 +402,6 @@ export default function AD_Reports() {
             <span className="ad-kpi-label">Quizzes Conducted</span>
             <span className="ad-kpi-val">{kpis.totalQuizzes ?? 0}</span>
           </div>
-          <div className="ad-kpi-card ad-kpi-card--blue">
-            <span className="ad-kpi-label">Quiz Participation</span>
-            <span className="ad-kpi-val">{kpis.quizParticipationPct ?? 0}%</span>
-          </div>
           <div className="ad-kpi-card ad-kpi-card--cyan">
             <span className="ad-kpi-label">Avg Quiz Score</span>
             <span className="ad-kpi-val">{kpis.avgQuizScore ?? 0}%</span>
@@ -427,7 +421,6 @@ export default function AD_Reports() {
               { id: "student", label: "Individual Students" },
               { id: "batch", label: "Batch-wise Report" },
               { id: "department", label: "Department-wise Report" },
-              { id: "college", label: "Complete College Report" },
             ].map((m) => (
               <button key={m.id} type="button" className={`ad-submode-pill ${overallGroupBy === m.id ? "active" : ""}`} onClick={() => { setOverallGroupBy(m.id); setPage(1); }}>
                 {m.label}
@@ -479,7 +472,7 @@ export default function AD_Reports() {
       <div className="ad-filters-card">
         <div className="ad-filters-grid">
           <div className="ad-filter-field">
-            <label className="ad-filter-label">Search Student / PRN / Title</label>
+            <label className="ad-filter-label">Search Student</label>
             <div style={{ position: "relative" }}>
               <Search size={14} style={{ position: "absolute", left: "10px", top: "50%", transform: "translateY(-50%)", color: "#94a3b8" }} />
               <input
@@ -574,23 +567,6 @@ export default function AD_Reports() {
               className="ad-filter-input"
               value={filters.endDate}
               onChange={(e) => { setFilters({ ...filters, endDate: e.target.value }); setPage(1); }}
-            />
-          </div>
-
-          <div className="ad-filter-field">
-            <label className="ad-filter-label">Status</label>
-            <CustomSelect
-              value={filters.status}
-              onChange={(v) => { setFilters({ ...filters, status: v }); setPage(1); }}
-              options={[
-                { value: "all", label: "All Statuses" },
-                { value: "Completed", label: "Completed" },
-                { value: "Pending", label: "Pending" },
-                { value: "Present", label: "Present" },
-                { value: "Absent", label: "Absent" },
-                { value: "On Track", label: "On Track" },
-                { value: "Needs Attention", label: "Needs Attention" },
-              ]}
             />
           </div>
         </div>

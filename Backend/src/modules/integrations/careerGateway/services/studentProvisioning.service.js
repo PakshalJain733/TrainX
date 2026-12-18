@@ -222,6 +222,9 @@ function deriveYearFromSemester(semesterVal) {
     const semester = studentData.semester ? String(studentData.semester).trim() : '';
     const rawYear = studentData.year || studentData.degree_year || '';
     const year = String(rawYear).trim() || deriveYearFromSemester(semester) || 'SE';
+    const academicYear = String(
+      studentData.academic_year || studentData.academicYear || studentData.graduation_year || studentData.passing_year || ''
+    ).trim() || null;
     const cgpa = studentData.cgpa ? parseFloat(studentData.cgpa) : 8.5;
     const liveKt = parseInt(studentData.live_kt, 10) || 0;
     const deadKt = parseInt(studentData.dead_kt, 10) || 0;
@@ -320,12 +323,12 @@ function deriveYearFromSemester(semesterVal) {
       await executeQuery(
         `UPDATE students
          SET clg_id = ?, department = ?, department_id = COALESCE(?, department_id),
-             roll_number = ?, division = ?, year = ?, semester = ?, cgpa = ?, live_kt = ?, dead_kt = ?,
+             roll_number = ?, division = ?, year = ?, academic_year = COALESCE(?, academic_year), semester = ?, cgpa = ?, live_kt = ?, dead_kt = ?,
              placement_status = ?, placed_company = ?, linkedin_url = ?, portfolio_link = ?,
              last_synced_at = NOW()
          WHERE user_id = ?`,
         [
-          targetClgId, departmentName, departmentId, targetRollNumber, division, year, semester, cgpa,
+          targetClgId, departmentName, departmentId, targetRollNumber, division, year, academicYear, semester, cgpa,
           liveKt, deadKt, placementStatus, placedCompany, linkedinUrl, portfolioLink,
           userId
         ]
@@ -419,10 +422,10 @@ function deriveYearFromSemester(semesterVal) {
         await executeQuery(
           `INSERT INTO students (
              user_id, career_gateway_student_id, source_system, college_id, department_id,
-             clg_id, roll_number, mobile_number, department, year, division, semester, cgpa,
+             clg_id, roll_number, mobile_number, department, year, academic_year, division, semester, cgpa,
              live_kt, dead_kt, placement_status, placed_company, linkedin_url, portfolio_link, last_synced_at
            )
-           VALUES (?, ?, 'career_gateway', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())
+           VALUES (?, ?, 'career_gateway', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())
            ON DUPLICATE KEY UPDATE
              career_gateway_student_id = VALUES(career_gateway_student_id),
              clg_id = VALUES(clg_id),
@@ -430,13 +433,14 @@ function deriveYearFromSemester(semesterVal) {
              department = VALUES(department),
              department_id = COALESCE(VALUES(department_id), department_id),
              year = VALUES(year),
+             academic_year = COALESCE(VALUES(academic_year), academic_year),
              division = VALUES(division),
              semester = VALUES(semester),
              cgpa = VALUES(cgpa),
              last_synced_at = NOW()`,
           [
             userId, externalStudentId, targetCollegeId, departmentId,
-            targetClgId, targetRollNumber, mobile, departmentName, year, division, semester, cgpa,
+            targetClgId, targetRollNumber, mobile, departmentName, year, academicYear, division, semester, cgpa,
             liveKt, deadKt, placementStatus, placedCompany, linkedinUrl, portfolioLink
           ]
         );
