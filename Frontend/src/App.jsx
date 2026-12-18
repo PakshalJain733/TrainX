@@ -51,6 +51,7 @@ const AdminHelp = lazy(() => import('./pages/Admin/Components/AD_Help'));
 const AdminProfile = lazy(() => import('./pages/Admin/Components/AD_Profile'));
 const AdminBroadcast = lazy(() => import('./pages/Admin/Components/AD_Broadcast'));
 const AdminWeeklyReports = lazy(() => import('./pages/Admin/Components/AD_WeeklyReports'));
+const AdminReports = lazy(() => import('./pages/Admin/Components/AD_Reports'));
 const AdminTrainings = lazy(() => import('./pages/Admin/Components/AD_Trainings'));
 const AdminApproveUsers = lazy(() => import('./pages/Admin/Components/AD_ApproveUsers'));
 const AdminDepartmentsPage = lazy(() => import('./pages/Admin/Components/AD_Departments'));
@@ -196,6 +197,7 @@ function App() {
               <Route path="progress" element={<MaintenanceGuard moduleKey="adminProgress"><AdminProgress /></MaintenanceGuard>} />
               <Route path="leaderboard" element={<MaintenanceGuard moduleKey="adminLeaderboard"><AdminLeaderboard /></MaintenanceGuard>} />
               <Route path="weekly-reports" element={<MaintenanceGuard moduleKey="adminWeeklyReports"><AdminWeeklyReports /></MaintenanceGuard>} />
+              <Route path="reports" element={<MaintenanceGuard moduleKey="adminReports"><AdminReports /></MaintenanceGuard>} />
               <Route path="defaulters" element={<MaintenanceGuard moduleKey="defaulters"><MentorDefaulters /></MaintenanceGuard>} />
               <Route path="help" element={<MaintenanceGuard moduleKey="adminHelp"><AdminHelp /></MaintenanceGuard>} />
               <Route path="career-gateway" element={<MaintenanceGuard moduleKey="adminCareerGatewaySync"><AdminCareerGatewaySync /></MaintenanceGuard>} />
@@ -318,6 +320,7 @@ function App() {
               <Route path="health" element={<MaintenanceGuard moduleKey="superAdminSystemHealth"><SuperAdminSystemHealth /></MaintenanceGuard>} />
               <Route path="notifications" element={<MaintenanceGuard moduleKey="superAdminBroadcast"><Notifications apiEndpoint="/notifications" rolePrefix="/super-admin" /></MaintenanceGuard>} />
               <Route path="weekly-reports" element={<MaintenanceGuard moduleKey="adminWeeklyReports"><AdminWeeklyReports /></MaintenanceGuard>} />
+              <Route path="reports" element={<MaintenanceGuard moduleKey="adminReports"><AdminReports /></MaintenanceGuard>} />
               <Route path="profile" element={<MaintenanceGuard moduleKey="superAdminProfile"><SuperAdminProfilePage /></MaintenanceGuard>} />
             </Route>
             <Route path="/superadmin/*" element={<Navigate to="/super-admin" replace />} />

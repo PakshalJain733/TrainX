@@ -1,0 +1,1052 @@
+import { query } from '../config/db.js';
+import { sendSuccess, sendError } from '../utils/response.js';
+
+const toInt = (val, fallback = null) => {
+  const n = parseInt(String(val ?? '').replace(/[^0-9-]/g, ''), 10);
+  return Number.isFinite(n) && n > 0 ? n : fallback;
+};
+
+const round1 = (n) => Math.round((Number(n) || 0) * 10) / 10;
+
+const parsePagination = (q = {}) => {
+  const exportAll = String(q.exportAll || '').toLowerCase() === 'true';
+  const page = Math.max(1, parseInt(q.page, 10) || 1);
+  const limit = exportAll ? 10000 : Math.min(200, Math.max(10, parseInt(q.limit, 10) || 25));
+  const offset = exportAll ? 0 : (page - 1) * limit;
+  return { page, limit, offset, exportAll };
+};
+
+const resolveCollegeContext = (req) => {
+  const role = String(req.user?.role || req.user?.role_name || '').toLowerCase();
+  const isSuperAdmin = role === 'super_admin';
+  const collegeId = isSuperAdmin
+    ? (toInt(req.query?.collegeId) || toInt(req.user?.college_id) || null)
+    : (toInt(req.user?.college_id) || null);
+  return { isSuperAdmin, collegeId, role };
+};
+
+const buildStudentScopeWhere = ({
+  collegeId,
+  academicYear,
+  departmentId,
+  batchId,
+  search,
+}) => {
+  const where = [
+    `LOWER(COALESCE(u.role, '')) = 'student'`,
+    `COALESCE(u.is_approved, 1) = 1`,
+    `LOWER(COALESCE(u.status, 'active')) IN ('active', 'approved')`,
+  ];
+  const params = [];
+
+  if (collegeId) {
+    where.push(`COALESCE(s.college_id, u.college_id) = ?`);
+    params.push(collegeId);
+  }
+  if (academicYear && academicYear !== 'all') {
+    where.push(`(b.academic_year = ? OR s.year = ?)`);
+    params.push(String(academicYear).trim(), String(academicYear).trim());
+  }
+  if (departmentId && departmentId !== 'all') {
+    const deptNum = toInt(departmentId);
+    if (deptNum) {
+      where.push(`(s.department_id = ? OR d.id = ?)`);
+      params.push(deptNum, deptNum);
+    }
+  }
+  if (batchId && batchId !== 'all') {
+    const bNum = toInt(batchId);
+    if (bNum) {
+      where.push(
+        `(s.batch_id = ? OR EXISTS (SELECT 1 FROM student_batches sb WHERE sb.user_id = u.id AND sb.batch_id = ?))`
+      );
+      params.push(bNum, bNum);
+    }
+  }
+  if (search && String(search).trim()) {
+    const term = `%${String(search).trim()}%`;
+    where.push(`(u.name LIKE ? OR s.roll_number LIKE ? OR u.email LIKE ?)`);
+    params.push(term, term, term);
+  }
+
+  return { whereSql: where.join(' AND '), params };
+};
+
+const validateBatchAndDeptAccess = async (collegeId, batchId, departmentId) => {
+  if (batchId && batchId !== 'all') {
+    const bNum = toInt(batchId);
+    if (!bNum) return { ok: false, error: 'Invalid batchId parameter' };
+    const [bRow] = (await query(`SELECT id, college_id FROM batches WHERE id = ? LIMIT 1`, [bNum])) || [];
+    if (!bRow) return { ok: false, error: 'Batch not found' };
+    if (collegeId && Number(bRow.college_id) !== Number(collegeId)) {
+      return { ok: false, error: 'Access denied: batch belongs to another college', status: 403 };
+    }
+  }
+  if (departmentId && departmentId !== 'all') {
+    const dNum = toInt(departmentId);
+    if (!dNum) return { ok: false, error: 'Invalid departmentId parameter' };
+    const [dRow] = (await query(`SELECT id, college_id FROM departments WHERE id = ? LIMIT 1`, [dNum])) || [];
+    if (!dRow) return { ok: false, error: 'Department not found' };
+    if (collegeId && Number(dRow.college_id) !== Number(collegeId)) {
+      return { ok: false, error: 'Access denied: department belongs to another college', status: 403 };
+    }
+  }
+  return { ok: true };
+};
+
+// ---------------------------------------------------------------------------
+// GET /api/v1/admin/reports/filters
+// ---------------------------------------------------------------------------
+export const getReportFilters = async (req, res, next) => {
+  try {
+    const { isSuperAdmin, collegeId } = resolveCollegeContext(req);
+    if (!isSuperAdmin && !collegeId) {
+      return sendError(res, 'College scope not found for admin account', 403);
+    }
+
+    const collegeWhere = collegeId ? 'WHERE college_id = ?' : '';
+    const collegeParams = collegeId ? [collegeId] : [];
+
+    const [collegeRow] = collegeId
+      ? (await query(`SELECT id, name, code FROM colleges WHERE id = ? LIMIT 1`, [collegeId]).catch(() => [])) || []
+      : [];
+
+    const departments = await query(
+      `SELECT id, name, code FROM departments ${collegeWhere} ORDER BY name ASC`,
+      collegeParams
+    ).catch(() => []);
+
+    const batches = await query(
+      `SELECT id, name, COALESCE(code, join_code) AS code, academic_year, department_id
+         FROM batches
+        ${collegeWhere ? `${collegeWhere} AND` : 'WHERE'} COALESCE(status, 'active') != 'deleted'
+        ORDER BY id DESC`,
+      collegeParams
+    ).catch(() => []);
+
+    const academicYears = Array.from(
+      new Set((batches || []).map((b) => b.academic_year).filter(Boolean))
+    );
+
+    const tasks = await query(
+      `SELECT bt.id, bt.title, bt.batch_id, b.name AS batch_name
+         FROM batch_tasks bt
+         JOIN batches b ON bt.batch_id = b.id
+        ${collegeId ? 'WHERE b.college_id = ?' : ''}
+        ORDER BY bt.id DESC`,
+      collegeParams
+    ).catch(() => []);
+
+    const quizzes = await query(
+      `SELECT a.id, a.title, a.batch_id, a.total_marks
+         FROM assessments a
+        ${collegeWhere}
+        ORDER BY a.id DESC`,
+      collegeParams
+    ).catch(() => []);
+
+    return sendSuccess(res, 'Report filters retrieved', {
+      college: collegeRow || { id: collegeId, name: 'TrainX Institution' },
+      academicYears,
+      departments: departments || [],
+      batches: batches || [],
+      tasks: tasks || [],
+      quizzes: quizzes || [],
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// ---------------------------------------------------------------------------
+// GET /api/v1/admin/reports/overall
+// ---------------------------------------------------------------------------
+export const getOverallReport = async (req, res, next) => {
+  try {
+    const { isSuperAdmin, collegeId } = resolveCollegeContext(req);
+    if (!isSuperAdmin && !collegeId) {
+      return sendError(res, 'College scope not found', 403);
+    }
+
+    const {
+      groupBy = 'student',
+      academicYear,
+      departmentId,
+      batchId,
+      search,
+      startDate,
+      endDate,
+      status,
+    } = req.query;
+
+    const access = await validateBatchAndDeptAccess(collegeId, batchId, departmentId);
+    if (!access.ok) return sendError(res, access.error, access.status || 400);
+
+    const { page, limit, offset } = parsePagination(req.query);
+    const { whereSql, params } = buildStudentScopeWhere({
+      collegeId,
+      academicYear,
+      departmentId,
+      batchId,
+      search,
+    });
+
+    // 1. College-wide KPIs (filtered by same college)
+    const cFilter = collegeId ? 'college_id = ?' : '1=1';
+    const cParams = collegeId ? [collegeId] : [];
+
+    const [[studentCountRow], [deptCountRow], [batchCountRow], [taskStatsRow], [quizStatsRow], [attStatsRow]] =
+      await Promise.all([
+        query(
+          `SELECT COUNT(DISTINCT u.id) AS totalStudents
+             FROM users u
+             LEFT JOIN students s ON s.user_id = u.id
+             LEFT JOIN batches b ON s.batch_id = b.id
+             LEFT JOIN departments d ON s.department_id = d.id
+            WHERE ${whereSql}`,
+          params
+        ).catch(() => [{ totalStudents: 0 }]),
+        query(`SELECT COUNT(*) AS totalDepartments FROM departments WHERE ${cFilter}`, cParams).catch(() => [
+          { totalDepartments: 0 },
+        ]),
+        query(
+          `SELECT COUNT(*) AS totalBatches FROM batches WHERE ${cFilter} AND COALESCE(status, 'active') != 'deleted'`,
+          cParams
+        ).catch(() => [{ totalBatches: 0 }]),
+        query(
+          `SELECT COUNT(DISTINCT bt.id) AS totalTasks,
+                  COUNT(DISTINCT CASE WHEN LOWER(COALESCE(ts.status, '')) IN ('passed', 'completed', 'accepted') THEN CONCAT(ts.user_id, '_', ts.task_id) END) AS completedSubmissions,
+                  COUNT(DISTINCT CONCAT(ts.user_id, '_', ts.task_id)) AS submittedPairs
+             FROM batch_tasks bt
+             JOIN batches b ON bt.batch_id = b.id
+             LEFT JOIN task_submissions ts ON ts.task_id = bt.id
+            WHERE ${collegeId ? 'b.college_id = ?' : '1=1'}
+              ${batchId && batchId !== 'all' ? 'AND bt.batch_id = ?' : ''}`,
+          [...(collegeId ? [collegeId] : []), ...(batchId && batchId !== 'all' ? [toInt(batchId)] : [])]
+        ).catch(() => [{ totalTasks: 0, completedSubmissions: 0, submittedPairs: 0 }]),
+        query(
+          `SELECT COUNT(DISTINCT a.id) AS totalQuizzes,
+                  COUNT(DISTINCT CASE WHEN aa.status = 'completed' THEN aa.user_id END) AS participants,
+                  ROUND(AVG(CASE WHEN aa.status = 'completed' THEN aa.percentage END), 1) AS avgQuizScore
+             FROM assessments a
+             LEFT JOIN assessment_attempts aa ON aa.assessment_id = a.id
+            WHERE ${collegeId ? 'a.college_id = ?' : '1=1'}
+              ${batchId && batchId !== 'all' ? 'AND a.batch_id = ?' : ''}`,
+          [...(collegeId ? [collegeId] : []), ...(batchId && batchId !== 'all' ? [toInt(batchId)] : [])]
+        ).catch(() => [{ totalQuizzes: 0, participants: 0, avgQuizScore: 0 }]),
+        query(
+          `SELECT COUNT(*) AS totalRecords,
+                  SUM(CASE WHEN LOWER(status) IN ('present', 'late') THEN 1 ELSE 0 END) AS presentCount
+             FROM attendance
+            WHERE ${cFilter}
+              ${batchId && batchId !== 'all' ? 'AND batch_id = ?' : ''}
+              ${startDate ? 'AND session_date >= ?' : ''}
+              ${endDate ? 'AND session_date <= ?' : ''}`,
+          [
+            ...cParams,
+            ...(batchId && batchId !== 'all' ? [toInt(batchId)] : []),
+            ...(startDate ? [startDate] : []),
+            ...(endDate ? [endDate] : []),
+          ]
+        ).catch(() => [{ totalRecords: 0, presentCount: 0 }]),
+      ]);
+
+    const totalStudents = Number(studentCountRow?.totalStudents || 0);
+    const totalTasks = Number(taskStatsRow?.totalTasks || 0);
+    const completedTasks = Number(taskStatsRow?.completedSubmissions || 0);
+    const totalExpectedTasks = totalStudents * totalTasks;
+    const pendingTasks = Math.max(0, totalExpectedTasks - Number(taskStatsRow?.submittedPairs || 0));
+    const quizParticipationPct =
+      totalStudents > 0 ? round1((Number(quizStatsRow?.participants || 0) / totalStudents) * 100) : 0;
+    const overallAttendancePct =
+      Number(attStatsRow?.totalRecords || 0) > 0
+        ? round1((Number(attStatsRow.presentCount || 0) / Number(attStatsRow.totalRecords)) * 100)
+        : 0;
+
+    const kpis = {
+      totalStudents,
+      totalDepartments: Number(deptCountRow?.totalDepartments || 0),
+      totalBatches: Number(batchCountRow?.totalBatches || 0),
+      totalTasks,
+      completedTasks,
+      pendingTasks,
+      totalQuizzes: Number(quizStatsRow?.totalQuizzes || 0),
+      quizParticipationPct,
+      avgQuizScore: round1(quizStatsRow?.avgQuizScore || 0),
+      overallAttendancePct,
+    };
+
+    // 2. Grouped breakdown rows
+    const dateCondTs = `${startDate ? 'AND DATE(ts.submitted_at) >= ?' : ''} ${endDate ? 'AND DATE(ts.submitted_at) <= ?' : ''}`;
+    const dateCondAa = `${startDate ? 'AND DATE(aa.submitted_at) >= ?' : ''} ${endDate ? 'AND DATE(aa.submitted_at) <= ?' : ''}`;
+    const dateCondAt = `${startDate ? 'AND at2.session_date >= ?' : ''} ${endDate ? 'AND at2.session_date <= ?' : ''}`;
+    const dateParams = [...(startDate ? [startDate] : []), ...(endDate ? [endDate] : [])];
+
+    const studentMetricsSql = `
+      SELECT u.id AS userId,
+             u.name AS studentName,
+             u.email,
+             COALESCE(s.roll_number, 'N/A') AS rollNumber,
+             COALESCE(d.code, d.name, s.department, 'GEN') AS department,
+             COALESCE(d.name, s.department, 'General') AS departmentFull,
+             COALESCE(b.name, 'Unassigned') AS batchName,
+             COALESCE(b.academic_year, s.year, '—') AS academicYear,
+             (SELECT COUNT(DISTINCT bt2.id)
+                FROM batch_tasks bt2
+               WHERE bt2.batch_id = s.batch_id
+                  OR bt2.batch_id IN (SELECT sb2.batch_id FROM student_batches sb2 WHERE sb2.user_id = u.id)) AS assignedTasks,
+             (SELECT COUNT(DISTINCT ts.task_id)
+                FROM task_submissions ts
+               WHERE ts.user_id = u.id
+                 AND LOWER(COALESCE(ts.status, '')) IN ('passed', 'completed', 'accepted')
+                 ${dateCondTs}) AS completedTasks,
+             (SELECT COUNT(DISTINCT aa.assessment_id)
+                FROM assessment_attempts aa
+               WHERE aa.user_id = u.id AND aa.status = 'completed' ${dateCondAa}) AS quizzesAttempted,
+             (SELECT ROUND(AVG(aa.percentage), 1)
+                FROM assessment_attempts aa
+               WHERE aa.user_id = u.id AND aa.status = 'completed' ${dateCondAa}) AS avgQuizPct,
+             (SELECT COUNT(*)
+                FROM attendance at2
+               WHERE at2.user_id = u.id ${dateCondAt}) AS totalAttendanceSessions,
+             (SELECT SUM(CASE WHEN LOWER(at2.status) IN ('present', 'late') THEN 1 ELSE 0 END)
+                FROM attendance at2
+               WHERE at2.user_id = u.id ${dateCondAt}) AS presentAttendanceSessions
+        FROM users u
+        LEFT JOIN students s ON s.user_id = u.id
+        LEFT JOIN departments d ON s.department_id = d.id
+        LEFT JOIN batches b ON s.batch_id = b.id
+       WHERE ${whereSql}
+       ORDER BY department ASC, rollNumber ASC, u.name ASC
+    `;
+
+    const allStudents = await query(studentMetricsSql, [
+      ...dateParams,
+      ...dateParams,
+      ...dateParams,
+      ...dateParams,
+      ...dateParams,
+      ...params,
+    ]);
+
+    const enrichedStudents = (allStudents || []).map((r) => {
+      const assigned = Number(r.assignedTasks || 0);
+      const completed = Number(r.completedTasks || 0);
+      const taskPct = assigned > 0 ? round1((completed / assigned) * 100) : 0;
+      const quizPct = r.avgQuizPct != null ? round1(r.avgQuizPct) : 0;
+      const totalAtt = Number(r.totalAttendanceSessions || 0);
+      const presAtt = Number(r.presentAttendanceSessions || 0);
+      const attPct = totalAtt > 0 ? round1((presAtt / totalAtt) * 100) : 0;
+      const parts = [assigned > 0 ? taskPct : null, r.avgQuizPct != null ? quizPct : null, totalAtt > 0 ? attPct : null].filter(
+        (v) => v !== null
+      );
+      const overallPct = parts.length > 0 ? round1(parts.reduce((a, b) => a + b, 0) / parts.length) : 0;
+      const rowStatus = overallPct >= 75 ? 'On Track' : overallPct >= 50 ? 'Moderate' : 'Needs Attention';
+
+      return {
+        userId: r.userId,
+        studentName: r.studentName,
+        rollNumber: r.rollNumber,
+        email: r.email,
+        department: r.department,
+        departmentFull: r.departmentFull,
+        batchName: r.batchName,
+        academicYear: r.academicYear,
+        assignedTasks: assigned,
+        completedTasks: completed,
+        pendingTasks: Math.max(0, assigned - completed),
+        taskCompletionPct: taskPct,
+        quizzesAttempted: Number(r.quizzesAttempted || 0),
+        avgQuizPct: quizPct,
+        totalAttendanceSessions: totalAtt,
+        presentAttendanceSessions: presAtt,
+        attendancePct: attPct,
+        overallPct,
+        status: rowStatus,
+      };
+    });
+
+    let rows = [];
+    if (groupBy === 'department' || groupBy === 'batch' || groupBy === 'college') {
+      const map = new Map();
+      enrichedStudents.forEach((st) => {
+        const key =
+          groupBy === 'department'
+            ? st.department
+            : groupBy === 'batch'
+            ? st.batchName
+            : 'College Overall';
+        if (!map.has(key)) {
+          map.set(key, {
+            groupName: key,
+            studentsCount: 0,
+            assignedTasks: 0,
+            completedTasks: 0,
+            quizzesAttempted: 0,
+            quizSum: 0,
+            quizCount: 0,
+            attSum: 0,
+            attCount: 0,
+            overallSum: 0,
+          });
+        }
+        const g = map.get(key);
+        g.studentsCount += 1;
+        g.assignedTasks += st.assignedTasks;
+        g.completedTasks += st.completedTasks;
+        g.quizzesAttempted += st.quizzesAttempted;
+        if (st.quizzesAttempted > 0) {
+          g.quizSum += st.avgQuizPct;
+          g.quizCount += 1;
+        }
+        if (st.totalAttendanceSessions > 0) {
+          g.attSum += st.attendancePct;
+          g.attCount += 1;
+        }
+        g.overallSum += st.overallPct;
+      });
+      rows = Array.from(map.values()).map((g) => ({
+        groupName: g.groupName,
+        studentsCount: g.studentsCount,
+        assignedTasks: g.assignedTasks,
+        completedTasks: g.completedTasks,
+        taskCompletionPct: g.assignedTasks > 0 ? round1((g.completedTasks / g.assignedTasks) * 100) : 0,
+        quizzesAttempted: g.quizzesAttempted,
+        avgQuizPct: g.quizCount > 0 ? round1(g.quizSum / g.quizCount) : 0,
+        attendancePct: g.attCount > 0 ? round1(g.attSum / g.attCount) : 0,
+        overallPct: g.studentsCount > 0 ? round1(g.overallSum / g.studentsCount) : 0,
+      }));
+    } else {
+      rows = status && status !== 'all'
+        ? enrichedStudents.filter((r) => r.status.toLowerCase() === String(status).toLowerCase())
+        : enrichedStudents;
+    }
+
+    const total = rows.length;
+    const pagedRows = rows.slice(offset, offset + limit);
+
+    return sendSuccess(res, 'Overall report generated', {
+      kpis,
+      groupBy,
+      rows: pagedRows,
+      pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// ---------------------------------------------------------------------------
+// GET /api/v1/admin/reports/tasks
+// ---------------------------------------------------------------------------
+export const getTaskReports = async (req, res, next) => {
+  try {
+    const { isSuperAdmin, collegeId } = resolveCollegeContext(req);
+    if (!isSuperAdmin && !collegeId) return sendError(res, 'College scope not found', 403);
+
+    const { mode = 'overall', departmentId, batchId, taskId, search, startDate, endDate, status } = req.query;
+    const access = await validateBatchAndDeptAccess(collegeId, batchId, departmentId);
+    if (!access.ok) return sendError(res, access.error, access.status || 400);
+
+    const { page, limit, offset } = parsePagination(req.query);
+
+    const taskWhere = [collegeId ? 'b.college_id = ?' : '1=1'];
+    const taskParams = collegeId ? [collegeId] : [];
+    if (batchId && batchId !== 'all') {
+      taskWhere.push('bt.batch_id = ?');
+      taskParams.push(toInt(batchId));
+    }
+    if (departmentId && departmentId !== 'all') {
+      taskWhere.push('b.department_id = ?');
+      taskParams.push(toInt(departmentId));
+    }
+    if (taskId && taskId !== 'all') {
+      taskWhere.push('bt.id = ?');
+      taskParams.push(toInt(taskId));
+    }
+    if (startDate) {
+      taskWhere.push('COALESCE(bt.task_date, DATE(bt.created_at)) >= ?');
+      taskParams.push(startDate);
+    }
+    if (endDate) {
+      taskWhere.push('COALESCE(bt.task_date, DATE(bt.created_at)) <= ?');
+      taskParams.push(endDate);
+    }
+
+    const taskRows = await query(
+      `SELECT bt.id AS taskId,
+              bt.title AS taskTitle,
+              bt.topic,
+              bt.points,
+              bt.batch_id AS batchId,
+              b.name AS batchName,
+              COALESCE(d.code, d.name, 'GEN') AS department,
+              COALESCE(bt.task_date, DATE_FORMAT(bt.created_at, '%Y-%m-%d')) AS assignedDate,
+              bt.deadline AS dueDate,
+              (SELECT COUNT(DISTINCT uid)
+                 FROM (
+                   SELECT s1.user_id AS uid FROM students s1 WHERE s1.batch_id = bt.batch_id
+                   UNION
+                   SELECT sb1.user_id AS uid FROM student_batches sb1 WHERE sb1.batch_id = bt.batch_id
+                 ) enrolled
+              ) AS totalAssigned,
+              (SELECT COUNT(DISTINCT ts1.user_id)
+                 FROM task_submissions ts1
+                WHERE ts1.task_id = bt.id) AS submittedCount,
+              (SELECT COUNT(DISTINCT ts2.user_id)
+                 FROM task_submissions ts2
+                WHERE ts2.task_id = bt.id
+                  AND bt.deadline IS NOT NULL AND bt.deadline != ''
+                  AND ts2.submitted_at > STR_TO_DATE(REPLACE(SUBSTRING(bt.deadline, 1, 16), 'T', ' '), '%Y-%m-%d %H:%i')) AS lateCount
+         FROM batch_tasks bt
+         JOIN batches b ON bt.batch_id = b.id
+         LEFT JOIN departments d ON b.department_id = d.id
+        WHERE ${taskWhere.join(' AND ')}
+        ORDER BY bt.id DESC`,
+      taskParams
+    );
+
+    const formattedTasks = (taskRows || []).map((t) => {
+      const assigned = Number(t.totalAssigned || 0);
+      const submitted = Number(t.submittedCount || 0);
+      const pending = Math.max(0, assigned - submitted);
+      return {
+        ...t,
+        totalAssigned: assigned,
+        submittedCount: submitted,
+        pendingCount: pending,
+        lateCount: Number(t.lateCount || 0),
+        completionPct: assigned > 0 ? round1((submitted / assigned) * 100) : 0,
+      };
+    });
+
+    if (mode === 'overall') {
+      const filtered = search
+        ? formattedTasks.filter(
+            (t) =>
+              t.taskTitle.toLowerCase().includes(search.toLowerCase()) ||
+              t.batchName.toLowerCase().includes(search.toLowerCase())
+          )
+        : formattedTasks;
+      const total = filtered.length;
+      return sendSuccess(res, 'Overall task report generated', {
+        mode,
+        summary: {
+          totalTasks: filtered.length,
+          totalSubmissions: filtered.reduce((a, b) => a + b.submittedCount, 0),
+          totalPending: filtered.reduce((a, b) => a + b.pendingCount, 0),
+          avgCompletionPct:
+            filtered.length > 0
+              ? round1(filtered.reduce((a, b) => a + b.completionPct, 0) / filtered.length)
+              : 0,
+        },
+        rows: filtered.slice(offset, offset + limit),
+        pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
+      });
+    }
+
+    // Batch-wise or Individual Student submission-level rows
+    const { whereSql, params } = buildStudentScopeWhere({
+      collegeId,
+      departmentId,
+      batchId,
+      search,
+    });
+
+    const studentRows = await query(
+      `SELECT u.id AS userId,
+              u.name AS studentName,
+              COALESCE(s.roll_number, 'N/A') AS rollNumber,
+              COALESCE(d.code, d.name, s.department, 'GEN') AS department,
+              b.id AS batchId,
+              b.name AS batchName,
+              bt.id AS taskId,
+              bt.title AS taskTitle,
+              bt.points AS maxMarks,
+              COALESCE(bt.task_date, DATE_FORMAT(bt.created_at, '%Y-%m-%d')) AS assignedDate,
+              bt.deadline AS dueDate,
+              ts.status AS rawStatus,
+              COALESCE(ts.marks_obtained, ts.score, 0) AS marks,
+              ts.submitted_at AS submittedAt
+         FROM users u
+         LEFT JOIN students s ON s.user_id = u.id
+         LEFT JOIN departments d ON s.department_id = d.id
+         JOIN batches b ON (b.id = s.batch_id OR EXISTS (SELECT 1 FROM student_batches sb WHERE sb.user_id = u.id AND sb.batch_id = b.id))
+         JOIN batch_tasks bt ON bt.batch_id = b.id
+         LEFT JOIN task_submissions ts ON ts.id = (
+           SELECT ts_latest.id
+             FROM task_submissions ts_latest
+            WHERE ts_latest.task_id = bt.id AND ts_latest.user_id = u.id
+            ORDER BY ts_latest.id DESC LIMIT 1
+         )
+        WHERE ${whereSql}
+          ${batchId && batchId !== 'all' ? 'AND b.id = ?' : ''}
+          ${taskId && taskId !== 'all' ? 'AND bt.id = ?' : ''}
+          ${startDate ? 'AND COALESCE(bt.task_date, DATE(bt.created_at)) >= ?' : ''}
+          ${endDate ? 'AND COALESCE(bt.task_date, DATE(bt.created_at)) <= ?' : ''}
+        ORDER BY u.name ASC, bt.id DESC`,
+      [
+        ...params,
+        ...(batchId && batchId !== 'all' ? [toInt(batchId)] : []),
+        ...(taskId && taskId !== 'all' ? [toInt(taskId)] : []),
+        ...(startDate ? [startDate] : []),
+        ...(endDate ? [endDate] : []),
+      ]
+    );
+
+    const mapped = (studentRows || [])
+      .map((r) => {
+        const submitted = Boolean(r.submittedAt);
+        const normStatus = !submitted
+          ? 'Pending'
+          : ['passed', 'completed', 'accepted'].includes(String(r.rawStatus || '').toLowerCase())
+          ? 'Completed'
+          : String(r.rawStatus || 'Submitted');
+        return {
+          userId: r.userId,
+          studentName: r.studentName,
+          rollNumber: r.rollNumber,
+          department: r.department,
+          batchName: r.batchName,
+          taskId: r.taskId,
+          taskTitle: r.taskTitle,
+          assignedDate: r.assignedDate,
+          dueDate: r.dueDate || 'No Deadline',
+          status: normStatus,
+          submittedAt: r.submittedAt,
+          marks: submitted ? Number(r.marks || 0) : 0,
+          maxMarks: Number(r.maxMarks || 100),
+        };
+      })
+      .filter((r) => !status || status === 'all' || r.status.toLowerCase() === status.toLowerCase());
+
+    const total = mapped.length;
+    return sendSuccess(res, 'Task report generated', {
+      mode,
+      summary: {
+        totalRecords: total,
+        completedCount: mapped.filter((m) => m.status === 'Completed').length,
+        pendingCount: mapped.filter((m) => m.status === 'Pending').length,
+      },
+      rows: mapped.slice(offset, offset + limit),
+      pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// ---------------------------------------------------------------------------
+// GET /api/v1/admin/reports/quizzes
+// ---------------------------------------------------------------------------
+export const getQuizReports = async (req, res, next) => {
+  try {
+    const { isSuperAdmin, collegeId } = resolveCollegeContext(req);
+    if (!isSuperAdmin && !collegeId) return sendError(res, 'College scope not found', 403);
+
+    const { mode = 'overall', departmentId, batchId, quizId, search, startDate, endDate, status } = req.query;
+    const access = await validateBatchAndDeptAccess(collegeId, batchId, departmentId);
+    if (!access.ok) return sendError(res, access.error, access.status || 400);
+
+    const { page, limit, offset } = parsePagination(req.query);
+
+    const qWhere = [collegeId ? 'a.college_id = ?' : '1=1'];
+    const qParams = collegeId ? [collegeId] : [];
+    if (batchId && batchId !== 'all') {
+      qWhere.push('a.batch_id = ?');
+      qParams.push(toInt(batchId));
+    }
+    if (quizId && quizId !== 'all') {
+      qWhere.push('a.id = ?');
+      qParams.push(toInt(quizId));
+    }
+    if (startDate) {
+      qWhere.push('DATE(a.created_at) >= ?');
+      qParams.push(startDate);
+    }
+    if (endDate) {
+      qWhere.push('DATE(a.created_at) <= ?');
+      qParams.push(endDate);
+    }
+
+    const quizRows = await query(
+      `SELECT a.id AS quizId,
+              a.title AS quizTitle,
+              a.category,
+              a.batch_id AS batchId,
+              COALESCE(b.name, 'All Batches') AS batchName,
+              DATE_FORMAT(a.created_at, '%Y-%m-%d') AS quizDate,
+              a.total_marks AS totalMarks,
+              (SELECT COUNT(DISTINCT u2.id)
+                 FROM users u2
+                 LEFT JOIN students s2 ON s2.user_id = u2.id
+                WHERE LOWER(COALESCE(u2.role, '')) = 'student'
+                  AND COALESCE(u2.is_approved, 1) = 1
+                  ${collegeId ? 'AND COALESCE(s2.college_id, u2.college_id) = ?' : ''}
+                  AND (a.batch_id IS NULL OR s2.batch_id = a.batch_id OR EXISTS (SELECT 1 FROM student_batches sb2 WHERE sb2.user_id = u2.id AND sb2.batch_id = a.batch_id))
+              ) AS totalStudents,
+              COUNT(DISTINCT CASE WHEN aa.status = 'completed' THEN aa.user_id END) AS attemptedStudents,
+              ROUND(AVG(CASE WHEN aa.status = 'completed' THEN aa.marks_obtained END), 1) AS avgScore,
+              MAX(CASE WHEN aa.status = 'completed' THEN aa.marks_obtained END) AS highestScore,
+              MIN(CASE WHEN aa.status = 'completed' THEN aa.marks_obtained END) AS lowestScore
+         FROM assessments a
+         LEFT JOIN batches b ON a.batch_id = b.id
+         LEFT JOIN assessment_attempts aa ON aa.assessment_id = a.id
+        WHERE ${qWhere.join(' AND ')}
+        GROUP BY a.id
+        ORDER BY a.id DESC`,
+      [...(collegeId ? [collegeId] : []), ...qParams]
+    );
+
+    const formattedQuizzes = (quizRows || []).map((q) => {
+      const totalStu = Number(q.totalStudents || 0);
+      const attempted = Number(q.attemptedStudents || 0);
+      return {
+        ...q,
+        totalStudents: totalStu,
+        attemptedStudents: attempted,
+        notAttemptedStudents: Math.max(0, totalStu - attempted),
+        avgScore: round1(q.avgScore || 0),
+        highestScore: Number(q.highestScore || 0),
+        lowestScore: Number(q.lowestScore || 0),
+      };
+    });
+
+    if (mode === 'overall') {
+      const filtered = search
+        ? formattedQuizzes.filter((q) => q.quizTitle.toLowerCase().includes(search.toLowerCase()))
+        : formattedQuizzes;
+      const total = filtered.length;
+      return sendSuccess(res, 'Overall quiz report generated', {
+        mode,
+        summary: {
+          totalQuizzes: filtered.length,
+          totalAttempted: filtered.reduce((a, b) => a + b.attemptedStudents, 0),
+          avgScore:
+            filtered.length > 0 ? round1(filtered.reduce((a, b) => a + b.avgScore, 0) / filtered.length) : 0,
+        },
+        rows: filtered.slice(offset, offset + limit),
+        pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
+      });
+    }
+
+    // Batch-wise or Individual Student quiz performance (no answer keys exposed)
+    const { whereSql, params } = buildStudentScopeWhere({
+      collegeId,
+      departmentId,
+      batchId,
+      search,
+    });
+
+    const attemptRows = await query(
+      `SELECT aa.id AS attemptId,
+              u.id AS userId,
+              u.name AS studentName,
+              COALESCE(s.roll_number, 'N/A') AS rollNumber,
+              COALESCE(d.code, d.name, s.department, 'GEN') AS department,
+              COALESCE(b.name, 'All Batches') AS batchName,
+              a.id AS quizId,
+              a.title AS quizTitle,
+              DATE_FORMAT(a.created_at, '%Y-%m-%d') AS quizDate,
+              aa.marks_obtained AS marksObtained,
+              COALESCE(NULLIF(aa.total_marks, 0), a.total_marks) AS totalMarks,
+              aa.percentage,
+              aa.correct_count AS correctCount,
+              aa.incorrect_count AS incorrectCount,
+              aa.status,
+              aa.submitted_at AS submittedAt
+         FROM assessment_attempts aa
+         JOIN assessments a ON aa.assessment_id = a.id
+         JOIN users u ON aa.user_id = u.id
+         LEFT JOIN students s ON s.user_id = u.id
+         LEFT JOIN departments d ON s.department_id = d.id
+         LEFT JOIN batches b ON COALESCE(a.batch_id, s.batch_id) = b.id
+        WHERE ${whereSql}
+          ${quizId && quizId !== 'all' ? 'AND a.id = ?' : ''}
+          ${startDate ? 'AND DATE(aa.submitted_at) >= ?' : ''}
+          ${endDate ? 'AND DATE(aa.submitted_at) <= ?' : ''}
+          ${status && status !== 'all' ? 'AND LOWER(aa.status) = ?' : ''}
+        ORDER BY aa.submitted_at DESC, aa.id DESC`,
+      [
+        ...params,
+        ...(quizId && quizId !== 'all' ? [toInt(quizId)] : []),
+        ...(startDate ? [startDate] : []),
+        ...(endDate ? [endDate] : []),
+        ...(status && status !== 'all' ? [status.toLowerCase()] : []),
+      ]
+    );
+
+    const total = (attemptRows || []).length;
+    return sendSuccess(res, 'Quiz report generated', {
+      mode,
+      summary: {
+        totalAttempts: total,
+        avgPercentage:
+          total > 0 ? round1(attemptRows.reduce((a, b) => a + Number(b.percentage || 0), 0) / total) : 0,
+      },
+      rows: (attemptRows || []).slice(offset, offset + limit),
+      pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// ---------------------------------------------------------------------------
+// GET /api/v1/admin/reports/attendance
+// ---------------------------------------------------------------------------
+export const getAttendanceReports = async (req, res, next) => {
+  try {
+    const { isSuperAdmin, collegeId } = resolveCollegeContext(req);
+    if (!isSuperAdmin && !collegeId) return sendError(res, 'College scope not found', 403);
+
+    const { mode = 'overall', departmentId, batchId, search, startDate, endDate, status } = req.query;
+    const access = await validateBatchAndDeptAccess(collegeId, batchId, departmentId);
+    if (!access.ok) return sendError(res, access.error, access.status || 400);
+
+    const { page, limit, offset } = parsePagination(req.query);
+    const { whereSql, params } = buildStudentScopeWhere({
+      collegeId,
+      departmentId,
+      batchId,
+      search,
+    });
+
+    if (mode === 'datewise') {
+      const dateRows = await query(
+        `SELECT DATE_FORMAT(att.session_date, '%Y-%m-%d') AS sessionDate,
+                u.id AS userId,
+                u.name AS studentName,
+                COALESCE(s.roll_number, 'N/A') AS rollNumber,
+                COALESCE(d.code, d.name, s.department, 'GEN') AS department,
+                b.name AS batchName,
+                att.status
+           FROM attendance att
+           JOIN users u ON att.user_id = u.id
+           LEFT JOIN students s ON s.user_id = u.id
+           LEFT JOIN departments d ON s.department_id = d.id
+           LEFT JOIN batches b ON att.batch_id = b.id
+          WHERE ${whereSql}
+            ${batchId && batchId !== 'all' ? 'AND att.batch_id = ?' : ''}
+            ${startDate ? 'AND att.session_date >= ?' : ''}
+            ${endDate ? 'AND att.session_date <= ?' : ''}
+            ${status && status !== 'all' ? 'AND LOWER(att.status) = ?' : ''}
+          ORDER BY att.session_date DESC, department ASC, rollNumber ASC`,
+        [
+          ...params,
+          ...(batchId && batchId !== 'all' ? [toInt(batchId)] : []),
+          ...(startDate ? [startDate] : []),
+          ...(endDate ? [endDate] : []),
+          ...(status && status !== 'all' ? [status.toLowerCase()] : []),
+        ]
+      );
+      const total = (dateRows || []).length;
+      return sendSuccess(res, 'Date-wise attendance report generated', {
+        mode,
+        summary: {
+          totalRecords: total,
+          presentCount: (dateRows || []).filter((r) => ['present', 'late'].includes(String(r.status).toLowerCase())).length,
+          absentCount: (dateRows || []).filter((r) => String(r.status).toLowerCase() === 'absent').length,
+        },
+        rows: (dateRows || []).slice(offset, offset + limit),
+        pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
+      });
+    }
+
+    const attDateFilter = `${startDate ? 'AND att.session_date >= ?' : ''} ${endDate ? 'AND att.session_date <= ?' : ''}`;
+    const attBatchFilter = batchId && batchId !== 'all' ? 'AND att.batch_id = ?' : '';
+    const attParams = [
+      ...(batchId && batchId !== 'all' ? [toInt(batchId)] : []),
+      ...(startDate ? [startDate] : []),
+      ...(endDate ? [endDate] : []),
+    ];
+
+    const summaryRows = await query(
+      `SELECT u.id AS userId,
+              u.name AS studentName,
+              COALESCE(s.roll_number, 'N/A') AS rollNumber,
+              COALESCE(d.code, d.name, s.department, 'GEN') AS department,
+              COALESCE(b.name, 'Unassigned') AS batchName,
+              COUNT(att.id) AS totalSessions,
+              SUM(CASE WHEN LOWER(att.status) IN ('present', 'late') THEN 1 ELSE 0 END) AS presentCount,
+              SUM(CASE WHEN LOWER(att.status) = 'absent' THEN 1 ELSE 0 END) AS absentCount
+         FROM users u
+         LEFT JOIN students s ON s.user_id = u.id
+         LEFT JOIN departments d ON s.department_id = d.id
+         LEFT JOIN batches b ON s.batch_id = b.id
+         LEFT JOIN attendance att ON att.user_id = u.id ${attBatchFilter} ${attDateFilter}
+        WHERE ${whereSql}
+        GROUP BY u.id
+        ORDER BY department ASC, rollNumber ASC, u.name ASC`,
+      [...attParams, ...params]
+    );
+
+    const formatted = (summaryRows || [])
+      .map((r) => {
+        const tot = Number(r.totalSessions || 0);
+        const pres = Number(r.presentCount || 0);
+        const abs = Number(r.absentCount || 0);
+        const pct = tot > 0 ? round1((pres / tot) * 100) : 0;
+        return {
+          userId: r.userId,
+          studentName: r.studentName,
+          rollNumber: r.rollNumber,
+          department: r.department,
+          batchName: r.batchName,
+          totalSessions: tot,
+          presentCount: pres,
+          absentCount: abs,
+          attendancePct: pct,
+          status: pct >= 75 ? 'Regular' : 'Low Attendance',
+        };
+      })
+      .filter((r) => !status || status === 'all' || r.status.toLowerCase() === status.toLowerCase());
+
+    const total = formatted.length;
+    return sendSuccess(res, 'Attendance report generated', {
+      mode,
+      summary: {
+        totalStudents: total,
+        avgAttendancePct:
+          total > 0 ? round1(formatted.reduce((a, b) => a + b.attendancePct, 0) / total) : 0,
+      },
+      rows: formatted.slice(offset, offset + limit),
+      pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// ---------------------------------------------------------------------------
+// GET /api/v1/admin/reports/student/:studentId
+// ---------------------------------------------------------------------------
+export const getCompleteStudentReport = async (req, res, next) => {
+  try {
+    const { isSuperAdmin, collegeId } = resolveCollegeContext(req);
+    if (!isSuperAdmin && !collegeId) return sendError(res, 'College scope not found', 403);
+
+    const studentUserId = toInt(req.params.studentId);
+    if (!studentUserId) return sendError(res, 'Invalid student ID', 400);
+
+    const [student] = (await query(
+      `SELECT u.id AS userId,
+              u.name AS studentName,
+              u.email,
+              COALESCE(s.roll_number, 'N/A') AS rollNumber,
+              COALESCE(s.college_id, u.college_id) AS collegeId,
+              COALESCE(d.code, d.name, s.department, 'GEN') AS department,
+              COALESCE(d.name, s.department, 'General') AS departmentFull,
+              COALESCE(b.name, 'Unassigned') AS batchName,
+              b.id AS batchId,
+              s.year,
+              s.division,
+              c.name AS collegeName
+         FROM users u
+         LEFT JOIN students s ON s.user_id = u.id
+         LEFT JOIN departments d ON s.department_id = d.id
+         LEFT JOIN batches b ON s.batch_id = b.id
+         LEFT JOIN colleges c ON COALESCE(s.college_id, u.college_id) = c.id
+        WHERE u.id = ? AND LOWER(COALESCE(u.role, '')) = 'student'
+        LIMIT 1`,
+      [studentUserId]
+    )) || [];
+
+    if (!student) return sendError(res, 'Student not found', 404);
+    if (collegeId && Number(student.collegeId) !== Number(collegeId)) {
+      return sendError(res, 'Access denied: student belongs to another college', 403);
+    }
+
+    const [taskHistory, quizHistory, attendanceHistory] = await Promise.all([
+      query(
+        `SELECT bt.id AS taskId,
+                bt.title AS taskTitle,
+                b.name AS batchName,
+                COALESCE(bt.task_date, DATE_FORMAT(bt.created_at, '%Y-%m-%d')) AS assignedDate,
+                bt.deadline AS dueDate,
+                bt.points AS maxMarks,
+                COALESCE(ts.marks_obtained, ts.score, 0) AS marks,
+                ts.status AS rawStatus,
+                ts.submitted_at AS submittedAt
+           FROM batch_tasks bt
+           JOIN batches b ON bt.batch_id = b.id
+           LEFT JOIN task_submissions ts ON ts.id = (
+             SELECT ts2.id FROM task_submissions ts2
+              WHERE ts2.task_id = bt.id AND ts2.user_id = ?
+              ORDER BY ts2.id DESC LIMIT 1
+           )
+          WHERE bt.batch_id = ?
+             OR bt.batch_id IN (SELECT sb.batch_id FROM student_batches sb WHERE sb.user_id = ?)
+          ORDER BY bt.id DESC`,
+        [studentUserId, student.batchId || 0, studentUserId]
+      ).catch(() => []),
+      query(
+        `SELECT a.id AS quizId,
+                a.title AS quizTitle,
+                DATE_FORMAT(a.created_at, '%Y-%m-%d') AS quizDate,
+                aa.marks_obtained AS marksObtained,
+                COALESCE(NULLIF(aa.total_marks, 0), a.total_marks) AS totalMarks,
+                aa.percentage,
+                aa.correct_count AS correctCount,
+                aa.incorrect_count AS incorrectCount,
+                aa.status,
+                aa.submitted_at AS submittedAt
+           FROM assessment_attempts aa
+           JOIN assessments a ON aa.assessment_id = a.id
+          WHERE aa.user_id = ?
+          ORDER BY aa.submitted_at DESC`,
+        [studentUserId]
+      ).catch(() => []),
+      query(
+        `SELECT DATE_FORMAT(att.session_date, '%Y-%m-%d') AS sessionDate,
+                COALESCE(b.name, 'Batch') AS batchName,
+                att.status
+           FROM attendance att
+           LEFT JOIN batches b ON att.batch_id = b.id
+          WHERE att.user_id = ?
+          ORDER BY att.session_date DESC`,
+        [studentUserId]
+      ).catch(() => []),
+    ]);
+
+    const tasks = (taskHistory || []).map((t) => ({
+      ...t,
+      status: !t.submittedAt
+        ? 'Pending'
+        : ['passed', 'completed', 'accepted'].includes(String(t.rawStatus || '').toLowerCase())
+        ? 'Completed'
+        : t.rawStatus || 'Submitted',
+    }));
+    const completedTasks = tasks.filter((t) => t.status === 'Completed').length;
+    const quizzes = quizHistory || [];
+    const completedQuizzes = quizzes.filter((q) => q.status === 'completed');
+    const avgQuizPct =
+      completedQuizzes.length > 0
+        ? round1(completedQuizzes.reduce((a, b) => a + Number(b.percentage || 0), 0) / completedQuizzes.length)
+        : 0;
+    const attendance = attendanceHistory || [];
+    const presentCount = attendance.filter((a) => ['present', 'late'].includes(String(a.status).toLowerCase())).length;
+    const attendancePct = attendance.length > 0 ? round1((presentCount / attendance.length) * 100) : 0;
+
+    return sendSuccess(res, 'Complete student report retrieved', {
+      student,
+      summary: {
+        totalTasks: tasks.length,
+        completedTasks,
+        pendingTasks: Math.max(0, tasks.length - completedTasks),
+        taskCompletionPct: tasks.length > 0 ? round1((completedTasks / tasks.length) * 100) : 0,
+        quizzesAttempted: completedQuizzes.length,
+        avgQuizPct,
+        totalSessions: attendance.length,
+        presentCount,
+        absentCount: Math.max(0, attendance.length - presentCount),
+        attendancePct,
+      },
+      tasks,
+      quizzes,
+      attendance,
+    });
+  } catch (error) {
+    next(error);
+  }
+};

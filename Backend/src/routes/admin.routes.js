@@ -34,6 +34,14 @@ import {
   handleCareerGatewayOutboundSync,
   handleCareerGatewaySyncStatus,
 } from '../controllers/admin.controller.js';
+import {
+  getReportFilters,
+  getOverallReport,
+  getTaskReports,
+  getQuizReports,
+  getAttendanceReports,
+  getCompleteStudentReport,
+} from '../controllers/adminReports.controller.js';
 import { authenticateToken } from '../middleware/auth.middleware.js';
 import { authorizeRoles } from '../middleware/role.middleware.js';
 import { ROLES } from '../utils/constants.js';
@@ -100,5 +108,13 @@ router.post('/support/tickets/:id/escalate', escalateSupportTicketToSuperAdmin);
 router.post('/career-gateway/sync-inbound', requireFeature('adminCareerGatewaySync'), handleCareerGatewayInboundSync);
 router.post('/career-gateway/sync-outbound', requireFeature('adminCareerGatewaySync'), handleCareerGatewayOutboundSync);
 router.get('/career-gateway/sync-status', requireFeature('adminCareerGatewaySync'), handleCareerGatewaySyncStatus);
+
+// Centralized Reports Module
+router.get('/reports/filters', getReportFilters);
+router.get('/reports/overall', getOverallReport);
+router.get('/reports/tasks', getTaskReports);
+router.get('/reports/quizzes', getQuizReports);
+router.get('/reports/attendance', getAttendanceReports);
+router.get('/reports/student/:studentId', getCompleteStudentReport);
 
 export default router;

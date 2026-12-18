@@ -1,0 +1,841 @@
+import React, { useState, useEffect, useCallback, useMemo } from "react";
+import { createPortal } from "react-dom";
+import {
+  FileSpreadsheet,
+  FileText,
+  Download,
+  BarChart3,
+  CheckSquare,
+  GraduationCap,
+  CalendarCheck,
+  Search,
+  RotateCcw,
+  Eye,
+  X,
+  ArrowUpDown,
+  ChevronLeft,
+  ChevronRight,
+  AlertCircle,
+  Loader2,
+  UserCheck
+} from "lucide-react";
+import { apiFetch } from "../../../utils/api";
+import CustomSelect from "../../../components/ui/CustomSelect";
+import {
+  exportReportToExcel,
+  exportReportToCsv,
+  exportCompleteStudentExcel
+} from "../../../utils/reportExporter";
+import "../Styles/AD_Reports.css";
+
+const INITIAL_FILTERS = {
+  academicYear: "all",
+  departmentId: "all",
+  batchId: "all",
+  taskId: "all",
+  quizId: "all",
+  search: "",
+  startDate: "",
+  endDate: "",
+  status: "all",
+};
+
+export default function AD_Reports() {
+  const [activeTab, setActiveTab] = useState("overall"); // overall | tasks | quizzes | attendance
+  const [overallGroupBy, setOverallGroupBy] = useState("student"); // college | department | batch | student
+  const [taskMode, setTaskMode] = useState("overall"); // overall | batch | student
+  const [quizMode, setQuizMode] = useState("overall"); // overall | batch | student
+  const [attMode, setAttMode] = useState("overall"); // overall | batch | student | datewise
+
+  const [filters, setFilters] = useState(INITIAL_FILTERS);
+  const [filterOptions, setFilterOptions] = useState({
+    college: { name: "TrainX Institution" },
+    academicYears: [],
+    departments: [],
+    batches: [],
+    tasks: [],
+    quizzes: [],
+  });
+
+  const [reportData, setReportData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [exporting, setExporting] = useState(false);
+
+  const [page, setPage] = useState(1);
+  const [sortCol, setSortCol] = useState("");
+  const [sortDir, setSortDir] = useState("asc");
+
+  // Individual Complete Student Report modal
+  const [studentModalData, setStudentModalData] = useState(null);
+  const [loadingStudent, setLoadingStudent] = useState(false);
+
+  useEffect(() => {
+    apiFetch("/admin/reports/filters")
+      .then((res) => {
+        if (res?.data) {
+          setFilterOptions(res.data);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const buildQueryParams = useCallback(
+    (extra = {}) => {
+      const qs = new URLSearchParams();
+      if (filters.academicYear !== "all") qs.set("academicYear", filters.academicYear);
+      if (filters.departmentId !== "all") qs.set("departmentId", filters.departmentId);
+      if (filters.batchId !== "all") qs.set("batchId", filters.batchId);
+      if (filters.taskId !== "all") qs.set("taskId", filters.taskId);
+      if (filters.quizId !== "all") qs.set("quizId", filters.quizId);
+      if (filters.search.trim()) qs.set("search", filters.search.trim());
+      if (filters.startDate) qs.set("startDate", filters.startDate);
+      if (filters.endDate) qs.set("endDate", filters.endDate);
+      if (filters.status !== "all") qs.set("status", filters.status);
+      qs.set("page", String(extra.page ?? page));
+      qs.set("limit", String(extra.limit ?? 25));
+      if (extra.exportAll) qs.set("exportAll", "true");
+
+      if (activeTab === "overall") qs.set("groupBy", overallGroupBy);
+      if (activeTab === "tasks") qs.set("mode", taskMode);
+      if (activeTab === "quizzes") qs.set("mode", quizMode);
+      if (activeTab === "attendance") qs.set("mode", attMode);
+      return qs.toString();
+    },
+    [activeTab, overallGroupBy, taskMode, quizMode, attMode, filters, page]
+  );
+
+  const fetchReport = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const endpointMap = {
+        overall: "/admin/reports/overall",
+        tasks: "/admin/reports/tasks",
+        quizzes: "/admin/reports/quizzes",
+        attendance: "/admin/reports/attendance",
+      };
+      const res = await apiFetch(`${endpointMap[activeTab]}?${buildQueryParams()}`);
+      if (res?.error) throw new Error(res.error);
+      setReportData(res?.data || null);
+    } catch (err) {
+      setError(err?.message || "Failed to load report data.");
+      setReportData(null);
+    } finally {
+      setLoading(false);
+    }
+  }, [activeTab, buildQueryParams]);
+
+  useEffect(() => {
+    fetchReport();
+  }, [fetchReport]);
+
+  const handleResetFilters = () => {
+    setFilters(INITIAL_FILTERS);
+    setPage(1);
+    setSortCol("");
+  };
+
+  const openCompleteStudentReport = async (userId) => {
+    if (!userId) return;
+    setLoadingStudent(true);
+    try {
+      const res = await apiFetch(`/admin/reports/student/${userId}`);
+      if (res?.data) setStudentModalData(res.data);
+    } catch (err) {
+      alert(err?.message || "Failed to load student report");
+    } finally {
+      setLoadingStudent(false);
+    }
+  };
+
+  const columns = useMemo(() => {
+    if (activeTab === "overall") {
+      if (overallGroupBy !== "student") {
+        return [
+          { key: "groupName", label: overallGroupBy === "department" ? "Department" : overallGroupBy === "batch" ? "Batch" : "Scope", align: "left" },
+          { key: "studentsCount", label: "Students" },
+          { key: "assignedTasks", label: "Assigned Tasks" },
+          { key: "completedTasks", label: "Completed Tasks" },
+          { key: "taskCompletionPct", label: "Task %", accessor: (r) => `${r.taskCompletionPct}%` },
+          { key: "quizzesAttempted", label: "Quizzes Attempted" },
+          { key: "avgQuizPct", label: "Avg Quiz %", accessor: (r) => `${r.avgQuizPct}%` },
+          { key: "attendancePct", label: "Attendance %", accessor: (r) => `${r.attendancePct}%` },
+          { key: "overallPct", label: "Overall %", accessor: (r) => `${r.overallPct}%` },
+        ];
+      }
+      return [
+        { key: "rollNumber", label: "PRN / Roll No" },
+        { key: "studentName", label: "Student Name", align: "left" },
+        { key: "department", label: "Dept" },
+        { key: "batchName", label: "Batch" },
+        { key: "completedTasks", label: "Tasks", accessor: (r) => `${r.completedTasks}/${r.assignedTasks}` },
+        { key: "avgQuizPct", label: "Avg Quiz %", accessor: (r) => `${r.avgQuizPct}%` },
+        { key: "attendancePct", label: "Attendance %", accessor: (r) => `${r.attendancePct}%` },
+        { key: "overallPct", label: "Overall %", accessor: (r) => `${r.overallPct}%` },
+        { key: "status", label: "Status" },
+      ];
+    }
+
+    if (activeTab === "tasks") {
+      if (taskMode === "overall") {
+        return [
+          { key: "taskTitle", label: "Task Name", align: "left" },
+          { key: "department", label: "Dept" },
+          { key: "batchName", label: "Batch" },
+          { key: "assignedDate", label: "Assigned Date" },
+          { key: "dueDate", label: "Due Date" },
+          { key: "totalAssigned", label: "Assigned" },
+          { key: "submittedCount", label: "Submitted" },
+          { key: "pendingCount", label: "Pending" },
+          { key: "lateCount", label: "Late" },
+          { key: "completionPct", label: "Completion %", accessor: (r) => `${r.completionPct}%` },
+        ];
+      }
+      return [
+        { key: "rollNumber", label: "PRN / Roll No" },
+        { key: "studentName", label: "Student Name", align: "left" },
+        { key: "department", label: "Dept" },
+        { key: "batchName", label: "Batch" },
+        { key: "taskTitle", label: "Task Name", align: "left" },
+        { key: "assignedDate", label: "Assigned Date" },
+        { key: "status", label: "Status" },
+        { key: "marks", label: "Marks", accessor: (r) => `${r.marks}/${r.maxMarks}` },
+      ];
+    }
+
+    if (activeTab === "quizzes") {
+      if (quizMode === "overall") {
+        return [
+          { key: "quizTitle", label: "Quiz Title", align: "left" },
+          { key: "batchName", label: "Batch" },
+          { key: "quizDate", label: "Quiz Date" },
+          { key: "totalStudents", label: "Total Students" },
+          { key: "attemptedStudents", label: "Attempted" },
+          { key: "notAttemptedStudents", label: "Not Attempted" },
+          { key: "totalMarks", label: "Total Marks" },
+          { key: "avgScore", label: "Avg Score" },
+          { key: "highestScore", label: "Highest" },
+          { key: "lowestScore", label: "Lowest" },
+        ];
+      }
+      return [
+        { key: "rollNumber", label: "PRN / Roll No" },
+        { key: "studentName", label: "Student Name", align: "left" },
+        { key: "department", label: "Dept" },
+        { key: "batchName", label: "Batch" },
+        { key: "quizTitle", label: "Quiz Title", align: "left" },
+        { key: "marksObtained", label: "Marks", accessor: (r) => `${r.marksObtained}/${r.totalMarks}` },
+        { key: "percentage", label: "Percentage", accessor: (r) => `${r.percentage}%` },
+        { key: "correctCount", label: "Correct" },
+        { key: "incorrectCount", label: "Incorrect" },
+        { key: "status", label: "Status" },
+      ];
+    }
+
+    // Attendance
+    if (attMode === "datewise") {
+      return [
+        { key: "sessionDate", label: "Date" },
+        { key: "rollNumber", label: "PRN / Roll No" },
+        { key: "studentName", label: "Student Name", align: "left" },
+        { key: "department", label: "Dept" },
+        { key: "batchName", label: "Batch" },
+        { key: "status", label: "Status" },
+      ];
+    }
+    return [
+      { key: "rollNumber", label: "PRN / Roll No" },
+      { key: "studentName", label: "Student Name", align: "left" },
+      { key: "department", label: "Dept" },
+      { key: "batchName", label: "Batch" },
+      { key: "totalSessions", label: "Total Sessions" },
+      { key: "presentCount", label: "Present" },
+      { key: "absentCount", label: "Absent" },
+      { key: "attendancePct", label: "Attendance %", accessor: (r) => `${r.attendancePct}%` },
+      { key: "status", label: "Status" },
+    ];
+  }, [activeTab, overallGroupBy, taskMode, quizMode, attMode]);
+
+  const sortedRows = useMemo(() => {
+    const raw = reportData?.rows || [];
+    if (!sortCol) return raw;
+    return [...raw].sort((a, b) => {
+      const av = a[sortCol] ?? "";
+      const bv = b[sortCol] ?? "";
+      const cmp =
+        typeof av === "number" && typeof bv === "number"
+          ? av - bv
+          : String(av).localeCompare(String(bv), undefined, { numeric: true, sensitivity: "base" });
+      return sortDir === "asc" ? cmp : -cmp;
+    });
+  }, [reportData, sortCol, sortDir]);
+
+  const handleSort = (key) => {
+    if (sortCol === key) {
+      setSortDir((d) => (d === "asc" ? "desc" : "asc"));
+    } else {
+      setSortCol(key);
+      setSortDir("asc");
+    }
+  };
+
+  const handleExport = async (format) => {
+    setExporting(true);
+    try {
+      const endpointMap = {
+        overall: "/admin/reports/overall",
+        tasks: "/admin/reports/tasks",
+        quizzes: "/admin/reports/quizzes",
+        attendance: "/admin/reports/attendance",
+      };
+      const res = await apiFetch(`${endpointMap[activeTab]}?${buildQueryParams({ exportAll: true, page: 1 })}`);
+      const allRows = res?.data?.rows || sortedRows;
+      const collegeName = filterOptions.college?.name || "TrainX Institution";
+      const tabTitles = {
+        overall: `Overall ${overallGroupBy.charAt(0).toUpperCase() + overallGroupBy.slice(1)} Report`,
+        tasks: `Task Report (${taskMode})`,
+        quizzes: `Quiz Report (${quizMode})`,
+        attendance: `Attendance Report (${attMode})`,
+      };
+      const title = tabTitles[activeTab];
+      const fileName = `TrainX_${activeTab}_${new Date().toISOString().slice(0, 10)}`;
+
+      if (format === "xlsx") {
+        await exportReportToExcel({
+          fileName,
+          sheetName: activeTab.toUpperCase(),
+          title,
+          subtitle: collegeName,
+          collegeName,
+          columns,
+          rows: allRows,
+        });
+      } else if (format === "csv") {
+        exportReportToCsv({ fileName, columns, rows: allRows });
+      }
+    } catch (err) {
+      alert(err?.message || "Failed to export report.");
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const kpis = reportData?.kpis || {};
+  const pagination = reportData?.pagination || { page: 1, totalPages: 1, total: 0 };
+
+  return (
+    <div className="ad-reports-page">
+      {/* Header */}
+      <div className="ad-reports-header">
+        <div>
+          <h1 className="ad-reports-title">
+            <BarChart3 size={24} color="#1e3a8a" />
+            <span>Reports &amp; Analytics Center</span>
+          </h1>
+          <p className="ad-reports-subtitle">
+            Generate, filter, and export college-wide, batch-wise, and individual student reports
+          </p>
+        </div>
+
+        <div className="ad-reports-export-bar">
+          <button type="button" className="ad-rep-btn ad-rep-btn--excel" disabled={exporting || loading} onClick={() => handleExport("xlsx")}>
+            <FileSpreadsheet size={15} />
+            <span>Export Excel</span>
+          </button>
+          <button type="button" className="ad-rep-btn ad-rep-btn--csv" disabled={exporting || loading} onClick={() => handleExport("csv")}>
+            <Download size={15} />
+            <span>Export CSV</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Primary Tabs */}
+      <div className="ad-reports-tabs">
+        {[
+          { id: "overall", label: "Overall Reports", icon: BarChart3 },
+          { id: "tasks", label: "Task Reports", icon: CheckSquare },
+          { id: "quizzes", label: "Quiz Reports", icon: GraduationCap },
+          { id: "attendance", label: "Attendance Reports", icon: CalendarCheck },
+        ].map((t) => {
+          const Icon = t.icon;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              className={`ad-reports-tab ${activeTab === t.id ? "active" : ""}`}
+              onClick={() => {
+                setActiveTab(t.id);
+                setPage(1);
+                setSortCol("");
+              }}
+            >
+              <Icon size={16} />
+              <span>{t.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Overall KPI Strip */}
+      {activeTab === "overall" && (
+        <div className="ad-kpi-grid">
+          <div className="ad-kpi-card ad-kpi-card--blue">
+            <span className="ad-kpi-label">Total Students</span>
+            <span className="ad-kpi-val">{kpis.totalStudents ?? 0}</span>
+          </div>
+          <div className="ad-kpi-card">
+            <span className="ad-kpi-label">Departments</span>
+            <span className="ad-kpi-val">{kpis.totalDepartments ?? 0}</span>
+          </div>
+          <div className="ad-kpi-card">
+            <span className="ad-kpi-label">Active Batches</span>
+            <span className="ad-kpi-val">{kpis.totalBatches ?? 0}</span>
+          </div>
+          <div className="ad-kpi-card ad-kpi-card--cyan">
+            <span className="ad-kpi-label">Assigned Tasks</span>
+            <span className="ad-kpi-val">{kpis.totalTasks ?? 0}</span>
+          </div>
+          <div className="ad-kpi-card ad-kpi-card--green">
+            <span className="ad-kpi-label">Completed / Pending</span>
+            <span className="ad-kpi-val">{kpis.completedTasks ?? 0} / {kpis.pendingTasks ?? 0}</span>
+          </div>
+          <div className="ad-kpi-card">
+            <span className="ad-kpi-label">Quizzes Conducted</span>
+            <span className="ad-kpi-val">{kpis.totalQuizzes ?? 0}</span>
+          </div>
+          <div className="ad-kpi-card ad-kpi-card--blue">
+            <span className="ad-kpi-label">Quiz Participation</span>
+            <span className="ad-kpi-val">{kpis.quizParticipationPct ?? 0}%</span>
+          </div>
+          <div className="ad-kpi-card ad-kpi-card--cyan">
+            <span className="ad-kpi-label">Avg Quiz Score</span>
+            <span className="ad-kpi-val">{kpis.avgQuizScore ?? 0}%</span>
+          </div>
+          <div className="ad-kpi-card ad-kpi-card--green">
+            <span className="ad-kpi-label">Overall Attendance</span>
+            <span className="ad-kpi-val">{kpis.overallAttendancePct ?? 0}%</span>
+          </div>
+        </div>
+      )}
+
+      {/* Sub-mode Switcher */}
+      <div className="ad-reports-submodes">
+        <div className="ad-submode-pills">
+          {activeTab === "overall" &&
+            [
+              { id: "student", label: "Individual Students" },
+              { id: "batch", label: "Batch-wise Report" },
+              { id: "department", label: "Department-wise Report" },
+              { id: "college", label: "Complete College Report" },
+            ].map((m) => (
+              <button key={m.id} type="button" className={`ad-submode-pill ${overallGroupBy === m.id ? "active" : ""}`} onClick={() => { setOverallGroupBy(m.id); setPage(1); }}>
+                {m.label}
+              </button>
+            ))}
+
+          {activeTab === "tasks" &&
+            [
+              { id: "overall", label: "Overall Task Report" },
+              { id: "batch", label: "Batch-wise Task Report" },
+              { id: "student", label: "Individual Student Task Report" },
+            ].map((m) => (
+              <button key={m.id} type="button" className={`ad-submode-pill ${taskMode === m.id ? "active" : ""}`} onClick={() => { setTaskMode(m.id); setPage(1); }}>
+                {m.label}
+              </button>
+            ))}
+
+          {activeTab === "quizzes" &&
+            [
+              { id: "overall", label: "Overall Quiz Report" },
+              { id: "batch", label: "Batch-wise Quiz Report" },
+              { id: "student", label: "Individual Student Quiz Report" },
+            ].map((m) => (
+              <button key={m.id} type="button" className={`ad-submode-pill ${quizMode === m.id ? "active" : ""}`} onClick={() => { setQuizMode(m.id); setPage(1); }}>
+                {m.label}
+              </button>
+            ))}
+
+          {activeTab === "attendance" &&
+            [
+              { id: "overall", label: "Overall Attendance" },
+              { id: "batch", label: "Batch-wise Attendance" },
+              { id: "student", label: "Individual Student" },
+              { id: "datewise", label: "Date-wise Attendance" },
+            ].map((m) => (
+              <button key={m.id} type="button" className={`ad-submode-pill ${attMode === m.id ? "active" : ""}`} onClick={() => { setAttMode(m.id); setPage(1); }}>
+                {m.label}
+              </button>
+            ))}
+        </div>
+
+        <button type="button" className="ad-rep-btn ad-rep-btn--ghost" onClick={handleResetFilters}>
+          <RotateCcw size={14} />
+          <span>Reset Filters</span>
+        </button>
+      </div>
+
+      {/* Dynamic Filters Bar */}
+      <div className="ad-filters-card">
+        <div className="ad-filters-grid">
+          <div className="ad-filter-field">
+            <label className="ad-filter-label">Search Student / PRN / Title</label>
+            <div style={{ position: "relative" }}>
+              <Search size={14} style={{ position: "absolute", left: "10px", top: "50%", transform: "translateY(-50%)", color: "#94a3b8" }} />
+              <input
+                type="text"
+                className="ad-filter-input"
+                style={{ paddingLeft: "30px" }}
+                placeholder="Name, PRN, email..."
+                value={filters.search}
+                onChange={(e) => { setFilters({ ...filters, search: e.target.value }); setPage(1); }}
+              />
+            </div>
+          </div>
+
+          <div className="ad-filter-field">
+            <label className="ad-filter-label">Academic Year</label>
+            <CustomSelect
+              value={filters.academicYear}
+              onChange={(v) => { setFilters({ ...filters, academicYear: v }); setPage(1); }}
+              options={[
+                { value: "all", label: "All Years" },
+                ...filterOptions.academicYears.map((y) => ({ value: y, label: y })),
+              ]}
+            />
+          </div>
+
+          <div className="ad-filter-field">
+            <label className="ad-filter-label">Department</label>
+            <CustomSelect
+              value={filters.departmentId}
+              onChange={(v) => { setFilters({ ...filters, departmentId: v }); setPage(1); }}
+              options={[
+                { value: "all", label: "All Departments" },
+                ...filterOptions.departments.map((d) => ({ value: String(d.id), label: `${d.code || d.name} — ${d.name}` })),
+              ]}
+            />
+          </div>
+
+          <div className="ad-filter-field">
+            <label className="ad-filter-label">Batch</label>
+            <CustomSelect
+              value={filters.batchId}
+              onChange={(v) => { setFilters({ ...filters, batchId: v }); setPage(1); }}
+              options={[
+                { value: "all", label: "All Batches" },
+                ...filterOptions.batches.map((b) => ({ value: String(b.id), label: b.name })),
+              ]}
+            />
+          </div>
+
+          {activeTab === "tasks" && (
+            <div className="ad-filter-field">
+              <label className="ad-filter-label">Task</label>
+              <CustomSelect
+                value={filters.taskId}
+                onChange={(v) => { setFilters({ ...filters, taskId: v }); setPage(1); }}
+                options={[
+                  { value: "all", label: "All Tasks" },
+                  ...filterOptions.tasks.map((t) => ({ value: String(t.id), label: t.title })),
+                ]}
+              />
+            </div>
+          )}
+
+          {activeTab === "quizzes" && (
+            <div className="ad-filter-field">
+              <label className="ad-filter-label">Quiz</label>
+              <CustomSelect
+                value={filters.quizId}
+                onChange={(v) => { setFilters({ ...filters, quizId: v }); setPage(1); }}
+                options={[
+                  { value: "all", label: "All Quizzes" },
+                  ...filterOptions.quizzes.map((q) => ({ value: String(q.id), label: q.title })),
+                ]}
+              />
+            </div>
+          )}
+
+          <div className="ad-filter-field">
+            <label className="ad-filter-label">Start Date</label>
+            <input
+              type="date"
+              className="ad-filter-input"
+              value={filters.startDate}
+              onChange={(e) => { setFilters({ ...filters, startDate: e.target.value }); setPage(1); }}
+            />
+          </div>
+
+          <div className="ad-filter-field">
+            <label className="ad-filter-label">End Date</label>
+            <input
+              type="date"
+              className="ad-filter-input"
+              value={filters.endDate}
+              onChange={(e) => { setFilters({ ...filters, endDate: e.target.value }); setPage(1); }}
+            />
+          </div>
+
+          <div className="ad-filter-field">
+            <label className="ad-filter-label">Status</label>
+            <CustomSelect
+              value={filters.status}
+              onChange={(v) => { setFilters({ ...filters, status: v }); setPage(1); }}
+              options={[
+                { value: "all", label: "All Statuses" },
+                { value: "Completed", label: "Completed" },
+                { value: "Pending", label: "Pending" },
+                { value: "Present", label: "Present" },
+                { value: "Absent", label: "Absent" },
+                { value: "On Track", label: "On Track" },
+                { value: "Needs Attention", label: "Needs Attention" },
+              ]}
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Data Table */}
+      <div className="ad-table-card">
+        {error ? (
+          <div style={{ padding: "32px", textAlign: "center", color: "#b91c1c", display: "flex", alignItems: "center", justifyContent: "center", gap: "8px" }}>
+            <AlertCircle size={18} />
+            <span>{error}</span>
+          </div>
+        ) : loading ? (
+          <div style={{ padding: "48px", textAlign: "center", color: "#64748b", display: "flex", alignItems: "center", justifyContent: "center", gap: "8px" }}>
+            <Loader2 size={18} className="animate-spin" />
+            <span>Loading report data...</span>
+          </div>
+        ) : sortedRows.length === 0 ? (
+          <div style={{ padding: "48px", textAlign: "center", color: "#64748b" }}>
+            No records matched the selected filters.
+          </div>
+        ) : (
+          <>
+            <div className="ad-table-wrap">
+              <table className="ad-reports-table">
+                <thead>
+                  <tr>
+                    {columns.map((c) => (
+                      <th key={c.key} onClick={() => handleSort(c.key)}>
+                        <span style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>
+                          {c.label}
+                          <ArrowUpDown size={11} color="#94a3b8" />
+                        </span>
+                      </th>
+                    ))}
+                    <th>Complete Report</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {sortedRows.map((r, idx) => (
+                    <tr key={r.userId ? `${r.userId}-${idx}` : idx}>
+                      {columns.map((c) => {
+                        const val = typeof c.accessor === "function" ? c.accessor(r) : r[c.key];
+                        if (c.key === "status") {
+                          const low = String(val || "").toLowerCase();
+                          const cls =
+                            low.includes("pass") || low.includes("complet") || low === "present" || low === "regular" || low === "on track"
+                              ? "ad-status-pill--ok"
+                              : low === "partial" || low === "moderate"
+                              ? "ad-status-pill--warn"
+                              : "ad-status-pill--bad";
+                          return (
+                            <td key={c.key}>
+                              <span className={`ad-status-pill ${cls}`}>{val || "—"}</span>
+                            </td>
+                          );
+                        }
+                        return <td key={c.key}>{val !== undefined && val !== null ? val : "—"}</td>;
+                      })}
+                      <td>
+                        {r.userId ? (
+                          <button
+                            type="button"
+                            className="ad-rep-btn ad-rep-btn--ghost"
+                            style={{ padding: "5px 10px", fontSize: "11.5px" }}
+                            onClick={() => openCompleteStudentReport(r.userId)}
+                          >
+                            <Eye size={13} />
+                            <span>View Report</span>
+                          </button>
+                        ) : (
+                          "—"
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="ad-pagination-bar">
+              <span>
+                Page <strong>{pagination.page}</strong> of <strong>{pagination.totalPages}</strong> ({pagination.total} total records)
+              </span>
+              <div style={{ display: "flex", gap: "8px" }}>
+                <button
+                  type="button"
+                  className="ad-rep-btn ad-rep-btn--ghost"
+                  disabled={pagination.page <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                >
+                  <ChevronLeft size={14} /> Prev
+                </button>
+                <button
+                  type="button"
+                  className="ad-rep-btn ad-rep-btn--ghost"
+                  disabled={pagination.page >= pagination.totalPages}
+                  onClick={() => setPage((p) => p + 1)}
+                >
+                  Next <ChevronRight size={14} />
+                </button>
+              </div>
+            </div>
+          </>
+        )}
+      </div>
+
+      {/* Complete Individual Student Report Modal */}
+      {(studentModalData || loadingStudent) &&
+        createPortal(
+          <div
+            style={{
+              position: "fixed",
+              inset: 0,
+              backgroundColor: "rgba(15, 23, 42, 0.65)",
+              backdropFilter: "blur(6px)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              zIndex: 100000,
+              padding: "16px",
+            }}
+            onClick={() => !loadingStudent && setStudentModalData(null)}
+          >
+            <div
+              style={{
+                background: "#ffffff",
+                borderRadius: "16px",
+                width: "min(920px, calc(100vw - 32px))",
+                maxHeight: "90vh",
+                display: "flex",
+                flexDirection: "column",
+                overflow: "hidden",
+                border: "1px solid #cbd5e1",
+              }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              {loadingStudent ? (
+                <div style={{ padding: "48px", textAlign: "center", color: "#64748b" }}>
+                  Loading complete student report...
+                </div>
+              ) : (
+                <>
+                  <div style={{ padding: "16px 24px", borderBottom: "1px solid #e2e8f0", display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+                      <div style={{ width: "42px", height: "42px", borderRadius: "10px", background: "#eff6ff", color: "#1d4ed8", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                        <UserCheck size={20} />
+                      </div>
+                      <div>
+                        <h3 style={{ margin: 0, fontSize: "17px", fontWeight: 800, color: "#0f172a" }}>
+                          {studentModalData.student.studentName} — Complete Report
+                        </h3>
+                        <p style={{ margin: "2px 0 0 0", fontSize: "12px", color: "#64748b" }}>
+                          PRN: <strong>{studentModalData.student.rollNumber}</strong> • {studentModalData.student.department} • {studentModalData.student.batchName}
+                        </p>
+                      </div>
+                    </div>
+                    <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                      <button
+                        type="button"
+                        className="ad-rep-btn ad-rep-btn--excel"
+                        onClick={() => exportCompleteStudentExcel(studentModalData)}
+                      >
+                        <FileSpreadsheet size={14} /> Download Complete Excel
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setStudentModalData(null)}
+                        style={{ background: "#f1f5f9", border: "none", borderRadius: "8px", width: "32px", height: "32px", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}
+                      >
+                        <X size={16} />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div style={{ padding: "20px 24px", overflowY: "auto", display: "flex", flexDirection: "column", gap: "16px", background: "#f8fafc" }}>
+                    <div className="ad-kpi-grid">
+                      <div className="ad-kpi-card ad-kpi-card--blue">
+                        <span className="ad-kpi-label">Tasks Completed</span>
+                        <span className="ad-kpi-val">{studentModalData.summary.completedTasks} / {studentModalData.summary.totalTasks}</span>
+                      </div>
+                      <div className="ad-kpi-card ad-kpi-card--cyan">
+                        <span className="ad-kpi-label">Quizzes Attempted</span>
+                        <span className="ad-kpi-val">{studentModalData.summary.quizzesAttempted} ({studentModalData.summary.avgQuizPct}%)</span>
+                      </div>
+                      <div className="ad-kpi-card ad-kpi-card--green">
+                        <span className="ad-kpi-label">Attendance</span>
+                        <span className="ad-kpi-val">{studentModalData.summary.presentCount} / {studentModalData.summary.totalSessions} ({studentModalData.summary.attendancePct}%)</span>
+                      </div>
+                    </div>
+
+                    <div className="ad-table-card">
+                      <div style={{ padding: "10px 14px", fontWeight: 700, fontSize: "13px", borderBottom: "1px solid #e2e8f0" }}>
+                        Task Submission History ({studentModalData.tasks?.length || 0})
+                      </div>
+                      <div className="ad-table-wrap">
+                        <table className="ad-reports-table">
+                          <thead>
+                            <tr><th>Task</th><th>Batch</th><th>Assigned</th><th>Status</th><th>Marks</th></tr>
+                          </thead>
+                          <tbody>
+                            {(studentModalData.tasks || []).map((t, i) => (
+                              <tr key={i}>
+                                <td>{t.taskTitle}</td>
+                                <td>{t.batchName}</td>
+                                <td>{t.assignedDate}</td>
+                                <td>{t.status}</td>
+                                <td>{t.marks || 0} / {t.maxMarks || 100}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+
+                    <div className="ad-table-card">
+                      <div style={{ padding: "10px 14px", fontWeight: 700, fontSize: "13px", borderBottom: "1px solid #e2e8f0" }}>
+                        Quiz Participation &amp; Scores ({studentModalData.quizzes?.length || 0})
+                      </div>
+                      <div className="ad-table-wrap">
+                        <table className="ad-reports-table">
+                          <thead>
+                            <tr><th>Quiz</th><th>Date</th><th>Marks</th><th>Percentage</th><th>Status</th></tr>
+                          </thead>
+                          <tbody>
+                            {(studentModalData.quizzes || []).map((q, i) => (
+                              <tr key={i}>
+                                <td>{q.quizTitle}</td>
+                                <td>{q.quizDate}</td>
+                                <td>{q.marksObtained} / {q.totalMarks}</td>
+                                <td>{q.percentage}%</td>
+                                <td>{q.status}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>,
+          document.body
+        )}
+    </div>
+  );
+}

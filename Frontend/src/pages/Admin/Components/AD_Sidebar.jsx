@@ -1,5 +1,5 @@
 import { Link, useLocation } from "react-router-dom";
-import { LayoutDashboard, UserCog, UserCheck, CalendarCheck, BookOpenCheck, GraduationCap, Terminal, LineChart, Trophy, FileCheck2, HelpCircle, Megaphone, Code2, AlertTriangle, Briefcase, Zap, X } from "lucide-react";
+import { LayoutDashboard, UserCog, UserCheck, CalendarCheck, BookOpenCheck, GraduationCap, Terminal, LineChart, Trophy, FileCheck2, HelpCircle, Megaphone, Code2, AlertTriangle, Briefcase, Zap, BarChart3, X } from "lucide-react";
 import { useSystemMaintenance } from "../../../context/SystemMaintenanceContext";
 import logoImg from "../../../assets/Logo.png";
 import trainXImg from "../../../assets/TrainX.png";
@@ -67,6 +67,7 @@ const navGroups = [
       { title: "Student Progress", url: "/admin/progress", icon: LineChart, moduleKey: "adminProgress" },
       { title: "Leaderboard", url: "/admin/leaderboard", icon: Trophy, moduleKey: "adminLeaderboard" },
       { title: "Weekly Reports", url: "/admin/weekly-reports", icon: FileCheck2, moduleKey: "adminWeeklyReports" },
+      { title: "Reports", url: "/admin/reports", icon: BarChart3, moduleKey: "adminReports" },
       { title: "Defaulters", url: "/admin/defaulters", icon: AlertTriangle, moduleKey: "defaulters" },
       { title: "Career Gateway Sync", url: "/admin/career-gateway", icon: Zap, moduleKey: "adminCareerGatewaySync" },
     ],
