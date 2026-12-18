@@ -87,7 +87,7 @@ const exportRosterToExcel = async (record) => {
 
   // Heading row: <Batch Name> Training
   const rawBatchTitle = String(record.batchName || record.batchCode || "Batch").trim();
-  const formattedTitle = /training$/i.test(rawBatchTitle) ? rawBatchTitle : `${rawBatchTitle} Training`;
+  const formattedTitle = rawBatchTitle;
   worksheet.mergeCells("A5:E5");
   const titleCell = worksheet.getCell("A5");
   titleCell.value = formattedTitle;
