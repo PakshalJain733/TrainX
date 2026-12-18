@@ -330,10 +330,12 @@
 .msg-view-tabs {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
   border-bottom: 1px solid #f1f5f9;
   padding-bottom: 12px;
-  overflow-x: auto;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .msg-tab-btn {

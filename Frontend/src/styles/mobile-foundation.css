@@ -1242,3 +1242,102 @@ body.mobile-drawer-open .student-main {
     min-height: 300px !important;
   }
 }
+
+/* Step 4: Global Auth/Public decorative overflow safety */
+html,
+body {
+  max-width: 100%;
+  overflow-x: clip;
+}
+
+.login-page,
+.register-page,
+.activate-account-page {
+  overflow-x: hidden;
+  max-width: 100vw;
+}
+
+/* Step 5: Laptop responsiveness (1025px - 1380px: 1280x720, 1366x768) */
+@media (min-width: 1025px) and (max-width: 1380px) {
+  body .sa-main,
+  body .admin-main,
+  body .mentor-main,
+  body .coordinator-main,
+  body .trainer-main,
+  body .student-main {
+    min-width: 0 !important;
+    max-width: 100% !important;
+  }
+
+  body .sa-content,
+  body .admin-content,
+  body .mentor-content,
+  body .coordinator-content,
+  body .trainer-content,
+  body .student-content,
+  body .ui-page {
+    padding: 18px 20px !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+  }
+
+  body .sa-card,
+  body .admin-card,
+  body .mentor-card,
+  body .coordinator-card,
+  body .trainer-card,
+  body .student-card,
+  body .ui-card {
+    min-width: 0 !important;
+    max-width: 100% !important;
+  }
+
+  body .sa-card-body > *,
+  body .admin-card-body > *,
+  body .mentor-card-body > *,
+  body .coordinator-card-body > *,
+  body .trainer-card-body > *,
+  body .student-card-body > * {
+    min-width: 0 !important;
+    max-width: 100% !important;
+  }
+
+  body [class*="-table-card"],
+  body [class*="-table-wrap"],
+  body .ui-table-wrap,
+  body .table-responsive {
+    overflow-x: auto !important;
+    max-width: 100% !important;
+  }
+
+  body [class*="-modal-card"],
+  body [class*="-modal-content"],
+  body .ui-modal {
+    max-width: min(94vw, 960px) !important;
+    max-height: 90dvh !important;
+  }
+}
+
+/* Step 6: Extra small-screen guards (<= 400px: 360x800, 390x844) */
+@media (max-width: 400px) {
+  body .sa-content,
+  body .admin-content,
+  body .mentor-content,
+  body .coordinator-content,
+  body .trainer-content,
+  body .student-content {
+    padding-left: 12px !important;
+    padding-right: 12px !important;
+  }
+
+  body [class*="-card-header"],
+  body [class*="-section-header"],
+  body [class*="-top-actions"],
+  body [class*="-filter-tabs"],
+  body [class*="-view-tabs"] {
+    flex-wrap: wrap !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+  }
+}

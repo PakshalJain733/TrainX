@@ -250,7 +250,10 @@
 .help-tabs-row {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .help-tab-btn {

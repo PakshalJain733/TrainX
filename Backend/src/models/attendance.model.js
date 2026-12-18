@@ -181,7 +181,7 @@ export const getAggregatedStudentsAttendance = async ({
   batchId = null,
   batchName = null,
 } = {}) => {
-  let whereClauses = ["u.role = 'student'"];
+  let whereClauses = ["LOWER(u.role) = 'student'", "COALESCE(u.is_active, 1) = 1"];
   let params = [];
 
   if (collegeId) {

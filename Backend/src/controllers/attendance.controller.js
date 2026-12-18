@@ -104,7 +104,8 @@ export const getLowAttendanceStudents = async (req, res, next) => {
  */
 export const getAllStudentsAttendance = async (req, res, next) => {
   try {
-    const { department, batch, batch_id, threshold, date, session_date } = req.query;
+    const { department, batch, batch_id, threshold, date, session_date, include_all } = req.query;
+    const includeAllStudents = include_all === '1' || include_all === 'true';
     const collegeId = req.user?.college_id || req.user?.collegeId || null;
     const targetDate = date || session_date || getISTDateString();
 
@@ -127,14 +128,26 @@ export const getAllStudentsAttendance = async (req, res, next) => {
       }
     }
 
-    const data = await getFilteredStudentsAttendanceService({
+    const rawData = await getFilteredStudentsAttendanceService({
       collegeId,
       department: department || null,
-      batchId: resolvedBatchId || null,
-      batchName: batch || null,
+      batchId: includeAllStudents ? null : (resolvedBatchId || null),
+      batchName: includeAllStudents ? null : (batch || null),
       threshold: threshold ? Number(threshold) : 75,
       onlyLowAttendance: false,
     });
+
+    // Deduplicate by student/user ID so multi-batch students appear once
+    const dedupMap = new Map();
+    if (Array.isArray(rawData)) {
+      rawData.forEach((st) => {
+        const uId = Number(st.userId || st.user_id || st.studentId || st.student_id || st.id);
+        if (uId && !dedupMap.has(uId)) {
+          dedupMap.set(uId, st);
+        }
+      });
+    }
+    const data = Array.from(dedupMap.values());
 
     // Enrich with specific date attendance and scan records strictly scoped to this batch
     try {
@@ -838,11 +851,18 @@ export const getSessionRoster = async (req, res, next) => {
     if (!batch_id || !date) {
       return sendError(res, 'batch_id and date are required', 400);
     }
+
+    let collegeId = req.user?.college_id || req.user?.collegeId || null;
+    const batchRows = await query('SELECT college_id FROM batches WHERE id = ? LIMIT 1', [batch_id]);
+    if (batchRows && batchRows.length > 0 && batchRows[0].college_id) {
+      collegeId = batchRows[0].college_id;
+    }
+
     const rows = await query(
       `SELECT 
-         a.user_id as userId,
+         u.id as userId,
          u.name,
-         COALESCE(s.roll_number, CONCAT('STU-', u.id)) as rollNo,
+         COALESCE(NULLIF(TRIM(s.roll_number), ''), CONCAT('STU-', u.id)) as rollNo,
          COALESCE(
            NULLIF(TRIM(d.code), ''),
            NULLIF(TRIM(d2.code), ''),
@@ -851,22 +871,22 @@ export const getSessionRoster = async (req, res, next) => {
            NULLIF(TRIM(u.department), ''),
            ''
          ) as department,
-         a.status,
+         COALESCE(a.status, 'absent') as status,
          a.remarks,
          (CASE 
-           WHEN LOWER(a.status) = 'absent' THEN NULL
+           WHEN a.id IS NULL OR LOWER(a.status) = 'absent' THEN NULL
            WHEN LOWER(a.status) = 'excused' THEN 'Excused'
            WHEN EXISTS (
              SELECT 1 FROM attendance_scans sc 
-             WHERE sc.user_id = a.user_id 
+             WHERE sc.user_id = u.id 
                AND (sc.batch_id = a.batch_id OR a.batch_id IS NULL) 
                AND DATE(sc.session_date) = DATE(a.session_date)
            ) OR a.remarks LIKE '%QR%' OR a.remarks LIKE '%Scan%' THEN 'QR Scan'
            ELSE 'Manual' 
          END) as mode
-       FROM attendance a
-       JOIN users u ON a.user_id = u.id
+       FROM users u
        LEFT JOIN students s ON s.user_id = u.id
+       LEFT JOIN attendance a ON a.user_id = u.id AND a.batch_id = ? AND DATE(a.session_date) = DATE(?)
        LEFT JOIN departments d ON d.id = s.department_id
        LEFT JOIN departments d2 ON d.id IS NULL
          AND (d2.college_id = u.college_id OR d2.college_id IS NULL)
@@ -874,9 +894,12 @@ export const getSessionRoster = async (req, res, next) => {
            LOWER(TRIM(d2.name)) = LOWER(TRIM(COALESCE(s.department, u.department, '')))
            OR LOWER(TRIM(d2.code)) = LOWER(TRIM(COALESCE(s.department, u.department, '')))
          )
-       WHERE a.batch_id = ? AND DATE(a.session_date) = DATE(?)
+       WHERE LOWER(u.role) = 'student'
+         AND COALESCE(u.is_active, 1) = 1
+         AND (u.college_id = ? OR ? IS NULL)
+       GROUP BY u.id, u.name, s.roll_number, d.code, d2.code, d.name, s.department, u.department, a.id, a.status, a.remarks, a.batch_id, a.session_date
        ORDER BY u.name ASC`,
-      [batch_id, date]
+      [batch_id, date, collegeId, collegeId]
     );
 
     return sendSuccess(res, 'Session roster retrieved successfully', rows || []);

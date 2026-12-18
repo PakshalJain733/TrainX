@@ -165,9 +165,12 @@ const exportRosterToExcel = async (record) => {
 
   worksheet.getRow(7).height = 22;
 
-  // Table header row (Row 8)
+  // Blank spacer row (Row 8)
+  worksheet.getRow(8).height = 18;
+
+  // Table header row (Row 9)
   const headers = ["Sr No", "Roll Number", "Full Name", "Department", "Status"];
-  const headerRow = worksheet.getRow(8);
+  const headerRow = worksheet.getRow(9);
   headerRow.values = headers;
   headerRow.height = 24;
   headerRow.eachCell((cell) => {
@@ -497,16 +500,17 @@ export default function AdminAttendance() {
     // Query database for attendance marked on the selected date or present via live scan
     try {
       const queryDate = sessionDate || getLocalTodayISO();
-      const attRes = await apiFetch(`/attendance/list?date=${queryDate}&batch=${encodeURIComponent(selectedBatchCode || '')}&batch_id=${batchId || ''}`);
+      const attRes = await apiFetch(`/attendance/list?date=${queryDate}&batch=${encodeURIComponent(selectedBatchCode || '')}&batch_id=${batchId || ''}&include_all=1`);
       const dbList = attRes && attRes.data && Array.isArray(attRes.data) ? attRes.data : [];
 
-      // Dynamic union: ensure students who scanned attendance are included even if not pre-seeded in batch roster
+      // Dynamic union: include all college students regardless of whether they joined the batch
       const studentMap = new Map();
-      fetchedStudents.forEach(s => studentMap.set(String(s.id), s));
+      fetchedStudents.forEach(s => studentMap.set(String(s.userId || s.id), s));
 
       dbList.forEach(d => {
         const dId = String(d.id || d.student_id || d.user_id || d.studentId || d.userId || '');
-        if (dId && !studentMap.has(dId) && (d.today_status === 'present' || d.is_scanned || String(d.status || '').toLowerCase() === 'present')) {
+        if (dId && !studentMap.has(dId)) {
+          const isPres = d.today_status === 'present' || d.is_scanned || String(d.status || '').toLowerCase() === 'present';
           const extraStudent = {
             id: dId,
             userId: d.userId || d.user_id || dId,
@@ -514,7 +518,7 @@ export default function AdminAttendance() {
             rollNo: d.roll_number || d.rollNo || `STU-${dId}`,
             name: d.student_name || d.name || d.studentName || 'Student User',
             department: d.department || d.department_code || d.dept || "",
-            status: true
+            status: Boolean(isPres)
           };
           studentMap.set(dId, extraStudent);
         }

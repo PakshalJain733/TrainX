@@ -5,7 +5,11 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
   margin-bottom: 10px;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .coord-page-title {
@@ -26,6 +30,7 @@
   display: flex;
   justify-content: center;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
   background: #f8fafc;
   padding: 6px;
@@ -33,6 +38,8 @@
   border: 1px solid #e2e8f0;
   margin-bottom: 24px;
   width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .coord-tab-btn {
@@ -48,6 +55,10 @@
   border: none;
   cursor: pointer;
   transition: all 0.15s ease;
+  max-width: 100%;
+  white-space: normal;
+  text-align: left;
+  box-sizing: border-box;
 }
 
 .coord-tab-btn:hover {
@@ -64,7 +75,10 @@
 .coord-assess-header-actions {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 12px;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .coord-assess-btn-secondary {
@@ -475,7 +489,10 @@
 
 .coord-assess-header-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .coord-assess-btn-secondary {

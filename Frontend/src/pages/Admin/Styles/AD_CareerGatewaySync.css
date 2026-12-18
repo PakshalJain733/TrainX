@@ -376,7 +376,10 @@
 .cg-filter-tabs {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 6px;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .cg-filter-tab {

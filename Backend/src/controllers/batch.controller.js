@@ -2307,15 +2307,8 @@ export const getBatchTaskReport = async (req, res, next) => {
 
         if (sub) {
           const score = Number(sub.score) || 0;
-          const statusLower = String(sub.status || '').toLowerCase();
-          const isPassed =
-            statusLower === 'passed' ||
-            statusLower === 'completed' ||
-            statusLower === 'accepted' ||
-            score > 0;
-          if (isPassed) {
-            completedCount++;
-          }
+          // Any submitted task (including Failed) counts toward completedCount; only Not Submitted is excluded
+          completedCount++;
           totalStudentScore += score;
 
           // Excel cell value formatted for this task column

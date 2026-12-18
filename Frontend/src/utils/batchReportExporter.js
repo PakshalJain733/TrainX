@@ -232,8 +232,11 @@ export async function downloadBatchTaskReport(batchId, batchName = "") {
 
   worksheet.getRow(7).height = 22;
 
-  // Row 8: Table Header
-  const headerRow = worksheet.getRow(8);
+  // Row 8: Blank spacer row
+  worksheet.getRow(8).height = 18;
+
+  // Row 9: Table Header
+  const headerRow = worksheet.getRow(9);
   headerRow.values = headers;
   headerRow.height = 26;
   headerRow.eachCell((cell) => {

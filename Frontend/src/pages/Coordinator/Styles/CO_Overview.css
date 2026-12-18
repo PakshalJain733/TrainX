@@ -1280,6 +1280,8 @@
   align-items: center;
   gap: 12px;
   flex-wrap: wrap;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .co-sessions-count-pill {
@@ -1301,12 +1303,16 @@
 .co-date-control-group {
   display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 6px;
   background: #f8fafc;
   border: 1px solid #e2e8f0;
   border-radius: 12px;
   padding: 4px 6px;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
 }
 
 .co-date-nav-btn {
