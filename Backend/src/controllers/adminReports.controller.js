@@ -35,7 +35,6 @@ const buildStudentScopeWhere = ({
   const where = [
     `LOWER(COALESCE(u.role, '')) = 'student'`,
     `COALESCE(u.is_approved, 1) = 1`,
-    `LOWER(COALESCE(u.status, 'active')) IN ('active', 'approved')`,
   ];
   const params = [];
 
