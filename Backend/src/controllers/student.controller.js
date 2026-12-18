@@ -184,10 +184,27 @@ export const getStudentProfile = async (req, res, next) => {
 
     const resolvedProfileName = user.name || user.fullName || studentProfile.name || req.user?.name || req.user?.fullName || 'Student';
 
+    // Ensure academic_year column exists and resolve initial academic_year from Career Gateway / batch
+    try { await query(`ALTER TABLE students ADD COLUMN academic_year VARCHAR(30) NULL AFTER year`); } catch (_) {}
+    let careerGatewayAcademicYear =
+      studentProfile.academic_year ||
+      training.program?.placementSeasonYear ||
+      training.program?.graduationYear ||
+      null;
+    if (!careerGatewayAcademicYear && (studentProfile.batch_id || training.enrollment?.batchId)) {
+      try {
+        const bId = studentProfile.batch_id || training.enrollment?.batchId;
+        const [bRow] = (await query(`SELECT academic_year FROM batches WHERE id = ? LIMIT 1`, [bId])) || [];
+        if (bRow?.academic_year) careerGatewayAcademicYear = bRow.academic_year;
+      } catch (_) {}
+    }
+
     return sendSuccess(res, 'Student profile retrieved successfully', {
       ...toSafeUser(user),
       ...studentProfile,
       name: resolvedProfileName,
+      academic_year: studentProfile.academic_year || careerGatewayAcademicYear || '',
+      career_gateway_academic_year: careerGatewayAcademicYear || '',
       college: collegeName,
       college_name: collegeName,
       college_id: collegeId,
@@ -195,6 +212,8 @@ export const getStudentProfile = async (req, res, next) => {
       training,
       studentProfile: {
         ...studentProfile,
+        academic_year: studentProfile.academic_year || careerGatewayAcademicYear || '',
+        career_gateway_academic_year: careerGatewayAcademicYear || '',
         college: collegeName,
         college_name: collegeName,
         college_id: collegeId,
@@ -212,7 +231,7 @@ export const updateStudentProfile = async (req, res, next) => {
     // Security Allowlist: prevent mass assignment and privilege escalation (role, is_approved, college_id)
     const allowed = [
       'name', 'mobile_number', 'phone', 'gender', 'city', 'emergency_contact',
-      'skills', 'target_track', 'track', 'avatar_url', 'bio', 'year', 'division', 'semester', 'roll_number', 'cgpa'
+      'skills', 'target_track', 'track', 'avatar_url', 'bio', 'year', 'academic_year', 'division', 'semester', 'roll_number', 'cgpa'
     ];
     const safeData = { is_profile_updated: true };
     for (const key of allowed) {
@@ -226,6 +245,15 @@ export const updateStudentProfile = async (req, res, next) => {
       safeData.cgpa = parsedCgpa;
     }
     const updated = await updateUserModel(userId, safeData);
+
+    // Ensure academic_year is saved directly on students table
+    if (req.body.academic_year !== undefined) {
+      try { await query(`ALTER TABLE students ADD COLUMN academic_year VARCHAR(30) NULL AFTER year`); } catch (_) {}
+      await query(`UPDATE students SET academic_year = ? WHERE user_id = ?`, [
+        String(req.body.academic_year || '').trim() || null,
+        userId,
+      ]).catch(() => {});
+    }
 
     // Save notification preferences directly to students table
     if (

@@ -12,7 +12,7 @@ function StudentProfSelect({ value, options = [], onChange, placeholder = 'Selec
   const [isOpen, setIsOpen] = useState(false);
   const ref = useRef(null);
   const safeOptions = Array.isArray(options) ? options : [];
-  const selected = safeOptions.find(o => 
+  const selected = safeOptions.find(o =>
     String(o.value).toLowerCase() === String(value || '').toLowerCase() ||
     String(o.label).toLowerCase() === String(value || '').toLowerCase()
   );
@@ -67,8 +67,8 @@ function StudentSkillSelect({ options = [], onAdd, placeholder = 'Search or add 
   return (
     <div className={`student-prof-select-wrap${isOpen ? ' student-prof-select-wrap--open' : ''}${disabled ? ' opacity-75 cursor-not-allowed' : ''}`} ref={ref}>
       <div className={`student-prof-select-trigger${isOpen ? ' student-prof-select-trigger--open' : ''}${disabled ? ' student-prof-select-disabled' : ''}`}>
-        <input 
-          type="text" 
+        <input
+          type="text"
           value={query}
           disabled={disabled}
           onChange={e => { if (!disabled) { setQuery(e.target.value); setIsOpen(true); } }}
@@ -278,6 +278,7 @@ export default function ProfilePage() {
       rollNo: sp.roll_number || u.roll_number || "",
       department: rawDept,
       year: rawYear,
+      academicYear: String(sp.academic_year || u.academic_year || u.career_gateway_academic_year || "").trim(),
       division: rawDiv,
       gender: sp.gender || u.gender || "",
       city: sp.city || u.city || "",
@@ -356,6 +357,15 @@ export default function ProfilePage() {
             rollNo: sp.roll_number || user.roll_number || prev.rollNo,
             department: rawDept || prev.department,
             year: rawYear || prev.year,
+            academicYear: String(
+              sp.academic_year ||
+              user.academic_year ||
+              user.career_gateway_academic_year ||
+              user.training?.program?.placementSeasonYear ||
+              user.training?.program?.graduationYear ||
+              prev.academicYear ||
+              ""
+            ).trim(),
             division: rawDiv || prev.division,
             semester: derivedSem || prev.semester,
             cgpa: sp.cgpa || user.cgpa || user.aggregate_cgpa || prev.cgpa,
@@ -375,13 +385,14 @@ export default function ProfilePage() {
               curStored.college = fetchedCollege;
               curStored.college_name = fetchedCollege;
               sessionStorage.setItem("user", JSON.stringify(curStored));
-            } catch {}
+            } catch { }
           }
         }
       })
       .catch((err) => console.error("PROFILE FETCH ERROR:", err));
   }, []);
-
+
+
 
   const handleAvatarChange = (e) => {
     const file = e.target.files?.[0];
@@ -428,6 +439,7 @@ export default function ProfilePage() {
         roll_number: form.rollNo,
         department: form.department,
         year: form.year,
+        academic_year: form.academicYear,
         division: form.division,
         semester: form.semester,
         cgpa: form.cgpa,
@@ -585,13 +597,13 @@ export default function ProfilePage() {
               </div>
             )}
 
-            {(form.year || form.division) && (
+            {(form.year || form.division || form.academicYear) && (
               <div className="profile-detail-row">
                 <Users size={16} className="profile-detail-icon" />
                 <div>
                   <span className="profile-detail-label">Year & Division</span>
                   <p className="profile-detail-value">
-                    {[form.year, form.division ? `Div ${form.division}` : null].filter(Boolean).join(" · ")}
+                    {[form.year, form.academicYear, form.division ? `Div ${form.division}` : null].filter(Boolean).join(" · ")}
                   </p>
                 </div>
               </div>
@@ -780,7 +792,7 @@ export default function ProfilePage() {
               </div>
 
               <div className="profile-field">
-                <label className="profile-label">Academic Year</label>
+                <label className="profile-label">Degree Year</label>
                 <StudentProfSelect
                   value={form.year}
                   disabled={!isEditing}
@@ -804,6 +816,32 @@ export default function ProfilePage() {
                       };
                     });
                   }}
+                />
+              </div>
+
+              <div className="profile-field">
+                <label className="profile-label">Academic Year</label>
+                <StudentProfSelect
+                  value={form.academicYear}
+                  disabled={!isEditing}
+                  placeholder="Select Academic Year"
+                  options={(() => {
+                    const defaults = [
+                      "2023-2024",
+                      "2024-2025",
+                      "2025-2026",
+                      "2026-2027",
+                      "2027-2028",
+                      "2028-2029",
+                      "2029-2030",
+                    ];
+                    const list =
+                      form.academicYear && !defaults.includes(form.academicYear)
+                        ? [form.academicYear, ...defaults]
+                        : defaults;
+                    return list.map((yr) => ({ value: yr, label: yr }));
+                  })()}
+                  onChange={(val) => setForm((p) => ({ ...p, academicYear: val }))}
                 />
               </div>
 
@@ -966,136 +1004,136 @@ export default function ProfilePage() {
           {/* Section 2: Technical Skills & Soft Skills (Full Horizontal Width Below 5 Pairs) */}
           <div className="profile-form-section profile-form-section-skills">
             <div className="profile-field full-width">
-                <div className="profile-skills-card">
-                  {/* Header */}
-                  <div className="profile-skills-header">
-                    <div className="profile-skills-title-group">
-                      <div className="profile-skills-icon-box">
-                        <Sparkles size={18} />
-                      </div>
-                      <div>
-                        <label className="profile-label profile-skills-main-label">
-                          Confirmed Technical & Soft Skills *
-                        </label>
-                        <span className="profile-skills-sublabel">
-                          Add your core programming languages, frameworks, tools, and soft skills.
-                        </span>
-                      </div>
+              <div className="profile-skills-card">
+                {/* Header */}
+                <div className="profile-skills-header">
+                  <div className="profile-skills-title-group">
+                    <div className="profile-skills-icon-box">
+                      <Sparkles size={18} />
                     </div>
-                    
-                    <span className="profile-skills-count-badge">
-                      {currentSkillsList.length} {currentSkillsList.length === 1 ? "Skill" : "Skills"} Selected
-                    </span>
+                    <div>
+                      <label className="profile-label profile-skills-main-label">
+                        Confirmed Technical & Soft Skills *
+                      </label>
+                      <span className="profile-skills-sublabel">
+                        Add your core programming languages, frameworks, tools, and soft skills.
+                      </span>
+                    </div>
                   </div>
 
-                  {/* Mode-Dependent View: Edit Mode shows search & active box; View Mode shows clean pills directly */}
-                  {isEditing ? (
-                    <>
-                      {/* Skill Search, Select & Add Input */}
-                      <div className="profile-skills-input-wrapper">
-                        <StudentSkillSelect
-                          disabled={false}
-                          placeholder="Search or add custom skill (e.g. Docker, OpenCV, PyTorch)..."
-                          options={PREDEFINED_SKILLS.map((skill) => ({
-                            value: skill,
-                            label: currentSkillsList.includes(skill) ? `${skill} ✓ (Added)` : skill,
-                          }))}
-                          onAdd={(val) => {
-                            const trimmed = val ? val.trim() : "";
-                            if (trimmed && !currentSkillsList.some((s) => s.toLowerCase() === trimmed.toLowerCase())) {
-                              setForm((p) => ({ ...p, skills: [...currentSkillsList, trimmed].join(", ") }));
-                            }
-                          }}
-                        />
+                  <span className="profile-skills-count-badge">
+                    {currentSkillsList.length} {currentSkillsList.length === 1 ? "Skill" : "Skills"} Selected
+                  </span>
+                </div>
+
+                {/* Mode-Dependent View: Edit Mode shows search & active box; View Mode shows clean pills directly */}
+                {isEditing ? (
+                  <>
+                    {/* Skill Search, Select & Add Input */}
+                    <div className="profile-skills-input-wrapper">
+                      <StudentSkillSelect
+                        disabled={false}
+                        placeholder="Search or add custom skill (e.g. Docker, OpenCV, PyTorch)..."
+                        options={PREDEFINED_SKILLS.map((skill) => ({
+                          value: skill,
+                          label: currentSkillsList.includes(skill) ? `${skill} ✓ (Added)` : skill,
+                        }))}
+                        onAdd={(val) => {
+                          const trimmed = val ? val.trim() : "";
+                          if (trimmed && !currentSkillsList.some((s) => s.toLowerCase() === trimmed.toLowerCase())) {
+                            setForm((p) => ({ ...p, skills: [...currentSkillsList, trimmed].join(", ") }));
+                          }
+                        }}
+                      />
+                    </div>
+
+                    {/* Selected Skills Container with Remove buttons */}
+                    <div className="profile-skills-active-box">
+                      <div className="profile-skills-active-title">
+                        <CheckCircle2 size={14} color="#16a34a" />
+                        <span>Active Skills on Profile ({currentSkillsList.length}) — Click ✕ to remove</span>
                       </div>
 
-                      {/* Selected Skills Container with Remove buttons */}
-                      <div className="profile-skills-active-box">
-                        <div className="profile-skills-active-title">
-                          <CheckCircle2 size={14} color="#16a34a" />
-                          <span>Active Skills on Profile ({currentSkillsList.length}) — Click ✕ to remove</span>
-                        </div>
-
-                        {currentSkillsList.length === 0 ? (
-                          <div className="profile-no-skills-msg">
-                            No skills added yet. Search or type above to add skills.
-                          </div>
-                        ) : (
-                          <div className="profile-skill-pills-wrap">
-                            {currentSkillsList.map((skill) => (
-                              <span key={skill} className="profile-skill-pill">
-                                <span>{skill}</span>
-                                <button
-                                  type="button"
-                                  className="profile-skill-badge-btn"
-                                  onClick={() => handleRemoveSkill(skill)}
-                                  title={`Remove ${skill}`}
-                                >
-                                  <X size={12} strokeWidth={2.5} />
-                                </button>
-                              </span>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    </>
-                  ) : (
-                    /* Clean Direct View Mode without redundant disabled search box or double nested borders */
-                    <div className="profile-skills-view-wrap">
                       {currentSkillsList.length === 0 ? (
                         <div className="profile-no-skills-msg">
-                          No skills added yet. Click <strong>Edit Profile</strong> at the top to add your skills.
+                          No skills added yet. Search or type above to add skills.
                         </div>
                       ) : (
                         <div className="profile-skill-pills-wrap">
                           {currentSkillsList.map((skill) => (
                             <span key={skill} className="profile-skill-pill">
                               <span>{skill}</span>
+                              <button
+                                type="button"
+                                className="profile-skill-badge-btn"
+                                onClick={() => handleRemoveSkill(skill)}
+                                title={`Remove ${skill}`}
+                              >
+                                <X size={12} strokeWidth={2.5} />
+                              </button>
                             </span>
                           ))}
                         </div>
                       )}
                     </div>
-                  )}
-                </div>
+                  </>
+                ) : (
+                  /* Clean Direct View Mode without redundant disabled search box or double nested borders */
+                  <div className="profile-skills-view-wrap">
+                    {currentSkillsList.length === 0 ? (
+                      <div className="profile-no-skills-msg">
+                        No skills added yet. Click <strong>Edit Profile</strong> at the top to add your skills.
+                      </div>
+                    ) : (
+                      <div className="profile-skill-pills-wrap">
+                        {currentSkillsList.map((skill) => (
+                          <span key={skill} className="profile-skill-pill">
+                            <span>{skill}</span>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
+          </div>
 
-            {isEditing && (
-              <div className="profile-form-footer">
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (snapshotFormRef.current) {
-                      setForm(snapshotFormRef.current);
-                    }
-                    setIsEditing(false);
-                  }}
-                  className="profile-cancel-btn"
-                >
-                  <X size={15} /> Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="profile-save-btn"
-                  disabled={isSaving}
-                >
-                  {isSaving ? (
-                    <>
-                      <Loader2 size={15} style={{ animation: "spin 1s linear infinite" }} /> Saving...
-                    </>
-                  ) : saved ? (
-                    <>
-                      <Check size={15} /> Profile Updated
-                    </>
-                  ) : (
-                    <>
-                      <Save size={15} /> Save Profile
-                    </>
-                  )}
-                </button>
-              </div>
-            )}
+          {isEditing && (
+            <div className="profile-form-footer">
+              <button
+                type="button"
+                onClick={() => {
+                  if (snapshotFormRef.current) {
+                    setForm(snapshotFormRef.current);
+                  }
+                  setIsEditing(false);
+                }}
+                className="profile-cancel-btn"
+              >
+                <X size={15} /> Cancel
+              </button>
+              <button
+                type="submit"
+                className="profile-save-btn"
+                disabled={isSaving}
+              >
+                {isSaving ? (
+                  <>
+                    <Loader2 size={15} style={{ animation: "spin 1s linear infinite" }} /> Saving...
+                  </>
+                ) : saved ? (
+                  <>
+                    <Check size={15} /> Profile Updated
+                  </>
+                ) : (
+                  <>
+                    <Save size={15} /> Save Profile
+                  </>
+                )}
+              </button>
+            </div>
+          )}
 
         </div>
       </form>
@@ -1103,7 +1141,7 @@ export default function ProfilePage() {
         isOpen={isChangePasswordOpen}
         onClose={() => setIsChangePasswordOpen(false)}
       />
-      
+
     </div>
   );
 }
