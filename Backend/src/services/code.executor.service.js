@@ -143,7 +143,7 @@ export const compilerUnavailableError = () => {
 
 // Concurrency cap: each run boots a container, so limit how many can be in
 // flight at once to protect the host from unbounded `docker run` spawns.
-const MAX_CONCURRENT_RUNS = Math.max(1, parseInt(process.env.CODE_RUNNER_MAX_CONCURRENT || '12', 10));
+const MAX_CONCURRENT_RUNS = Math.max(1, parseInt(process.env.CODE_RUNNER_MAX_CONCURRENT || '3', 10));
 let activeRuns = 0;
 const runWaiters = [];
 const MAX_WAITING_RUNS = Math.max(50, parseInt(process.env.CODE_RUNNER_MAX_QUEUE || '600', 10));

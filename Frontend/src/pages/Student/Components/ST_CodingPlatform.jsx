@@ -1214,7 +1214,7 @@ export default function CodingPlatform() {
     interactiveReadyTimerRef.current = setTimeout(() => {
       setInteractiveWaitingOutput(false);
       setTimeout(() => interactiveInputRef.current?.focus(), 30);
-    }, 1200);
+    }, 2500);
   };
 
   const handleRun = async () => {

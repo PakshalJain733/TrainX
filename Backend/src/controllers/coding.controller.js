@@ -423,7 +423,7 @@ export const validateCodeController = async (req, res, next) => {
       }
       const runs = await Promise.all(
         rawCases.map((tc) =>
-          runCodeInSandbox({ language, code, stdin: tc.input || '' })
+          runCodeInSandbox({ language, code, stdin: tc.input || '', timeoutSeconds: 10 })
         )
       );
       const results = runs.map((r, idx) => {
