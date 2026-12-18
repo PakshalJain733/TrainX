@@ -1208,11 +1208,11 @@ export default function Batches() {
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "space-between",
-                gap: "12px",
+                gap: "16px",
                 background: "#ffffff",
                 flexShrink: 0
               }}>
-                <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: "12px", minWidth: 0, flex: 1 }}>
                   <div style={{
                     width: "40px",
                     height: "40px",
@@ -1226,18 +1226,20 @@ export default function Batches() {
                   }}>
                     <FileText size={20} />
                   </div>
-                  <div>
+                  <div style={{ minWidth: 0 }}>
                     <h3 style={{ fontSize: "17px", fontWeight: 800, color: "#0f172a", margin: 0 }}>
                       {viewingTaskQuestion.title || "Task Question"}
                     </h3>
-                    <p style={{ fontSize: "12px", color: "#64748b", margin: "2px 0 0 0" }}>
+                    <p style={{ fontSize: "12px", color: "#64748b", margin: "3px 0 0 0", lineHeight: 1.4 }}>
                       {viewingTaskQuestion.topic || "General Assignment"}
                       {viewingTaskQuestion.task_date ? ` • Scheduled: ${viewingTaskQuestion.task_date}` : ""}
-                      {viewingTaskQuestion.deadline ? ` • Due: ${viewingTaskQuestion.deadline}` : ""}
+                      {viewingTaskQuestion.deadline
+                        ? ` • Due: ${formatLocalDateTime(viewingTaskQuestion.deadline, viewingTaskQuestion.deadline)}`
+                        : ""}
                     </p>
                   </div>
                 </div>
-                <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: "8px", flexShrink: 0, whiteSpace: "nowrap" }}>
                   <span style={{
                     background: "#fef3c7",
                     color: "#b45309",

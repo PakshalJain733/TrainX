@@ -2039,6 +2039,8 @@ export const updateTaskSubmissionFeedback = async (req, res, next) => {
     if (!cleanId) return sendError(res, 'Invalid submission ID', 400);
 
     const reviewerName = req.user?.name || 'Trainer';
+    const reviewerId = req.user?.userId || req.user?.id || null;
+    const reviewerRole = role === 'college_admin' || role === 'admin' || role === 'super_admin' ? 'Admin' : 'Trainer';
     const nextInstructorFeedback = instructor_feedback !== undefined ? instructor_feedback : feedback;
 
     if (submission_type === 'coding_problem') {
@@ -2048,6 +2050,36 @@ export const updateTaskSubmissionFeedback = async (req, res, next) => {
          WHERE id = ?`,
         [nextInstructorFeedback ?? '', reviewerName, cleanId]
       );
+      if (String(nextInstructorFeedback || '').trim()) {
+        try {
+          const [row] = (await query(
+            `SELECT cs.student_id AS user_id, cs.problem_id, COALESCE(cp.title, CONCAT('Problem #', cs.problem_id)) AS task_title, u.college_id
+               FROM coding_submissions cs
+               LEFT JOIN coding_problems cp ON cs.problem_id = cp.id
+               LEFT JOIN users u ON cs.student_id = u.id
+              WHERE cs.id = ? LIMIT 1`,
+            [cleanId]
+          )) || [];
+          if (row?.user_id) {
+            await createNotification({
+              user_id: row.user_id,
+              college_id: row.college_id || req.user?.college_id || null,
+              title: `Code Review Feedback: ${row.task_title}`,
+              message: `${reviewerName} added feedback on your submission for "${row.task_title}": "${String(nextInstructorFeedback).trim().slice(0, 180)}"`,
+              type: 'info',
+              category: 'Code Review',
+              priority: 'Normal',
+              created_by: reviewerId,
+              actor_user_id: reviewerId,
+              created_by_name: reviewerName,
+              sender_role: reviewerRole,
+              action_url: '/student/coding-platform',
+              action_label: 'View Feedback',
+              action_color: '#4f46e5',
+            }).catch(() => {});
+          }
+        } catch (_) {}
+      }
       return sendSuccess(res, 'Feedback saved successfully');
     }
 
@@ -2075,6 +2107,37 @@ export const updateTaskSubmissionFeedback = async (req, res, next) => {
     if (updateFields.length > 0) {
       params.push(cleanId);
       await query(`UPDATE task_submissions SET ${updateFields.join(', ')} WHERE id = ?`, params);
+    }
+
+    if (String(nextInstructorFeedback || '').trim()) {
+      try {
+        const [row] = (await query(
+          `SELECT ts.user_id, ts.task_id, COALESCE(bt.title, CONCAT('Task #', ts.task_id)) AS task_title, u.college_id
+             FROM task_submissions ts
+             LEFT JOIN batch_tasks bt ON ts.task_id = bt.id
+             LEFT JOIN users u ON ts.user_id = u.id
+            WHERE ts.id = ? LIMIT 1`,
+          [cleanId]
+        )) || [];
+        if (row?.user_id) {
+          await createNotification({
+            user_id: row.user_id,
+            college_id: row.college_id || req.user?.college_id || null,
+            title: `Code Review Feedback: ${row.task_title}`,
+            message: `${reviewerName} added feedback on your submission for "${row.task_title}": "${String(nextInstructorFeedback).trim().slice(0, 180)}"`,
+            type: 'info',
+            category: 'Code Review',
+            priority: 'Normal',
+            created_by: reviewerId,
+            actor_user_id: reviewerId,
+            created_by_name: reviewerName,
+            sender_role: reviewerRole,
+            action_url: row.task_id ? `/student/coding-platform/task-${row.task_id}` : '/student/batches',
+            action_label: 'View Feedback',
+            action_color: '#4f46e5',
+          }).catch(() => {});
+        }
+      } catch (_) {}
     }
 
     return sendSuccess(res, 'Feedback updated successfully');

@@ -2911,29 +2911,101 @@ export const saveMentorSubmissionFeedback = async (req, res, next) => {
 
     const mentorName = req.user?.name || 'Mentor';
 
-    // Ensure instructor_feedback column exists on both tables (idempotent)
-    try {
-      await query(`ALTER TABLE task_submissions ADD COLUMN instructor_feedback TEXT NULL`);
-    } catch (e) {}
-    try {
-      await query(`ALTER TABLE coding_submissions ADD COLUMN instructor_feedback TEXT NULL`);
-    } catch (e) {}
+    // Ensure instructor_feedback columns exist on both tables (idempotent)
+    try { await query(`ALTER TABLE task_submissions ADD COLUMN instructor_feedback TEXT NULL`); } catch (e) {}
+    try { await query(`ALTER TABLE task_submissions ADD COLUMN instructor_feedback_by VARCHAR(255) NULL`); } catch (e) {}
+    try { await query(`ALTER TABLE task_submissions ADD COLUMN instructor_feedback_at TIMESTAMP NULL`); } catch (e) {}
+    try { await query(`ALTER TABLE coding_submissions ADD COLUMN instructor_feedback TEXT NULL`); } catch (e) {}
+
+    let updatedCoding = false;
+    let updatedTask = false;
 
     if (submission_type === 'coding') {
-      await query(
+      const r = await query(
         `UPDATE coding_submissions SET instructor_feedback = ?, feedback_by = ?, feedback_at = NOW() WHERE id = ?`,
         [reviewText, mentorName, cleanId]
       );
+      updatedCoding = (r?.affectedRows || 0) > 0;
     } else if (submission_type === 'task') {
-      await query(`UPDATE task_submissions SET instructor_feedback = ? WHERE id = ?`, [reviewText, cleanId]);
+      const r = await query(
+        `UPDATE task_submissions SET instructor_feedback = ?, instructor_feedback_by = ?, instructor_feedback_at = NOW() WHERE id = ?`,
+        [reviewText, mentorName, cleanId]
+      );
+      updatedTask = (r?.affectedRows || 0) > 0;
     } else {
-      await query(`UPDATE task_submissions SET instructor_feedback = ? WHERE id = ?`, [reviewText, cleanId]);
+      const rTask = await query(
+        `UPDATE task_submissions SET instructor_feedback = ?, instructor_feedback_by = ?, instructor_feedback_at = NOW() WHERE id = ?`,
+        [reviewText, mentorName, cleanId]
+      );
+      updatedTask = (rTask?.affectedRows || 0) > 0;
       try {
-        await query(
+        const rCode = await query(
           `UPDATE coding_submissions SET instructor_feedback = ?, feedback_by = ?, feedback_at = NOW() WHERE id = ?`,
           [reviewText, mentorName, cleanId]
         );
+        updatedCoding = (rCode?.affectedRows || 0) > 0;
       } catch (e) {}
+    }
+
+    // Notify student when non-empty feedback is saved
+    if (String(reviewText || '').trim()) {
+      try {
+        let studentUserId = null;
+        let taskId = null;
+        let taskTitle = 'Coding Task';
+        let isTaskSubmission = false;
+
+        if (updatedTask || submission_type === 'task') {
+          const [row] = (await query(
+            `SELECT ts.user_id, ts.task_id, COALESCE(bt.title, CONCAT('Task #', ts.task_id)) AS task_title
+               FROM task_submissions ts
+               LEFT JOIN batch_tasks bt ON ts.task_id = bt.id
+              WHERE ts.id = ? LIMIT 1`,
+            [cleanId]
+          )) || [];
+          if (row) {
+            studentUserId = row.user_id;
+            taskId = row.task_id;
+            taskTitle = row.task_title || 'Coding Task';
+            isTaskSubmission = true;
+          }
+        }
+        if (!studentUserId && (updatedCoding || submission_type === 'coding' || !submission_type)) {
+          const [row] = (await query(
+            `SELECT cs.student_id AS user_id, cs.problem_id AS task_id, COALESCE(cp.title, CONCAT('Problem #', cs.problem_id)) AS task_title
+               FROM coding_submissions cs
+               LEFT JOIN coding_problems cp ON cs.problem_id = cp.id
+              WHERE cs.id = ? LIMIT 1`,
+            [cleanId]
+          )) || [];
+          if (row) {
+            studentUserId = row.user_id;
+            taskId = row.task_id;
+            taskTitle = row.task_title || 'Coding Problem';
+          }
+        }
+
+        if (studentUserId) {
+          const [stu] = (await query(`SELECT college_id FROM users WHERE id = ? LIMIT 1`, [studentUserId]).catch(() => [])) || [];
+          const mentorId = req.user?.userId || req.user?.id || null;
+          await createNotification({
+            user_id: studentUserId,
+            college_id: stu?.college_id || req.user?.college_id || null,
+            title: `Code Review Feedback: ${taskTitle}`,
+            message: `${mentorName} added feedback on your submission for "${taskTitle}": "${String(reviewText).trim().slice(0, 180)}"`,
+            type: 'info',
+            category: 'Code Review',
+            priority: 'Normal',
+            created_by: mentorId,
+            actor_user_id: mentorId,
+            created_by_name: mentorName,
+            sender_role: 'Mentor',
+            action_url: isTaskSubmission && taskId ? `/student/coding-platform/task-${taskId}` : '/student/coding-platform',
+            action_label: 'View Feedback',
+            action_color: '#4f46e5',
+          }).catch(() => {});
+        }
+      } catch (_) {}
     }
 
     return sendSuccess(res, 'Feedback saved successfully', {
