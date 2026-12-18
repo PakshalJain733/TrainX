@@ -3,7 +3,6 @@ import { createPortal } from "react-dom";
 import {
   FileSpreadsheet,
   FileText,
-  Download,
   BarChart3,
   CheckSquare,
   GraduationCap,
@@ -23,7 +22,7 @@ import { apiFetch } from "../../../utils/api";
 import CustomSelect from "../../../components/ui/CustomSelect";
 import {
   exportReportToExcel,
-  exportReportToCsv,
+  exportReportToPdf,
   exportCompleteStudentExcel
 } from "../../../utils/reportExporter";
 import "../Styles/AD_Reports.css";
@@ -94,7 +93,7 @@ export default function AD_Reports() {
       qs.set("limit", String(extra.limit ?? 25));
       if (extra.exportAll) qs.set("exportAll", "true");
 
-      if (activeTab === "overall") qs.set("groupBy", overallGroupBy);
+      if (activeTab === "overall") qs.set("groupBy", overallGroupBy === "department" ? "student" : overallGroupBy);
       if (activeTab === "tasks") qs.set("mode", taskMode);
       if (activeTab === "quizzes") qs.set("mode", quizMode);
       if (activeTab === "attendance") qs.set("mode", attMode);
@@ -136,6 +135,7 @@ export default function AD_Reports() {
 
   const openCompleteStudentReport = async (userId) => {
     if (!userId) return;
+    setStudentModalData(null);
     setLoadingStudent(true);
     try {
       const res = await apiFetch(`/admin/reports/student/${userId}`);
@@ -149,7 +149,7 @@ export default function AD_Reports() {
 
   const columns = useMemo(() => {
     if (activeTab === "overall") {
-      if (overallGroupBy !== "student") {
+      if (overallGroupBy !== "student" && overallGroupBy !== "department") {
         return [
           { key: "groupName", label: overallGroupBy === "department" ? "Department" : overallGroupBy === "batch" ? "Batch" : "Scope", align: "left" },
           { key: "studentsCount", label: "Students" },
@@ -309,8 +309,29 @@ export default function AD_Reports() {
           columns,
           rows: allRows,
         });
-      } else if (format === "csv") {
-        exportReportToCsv({ fileName, columns, rows: allRows });
+      } else if (format === "pdf") {
+        const kpiList =
+          activeTab === "overall"
+            ? [
+                { label: "Total Students", value: kpis.totalStudents ?? 0 },
+                { label: "Departments", value: kpis.totalDepartments ?? 0 },
+                { label: "Active Batches", value: kpis.totalBatches ?? 0 },
+                { label: "Assigned Tasks", value: kpis.totalTasks ?? 0 },
+                { label: "Completed / Pending", value: `${kpis.completedTasks ?? 0} / ${kpis.pendingTasks ?? 0}` },
+                { label: "Quizzes Conducted", value: kpis.totalQuizzes ?? 0 },
+                { label: "Avg Quiz Score", value: `${kpis.avgQuizScore ?? 0}%` },
+                { label: "Overall Attendance", value: `${kpis.overallAttendancePct ?? 0}%` },
+              ]
+            : [];
+        await exportReportToPdf({
+          fileName,
+          title,
+          subtitle: collegeName,
+          collegeName,
+          kpis: kpiList,
+          columns,
+          rows: allRows,
+        });
       }
     } catch (err) {
       alert(err?.message || "Failed to export report.");
@@ -341,10 +362,12 @@ export default function AD_Reports() {
             <FileSpreadsheet size={15} />
             <span>Export Excel</span>
           </button>
-          <button type="button" className="ad-rep-btn ad-rep-btn--csv" disabled={exporting || loading} onClick={() => handleExport("csv")}>
-            <Download size={15} />
-            <span>Export CSV</span>
-          </button>
+          {activeTab === "overall" && (
+            <button type="button" className="ad-rep-btn ad-rep-btn--pdf" disabled={exporting || loading} onClick={() => handleExport("pdf")}>
+              <FileText size={15} />
+              <span>Export PDF</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -705,8 +728,10 @@ export default function AD_Reports() {
               onClick={(e) => e.stopPropagation()}
             >
               {loadingStudent ? (
-                <div style={{ padding: "48px", textAlign: "center", color: "#64748b" }}>
-                  Loading complete student report...
+                <div style={{ padding: "56px 24px", textAlign: "center", color: "#475569", display: "flex", flexDirection: "column", alignItems: "center", gap: "12px" }}>
+                  <Loader2 size={28} className="ad-rep-spin" style={{ color: "#2563eb" }} />
+                  <div style={{ fontWeight: 700, fontSize: "15px", color: "#0f172a" }}>Loading Complete Student Report...</div>
+                  <div style={{ fontSize: "13px", color: "#64748b" }}>Fetching task submissions, quiz scores, and attendance history</div>
                 </div>
               ) : (
                 <>

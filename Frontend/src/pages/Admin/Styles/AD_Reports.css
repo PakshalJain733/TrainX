@@ -301,3 +301,12 @@
 .ad-status-pill--warn { background: #fef3c7; color: #b45309; }
 .ad-status-pill--bad { background: #fee2e2; color: #b91c1c; }
 .ad-status-pill--info { background: #e0f2fe; color: #0369a1; }
+
+@keyframes adRepSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.ad-rep-spin {
+  animation: adRepSpin 0.85s linear infinite;
+}

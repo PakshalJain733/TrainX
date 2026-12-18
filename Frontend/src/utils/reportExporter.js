@@ -1,4 +1,6 @@
 import ExcelJS from "exceljs";
+import { jsPDF } from "jspdf";
+import autoTable from "jspdf-autotable";
 import tpoHeaderBanner from "../assets/tpo-header.png";
 import { getLocalTodayISO } from "./dateTime";
 
@@ -182,84 +184,185 @@ export function exportReportToCsv({ fileName, columns, rows }) {
   URL.revokeObjectURL(url);
 }
 
-export function exportReportToPdfPrint({ title, subtitle, collegeName, kpis = [], columns, rows }) {
-  const esc = (s) =>
-    String(s ?? "")
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;");
+async function loadImageAsDataUrl(src) {
+  const response = await fetch(src);
+  const blob = await response.blob();
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => resolve(reader.result);
+    reader.onerror = reject;
+    reader.readAsDataURL(blob);
+  });
+}
 
-  const kpiHtml = kpis.length
-    ? `<div class="kpi-grid">${kpis
-        .map((k) => `<div class="kpi-card"><div class="kpi-label">${esc(k.label)}</div><div class="kpi-val">${esc(k.value)}</div></div>`)
-        .join("")}</div>`
-    : "";
+function getImageDimensions(dataUrl) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => resolve({ width: img.naturalWidth || 800, height: img.naturalHeight || 160 });
+    img.onerror = () => resolve({ width: 800, height: 160 });
+    img.src = dataUrl;
+  });
+}
 
-  const thHtml = columns.map((c) => `<th>${esc(c.label)}</th>`).join("");
-  const trHtml = rows
-    .map(
-      (r) =>
-        `<tr>${columns
-          .map((c) => {
-            const v = typeof c.accessor === "function" ? c.accessor(r) : r[c.key];
-            return `<td>${esc(v !== undefined && v !== null ? v : "—")}</td>`;
-          })
-          .join("")}</tr>`
-    )
-    .join("");
+export async function exportReportToPdf({ fileName, title, subtitle, collegeName, kpis = [], columns, rows }) {
+  const doc = new jsPDF({
+    orientation: columns.length > 5 ? "landscape" : "portrait",
+    unit: "mm",
+    format: "a4",
+  });
 
-  const html = `<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8" />
-  <title>${esc(title)}</title>
-  <style>
-    @page { size: A4 landscape; margin: 12mm; }
-    body { font-family: 'Segoe UI', Arial, sans-serif; color: #0f172a; margin: 0; padding: 16px; }
-    .brand-bar { display: flex; justify-content: space-between; align-items: center; border-bottom: 3px solid #1e3a8a; padding-bottom: 10px; margin-bottom: 14px; }
-    .brand-title { font-size: 20px; font-weight: 800; color: #1e3a8a; margin: 0; }
-    .college-sub { font-size: 12px; color: #475569; margin: 2px 0 0 0; }
-    .meta-right { text-align: right; font-size: 11px; color: #475569; }
-    .report-title { font-size: 16px; font-weight: 700; margin: 0 0 4px 0; color: #0f172a; }
-    .report-sub { font-size: 12px; color: #64748b; margin: 0 0 14px 0; }
-    .kpi-grid { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
-    .kpi-card { border: 1px solid #cbd5e1; border-radius: 8px; padding: 8px 12px; min-width: 120px; background: #f8fafc; }
-    .kpi-label { font-size: 10px; text-transform: uppercase; color: #64748b; font-weight: 700; }
-    .kpi-val { font-size: 15px; font-weight: 800; color: #1e3a8a; margin-top: 2px; }
-    table { width: 100%; border-collapse: collapse; font-size: 11px; }
-    th { background: #1e3a8a; color: #ffffff; padding: 7px 8px; text-align: left; font-weight: 700; }
-    td { border: 1px solid #cbd5e1; padding: 6px 8px; }
-    tr:nth-child(even) td { background: #f8fafc; }
-  </style>
-</head>
-<body>
-  <div class="brand-bar">
-    <div>
-      <h1 class="brand-title">TrainX — Institutional Report</h1>
-      <p class="college-sub">${esc(collegeName || "Training & Placement Department")}</p>
-    </div>
-    <div class="meta-right">
-      <div>Generated: <strong>${esc(getLocalTodayISO())}</strong></div>
-      <div>Total Records: <strong>${rows.length}</strong></div>
-    </div>
-  </div>
-  <h2 class="report-title">${esc(title)}</h2>
-  <p class="report-sub">${esc(subtitle || "")}</p>
-  ${kpiHtml}
-  <table>
-    <thead><tr>${thHtml}</tr></thead>
-    <tbody>${trHtml}</tbody>
-  </table>
-  <script>window.onload = function() { setTimeout(function() { window.print(); }, 250); };</script>
-</body>
-</html>`;
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const marginX = 12;
+  let cursorY = 10;
 
-  const w = window.open("", "_blank", "width=1100,height=800");
-  if (w) {
-    w.document.open();
-    w.document.write(html);
-    w.document.close();
+  // 1. Centered TPO / College Header Banner
+  try {
+    const dataUrl = await loadImageAsDataUrl(tpoHeaderBanner);
+    const dims = await getImageDimensions(dataUrl);
+    const maxBannerW = Math.min(pageWidth - marginX * 2, 165);
+    const maxBannerH = 22;
+    const ratio = Math.min(maxBannerW / dims.width, maxBannerH / dims.height);
+    const drawW = dims.width * ratio;
+    const drawH = dims.height * ratio;
+    doc.addImage(dataUrl, "PNG", (pageWidth - drawW) / 2, cursorY, drawW, drawH);
+    cursorY += drawH + 3;
+  } catch {
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(13);
+    doc.setTextColor(15, 23, 42);
+    doc.text(collegeName || "TrainX Training & Placement Department", pageWidth / 2, cursorY + 6, { align: "center" });
+    cursorY += 10;
   }
+
+  // Navy divider
+  doc.setDrawColor(30, 58, 138);
+  doc.setLineWidth(0.7);
+  doc.line(marginX, cursorY, pageWidth - marginX, cursorY);
+  cursorY += 6;
+
+  // 2. Title + Meta bar
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(14);
+  doc.setTextColor(30, 58, 138);
+  doc.text(String(title || "TrainX Overall Report"), marginX, cursorY);
+
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(9.5);
+  doc.setTextColor(71, 85, 105);
+  doc.text(`Generated: ${getLocalTodayISO()}   |   Total Records: ${rows.length}`, pageWidth - marginX, cursorY, {
+    align: "right",
+  });
+  cursorY += 5;
+
+  doc.setFontSize(10);
+  doc.setTextColor(71, 85, 105);
+  doc.text(String(subtitle || collegeName || "TrainX Training & Placement Department"), marginX, cursorY);
+  cursorY += 6;
+
+  // 3. KPI Summary Strip
+  if (kpis.length > 0) {
+    const gap = 3;
+    const cardW = (pageWidth - marginX * 2 - gap * (kpis.length - 1)) / kpis.length;
+    const cardH = 14;
+    kpis.forEach((k, idx) => {
+      const x = marginX + idx * (cardW + gap);
+      doc.setFillColor(248, 250, 252);
+      doc.setDrawColor(203, 213, 225);
+      doc.setLineWidth(0.25);
+      doc.roundedRect(x, cursorY, cardW, cardH, 1.5, 1.5, "FD");
+
+      // Top accent line
+      doc.setFillColor(37, 99, 235);
+      doc.rect(x, cursorY, cardW, 1, "F");
+
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(6.5);
+      doc.setTextColor(100, 116, 139);
+      doc.text(String(k.label || "").toUpperCase(), x + 2.5, cursorY + 5);
+
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(10);
+      doc.setTextColor(15, 23, 42);
+      doc.text(String(k.value ?? 0), x + 2.5, cursorY + 11);
+    });
+    cursorY += cardH + 5;
+  }
+
+  // 4. Data Table
+  const head = [["#", ...columns.map((c) => c.label)]];
+  const body = rows.map((r, idx) => [
+    idx + 1,
+    ...columns.map((c) => {
+      const v = typeof c.accessor === "function" ? c.accessor(r) : r[c.key];
+      return v !== undefined && v !== null ? String(v) : "—";
+    }),
+  ]);
+
+  const statusColIdx = columns.findIndex((c) => c.key === "status") + 1;
+  const columnStyles = { 0: { halign: "center", cellWidth: 10 } };
+  columns.forEach((c, idx) => {
+    columnStyles[idx + 1] = { halign: c.align === "left" ? "left" : "center" };
+  });
+
+  autoTable(doc, {
+    startY: cursorY,
+    head,
+    body,
+    margin: { left: marginX, right: marginX, bottom: 14 },
+    theme: "grid",
+    styles: {
+      font: "helvetica",
+      fontSize: 8.5,
+      cellPadding: 2.5,
+      textColor: [30, 41, 59],
+      lineColor: [203, 213, 225],
+      lineWidth: 0.2,
+      valign: "middle",
+    },
+    headStyles: {
+      fillColor: [30, 58, 138],
+      textColor: [255, 255, 255],
+      fontStyle: "bold",
+      halign: "center",
+    },
+    alternateRowStyles: {
+      fillColor: [248, 250, 252],
+    },
+    columnStyles,
+    didParseCell: (data) => {
+      if (data.section === "body" && statusColIdx > 0 && data.column.index === statusColIdx) {
+        const low = String(data.cell.raw || "").toLowerCase();
+        data.cell.styles.fontStyle = "bold";
+        if (low.includes("on track") || low.includes("pass") || low.includes("complet") || low === "present") {
+          data.cell.styles.fillColor = [220, 252, 231];
+          data.cell.styles.textColor = [21, 128, 61];
+        } else if (low === "moderate" || low === "partial") {
+          data.cell.styles.fillColor = [254, 243, 199];
+          data.cell.styles.textColor = [180, 83, 9];
+        } else if (low.includes("attention") || low === "absent" || low.includes("pend")) {
+          data.cell.styles.fillColor = [254, 226, 226];
+          data.cell.styles.textColor = [185, 28, 28];
+        }
+      }
+    },
+  });
+
+  // 5. Footer on every page
+  const totalPages = doc.getNumberOfPages();
+  for (let p = 1; p <= totalPages; p += 1) {
+    doc.setPage(p);
+    doc.setDrawColor(226, 232, 240);
+    doc.setLineWidth(0.3);
+    doc.line(marginX, pageHeight - 10, pageWidth - marginX, pageHeight - 10);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(8);
+    doc.setTextColor(100, 116, 139);
+    doc.text(`TrainX Training & Assessment Portal  •  ${collegeName || "Institutional Report"}`, marginX, pageHeight - 5.5);
+    doc.text(`Page ${p} of ${totalPages}`, pageWidth - marginX, pageHeight - 5.5, { align: "right" });
+  }
+
+  doc.save(`${fileName || "TrainX_Overall_Report"}.pdf`);
 }
 
 export async function exportCompleteStudentExcel(report) {

@@ -956,28 +956,30 @@ export const getCompleteStudentReport = async (req, res, next) => {
       return sendError(res, 'Access denied: student belongs to another college', 403);
     }
 
-    const [taskHistory, quizHistory, attendanceHistory] = await Promise.all([
+    const [taskList, studentSubmissions, quizHistory, attendanceHistory] = await Promise.all([
       query(
-        `SELECT bt.id AS taskId,
+        `SELECT DISTINCT bt.id AS taskId,
                 bt.title AS taskTitle,
                 b.name AS batchName,
                 COALESCE(bt.task_date, DATE_FORMAT(bt.created_at, '%Y-%m-%d')) AS assignedDate,
                 bt.deadline AS dueDate,
-                bt.points AS maxMarks,
-                COALESCE(ts.marks_obtained, ts.score, 0) AS marks,
-                ts.status AS rawStatus,
-                ts.submitted_at AS submittedAt
+                bt.points AS maxMarks
            FROM batch_tasks bt
            JOIN batches b ON bt.batch_id = b.id
-           LEFT JOIN task_submissions ts ON ts.id = (
-             SELECT ts2.id FROM task_submissions ts2
-              WHERE ts2.task_id = bt.id AND ts2.user_id = ?
-              ORDER BY ts2.id DESC LIMIT 1
-           )
-          WHERE bt.batch_id = ?
-             OR bt.batch_id IN (SELECT sb.batch_id FROM student_batches sb WHERE sb.user_id = ?)
+           LEFT JOIN student_batches sb ON sb.batch_id = bt.batch_id AND sb.user_id = ?
+          WHERE bt.batch_id = ? OR sb.user_id IS NOT NULL
           ORDER BY bt.id DESC`,
-        [studentUserId, student.batchId || 0, studentUserId]
+        [studentUserId, student.batchId || 0]
+      ).catch(() => []),
+      query(
+        `SELECT task_id AS taskId,
+                COALESCE(marks_obtained, score, 0) AS marks,
+                status AS rawStatus,
+                submitted_at AS submittedAt
+           FROM task_submissions
+          WHERE user_id = ?
+          ORDER BY id DESC`,
+        [studentUserId]
       ).catch(() => []),
       query(
         `SELECT a.id AS quizId,
@@ -1008,14 +1010,29 @@ export const getCompleteStudentReport = async (req, res, next) => {
       ).catch(() => []),
     ]);
 
-    const tasks = (taskHistory || []).map((t) => ({
-      ...t,
-      status: !t.submittedAt
-        ? 'Pending'
-        : ['passed', 'completed', 'accepted'].includes(String(t.rawStatus || '').toLowerCase())
-        ? 'Completed'
-        : t.rawStatus || 'Submitted',
-    }));
+    const latestSubmissionByTask = new Map();
+    for (const sub of studentSubmissions || []) {
+      if (!latestSubmissionByTask.has(sub.taskId)) {
+        latestSubmissionByTask.set(sub.taskId, sub);
+      }
+    }
+
+    const tasks = (taskList || []).map((t) => {
+      const sub = latestSubmissionByTask.get(t.taskId);
+      const rawStatus = sub?.rawStatus ?? null;
+      const submittedAt = sub?.submittedAt ?? null;
+      return {
+        ...t,
+        marks: sub ? Number(sub.marks || 0) : 0,
+        rawStatus,
+        submittedAt,
+        status: !submittedAt
+          ? 'Pending'
+          : ['passed', 'completed', 'accepted'].includes(String(rawStatus || '').toLowerCase())
+          ? 'Completed'
+          : rawStatus || 'Submitted',
+      };
+    });
     const completedTasks = tasks.filter((t) => t.status === 'Completed').length;
     const quizzes = quizHistory || [];
     const completedQuizzes = quizzes.filter((q) => q.status === 'completed');
