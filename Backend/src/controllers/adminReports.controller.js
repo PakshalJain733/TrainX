@@ -1035,7 +1035,7 @@ export const getAttendanceReports = async (req, res, next) => {
           presentCount: pres,
           absentCount: abs,
           attendancePct: pct,
-          status: pct >= 75 ? 'Regular' : 'Low Attendance',
+          status: tot === 0 ? 'No Sessions' : pct >= 75 ? 'Regular' : 'Low Attendance',
         };
       })
       .filter((r) => !status || status === 'all' || r.status.toLowerCase() === status.toLowerCase());

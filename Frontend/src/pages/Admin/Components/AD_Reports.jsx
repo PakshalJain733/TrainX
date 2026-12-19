@@ -192,7 +192,6 @@ export default function AD_Reports() {
       if (taskMode === "overall") {
         return [
           { key: "taskTitle", label: "Task Name", align: "left" },
-          { key: "department", label: "Dept" },
           { key: "batchName", label: "Batch" },
           { key: "assignedDate", label: "Assigned Date" },
           { key: "dueDate", label: "Due Date" },
@@ -255,6 +254,18 @@ export default function AD_Reports() {
         { key: "status", label: "Status" },
       ];
     }
+    if (attMode === "batch") {
+      return [
+        { key: "rollNumber", label: "College ID" },
+        { key: "studentName", label: "Student Name", align: "left" },
+        { key: "batchName", label: "Batch" },
+        { key: "totalSessions", label: "Total Sessions" },
+        { key: "presentCount", label: "Present" },
+        { key: "absentCount", label: "Absent" },
+        { key: "attendancePct", label: "Attendance %", accessor: (r) => `${r.attendancePct}%` },
+        { key: "status", label: "Status" },
+      ];
+    }
     return [
       { key: "rollNumber", label: "College ID" },
       { key: "studentName", label: "Student Name", align: "left" },
@@ -285,8 +296,7 @@ export default function AD_Reports() {
   const showCompleteReportCol =
     (activeTab === "overall" && overallGroupBy === "student") ||
     (activeTab === "tasks" && taskMode !== "overall") ||
-    (activeTab === "quizzes" && quizMode !== "overall") ||
-    activeTab === "attendance";
+    (activeTab === "quizzes" && quizMode !== "overall");
 
   const handleSort = (key) => {
     if (sortCol === key) {
@@ -535,118 +545,150 @@ export default function AD_Reports() {
       )}
 
       {/* Dynamic Filters Bar */}
-      {!(activeTab === "overall" && overallGroupBy === "department") && (
-      <div className="ad-filters-card">
-        <div className="ad-filters-grid">
-          <div className="ad-filter-field">
-            <label className="ad-filter-label">
-              {activeTab === "overall" && overallGroupBy === "batch" ? "Search Batch" : "Search Student"}
-            </label>
-            <div style={{ position: "relative" }}>
-              <Search size={14} style={{ position: "absolute", left: "10px", top: "50%", transform: "translateY(-50%)", color: "#94a3b8" }} />
-              <input
-                type="text"
-                className="ad-filter-input"
-                style={{ paddingLeft: "30px" }}
-                placeholder={activeTab === "overall" && overallGroupBy === "batch" ? "Search batch name..." : "Name, PRN, email..."}
-                value={filters.search}
-                onChange={(e) => { setFilters({ ...filters, search: e.target.value }); setPage(1); }}
-              />
-            </div>
-          </div>
+      {!(activeTab === "overall" && overallGroupBy === "department") && (() => {
+        const isOverallBatch = activeTab === "overall" && overallGroupBy === "batch";
+        const isTaskOverall = activeTab === "tasks" && taskMode === "overall";
+        const isQuizOverall = activeTab === "quizzes" && quizMode === "overall";
+        const showAcademicYear =
+          activeTab === "overall" ||
+          (activeTab === "tasks" && taskMode === "student") ||
+          (activeTab === "quizzes" && quizMode === "student") ||
+          (activeTab === "attendance" && (attMode === "overall" || attMode === "student"));
+        const showDepartment =
+          (activeTab === "overall" && overallGroupBy === "student") ||
+          (activeTab === "tasks" && taskMode === "student") ||
+          (activeTab === "quizzes" && quizMode === "student") ||
+          (activeTab === "attendance" && attMode !== "batch");
+        const showDates = !isOverallBatch;
 
-          <div className="ad-filter-field">
-            <label className="ad-filter-label">Academic Year</label>
-            <CustomSelect
-              value={filters.academicYear}
-              onChange={(v) => { setFilters({ ...filters, academicYear: v }); setPage(1); }}
-              options={[
-                { value: "all", label: "All Years" },
-                ...filterOptions.academicYears.map((y) => ({ value: y, label: y })),
-              ]}
-            />
-          </div>
+        const searchLabel = isOverallBatch
+          ? "Search Batch"
+          : isTaskOverall
+          ? "Search Task"
+          : isQuizOverall
+          ? "Search Quiz"
+          : "Search Student";
+        const searchPlaceholder = isOverallBatch
+          ? "Search batch name..."
+          : isTaskOverall
+          ? "Search task or batch..."
+          : isQuizOverall
+          ? "Search quiz title..."
+          : "Name, PRN, email...";
 
-          {!(activeTab === "overall" && overallGroupBy === "batch") && (
-            <div className="ad-filter-field">
-              <label className="ad-filter-label">Department</label>
-              <CustomSelect
-                value={filters.departmentId}
-                onChange={(v) => { setFilters({ ...filters, departmentId: v }); setPage(1); }}
-                options={[
-                  { value: "all", label: "All Departments" },
-                  ...filterOptions.departments.map((d) => ({ value: String(d.id), label: `${d.code || d.name} — ${d.name}` })),
-                ]}
-              />
-            </div>
-          )}
-
-          <div className="ad-filter-field">
-            <label className="ad-filter-label">Batch</label>
-            <CustomSelect
-              value={filters.batchId}
-              onChange={(v) => { setFilters({ ...filters, batchId: v }); setPage(1); }}
-              options={[
-                { value: "all", label: "All Batches" },
-                ...filterOptions.batches.map((b) => ({ value: String(b.id), label: b.name })),
-              ]}
-            />
-          </div>
-
-          {activeTab === "tasks" && (
-            <div className="ad-filter-field">
-              <label className="ad-filter-label">Task</label>
-              <CustomSelect
-                value={filters.taskId}
-                onChange={(v) => { setFilters({ ...filters, taskId: v }); setPage(1); }}
-                options={[
-                  { value: "all", label: "All Tasks" },
-                  ...filterOptions.tasks.map((t) => ({ value: String(t.id), label: t.title })),
-                ]}
-              />
-            </div>
-          )}
-
-          {activeTab === "quizzes" && (
-            <div className="ad-filter-field">
-              <label className="ad-filter-label">Quiz</label>
-              <CustomSelect
-                value={filters.quizId}
-                onChange={(v) => { setFilters({ ...filters, quizId: v }); setPage(1); }}
-                options={[
-                  { value: "all", label: "All Quizzes" },
-                  ...filterOptions.quizzes.map((q) => ({ value: String(q.id), label: q.title })),
-                ]}
-              />
-            </div>
-          )}
-
-          {!(activeTab === "overall" && overallGroupBy === "batch") && (
-            <>
+        return (
+          <div className="ad-filters-card">
+            <div className="ad-filters-grid">
               <div className="ad-filter-field">
-                <label className="ad-filter-label">Start Date</label>
-                <input
-                  type="date"
-                  className="ad-filter-input"
-                  value={filters.startDate}
-                  onChange={(e) => { setFilters({ ...filters, startDate: e.target.value }); setPage(1); }}
+                <label className="ad-filter-label">{searchLabel}</label>
+                <div style={{ position: "relative" }}>
+                  <Search size={14} style={{ position: "absolute", left: "10px", top: "50%", transform: "translateY(-50%)", color: "#94a3b8" }} />
+                  <input
+                    type="text"
+                    className="ad-filter-input"
+                    style={{ paddingLeft: "30px" }}
+                    placeholder={searchPlaceholder}
+                    value={filters.search}
+                    onChange={(e) => { setFilters({ ...filters, search: e.target.value }); setPage(1); }}
+                  />
+                </div>
+              </div>
+
+              {showAcademicYear && (
+                <div className="ad-filter-field">
+                  <label className="ad-filter-label">Academic Year</label>
+                  <CustomSelect
+                    value={filters.academicYear}
+                    onChange={(v) => { setFilters({ ...filters, academicYear: v }); setPage(1); }}
+                    options={[
+                      { value: "all", label: "All Years" },
+                      ...filterOptions.academicYears.map((y) => ({ value: y, label: y })),
+                    ]}
+                  />
+                </div>
+              )}
+
+              {showDepartment && (
+                <div className="ad-filter-field">
+                  <label className="ad-filter-label">Department</label>
+                  <CustomSelect
+                    value={filters.departmentId}
+                    onChange={(v) => { setFilters({ ...filters, departmentId: v }); setPage(1); }}
+                    options={[
+                      { value: "all", label: "All Departments" },
+                      ...filterOptions.departments.map((d) => ({ value: String(d.id), label: `${d.code || d.name} — ${d.name}` })),
+                    ]}
+                  />
+                </div>
+              )}
+
+              <div className="ad-filter-field">
+                <label className="ad-filter-label">Batch</label>
+                <CustomSelect
+                  value={filters.batchId}
+                  onChange={(v) => { setFilters({ ...filters, batchId: v }); setPage(1); }}
+                  options={[
+                    { value: "all", label: "All Batches" },
+                    ...filterOptions.batches.map((b) => ({ value: String(b.id), label: b.name })),
+                  ]}
                 />
               </div>
 
-              <div className="ad-filter-field">
-                <label className="ad-filter-label">End Date</label>
-                <input
-                  type="date"
-                  className="ad-filter-input"
-                  value={filters.endDate}
-                  onChange={(e) => { setFilters({ ...filters, endDate: e.target.value }); setPage(1); }}
-                />
-              </div>
-            </>
-          )}
-        </div>
-      </div>
-      )}
+              {activeTab === "tasks" && (
+                <div className="ad-filter-field">
+                  <label className="ad-filter-label">Task</label>
+                  <CustomSelect
+                    value={filters.taskId}
+                    onChange={(v) => { setFilters({ ...filters, taskId: v }); setPage(1); }}
+                    options={[
+                      { value: "all", label: "All Tasks" },
+                      ...filterOptions.tasks.map((t) => ({ value: String(t.id), label: t.title })),
+                    ]}
+                  />
+                </div>
+              )}
+
+              {activeTab === "quizzes" && (
+                <div className="ad-filter-field">
+                  <label className="ad-filter-label">Quiz</label>
+                  <CustomSelect
+                    value={filters.quizId}
+                    onChange={(v) => { setFilters({ ...filters, quizId: v }); setPage(1); }}
+                    options={[
+                      { value: "all", label: "All Quizzes" },
+                      ...filterOptions.quizzes.map((q) => ({ value: String(q.id), label: q.title })),
+                    ]}
+                  />
+                </div>
+              )}
+
+              {showDates && (
+                <>
+                  <div className="ad-filter-field">
+                    <label className="ad-filter-label">Start Date</label>
+                    <input
+                      type="date"
+                      className="ad-filter-input"
+                      value={filters.startDate}
+                      onChange={(e) => { setFilters({ ...filters, startDate: e.target.value }); setPage(1); }}
+                    />
+                  </div>
+
+                  <div className="ad-filter-field">
+                    <label className="ad-filter-label">End Date</label>
+                    <input
+                      type="date"
+                      className="ad-filter-input"
+                      value={filters.endDate}
+                      onChange={(e) => { setFilters({ ...filters, endDate: e.target.value }); setPage(1); }}
+                    />
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Data Table */}
       <div className="ad-table-card">
@@ -690,6 +732,8 @@ export default function AD_Reports() {
                               ? "ad-status-pill--ok"
                               : low === "partial" || low === "moderate"
                               ? "ad-status-pill--warn"
+                              : low === "no sessions"
+                              ? "ad-status-pill--info"
                               : "ad-status-pill--bad";
                           return (
                             <td key={c.key}>
