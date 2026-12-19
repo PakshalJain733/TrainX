@@ -393,7 +393,7 @@ const resolveAttendance = (userId, metrics) => {
   if (summary) {
     const total = toInt(summary.total_classes) || 0;
     return {
-      percentage: total > 0 ? round1(summary.attendance_percentage) : null,
+      percentage: total > 0 ? Math.round(Number(summary.attendance_percentage || 0)) : null,
       totalSessions: total,
       present: toInt(summary.present_count) || 0,
       absent: toInt(summary.absent_count) || 0,
@@ -1147,7 +1147,7 @@ export const getMentorWeeklyReports = async (req, res, next) => {
         batchId: student.batch_id != null ? toInt(student.batch_id) : null,
         department: student.department || null,
         overallScore: r.overall_score != null ? round1(r.overall_score) : null,
-        attendance: r.attendance_score != null ? round1(r.attendance_score) : null,
+        attendance: r.attendance_score != null ? Math.round(Number(r.attendance_score || 0)) : null,
         quiz: r.quiz_score != null ? round1(r.quiz_score) : null,
         coding: r.coding_score != null ? round1(r.coding_score) : null,
         interview: r.interview_score != null ? round1(r.interview_score) : null,

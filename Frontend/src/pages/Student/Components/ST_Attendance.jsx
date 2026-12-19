@@ -136,7 +136,7 @@ export default function Attendance() {
         const total = Number(summary.total_classes ?? summary.totalSessions ?? 0);
         const present = Number(summary.present_count ?? summary.present ?? 0);
         const missed = Number(summary.absent_count ?? summary.absent ?? Math.max(0, total - present));
-        const pct = Number(summary.attendance_percentage ?? summary.percentage ?? (total > 0 ? Math.round((present / total) * 100) : 0));
+        const pct = Math.round(Number(summary.attendance_percentage ?? summary.percentage ?? (total > 0 ? (present / total) * 100 : 0)));
         const hoursPerSession = Number(res.data.hoursPerSession ?? summary.hoursPerSession ?? 8) || 8;
 
         setData({

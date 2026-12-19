@@ -310,3 +310,54 @@
 .ad-rep-spin {
   animation: adRepSpin 0.85s linear infinite;
 }
+
+.ad-dept-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 10px 14px;
+  margin-bottom: 14px;
+}
+
+.ad-dept-strip-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: #475569;
+  margin-right: 4px;
+}
+
+.ad-dept-chip {
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #334155;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.ad-dept-chip:hover {
+  border-color: #2563eb;
+  color: #1e3a8a;
+}
+
+.ad-dept-chip.active {
+  background: #1e3a8a;
+  border-color: #1e3a8a;
+  color: #ffffff;
+}
+
+.ad-dept-group-row td {
+  background: #eff6ff !important;
+  color: #1e3a8a !important;
+  font-size: 12.5px;
+  padding: 8px 14px !important;
+  border-top: 2px solid #bfdbfe;
+  border-bottom: 1px solid #bfdbfe;
+}

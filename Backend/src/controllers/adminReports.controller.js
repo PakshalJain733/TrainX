@@ -187,14 +187,14 @@ export const getOverallReport = async (req, res, next) => {
       academicYear,
       departmentId,
       batchId,
-      search,
+      search: groupBy === 'batch' ? '' : search,
     });
 
     // 1. College-wide KPIs (filtered by same college)
     const cFilter = collegeId ? 'college_id = ?' : '1=1';
     const cParams = collegeId ? [collegeId] : [];
 
-    const [[studentCountRow], [deptCountRow], [batchCountRow], [taskStatsRow], [quizStatsRow], [attStatsRow]] =
+    const [[studentCountRow], [deptCountRow], [batchCountRow], [taskStatsRow], [quizStatsRow], [attStatsRow], [codingStatsRow], [roadmapStatsRow]] =
       await Promise.all([
         query(
           `SELECT COUNT(DISTINCT u.id) AS totalStudents
@@ -248,6 +248,27 @@ export const getOverallReport = async (req, res, next) => {
             ...(endDate ? [endDate] : []),
           ]
         ).catch(() => [{ totalRecords: 0, presentCount: 0 }]),
+        query(
+          `SELECT COUNT(DISTINCT pp.id) AS totalProblems,
+                  COUNT(DISTINCT CASE WHEN LOWER(COALESCE(pps.status, '')) IN ('solved', 'passed', 'completed', 'accepted') THEN CONCAT(pps.user_id, '_', pps.problem_id) END) AS solvedSubmissions
+             FROM practice_problems pp
+             LEFT JOIN practice_problem_submissions pps ON pps.problem_id = pp.id
+            WHERE ${collegeId ? 'pp.college_id = ?' : '1=1'}
+              ${batchId && batchId !== 'all' ? 'AND (pp.batch_id IS NULL OR pp.batch_id = ?)' : ''}`,
+          [...(collegeId ? [collegeId] : []), ...(batchId && batchId !== 'all' ? [toInt(batchId)] : [])]
+        ).catch(() => [{ totalProblems: 0, solvedSubmissions: 0 }]),
+        query(
+          `SELECT COUNT(DISTINCT r.id) AS totalRoadmapsGenerated,
+                  ROUND(AVG(COALESCE(ri.progress, CASE WHEN LOWER(COALESCE(ri.status, '')) = 'completed' THEN 100 ELSE 0 END)), 1) AS avgRoadmapPct
+             FROM roadmaps r
+             LEFT JOIN roadmap_items ri ON ri.roadmap_id = r.id
+             JOIN users u ON r.user_id = u.id
+             LEFT JOIN students s ON s.user_id = u.id
+             LEFT JOIN batches b ON s.batch_id = b.id
+             LEFT JOIN departments d ON s.department_id = d.id
+            WHERE ${whereSql}`,
+          params
+        ).catch(() => [{ totalRoadmapsGenerated: 0, avgRoadmapPct: 0 }]),
       ]);
 
     const totalStudents = Number(studentCountRow?.totalStudents || 0);
@@ -259,7 +280,13 @@ export const getOverallReport = async (req, res, next) => {
       totalStudents > 0 ? round1((Number(quizStatsRow?.participants || 0) / totalStudents) * 100) : 0;
     const overallAttendancePct =
       Number(attStatsRow?.totalRecords || 0) > 0
-        ? round1((Number(attStatsRow.presentCount || 0) / Number(attStatsRow.totalRecords)) * 100)
+        ? Math.round((Number(attStatsRow.presentCount || 0) / Number(attStatsRow.totalRecords)) * 100)
+        : 0;
+    const totalCodingProblems = Number(codingStatsRow?.totalProblems || 0);
+    const solvedCodingSubmissions = Number(codingStatsRow?.solvedSubmissions || 0);
+    const codingCompletionPct =
+      totalStudents > 0 && totalCodingProblems > 0
+        ? round1(Math.min(100, (solvedCodingSubmissions / (totalStudents * totalCodingProblems)) * 100))
         : 0;
 
     const kpis = {
@@ -273,12 +300,18 @@ export const getOverallReport = async (req, res, next) => {
       quizParticipationPct,
       avgQuizScore: round1(quizStatsRow?.avgQuizScore || 0),
       overallAttendancePct,
+      totalCodingProblems,
+      solvedCodingSubmissions,
+      codingCompletionPct,
+      totalRoadmapsGenerated: Number(roadmapStatsRow?.totalRoadmapsGenerated || 0),
+      avgRoadmapPct: round1(roadmapStatsRow?.avgRoadmapPct || 0),
     };
 
     // 2. Grouped breakdown rows
     const dateCondTs = `${startDate ? 'AND DATE(ts.submitted_at) >= ?' : ''} ${endDate ? 'AND DATE(ts.submitted_at) <= ?' : ''}`;
     const dateCondAa = `${startDate ? 'AND DATE(aa.submitted_at) >= ?' : ''} ${endDate ? 'AND DATE(aa.submitted_at) <= ?' : ''}`;
     const dateCondAt = `${startDate ? 'AND at2.session_date >= ?' : ''} ${endDate ? 'AND at2.session_date <= ?' : ''}`;
+    const dateCondPps = `${startDate ? 'AND DATE(pps.submitted_at) >= ?' : ''} ${endDate ? 'AND DATE(pps.submitted_at) <= ?' : ''}`;
     const dateParams = [...(startDate ? [startDate] : []), ...(endDate ? [endDate] : [])];
 
     const studentMetricsSql = `
@@ -288,6 +321,7 @@ export const getOverallReport = async (req, res, next) => {
              COALESCE(s.roll_number, 'N/A') AS rollNumber,
              COALESCE(d.code, d.name, s.department, 'GEN') AS department,
              COALESCE(d.name, s.department, 'General') AS departmentFull,
+             s.batch_id AS batchId,
              COALESCE(b.name, 'Unassigned') AS batchName,
              COALESCE(b.academic_year, s.year, '—') AS academicYear,
              (SELECT COUNT(DISTINCT bt2.id)
@@ -310,7 +344,24 @@ export const getOverallReport = async (req, res, next) => {
                WHERE at2.user_id = u.id ${dateCondAt}) AS totalAttendanceSessions,
              (SELECT SUM(CASE WHEN LOWER(at2.status) IN ('present', 'late') THEN 1 ELSE 0 END)
                 FROM attendance at2
-               WHERE at2.user_id = u.id ${dateCondAt}) AS presentAttendanceSessions
+               WHERE at2.user_id = u.id ${dateCondAt}) AS presentAttendanceSessions,
+             (SELECT COUNT(DISTINCT pp.id)
+                FROM practice_problems pp
+               WHERE pp.college_id = COALESCE(s.college_id, u.college_id)
+                 AND (pp.batch_id IS NULL OR pp.batch_id = s.batch_id OR pp.batch_id IN (SELECT sb3.batch_id FROM student_batches sb3 WHERE sb3.user_id = u.id))) AS assignedCoding,
+             (SELECT COUNT(DISTINCT pps.problem_id)
+                FROM practice_problem_submissions pps
+               WHERE pps.user_id = u.id
+                 AND LOWER(COALESCE(pps.status, '')) IN ('solved', 'passed', 'completed', 'accepted')
+                 ${dateCondPps}) AS solvedCoding,
+             (SELECT COUNT(*)
+                FROM roadmap_items ri
+                JOIN roadmaps r ON ri.roadmap_id = r.id
+               WHERE r.user_id = u.id) AS roadmapItems,
+             (SELECT ROUND(AVG(COALESCE(ri.progress, CASE WHEN LOWER(COALESCE(ri.status, '')) = 'completed' THEN 100 ELSE 0 END)), 1)
+                FROM roadmap_items ri
+                JOIN roadmaps r ON ri.roadmap_id = r.id
+               WHERE r.user_id = u.id) AS avgRoadmapPct
         FROM users u
         LEFT JOIN students s ON s.user_id = u.id
         LEFT JOIN departments d ON s.department_id = d.id
@@ -320,6 +371,7 @@ export const getOverallReport = async (req, res, next) => {
     `;
 
     const allStudents = await query(studentMetricsSql, [
+      ...dateParams,
       ...dateParams,
       ...dateParams,
       ...dateParams,
@@ -335,10 +387,21 @@ export const getOverallReport = async (req, res, next) => {
       const quizPct = r.avgQuizPct != null ? round1(r.avgQuizPct) : 0;
       const totalAtt = Number(r.totalAttendanceSessions || 0);
       const presAtt = Number(r.presentAttendanceSessions || 0);
-      const attPct = totalAtt > 0 ? round1((presAtt / totalAtt) * 100) : 0;
-      const parts = [assigned > 0 ? taskPct : null, r.avgQuizPct != null ? quizPct : null, totalAtt > 0 ? attPct : null].filter(
-        (v) => v !== null
-      );
+      const attPct = totalAtt > 0 ? Math.round((presAtt / totalAtt) * 100) : 0;
+      const assignedCoding = Number(r.assignedCoding || 0);
+      const solvedCoding = Number(r.solvedCoding || 0);
+      const codingPct =
+        assignedCoding > 0 ? round1(Math.min(100, (solvedCoding / assignedCoding) * 100)) : solvedCoding > 0 ? 100 : 0;
+      const roadmapItems = Number(r.roadmapItems || 0);
+      const roadmapPct = r.avgRoadmapPct != null ? round1(r.avgRoadmapPct) : 0;
+
+      const parts = [
+        assigned > 0 ? taskPct : null,
+        r.avgQuizPct != null ? quizPct : null,
+        totalAtt > 0 ? attPct : null,
+        assignedCoding > 0 || solvedCoding > 0 ? codingPct : null,
+        roadmapItems > 0 ? roadmapPct : null,
+      ].filter((v) => v !== null);
       const overallPct = parts.length > 0 ? round1(parts.reduce((a, b) => a + b, 0) / parts.length) : 0;
       const rowStatus = overallPct >= 75 ? 'On Track' : overallPct >= 50 ? 'Moderate' : 'Needs Attention';
 
@@ -349,14 +412,20 @@ export const getOverallReport = async (req, res, next) => {
         email: r.email,
         department: r.department,
         departmentFull: r.departmentFull,
+        batchId: r.batchId || null,
         batchName: r.batchName,
         academicYear: r.academicYear,
         assignedTasks: assigned,
         completedTasks: completed,
         pendingTasks: Math.max(0, assigned - completed),
         taskCompletionPct: taskPct,
+        assignedCoding,
+        solvedCoding,
+        codingPct,
         quizzesAttempted: Number(r.quizzesAttempted || 0),
         avgQuizPct: quizPct,
+        roadmapItems,
+        roadmapPct,
         totalAttendanceSessions: totalAtt,
         presentAttendanceSessions: presAtt,
         attendancePct: attPct,
@@ -378,25 +447,37 @@ export const getOverallReport = async (req, res, next) => {
         if (!map.has(key)) {
           map.set(key, {
             groupName: key,
+            batchId: groupBy === 'batch' ? st.batchId : null,
             studentsCount: 0,
             assignedTasks: 0,
             completedTasks: 0,
+            assignedCoding: 0,
+            solvedCoding: 0,
             quizzesAttempted: 0,
             quizSum: 0,
             quizCount: 0,
+            roadmapSum: 0,
+            roadmapCount: 0,
             attSum: 0,
             attCount: 0,
             overallSum: 0,
           });
         }
         const g = map.get(key);
+        if (groupBy === 'batch' && !g.batchId && st.batchId) g.batchId = st.batchId;
         g.studentsCount += 1;
         g.assignedTasks += st.assignedTasks;
         g.completedTasks += st.completedTasks;
+        g.assignedCoding += st.assignedCoding;
+        g.solvedCoding += st.solvedCoding;
         g.quizzesAttempted += st.quizzesAttempted;
         if (st.quizzesAttempted > 0) {
           g.quizSum += st.avgQuizPct;
           g.quizCount += 1;
+        }
+        if (st.roadmapItems > 0) {
+          g.roadmapSum += st.roadmapPct;
+          g.roadmapCount += 1;
         }
         if (st.totalAttendanceSessions > 0) {
           g.attSum += st.attendancePct;
@@ -404,17 +485,75 @@ export const getOverallReport = async (req, res, next) => {
         }
         g.overallSum += st.overallPct;
       });
-      rows = Array.from(map.values()).map((g) => ({
-        groupName: g.groupName,
-        studentsCount: g.studentsCount,
-        assignedTasks: g.assignedTasks,
-        completedTasks: g.completedTasks,
-        taskCompletionPct: g.assignedTasks > 0 ? round1((g.completedTasks / g.assignedTasks) * 100) : 0,
-        quizzesAttempted: g.quizzesAttempted,
-        avgQuizPct: g.quizCount > 0 ? round1(g.quizSum / g.quizCount) : 0,
-        attendancePct: g.attCount > 0 ? round1(g.attSum / g.attCount) : 0,
-        overallPct: g.studentsCount > 0 ? round1(g.overallSum / g.studentsCount) : 0,
-      }));
+
+      if (groupBy === 'batch') {
+        const [batchTaskCounts, batchQuizCounts, batchPracticeCounts] = await Promise.all([
+          query(
+            `SELECT bt.batch_id AS batchId, COUNT(DISTINCT bt.id) AS cnt
+               FROM batch_tasks bt
+               JOIN batches b ON bt.batch_id = b.id
+              WHERE ${collegeId ? 'b.college_id = ?' : '1=1'}
+              GROUP BY bt.batch_id`,
+            collegeId ? [collegeId] : []
+          ).catch(() => []),
+          query(
+            `SELECT a.batch_id AS batchId, COUNT(DISTINCT a.id) AS cnt
+               FROM assessments a
+              WHERE ${collegeId ? 'a.college_id = ?' : '1=1'}
+              GROUP BY a.batch_id`,
+            collegeId ? [collegeId] : []
+          ).catch(() => []),
+          query(
+            `SELECT pp.batch_id AS batchId, COUNT(DISTINCT pp.id) AS cnt
+               FROM practice_problems pp
+              WHERE ${collegeId ? 'pp.college_id = ?' : '1=1'}
+              GROUP BY pp.batch_id`,
+            collegeId ? [collegeId] : []
+          ).catch(() => []),
+        ]);
+
+        const taskByBatch = new Map((batchTaskCounts || []).map((r) => [Number(r.batchId), Number(r.cnt || 0)]));
+        let globalQuizCount = 0;
+        const quizByBatch = new Map();
+        (batchQuizCounts || []).forEach((r) => {
+          if (r.batchId == null) globalQuizCount += Number(r.cnt || 0);
+          else quizByBatch.set(Number(r.batchId), Number(r.cnt || 0));
+        });
+        let globalPracticeCount = 0;
+        const practiceByBatch = new Map();
+        (batchPracticeCounts || []).forEach((r) => {
+          if (r.batchId == null) globalPracticeCount += Number(r.cnt || 0);
+          else practiceByBatch.set(Number(r.batchId), Number(r.cnt || 0));
+        });
+
+        const searchTerm = search ? String(search).trim().toLowerCase() : '';
+        rows = Array.from(map.values())
+          .filter((g) => !searchTerm || String(g.groupName || '').toLowerCase().includes(searchTerm))
+          .map((g) => ({
+            groupName: g.groupName,
+            studentsCount: g.studentsCount,
+            assignedTasks: g.batchId ? (taskByBatch.get(Number(g.batchId)) || 0) : 0,
+            assignedQuizzes: g.batchId ? (quizByBatch.get(Number(g.batchId)) || 0) + globalQuizCount : 0,
+            practiceQuestions: g.batchId ? (practiceByBatch.get(Number(g.batchId)) || 0) + globalPracticeCount : 0,
+            attendancePct: g.attCount > 0 ? Math.round(g.attSum / g.attCount) : 0,
+          }));
+      } else {
+        rows = Array.from(map.values()).map((g) => ({
+          groupName: g.groupName,
+          studentsCount: g.studentsCount,
+          assignedTasks: g.assignedTasks,
+          completedTasks: g.completedTasks,
+          taskCompletionPct: g.assignedTasks > 0 ? round1((g.completedTasks / g.assignedTasks) * 100) : 0,
+          assignedCoding: g.assignedCoding,
+          solvedCoding: g.solvedCoding,
+          codingPct: g.assignedCoding > 0 ? round1(Math.min(100, (g.solvedCoding / g.assignedCoding) * 100)) : 0,
+          quizzesAttempted: g.quizzesAttempted,
+          avgQuizPct: g.quizCount > 0 ? round1(g.quizSum / g.quizCount) : 0,
+          roadmapPct: g.roadmapCount > 0 ? round1(g.roadmapSum / g.roadmapCount) : 0,
+          attendancePct: g.attCount > 0 ? Math.round(g.attSum / g.attCount) : 0,
+          overallPct: g.studentsCount > 0 ? round1(g.overallSum / g.studentsCount) : 0,
+        }));
+      }
     } else {
       rows = status && status !== 'all'
         ? enrichedStudents.filter((r) => r.status.toLowerCase() === String(status).toLowerCase())
@@ -885,7 +1024,7 @@ export const getAttendanceReports = async (req, res, next) => {
         const tot = Number(r.totalSessions || 0);
         const pres = Number(r.presentCount || 0);
         const abs = Number(r.absentCount || 0);
-        const pct = tot > 0 ? round1((pres / tot) * 100) : 0;
+        const pct = tot > 0 ? Math.round((pres / tot) * 100) : 0;
         return {
           userId: r.userId,
           studentName: r.studentName,
@@ -907,7 +1046,7 @@ export const getAttendanceReports = async (req, res, next) => {
       summary: {
         totalStudents: total,
         avgAttendancePct:
-          total > 0 ? round1(formatted.reduce((a, b) => a + b.attendancePct, 0) / total) : 0,
+          total > 0 ? Math.round(formatted.reduce((a, b) => a + b.attendancePct, 0) / total) : 0,
       },
       rows: formatted.slice(offset, offset + limit),
       pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
@@ -1042,7 +1181,7 @@ export const getCompleteStudentReport = async (req, res, next) => {
         : 0;
     const attendance = attendanceHistory || [];
     const presentCount = attendance.filter((a) => ['present', 'late'].includes(String(a.status).toLowerCase())).length;
-    const attendancePct = attendance.length > 0 ? round1((presentCount / attendance.length) * 100) : 0;
+    const attendancePct = attendance.length > 0 ? Math.round((presentCount / attendance.length) * 100) : 0;
 
     return sendSuccess(res, 'Complete student report retrieved', {
       student,

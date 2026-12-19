@@ -11,7 +11,6 @@ import {
   RotateCcw,
   Eye,
   X,
-  ArrowUpDown,
   ChevronLeft,
   ChevronRight,
   AlertCircle,
@@ -93,7 +92,7 @@ export default function AD_Reports() {
       qs.set("limit", String(extra.limit ?? 25));
       if (extra.exportAll) qs.set("exportAll", "true");
 
-      if (activeTab === "overall") qs.set("groupBy", overallGroupBy === "department" ? "student" : overallGroupBy);
+      if (activeTab === "overall") qs.set("groupBy", overallGroupBy);
       if (activeTab === "tasks") qs.set("mode", taskMode);
       if (activeTab === "quizzes") qs.set("mode", quizMode);
       if (activeTab === "attendance") qs.set("mode", attMode);
@@ -149,26 +148,40 @@ export default function AD_Reports() {
 
   const columns = useMemo(() => {
     if (activeTab === "overall") {
-      if (overallGroupBy !== "student" && overallGroupBy !== "department") {
+      if (overallGroupBy === "batch") {
         return [
-          { key: "groupName", label: overallGroupBy === "department" ? "Department" : overallGroupBy === "batch" ? "Batch" : "Scope", align: "left" },
+          { key: "groupName", label: "Batch", align: "left" },
+          { key: "studentsCount", label: "Students" },
+          { key: "assignedTasks", label: "Assigned Tasks" },
+          { key: "assignedQuizzes", label: "Assigned Quiz" },
+          { key: "practiceQuestions", label: "Practice Question" },
+          { key: "attendancePct", label: "Attendance Rate", accessor: (r) => `${r.attendancePct ?? 0}%` },
+        ];
+      }
+      if (overallGroupBy === "department") {
+        return [
+          { key: "groupName", label: "Department", align: "left" },
           { key: "studentsCount", label: "Students" },
           { key: "assignedTasks", label: "Assigned Tasks" },
           { key: "completedTasks", label: "Completed Tasks" },
-          { key: "taskCompletionPct", label: "Task %", accessor: (r) => `${r.taskCompletionPct}%` },
+          { key: "taskCompletionPct", label: "Task %", accessor: (r) => `${r.taskCompletionPct ?? 0}%` },
+          { key: "codingPct", label: "Coding %", accessor: (r) => `${r.codingPct ?? 0}%` },
           { key: "quizzesAttempted", label: "Quizzes Attempted" },
-          { key: "avgQuizPct", label: "Avg Quiz %", accessor: (r) => `${r.avgQuizPct}%` },
-          { key: "attendancePct", label: "Attendance %", accessor: (r) => `${r.attendancePct}%` },
-          { key: "overallPct", label: "Overall %", accessor: (r) => `${r.overallPct}%` },
+          { key: "avgQuizPct", label: "Avg Quiz %", accessor: (r) => `${r.avgQuizPct ?? 0}%` },
+          { key: "roadmapPct", label: "AI Roadmap %", accessor: (r) => `${r.roadmapPct ?? 0}%` },
+          { key: "attendancePct", label: "Attendance %", accessor: (r) => `${r.attendancePct ?? 0}%` },
+          { key: "overallPct", label: "Overall %", accessor: (r) => `${r.overallPct ?? 0}%` },
         ];
       }
       return [
-        { key: "rollNumber", label: "PRN / Roll No" },
+        { key: "rollNumber", label: "College ID" },
         { key: "studentName", label: "Student Name", align: "left" },
         { key: "department", label: "Dept" },
         { key: "batchName", label: "Batch" },
         { key: "completedTasks", label: "Tasks", accessor: (r) => `${r.completedTasks}/${r.assignedTasks}` },
+        { key: "codingPct", label: "Coding", accessor: (r) => `${r.solvedCoding ?? 0}/${r.assignedCoding ?? 0} (${r.codingPct ?? 0}%)` },
         { key: "avgQuizPct", label: "Avg Quiz %", accessor: (r) => `${r.avgQuizPct}%` },
+        { key: "roadmapPct", label: "AI Roadmap %", accessor: (r) => `${r.roadmapPct ?? 0}%` },
         { key: "attendancePct", label: "Attendance %", accessor: (r) => `${r.attendancePct}%` },
         { key: "overallPct", label: "Overall %", accessor: (r) => `${r.overallPct}%` },
         { key: "status", label: "Status" },
@@ -191,7 +204,7 @@ export default function AD_Reports() {
         ];
       }
       return [
-        { key: "rollNumber", label: "PRN / Roll No" },
+        { key: "rollNumber", label: "College ID" },
         { key: "studentName", label: "Student Name", align: "left" },
         { key: "department", label: "Dept" },
         { key: "batchName", label: "Batch" },
@@ -218,7 +231,7 @@ export default function AD_Reports() {
         ];
       }
       return [
-        { key: "rollNumber", label: "PRN / Roll No" },
+        { key: "rollNumber", label: "College ID" },
         { key: "studentName", label: "Student Name", align: "left" },
         { key: "department", label: "Dept" },
         { key: "batchName", label: "Batch" },
@@ -235,7 +248,7 @@ export default function AD_Reports() {
     if (attMode === "datewise") {
       return [
         { key: "sessionDate", label: "Date" },
-        { key: "rollNumber", label: "PRN / Roll No" },
+        { key: "rollNumber", label: "College ID" },
         { key: "studentName", label: "Student Name", align: "left" },
         { key: "department", label: "Dept" },
         { key: "batchName", label: "Batch" },
@@ -243,7 +256,7 @@ export default function AD_Reports() {
       ];
     }
     return [
-      { key: "rollNumber", label: "PRN / Roll No" },
+      { key: "rollNumber", label: "College ID" },
       { key: "studentName", label: "Student Name", align: "left" },
       { key: "department", label: "Dept" },
       { key: "batchName", label: "Batch" },
@@ -268,6 +281,12 @@ export default function AD_Reports() {
       return sortDir === "asc" ? cmp : -cmp;
     });
   }, [reportData, sortCol, sortDir]);
+
+  const showCompleteReportCol =
+    (activeTab === "overall" && overallGroupBy === "student") ||
+    (activeTab === "tasks" && taskMode !== "overall") ||
+    (activeTab === "quizzes" && quizMode !== "overall") ||
+    activeTab === "attendance";
 
   const handleSort = (key) => {
     if (sortCol === key) {
@@ -314,12 +333,12 @@ export default function AD_Reports() {
           activeTab === "overall"
             ? [
                 { label: "Total Students", value: kpis.totalStudents ?? 0 },
-                { label: "Departments", value: kpis.totalDepartments ?? 0 },
                 { label: "Active Batches", value: kpis.totalBatches ?? 0 },
                 { label: "Assigned Tasks", value: kpis.totalTasks ?? 0 },
                 { label: "Completed / Pending", value: `${kpis.completedTasks ?? 0} / ${kpis.pendingTasks ?? 0}` },
+                { label: "Assigned Coding Practice", value: kpis.totalCodingProblems ?? 0 },
                 { label: "Quizzes Conducted", value: kpis.totalQuizzes ?? 0 },
-                { label: "Avg Quiz Score", value: `${kpis.avgQuizScore ?? 0}%` },
+                { label: "AI Roadmap Generated", value: kpis.totalRoadmapsGenerated ?? 0 },
                 { label: "Overall Attendance", value: `${kpis.overallAttendancePct ?? 0}%` },
               ]
             : [];
@@ -406,28 +425,28 @@ export default function AD_Reports() {
             <span className="ad-kpi-val">{kpis.totalStudents ?? 0}</span>
           </div>
           <div className="ad-kpi-card">
-            <span className="ad-kpi-label">Departments</span>
-            <span className="ad-kpi-val">{kpis.totalDepartments ?? 0}</span>
-          </div>
-          <div className="ad-kpi-card">
             <span className="ad-kpi-label">Active Batches</span>
             <span className="ad-kpi-val">{kpis.totalBatches ?? 0}</span>
           </div>
           <div className="ad-kpi-card ad-kpi-card--cyan">
-            <span className="ad-kpi-label">Assigned Tasks</span>
+            <span className="ad-kpi-label">Tasks Assigned</span>
             <span className="ad-kpi-val">{kpis.totalTasks ?? 0}</span>
           </div>
-          <div className="ad-kpi-card ad-kpi-card--green">
+          {/* <div className="ad-kpi-card ad-kpi-card--green">
             <span className="ad-kpi-label">Completed / Pending</span>
             <span className="ad-kpi-val">{kpis.completedTasks ?? 0} / {kpis.pendingTasks ?? 0}</span>
-          </div>
+          </div> */}
           <div className="ad-kpi-card">
-            <span className="ad-kpi-label">Quizzes Conducted</span>
+            <span className="ad-kpi-label">Quizzes Assigned</span>
             <span className="ad-kpi-val">{kpis.totalQuizzes ?? 0}</span>
           </div>
+          <div className="ad-kpi-card ad-kpi-card--blue">
+            <span className="ad-kpi-label">Practice Assigned</span>
+            <span className="ad-kpi-val">{kpis.totalCodingProblems ?? 0}</span>
+          </div>
           <div className="ad-kpi-card ad-kpi-card--cyan">
-            <span className="ad-kpi-label">Avg Quiz Score</span>
-            <span className="ad-kpi-val">{kpis.avgQuizScore ?? 0}%</span>
+            <span className="ad-kpi-label">AI Roadmap Generated</span>
+            <span className="ad-kpi-val">{kpis.totalRoadmapsGenerated ?? 0}</span>
           </div>
           <div className="ad-kpi-card ad-kpi-card--green">
             <span className="ad-kpi-label">Overall Attendance</span>
@@ -491,18 +510,45 @@ export default function AD_Reports() {
         </button>
       </div>
 
+      {/* Department-wise Quick Selector (when in Department-wise Report) */}
+      {activeTab === "overall" && overallGroupBy === "department" && filterOptions.departments.length > 0 && (
+        <div className="ad-dept-strip">
+          <span className="ad-dept-strip-label">Departments:</span>
+          <button
+            type="button"
+            className={`ad-dept-chip ${filters.departmentId === "all" ? "active" : ""}`}
+            onClick={() => { setFilters({ ...filters, departmentId: "all" }); setPage(1); }}
+          >
+            All Departments
+          </button>
+          {filterOptions.departments.map((d) => (
+            <button
+              key={d.id}
+              type="button"
+              className={`ad-dept-chip ${String(filters.departmentId) === String(d.id) ? "active" : ""}`}
+              onClick={() => { setFilters({ ...filters, departmentId: String(d.id) }); setPage(1); }}
+            >
+              {d.code || d.name}
+            </button>
+          ))}
+        </div>
+      )}
+
       {/* Dynamic Filters Bar */}
+      {!(activeTab === "overall" && overallGroupBy === "department") && (
       <div className="ad-filters-card">
         <div className="ad-filters-grid">
           <div className="ad-filter-field">
-            <label className="ad-filter-label">Search Student</label>
+            <label className="ad-filter-label">
+              {activeTab === "overall" && overallGroupBy === "batch" ? "Search Batch" : "Search Student"}
+            </label>
             <div style={{ position: "relative" }}>
               <Search size={14} style={{ position: "absolute", left: "10px", top: "50%", transform: "translateY(-50%)", color: "#94a3b8" }} />
               <input
                 type="text"
                 className="ad-filter-input"
                 style={{ paddingLeft: "30px" }}
-                placeholder="Name, PRN, email..."
+                placeholder={activeTab === "overall" && overallGroupBy === "batch" ? "Search batch name..." : "Name, PRN, email..."}
                 value={filters.search}
                 onChange={(e) => { setFilters({ ...filters, search: e.target.value }); setPage(1); }}
               />
@@ -521,17 +567,19 @@ export default function AD_Reports() {
             />
           </div>
 
-          <div className="ad-filter-field">
-            <label className="ad-filter-label">Department</label>
-            <CustomSelect
-              value={filters.departmentId}
-              onChange={(v) => { setFilters({ ...filters, departmentId: v }); setPage(1); }}
-              options={[
-                { value: "all", label: "All Departments" },
-                ...filterOptions.departments.map((d) => ({ value: String(d.id), label: `${d.code || d.name} — ${d.name}` })),
-              ]}
-            />
-          </div>
+          {!(activeTab === "overall" && overallGroupBy === "batch") && (
+            <div className="ad-filter-field">
+              <label className="ad-filter-label">Department</label>
+              <CustomSelect
+                value={filters.departmentId}
+                onChange={(v) => { setFilters({ ...filters, departmentId: v }); setPage(1); }}
+                options={[
+                  { value: "all", label: "All Departments" },
+                  ...filterOptions.departments.map((d) => ({ value: String(d.id), label: `${d.code || d.name} — ${d.name}` })),
+                ]}
+              />
+            </div>
+          )}
 
           <div className="ad-filter-field">
             <label className="ad-filter-label">Batch</label>
@@ -573,27 +621,32 @@ export default function AD_Reports() {
             </div>
           )}
 
-          <div className="ad-filter-field">
-            <label className="ad-filter-label">Start Date</label>
-            <input
-              type="date"
-              className="ad-filter-input"
-              value={filters.startDate}
-              onChange={(e) => { setFilters({ ...filters, startDate: e.target.value }); setPage(1); }}
-            />
-          </div>
+          {!(activeTab === "overall" && overallGroupBy === "batch") && (
+            <>
+              <div className="ad-filter-field">
+                <label className="ad-filter-label">Start Date</label>
+                <input
+                  type="date"
+                  className="ad-filter-input"
+                  value={filters.startDate}
+                  onChange={(e) => { setFilters({ ...filters, startDate: e.target.value }); setPage(1); }}
+                />
+              </div>
 
-          <div className="ad-filter-field">
-            <label className="ad-filter-label">End Date</label>
-            <input
-              type="date"
-              className="ad-filter-input"
-              value={filters.endDate}
-              onChange={(e) => { setFilters({ ...filters, endDate: e.target.value }); setPage(1); }}
-            />
-          </div>
+              <div className="ad-filter-field">
+                <label className="ad-filter-label">End Date</label>
+                <input
+                  type="date"
+                  className="ad-filter-input"
+                  value={filters.endDate}
+                  onChange={(e) => { setFilters({ ...filters, endDate: e.target.value }); setPage(1); }}
+                />
+              </div>
+            </>
+          )}
         </div>
       </div>
+      )}
 
       {/* Data Table */}
       <div className="ad-table-card">
@@ -619,13 +672,10 @@ export default function AD_Reports() {
                   <tr>
                     {columns.map((c) => (
                       <th key={c.key} onClick={() => handleSort(c.key)}>
-                        <span style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>
-                          {c.label}
-                          <ArrowUpDown size={11} color="#94a3b8" />
-                        </span>
+                        {c.label}
                       </th>
                     ))}
-                    <th>Complete Report</th>
+                    {showCompleteReportCol && <th>Complete Report</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -649,21 +699,23 @@ export default function AD_Reports() {
                         }
                         return <td key={c.key}>{val !== undefined && val !== null ? val : "—"}</td>;
                       })}
-                      <td>
-                        {r.userId ? (
-                          <button
-                            type="button"
-                            className="ad-rep-btn ad-rep-btn--ghost"
-                            style={{ padding: "5px 10px", fontSize: "11.5px" }}
-                            onClick={() => openCompleteStudentReport(r.userId)}
-                          >
-                            <Eye size={13} />
-                            <span>View Report</span>
-                          </button>
-                        ) : (
-                          "—"
-                        )}
-                      </td>
+                      {showCompleteReportCol && (
+                        <td>
+                          {r.userId ? (
+                            <button
+                              type="button"
+                              className="ad-rep-btn ad-rep-btn--ghost"
+                              style={{ padding: "5px 10px", fontSize: "11.5px" }}
+                              onClick={() => openCompleteStudentReport(r.userId)}
+                            >
+                              <Eye size={13} />
+                              <span>View Report</span>
+                            </button>
+                          ) : (
+                            "—"
+                          )}
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>

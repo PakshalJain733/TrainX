@@ -1939,7 +1939,7 @@ export const getAdminPerformance = async (req, res, next) => {
     let needsImprovement = 0;
 
     const formattedStudents = rawStudents.map((s, idx) => {
-      const attendance = parseFloat(s.attendance_pct) || 0;
+      const attendance = Math.round(parseFloat(s.attendance_pct) || 0);
       const quiz = parseFloat(s.avg_assessment) || 0;
       const task = parseFloat(s.avg_task) || (quiz > 0 ? Math.round(quiz * 0.95) : 0);
       const coding = (s.coding_solved && s.coding_solved > 0)
