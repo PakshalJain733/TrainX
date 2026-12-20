@@ -24,9 +24,12 @@ export default function LearningContent() {
     }
 
     const url = viewerModal.url;
-    const isPdfOrDoc = url.match(/\.(pdf|doc|docx|ppt|pptx|xls|xlsx|txt)($|\?)/i) || viewerModal.type === "document";
+    const isOfficeDoc = /\.(doc|docx|ppt|pptx|xls|xlsx)($|\?)/i.test(url);
+    const isTextDoc = /\.txt($|\?)/i.test(url);
+    const isPdfDoc = /\.pdf($|\?)/i.test(url);
+    const isInlineBlobCandidate = !isOfficeDoc && (isPdfDoc || isTextDoc || String(viewerModal.type || "").toLowerCase() === "document");
 
-    if (isPdfOrDoc && url.startsWith("http")) {
+    if (isInlineBlobCandidate && url.startsWith("http")) {
       setBlobLoading(true);
       fetch(url)
         .then((res) => {
@@ -35,7 +38,16 @@ export default function LearningContent() {
         })
         .then((blob) => {
           if (!active) return;
-          const mimeType = url.match(/\.pdf($|\?)/i) ? "application/pdf" : (blob.type || "application/octet-stream");
+          if (!isPdfDoc && !isTextDoc && blob.type && !blob.type.includes("pdf") && !blob.type.startsWith("text/") && !blob.type.startsWith("image/")) {
+            setBlobDocUrl(null);
+            setBlobLoading(false);
+            return;
+          }
+          const mimeType = isPdfDoc
+            ? "application/pdf"
+            : isTextDoc
+            ? "text/plain"
+            : blob.type || "application/pdf";
           const newBlobUrl = URL.createObjectURL(new Blob([blob], { type: mimeType }));
           setBlobDocUrl(newBlobUrl);
           setBlobLoading(false);
@@ -58,6 +70,13 @@ export default function LearningContent() {
       }
     };
   }, [viewerModal?.url]);
+
+  const isLocalOfficeDoc = useMemo(() => {
+    if (!viewerModal?.url) return false;
+    const url = viewerModal.url;
+    const isOffice = /\.(doc|docx|ppt|pptx|xls|xlsx)($|\?)/i.test(url);
+    return isOffice && (!url.startsWith("http") || url.includes("localhost") || url.includes("127.0.0.1"));
+  }, [viewerModal]);
 
   const effectiveDocSrc = useMemo(() => {
     if (!viewerModal) return "";
@@ -473,20 +492,24 @@ export default function LearningContent() {
                   </div>
                 ) : viewerModal.url.match(/\.(mp4|webm|ogg)$/i) ? (
                   <video controls autoPlay src={viewerModal.url} className="lc-viewer-video" />
+                ) : blobLoading ? (
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', color: '#64748b', fontSize: '14px', gap: '8px' }}>
+                    Loading document...
+                  </div>
+                ) : isLocalOfficeDoc ? (
+                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', color: '#475569', textAlign: 'center', padding: '24px', gap: '12px' }}>
+                    <FileText size={40} style={{ color: '#2563eb' }} />
+                    <div style={{ fontWeight: 700, fontSize: '15px', color: '#0f172a' }}>{viewerModal.title}</div>
+                    <div style={{ fontSize: '13px', color: '#64748b', maxWidth: '420px' }}>
+                      Inline browser preview is unavailable for Office files on localhost. Use the Download button above to open the file.
+                    </div>
+                  </div>
                 ) : (
-                  <>
-                    {blobLoading && (
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', color: '#64748b', fontSize: '14px', gap: '8px' }}>
-                        Loading document...
-                      </div>
-                    )}
-                    <iframe
-                      src={effectiveDocSrc}
-                      title={viewerModal.title}
-                      className="lc-viewer-iframe"
-                      style={blobLoading ? { display: 'none' } : {}}
-                    />
-                  </>
+                  <iframe
+                    src={effectiveDocSrc}
+                    title={viewerModal.title}
+                    className="lc-viewer-iframe"
+                  />
                 )
               )}
             </div>
