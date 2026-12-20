@@ -1,3 +1,4 @@
+import React, { useRef, useEffect } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { LayoutDashboard, UserCog, UserCheck, CalendarCheck, BookOpenCheck, GraduationCap, Terminal, LineChart, Trophy, FileCheck2, HelpCircle, Megaphone, Code2, AlertTriangle, Briefcase, Zap, BarChart3, X } from "lucide-react";
 import { useSystemMaintenance } from "../../../context/SystemMaintenanceContext";
@@ -102,6 +103,28 @@ export function AdminSidebar({ collapsed, mobileOpen, onClose }) {
       : pathname === url || pathname.startsWith(url + "/");
   };
 
+  const navScrollRef = useRef(null);
+
+  useEffect(() => {
+    const el = navScrollRef.current;
+    if (!el) return;
+    try {
+      const saved = sessionStorage.getItem("ad_sidebar_scroll_top");
+      if (saved !== null) {
+        el.scrollTop = Number(saved) || 0;
+        return;
+      }
+    } catch (_) {}
+    const activeEl = el.querySelector(".sidebar-menu-btn-admin--active");
+    if (activeEl) activeEl.scrollIntoView({ block: "nearest" });
+  }, [pathname]);
+
+  const handleSidebarScroll = (e) => {
+    try {
+      sessionStorage.setItem("ad_sidebar_scroll_top", String(e.currentTarget.scrollTop));
+    } catch (_) {}
+  };
+
   const handleNavClick = () => {
     if (onClose) onClose();
   };
@@ -145,7 +168,7 @@ export function AdminSidebar({ collapsed, mobileOpen, onClose }) {
       </div>
 
       {/* Nav */}
-      <div className="sidebar-content">
+      <div className="sidebar-content" ref={navScrollRef} onScroll={handleSidebarScroll}>
         <SidebarNavGroups
           groups={visibleGroups}
           collapsed={collapsed}

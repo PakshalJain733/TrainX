@@ -225,7 +225,7 @@ export const getCoordinatorOverview = async (req, res, next) => {
     } catch (_) {}
 
     // Average attendance for department students
-    let attSql = `SELECT ROUND(AVG(att.attendance_percentage), 1) as avg_attendance
+    let attSql = `SELECT ROUND(AVG(att.attendance_percentage), 0) as avg_attendance
        FROM attendance_summary att
        JOIN users u ON att.user_id = u.id
        JOIN students s ON u.id = s.user_id
@@ -242,7 +242,7 @@ export const getCoordinatorOverview = async (req, res, next) => {
 
     // High risk students in department
     let highRiskSql = `SELECT u.id, u.name, u.email, s.roll_number, s.department, b.name as batch_name,
-              COALESCE(att.attendance_percentage, 0) as attendance,
+              ROUND(COALESCE(att.attendance_percentage, 0), 0) as attendance,
               COALESCE(ROUND(AVG(aa.percentage), 1), 0) as avg_quiz_score
        FROM users u
        JOIN students s ON u.id = s.user_id
@@ -306,7 +306,7 @@ export const getCoordinatorBatches = async (req, res, next) => {
     let sql = `
       SELECT b.id, b.name, b.schedule, b.status, b.year, b.division, b.mentor,
               COUNT(DISTINCT s.id) as enrolled_students,
-              COALESCE(ROUND(AVG(att.attendance_percentage), 1), 0) as avg_attendance,
+              COALESCE(ROUND(AVG(att.attendance_percentage), 0), 0) as avg_attendance,
               COALESCE(ROUND(AVG(aa.percentage), 1), 0) as avg_quiz_score
        FROM batches b
        LEFT JOIN students s ON b.id = s.batch_id

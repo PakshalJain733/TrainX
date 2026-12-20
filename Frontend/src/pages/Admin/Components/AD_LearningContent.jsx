@@ -90,9 +90,12 @@ export default function AdminLearningContent() {
     }
 
     const url = viewingDocument.url;
-    const isPdfOrDoc = url.match(/\.(pdf|doc|docx|ppt|pptx|xls|xlsx|txt)($|\?)/i) || viewingDocument.type === "Document";
+    const isOfficeDoc = /\.(doc|docx|ppt|pptx|xls|xlsx)($|\?)/i.test(url);
+    const isTextDoc = /\.txt($|\?)/i.test(url);
+    const isPdfDoc = /\.pdf($|\?)/i.test(url);
+    const isInlineBlobCandidate = !isOfficeDoc && (isPdfDoc || isTextDoc || String(viewingDocument.type || "").toLowerCase() === "document");
 
-    if (isPdfOrDoc && url.startsWith("http")) {
+    if (isInlineBlobCandidate && url.startsWith("http")) {
       setBlobLoading(true);
       fetch(url)
         .then((res) => {
@@ -101,7 +104,16 @@ export default function AdminLearningContent() {
         })
         .then((blob) => {
           if (!active) return;
-          const mimeType = url.match(/\.pdf($|\?)/i) ? "application/pdf" : (blob.type || "application/octet-stream");
+          if (!isPdfDoc && !isTextDoc && blob.type && !blob.type.includes("pdf") && !blob.type.startsWith("text/") && !blob.type.startsWith("image/")) {
+            setBlobDocUrl(null);
+            setBlobLoading(false);
+            return;
+          }
+          const mimeType = isPdfDoc
+            ? "application/pdf"
+            : isTextDoc
+            ? "text/plain"
+            : blob.type || "application/pdf";
           const newBlobUrl = URL.createObjectURL(new Blob([blob], { type: mimeType }));
           setBlobDocUrl(newBlobUrl);
           setBlobLoading(false);
@@ -124,6 +136,13 @@ export default function AdminLearningContent() {
       }
     };
   }, [viewingDocument?.url]);
+
+  const isLocalOfficeDoc = useMemo(() => {
+    if (!viewingDocument?.url) return false;
+    const url = viewingDocument.url;
+    const isOffice = /\.(doc|docx|ppt|pptx|xls|xlsx)($|\?)/i.test(url);
+    return isOffice && (!url.startsWith("http") || url.includes("localhost") || url.includes("127.0.0.1"));
+  }, [viewingDocument]);
 
   const effectiveDocSrc = useMemo(() => {
     if (!viewingDocument) return "";
@@ -767,8 +786,17 @@ export default function AdminLearningContent() {
               <div className="lc-viewer-actions">
                 <button
                   className="lc-viewer-action-btn"
-                  onClick={() => window.open(viewingDocument.url, "_blank", "noopener,noreferrer")}
-                  title="Open in new window"
+                  onClick={() => {
+                    const target =
+                      viewingDocument.type === "video"
+                        ? viewingDocument.url
+                        : blobDocUrl
+                        ? blobDocUrl
+                        : effectiveDocSrc.includes("docs.google.com/viewer")
+                        ? `https://docs.google.com/viewer?url=${encodeURIComponent(viewingDocument.url)}`
+                        : viewingDocument.url;
+                    window.open(target, "_blank", "noopener,noreferrer");
+                  }}
                 >
                   <ExternalLink size={15} /> Open in New Tab
                 </button>
@@ -776,12 +804,11 @@ export default function AdminLearningContent() {
                   <button
                     className="lc-viewer-action-btn lc-viewer-btn-primary"
                     onClick={() => handleDownloadDocument(viewingDocument.originalItem)}
-                    title="Download File"
                   >
                     <Download size={15} /> Download
                   </button>
                 )}
-                <button className="lc-viewer-close-btn" onClick={() => setViewingDocument(null)} title="Close Viewer">
+                <button className="lc-viewer-close-btn" onClick={() => setViewingDocument(null)}>
                   <X size={18} />
                 </button>
               </div>
@@ -814,20 +841,24 @@ export default function AdminLearningContent() {
                   </div>
                 ) : viewingDocument.url.match(/\.(mp4|webm|ogg)$/i) ? (
                   <video controls autoPlay src={viewingDocument.url} className="lc-viewer-video" />
+                ) : blobLoading ? (
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', color: '#64748b', fontSize: '14px', gap: '8px' }}>
+                    <RefreshCw size={18} className="animate-spin" /> Loading document...
+                  </div>
+                ) : isLocalOfficeDoc ? (
+                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', color: '#475569', textAlign: 'center', padding: '24px', gap: '12px' }}>
+                    <FileText size={40} style={{ color: '#2563eb' }} />
+                    <div style={{ fontWeight: 700, fontSize: '15px', color: '#0f172a' }}>{viewingDocument.title}</div>
+                    <div style={{ fontSize: '13px', color: '#64748b', maxWidth: '420px' }}>
+                      Inline browser preview is unavailable for Office files on localhost. Use the Download button above to open the file.
+                    </div>
+                  </div>
                 ) : (
-                  <>
-                    {blobLoading && (
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', color: '#64748b', fontSize: '14px', gap: '8px' }}>
-                        <RefreshCw size={18} className="animate-spin" /> Loading document...
-                      </div>
-                    )}
-                    <iframe
-                      src={effectiveDocSrc}
-                      title={viewingDocument.title}
-                      className="lc-viewer-iframe"
-                      style={blobLoading ? { display: 'none' } : {}}
-                    />
-                  </>
+                  <iframe
+                    src={effectiveDocSrc}
+                    title={viewingDocument.title}
+                    className="lc-viewer-iframe"
+                  />
                 )
               )}
             </div>
