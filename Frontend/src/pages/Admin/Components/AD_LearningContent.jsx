@@ -786,8 +786,17 @@ export default function AdminLearningContent() {
               <div className="lc-viewer-actions">
                 <button
                   className="lc-viewer-action-btn"
-                  onClick={() => window.open(viewingDocument.url, "_blank", "noopener,noreferrer")}
-                  title="Open in new window"
+                  onClick={() => {
+                    const target =
+                      viewingDocument.type === "video"
+                        ? viewingDocument.url
+                        : blobDocUrl
+                        ? blobDocUrl
+                        : effectiveDocSrc.includes("docs.google.com/viewer")
+                        ? `https://docs.google.com/viewer?url=${encodeURIComponent(viewingDocument.url)}`
+                        : viewingDocument.url;
+                    window.open(target, "_blank", "noopener,noreferrer");
+                  }}
                 >
                   <ExternalLink size={15} /> Open in New Tab
                 </button>
@@ -795,12 +804,11 @@ export default function AdminLearningContent() {
                   <button
                     className="lc-viewer-action-btn lc-viewer-btn-primary"
                     onClick={() => handleDownloadDocument(viewingDocument.originalItem)}
-                    title="Download File"
                   >
                     <Download size={15} /> Download
                   </button>
                 )}
-                <button className="lc-viewer-close-btn" onClick={() => setViewingDocument(null)} title="Close Viewer">
+                <button className="lc-viewer-close-btn" onClick={() => setViewingDocument(null)}>
                   <X size={18} />
                 </button>
               </div>
