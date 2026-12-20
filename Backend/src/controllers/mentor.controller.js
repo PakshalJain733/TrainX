@@ -306,16 +306,25 @@ const loadMentorMetrics = async (userIds = []) => {
   if (availability.task_submissions) {
     jobs.push(
       query(
-        `SELECT ts.user_id,
-                ROUND(AVG(LEAST(100, (COALESCE(ts.marks_obtained, ts.score, 0) / NULLIF(COALESCE(bt.points, 100), 0)) * 100)), 1) AS avg_percentage,
-                COUNT(*) AS submissions,
-                COUNT(DISTINCT CASE WHEN LOWER(COALESCE(ts.status, '')) IN ('passed', 'completed', 'accepted')
-                                      OR COALESCE(ts.marks_obtained, ts.score, 0) >= COALESCE(bt.points, 100) THEN ts.task_id END) AS solved,
-                COALESCE(SUM(COALESCE(ts.marks_obtained, ts.score, 0)), 0) AS total_marks
-           FROM task_submissions ts
-           LEFT JOIN batch_tasks bt ON ts.task_id = bt.id
-          WHERE ts.user_id IN (${placeholders})
-          GROUP BY ts.user_id`,
+        `SELECT best.user_id,
+                ROUND(AVG(LEAST(100, (best.best_marks / NULLIF(best.task_points, 0)) * 100)), 1) AS avg_percentage,
+                SUM(best.attempts) AS submissions,
+                COUNT(DISTINCT CASE WHEN best.is_solved = 1 THEN best.task_id END) AS solved,
+                COALESCE(SUM(best.best_marks), 0) AS total_marks
+           FROM (
+             SELECT ts.user_id,
+                    ts.task_id,
+                    MAX(COALESCE(ts.marks_obtained, ts.score, 0)) AS best_marks,
+                    COALESCE(MAX(bt.points), 100) AS task_points,
+                    COUNT(*) AS attempts,
+                    MAX(CASE WHEN LOWER(COALESCE(ts.status, '')) IN ('passed', 'completed', 'accepted')
+                                  OR COALESCE(ts.marks_obtained, ts.score, 0) > 0 THEN 1 ELSE 0 END) AS is_solved
+               FROM task_submissions ts
+               LEFT JOIN batch_tasks bt ON ts.task_id = bt.id
+              WHERE ts.user_id IN (${placeholders})
+              GROUP BY ts.user_id, ts.task_id
+           ) best
+          GROUP BY best.user_id`,
         userIds
       ).then((rows) => {
         (rows || []).forEach((r) => metrics.tasks.set(Number(r.user_id), r));
@@ -540,6 +549,7 @@ const buildStudentMetrics = (student, metrics) => {
     assessment: components.assessment,
     assessmentAttempts: assessmentRow ? toInt(assessmentRow.attempts) : 0,
     coding: components.coding,
+    codingMarks: (codingRow ? Number(codingRow.total_marks || 0) : 0) + (taskRow ? Number(taskRow.total_marks || 0) : 0),
     codingSubmissions: totalCodingSubs,
     codingSolved: (codingRow ? toInt(codingRow.solved) : 0) + (taskRow ? toInt(taskRow.solved) : 0),
     interview: components.interview,
@@ -852,9 +862,9 @@ export const getMentorBatches = async (req, res, next) => {
       (btRows || []).forEach((r) => taskCountMap.set(toInt(r.batch_id), toInt(r.task_count)));
 
       const btsRows = await query(
-        `SELECT bt.batch_id, COUNT(DISTINCT CONCAT(bts.task_id, ':', bts.user_id)) AS submitted_count
-         FROM batch_task_submissions bts
-         JOIN batch_tasks bt ON bt.id = bts.task_id
+        `SELECT bt.batch_id, COUNT(DISTINCT CONCAT(ts.task_id, ':', ts.user_id)) AS submitted_count
+         FROM task_submissions ts
+         JOIN batch_tasks bt ON bt.id = ts.task_id
          WHERE bt.batch_id IN (${inPlaceholders(batchIds)})
          GROUP BY bt.batch_id`,
         batchIds
@@ -939,20 +949,29 @@ export const getMentorLeaderboard = async (req, res, next) => {
       });
     }
 
+    const getLeaderboardPoints = (s) => {
+      const marks = Math.round(Number(s.codingMarks || 0));
+      if (marks > 0) return marks;
+      return typeof s.overallScore === 'number' ? Math.round(s.overallScore) : (s.coding || 0);
+    };
+
     const sorted = [...(students || [])].sort((a, b) => {
-      const scoreA = typeof a.overallScore === 'number' ? a.overallScore : (a.coding || 0);
-      const scoreB = typeof b.overallScore === 'number' ? b.overallScore : (b.coding || 0);
-      if (scoreB !== scoreA) return scoreB - scoreA;
+      const ptsA = getLeaderboardPoints(a);
+      const ptsB = getLeaderboardPoints(b);
+      if (ptsB !== ptsA) return ptsB - ptsA;
       const solvedA = a.codingSolved || 0;
       const solvedB = b.codingSolved || 0;
       if (solvedB !== solvedA) return solvedB - solvedA;
+      const scoreA = typeof a.overallScore === 'number' ? a.overallScore : 0;
+      const scoreB = typeof b.overallScore === 'number' ? b.overallScore : 0;
+      if (scoreB !== scoreA) return scoreB - scoreA;
       return (a.name || '').localeCompare(b.name || '');
     });
 
     const leaderboard = sorted.map((s, index) => {
-      const points = typeof s.overallScore === 'number' ? Math.round(s.overallScore) : (s.coding || 0);
+      const points = getLeaderboardPoints(s);
       const solved = s.codingSolved || 0;
-      const streak = Math.max(1, Math.min(14, Math.floor(points / 12) + (index % 4) + 1));
+      const streak = Math.max(1, Math.min(14, Math.floor((s.overallScore || points) / 12) + (index % 4) + 1));
       let badge = 'Active';
       if (index === 0 && points > 0) badge = 'Top Performer';
       else if (index < 3 && points > 0) badge = 'Champion';
