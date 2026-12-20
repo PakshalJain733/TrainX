@@ -886,7 +886,7 @@ export const getMentorBatches = async (req, res, next) => {
         code: batchCode,
         batchCode,
         college: row.college || roster.find((s) => s.college)?.college || null,
-        department: row.department && row.department !== '—' ? row.department : roster.find((s) => s.department)?.department || null,
+        department: row.department && row.department !== '—' ? row.department : null,
         schedule: row.schedule || null,
         year: row.year || null,
         division: row.division || null,

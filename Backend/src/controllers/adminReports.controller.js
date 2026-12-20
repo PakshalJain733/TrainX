@@ -1019,31 +1019,113 @@ export const getAttendanceReports = async (req, res, next) => {
       ...(endDate ? [endDate] : []),
     ];
 
-    const summaryRows = await query(
-      `SELECT u.id AS userId,
-              u.name AS studentName,
-              COALESCE(s.roll_number, 'N/A') AS rollNumber,
-              COALESCE(d.code, d.name, s.department, 'GEN') AS department,
-              COALESCE(b.name, 'Unassigned') AS batchName,
-              COUNT(att.id) AS totalSessions,
-              SUM(CASE WHEN LOWER(att.status) IN ('present', 'late') THEN 1 ELSE 0 END) AS presentCount,
-              SUM(CASE WHEN LOWER(att.status) = 'absent' THEN 1 ELSE 0 END) AS absentCount
-         FROM users u
-         LEFT JOIN students s ON s.user_id = u.id
-         LEFT JOIN departments d ON s.department_id = d.id
-         LEFT JOIN batches b ON s.batch_id = b.id
-         LEFT JOIN attendance att ON att.user_id = u.id ${attBatchFilter} ${attDateFilter}
-        WHERE ${whereSql}
-        GROUP BY u.id
-        ORDER BY department ASC, rollNumber ASC, u.name ASC`,
-      [...attParams, ...params]
+    if (mode === 'batch') {
+      const batchRows = await query(
+        `SELECT b.id AS batchId,
+                b.name AS batchName,
+                (SELECT COUNT(DISTINCT uid)
+                   FROM (
+                     SELECT s1.user_id AS uid FROM students s1 WHERE s1.batch_id = b.id
+                     UNION
+                     SELECT sb1.user_id AS uid FROM student_batches sb1 WHERE sb1.batch_id = b.id
+                   ) enrolled
+                ) AS totalStudents,
+                COUNT(DISTINCT CASE WHEN att.id IS NOT NULL THEN DATE(att.session_date) END) AS totalSessions,
+                COUNT(DISTINCT CASE WHEN LOWER(att.status) IN ('present', 'late') THEN CONCAT(att.user_id, '_', DATE(att.session_date)) END) AS presentCount
+           FROM batches b
+           LEFT JOIN attendance att ON att.batch_id = b.id ${attDateFilter}
+          WHERE COALESCE(b.status, 'active') != 'deleted'
+            ${collegeId ? 'AND b.college_id = ?' : ''}
+            ${batchId && batchId !== 'all' ? 'AND b.id = ?' : ''}
+          GROUP BY b.id, b.name
+          ORDER BY b.id DESC`,
+        [
+          ...(startDate ? [startDate] : []),
+          ...(endDate ? [endDate] : []),
+          ...(collegeId ? [collegeId] : []),
+          ...(batchId && batchId !== 'all' ? [toInt(batchId)] : []),
+        ]
+      );
+
+      const searchTerm = search ? String(search).trim().toLowerCase() : '';
+      const formattedBatchRows = (batchRows || [])
+        .map((r) => {
+          const totalStudents = Number(r.totalStudents || 0);
+          const totalSessions = Number(r.totalSessions || 0);
+          const presentCount = Number(r.presentCount || 0);
+          const expected = totalStudents * totalSessions;
+          const absentCount = Math.max(0, expected - presentCount);
+          const attendancePct = expected > 0 ? Math.round((presentCount / expected) * 100) : 0;
+          return {
+            batchId: r.batchId,
+            batchName: r.batchName,
+            totalStudents,
+            totalSessions,
+            presentCount,
+            absentCount,
+            attendancePct,
+          };
+        })
+        .filter((r) => !searchTerm || String(r.batchName || '').toLowerCase().includes(searchTerm));
+
+      const total = formattedBatchRows.length;
+      return sendSuccess(res, 'Batch-wise attendance report generated', {
+        mode,
+        summary: {
+          totalBatches: total,
+          avgAttendancePct:
+            total > 0 ? Math.round(formattedBatchRows.reduce((a, b) => a + b.attendancePct, 0) / total) : 0,
+        },
+        rows: formattedBatchRows.slice(offset, offset + limit),
+        pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
+      });
+    }
+
+    const [summaryRows, batchSessionRows] = await Promise.all([
+      query(
+        `SELECT u.id AS userId,
+                u.name AS studentName,
+                COALESCE(s.roll_number, 'N/A') AS rollNumber,
+                COALESCE(d.code, d.name, s.department, 'GEN') AS department,
+                s.batch_id AS batchId,
+                COALESCE(b.name, 'Unassigned') AS batchName,
+                COUNT(DISTINCT CASE WHEN att.id IS NOT NULL THEN DATE(att.session_date) END) AS totalSessions,
+                COUNT(DISTINCT CASE WHEN LOWER(att.status) IN ('present', 'late') THEN DATE(att.session_date) END) AS presentCount,
+                COUNT(DISTINCT CASE WHEN LOWER(att.status) = 'absent' THEN DATE(att.session_date) END) AS absentCount
+           FROM users u
+           LEFT JOIN students s ON s.user_id = u.id
+           LEFT JOIN departments d ON s.department_id = d.id
+           LEFT JOIN batches b ON s.batch_id = b.id
+           LEFT JOIN attendance att ON att.user_id = u.id ${attBatchFilter} ${attDateFilter}
+          WHERE ${whereSql}
+          GROUP BY u.id
+          ORDER BY department ASC, rollNumber ASC, u.name ASC`,
+        [...attParams, ...params]
+      ),
+      query(
+        `SELECT att.batch_id AS batchId,
+                COUNT(DISTINCT DATE(att.session_date)) AS batchSessions
+           FROM attendance att
+          WHERE ${collegeId ? 'att.college_id = ?' : '1=1'}
+            ${attBatchFilter}
+            ${attDateFilter}
+          GROUP BY att.batch_id`,
+        [...(collegeId ? [collegeId] : []), ...attParams]
+      ).catch(() => []),
+    ]);
+
+    const batchSessionMap = new Map(
+      (batchSessionRows || []).map((b) => [Number(b.batchId), Number(b.batchSessions || 0)])
     );
 
     const formatted = (summaryRows || [])
       .map((r) => {
-        const tot = Number(r.totalSessions || 0);
+        const batchSessions = r.batchId ? batchSessionMap.get(Number(r.batchId)) || 0 : 0;
+        const tot = r.batchId
+          ? Math.max(Number(r.totalSessions || 0), batchSessions)
+          : Number(r.totalSessions || 0);
         const pres = Number(r.presentCount || 0);
-        const abs = Number(r.absentCount || 0);
+        const abs = r.batchId ? Math.max(0, tot - pres) : Number(r.absentCount || 0);
         const pct = tot > 0 ? Math.round((pres / tot) * 100) : 0;
         return {
           userId: r.userId,

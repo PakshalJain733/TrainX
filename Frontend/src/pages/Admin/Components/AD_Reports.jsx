@@ -277,14 +277,12 @@ export default function AD_Reports() {
     }
     if (attMode === "batch") {
       return [
-        { key: "rollNumber", label: "College ID" },
-        { key: "studentName", label: "Student Name", align: "left" },
-        { key: "batchName", label: "Batch" },
+        { key: "batchName", label: "Batch", align: "left" },
+        { key: "totalStudents", label: "Students" },
         { key: "totalSessions", label: "Total Sessions" },
         { key: "presentCount", label: "Present" },
         { key: "absentCount", label: "Absent" },
-        { key: "attendancePct", label: "Attendance %", accessor: (r) => `${r.attendancePct}%` },
-        { key: "status", label: "Status" },
+        { key: "attendancePct", label: "Attendance %", accessor: (r) => `${r.attendancePct ?? 0}%` },
       ];
     }
     return [
@@ -571,6 +569,7 @@ export default function AD_Reports() {
         const isTaskOverall = activeTab === "tasks" && taskMode === "overall";
         const isQuizOverall = activeTab === "quizzes" && quizMode === "overall";
         const isAttDatewise = activeTab === "attendance" && attMode === "datewise";
+        const isAttBatch = activeTab === "attendance" && attMode === "batch";
         const showAcademicYear =
           activeTab === "overall" ||
           (activeTab === "tasks" && taskMode === "student") ||
@@ -583,7 +582,7 @@ export default function AD_Reports() {
           (activeTab === "attendance" && (attMode === "overall" || attMode === "student"));
         const showDates = !isOverallBatch;
 
-        const searchLabel = isOverallBatch
+        const searchLabel = isOverallBatch || isAttBatch
           ? "Search Batch"
           : isTaskOverall
           ? "Search Task"
@@ -592,7 +591,7 @@ export default function AD_Reports() {
           : isAttDatewise
           ? "Search Batch / Date"
           : "Search Student";
-        const searchPlaceholder = isOverallBatch
+        const searchPlaceholder = isOverallBatch || isAttBatch
           ? "Search batch name..."
           : isTaskOverall
           ? "Search task or batch..."
