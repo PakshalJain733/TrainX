@@ -852,10 +852,11 @@ export const getMentorBatches = async (req, res, next) => {
       (btRows || []).forEach((r) => taskCountMap.set(toInt(r.batch_id), toInt(r.task_count)));
 
       const btsRows = await query(
-        `SELECT bt.batch_id, COUNT(DISTINCT CONCAT(bts.task_id, ':', bts.user_id)) AS submitted_count
-         FROM batch_task_submissions bts
-         JOIN batch_tasks bt ON bt.id = bts.task_id
+        `SELECT bt.batch_id, COUNT(DISTINCT CONCAT(ts.task_id, ':', ts.user_id)) AS submitted_count
+         FROM task_submissions ts
+         JOIN batch_tasks bt ON bt.id = ts.task_id
          WHERE bt.batch_id IN (${inPlaceholders(batchIds)})
+           AND (LOWER(COALESCE(ts.status, '')) IN ('passed', 'completed', 'accepted') OR COALESCE(ts.marks_obtained, ts.score, 0) > 0)
          GROUP BY bt.batch_id`,
         batchIds
       );

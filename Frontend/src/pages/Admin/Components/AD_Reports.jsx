@@ -202,15 +202,36 @@ export default function AD_Reports() {
           { key: "completionPct", label: "Completion %", accessor: (r) => `${r.completionPct}%` },
         ];
       }
+      if (taskMode === "batch") {
+        return [
+          { key: "batchName", label: "Batch", align: "left" },
+          { key: "taskTitle", label: "Task Title", align: "left" },
+          { key: "rollNumber", label: "College ID" },
+          { key: "studentName", label: "Student Name", align: "left" },
+          { key: "assignedDate", label: "Assigned On" },
+          {
+            key: "submittedAt",
+            label: "Submitted On",
+            accessor: (r) => (r.submittedAt ? String(r.submittedAt).slice(0, 10) : "—"),
+          },
+          { key: "status", label: "Submission Status" },
+          { key: "marks", label: "Score", accessor: (r) => `${r.marks}/${r.maxMarks}` },
+        ];
+      }
       return [
         { key: "rollNumber", label: "College ID" },
         { key: "studentName", label: "Student Name", align: "left" },
         { key: "department", label: "Dept" },
         { key: "batchName", label: "Batch" },
-        { key: "taskTitle", label: "Task Name", align: "left" },
-        { key: "assignedDate", label: "Assigned Date" },
-        { key: "status", label: "Status" },
-        { key: "marks", label: "Marks", accessor: (r) => `${r.marks}/${r.maxMarks}` },
+        { key: "taskTitle", label: "Task Title", align: "left" },
+        { key: "assignedDate", label: "Assigned On" },
+        {
+          key: "submittedAt",
+          label: "Submitted On",
+          accessor: (r) => (r.submittedAt ? String(r.submittedAt).slice(0, 10) : "—"),
+        },
+        { key: "status", label: "Submission Status" },
+        { key: "marks", label: "Score", accessor: (r) => `${r.marks}/${r.maxMarks}` },
       ];
     }
 
@@ -247,11 +268,11 @@ export default function AD_Reports() {
     if (attMode === "datewise") {
       return [
         { key: "sessionDate", label: "Date" },
-        { key: "rollNumber", label: "College ID" },
-        { key: "studentName", label: "Student Name", align: "left" },
-        { key: "department", label: "Dept" },
-        { key: "batchName", label: "Batch" },
-        { key: "status", label: "Status" },
+        { key: "batchName", label: "Batch", align: "left" },
+        { key: "totalStudents", label: "Total Students" },
+        { key: "presentCount", label: "Present" },
+        { key: "absentCount", label: "Absent" },
+        { key: "attendancePct", label: "Attendance %", accessor: (r) => `${r.attendancePct ?? 0}%` },
       ];
     }
     if (attMode === "batch") {
@@ -295,8 +316,8 @@ export default function AD_Reports() {
 
   const showCompleteReportCol =
     (activeTab === "overall" && overallGroupBy === "student") ||
-    (activeTab === "tasks" && taskMode !== "overall") ||
-    (activeTab === "quizzes" && quizMode !== "overall");
+    (activeTab === "tasks" && taskMode === "student") ||
+    (activeTab === "quizzes" && quizMode === "student");
 
   const handleSort = (key) => {
     if (sortCol === key) {
@@ -549,6 +570,7 @@ export default function AD_Reports() {
         const isOverallBatch = activeTab === "overall" && overallGroupBy === "batch";
         const isTaskOverall = activeTab === "tasks" && taskMode === "overall";
         const isQuizOverall = activeTab === "quizzes" && quizMode === "overall";
+        const isAttDatewise = activeTab === "attendance" && attMode === "datewise";
         const showAcademicYear =
           activeTab === "overall" ||
           (activeTab === "tasks" && taskMode === "student") ||
@@ -558,7 +580,7 @@ export default function AD_Reports() {
           (activeTab === "overall" && overallGroupBy === "student") ||
           (activeTab === "tasks" && taskMode === "student") ||
           (activeTab === "quizzes" && quizMode === "student") ||
-          (activeTab === "attendance" && attMode !== "batch");
+          (activeTab === "attendance" && (attMode === "overall" || attMode === "student"));
         const showDates = !isOverallBatch;
 
         const searchLabel = isOverallBatch
@@ -567,6 +589,8 @@ export default function AD_Reports() {
           ? "Search Task"
           : isQuizOverall
           ? "Search Quiz"
+          : isAttDatewise
+          ? "Search Batch / Date"
           : "Search Student";
         const searchPlaceholder = isOverallBatch
           ? "Search batch name..."
@@ -574,6 +598,8 @@ export default function AD_Reports() {
           ? "Search task or batch..."
           : isQuizOverall
           ? "Search quiz title..."
+          : isAttDatewise
+          ? "Batch name or YYYY-MM-DD..."
           : "Name, PRN, email...";
 
         return (

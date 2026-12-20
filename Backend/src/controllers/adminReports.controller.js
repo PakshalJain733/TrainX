@@ -953,40 +953,60 @@ export const getAttendanceReports = async (req, res, next) => {
     if (mode === 'datewise') {
       const dateRows = await query(
         `SELECT DATE_FORMAT(att.session_date, '%Y-%m-%d') AS sessionDate,
-                u.id AS userId,
-                u.name AS studentName,
-                COALESCE(s.roll_number, 'N/A') AS rollNumber,
-                COALESCE(d.code, d.name, s.department, 'GEN') AS department,
-                b.name AS batchName,
-                att.status
+                COALESCE(b.name, 'Unassigned') AS batchName,
+                COUNT(DISTINCT att.user_id) AS totalStudents,
+                SUM(CASE WHEN LOWER(att.status) IN ('present', 'late') THEN 1 ELSE 0 END) AS presentCount,
+                SUM(CASE WHEN LOWER(att.status) = 'absent' THEN 1 ELSE 0 END) AS absentCount
            FROM attendance att
            JOIN users u ON att.user_id = u.id
            LEFT JOIN students s ON s.user_id = u.id
-           LEFT JOIN departments d ON s.department_id = d.id
            LEFT JOIN batches b ON att.batch_id = b.id
-          WHERE ${whereSql}
+          WHERE LOWER(COALESCE(u.role, '')) = 'student'
+            AND COALESCE(u.is_approved, 1) = 1
+            ${collegeId ? 'AND COALESCE(s.college_id, u.college_id) = ?' : ''}
             ${batchId && batchId !== 'all' ? 'AND att.batch_id = ?' : ''}
             ${startDate ? 'AND att.session_date >= ?' : ''}
             ${endDate ? 'AND att.session_date <= ?' : ''}
-            ${status && status !== 'all' ? 'AND LOWER(att.status) = ?' : ''}
-          ORDER BY att.session_date DESC, department ASC, rollNumber ASC`,
+          GROUP BY DATE_FORMAT(att.session_date, '%Y-%m-%d'), COALESCE(b.name, 'Unassigned')
+          ORDER BY sessionDate DESC, batchName ASC`,
         [
-          ...params,
+          ...(collegeId ? [collegeId] : []),
           ...(batchId && batchId !== 'all' ? [toInt(batchId)] : []),
           ...(startDate ? [startDate] : []),
           ...(endDate ? [endDate] : []),
-          ...(status && status !== 'all' ? [status.toLowerCase()] : []),
         ]
       );
-      const total = (dateRows || []).length;
+      const searchTerm = search ? String(search).trim().toLowerCase() : '';
+      const formattedDateRows = (dateRows || [])
+        .map((r) => {
+          const tot = Number(r.totalStudents || 0);
+          const pres = Number(r.presentCount || 0);
+          const abs = Number(r.absentCount || 0);
+          return {
+            sessionDate: r.sessionDate,
+            batchName: r.batchName,
+            totalStudents: tot,
+            presentCount: pres,
+            absentCount: abs,
+            attendancePct: tot > 0 ? Math.round((pres / tot) * 100) : 0,
+          };
+        })
+        .filter(
+          (r) =>
+            !searchTerm ||
+            String(r.batchName || '').toLowerCase().includes(searchTerm) ||
+            String(r.sessionDate || '').toLowerCase().includes(searchTerm)
+        );
+
+      const total = formattedDateRows.length;
       return sendSuccess(res, 'Date-wise attendance report generated', {
         mode,
         summary: {
           totalRecords: total,
-          presentCount: (dateRows || []).filter((r) => ['present', 'late'].includes(String(r.status).toLowerCase())).length,
-          absentCount: (dateRows || []).filter((r) => String(r.status).toLowerCase() === 'absent').length,
+          presentCount: formattedDateRows.reduce((a, b) => a + b.presentCount, 0),
+          absentCount: formattedDateRows.reduce((a, b) => a + b.absentCount, 0),
         },
-        rows: (dateRows || []).slice(offset, offset + limit),
+        rows: formattedDateRows.slice(offset, offset + limit),
         pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
       });
     }
