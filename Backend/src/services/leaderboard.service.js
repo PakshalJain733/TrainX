@@ -267,7 +267,6 @@ const executeStudentsRawPerformance = async (filters = {}) => {
             MAX(CASE WHEN LOWER(ts.status) IN ('passed', 'completed') THEN 1 ELSE 0 END) AS is_completed,
             COUNT(ts.id) * 300 AS task_secs
           FROM task_submissions ts
-          INNER JOIN batch_tasks bt ON bt.id = ts.task_id
           GROUP BY ts.user_id, ts.task_id
         ) best_tasks
         GROUP BY best_tasks.user_id
@@ -760,7 +759,7 @@ export const getCompleteLeaderboardData = async (user = {}, queryParams = {}) =>
   const markCurrentUser = (list) =>
     list.map((item) => ({
       ...item,
-      isCurrentUser: Number(item.id) === Number(currentUserId) || Number(item.user_id) === Number(currentUserId),
+      isCurrentUser: item.id === currentUserId || item.user_id === currentUserId,
     }));
 
   const markedOverall = markCurrentUser(overall);
@@ -772,11 +771,9 @@ export const getCompleteLeaderboardData = async (user = {}, queryParams = {}) =>
 
   const currentStudentInOverall = markedOverall.find((s) => s.isCurrentUser);
   if (currentStudentInOverall || role === ROLES.STUDENT) {
-    const studentEntry = currentStudentInOverall || null;
-    const myRank = studentEntry ? (studentEntry.rank || 1) : (markedOverall.length + 1);
-    const myScore = studentEntry
-      ? (studentEntry.score !== undefined ? studentEntry.score : (studentEntry.overall_score !== undefined ? studentEntry.overall_score : 0))
-      : 0;
+    const studentEntry = currentStudentInOverall || markedOverall[0] || {};
+    const myRank = studentEntry.rank || 1;
+    const myScore = studentEntry.score !== undefined ? studentEntry.score : (studentEntry.overall_score !== undefined ? studentEntry.overall_score : 0);
 
     // Get nearby students surrounding rank (e.g. ±2 ranks)
     const totalStudents = markedOverall.length;

@@ -8,47 +8,15 @@ function escapeRegExp(str) {
 }
 
 export function matchesInteractiveExpected(stdoutText, expectedOutput, matchingMode = 'flexible') {
-  const rawActual = String(stdoutText ?? '').replace(/\r\n/g, '\n').replace(/\s+$/g, '');
-  const rawExpected = String(expectedOutput ?? '').replace(/\r\n/g, '\n').replace(/\s+$/g, '');
-  if (!rawExpected.trim()) return rawActual.trim() === rawExpected.trim();
-  if (rawActual === rawExpected) return true;
-
-  const isMultiLine = rawExpected.includes('\n');
-
-  if (matchingMode === 'exact') {
-    return rawActual === rawExpected;
-  }
-
-  // Multi-line outputs (e.g. pattern printing, tables): compare line-by-line so
-  // different shapes (left triangle vs centered pyramid) never match.
-  if (isMultiLine) {
-    const stripEmptyEdgeLines = (lines) => {
-      let start = 0;
-      while (start < lines.length && lines[start].trim() === '') start++;
-      let end = lines.length - 1;
-      while (end >= start && lines[end].trim() === '') end--;
-      return lines.slice(start, end + 1).map((l) => l.replace(/\s+$/g, ''));
-    };
-    const actLines = stripEmptyEdgeLines(rawActual.split('\n'));
-    const expLines = stripEmptyEdgeLines(rawExpected.split('\n'));
-    if (actLines.length !== expLines.length) return false;
-    return expLines.every((expLine, idx) => {
-      const actLine = actLines[idx];
-      if (actLine === expLine) return true;
-      // Allow line 0 leading spaces/prompt tolerance if expected line 0 was trimmed on save
-      if (idx === 0 && expLine === expLine.trimStart() && actLine.trimStart() === expLine) return true;
-      return false;
-    });
-  }
-
-  // Single-line flexible matching
-  const actual = rawActual.trim();
-  const expected = rawExpected.trim();
+  const actual = String(stdoutText ?? '').replace(/\r\n/g, '\n').trim();
+  const expected = String(expectedOutput ?? '').replace(/\r\n/g, '\n').trim();
+  if (!expected) return actual === expected;
   if (actual === expected) return true;
-  const flexActual = actual.replace(/\s+/g, '');
-  const flexExpected = expected.replace(/\s+/g, '');
-  if (flexActual === flexExpected) return true;
-
+  if (matchingMode !== 'exact') {
+    const flexActual = actual.replace(/\s+/g, '');
+    const flexExpected = expected.replace(/\s+/g, '');
+    if (flexActual === flexExpected) return true;
+  }
   const lines = actual.split('\n').map((l) => l.trim()).filter(Boolean);
   const lastLine = lines.length > 0 ? lines[lines.length - 1] : actual;
   if (lastLine === expected) return true;

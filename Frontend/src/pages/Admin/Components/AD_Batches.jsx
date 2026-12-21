@@ -789,7 +789,6 @@ export default function AdminBatches() {
     task_date: "",
     deadline: "",
     description: "",
-    output_matching: "flexible",
     test_cases: [],
   });
   const [editTaskSaving, setEditTaskSaving] = useState(false);
@@ -825,7 +824,6 @@ export default function AdminBatches() {
       task_date: task.task_date || task.taskDate || task.date || "",
       deadline: normalizedDeadline,
       description: task.description || task.desc || "",
-      output_matching: (task.output_matching || task.outputMatching) === "exact" ? "exact" : "flexible",
       test_cases: parsedTcs,
     });
   };
@@ -846,7 +844,6 @@ export default function AdminBatches() {
         task_date: editTaskForm.task_date || undefined,
         deadline: editTaskForm.deadline,
         description: editTaskForm.description,
-        output_matching: editTaskForm.output_matching,
         test_cases: editTaskForm.test_cases,
       };
       const res = await apiFetch(`/batches/${selectedBatch.id}/tasks/${editingTask.id}`, {
@@ -3179,20 +3176,6 @@ export default function AdminBatches() {
                       onChange={(e) => setEditTaskForm((p) => ({ ...p, description: e.target.value }))}
                       style={{ width: "100%", padding: "9px 12px", borderRadius: "8px", border: "1px solid #cbd5e1", fontSize: "13.5px", color: "#0f172a", resize: "vertical", boxSizing: "border-box" }}
                     />
-                  </div>
-
-                  <div>
-                    <label style={{ display: "block", fontSize: "12.5px", fontWeight: 600, color: "#334155", marginBottom: "5px" }}>
-                      Output Matching
-                    </label>
-                    <select
-                      value={editTaskForm.output_matching || "flexible"}
-                      onChange={(e) => setEditTaskForm((p) => ({ ...p, output_matching: e.target.value }))}
-                      style={{ width: "100%", padding: "8px 12px", borderRadius: "8px", border: "1px solid #cbd5e1", fontSize: "13px", background: "#ffffff", boxSizing: "border-box" }}
-                    >
-                      <option value="flexible">Flexible (ignore extra spaces &amp; line breaks)</option>
-                      <option value="exact">Exact (match spaces &amp; line breaks strictly — best for patterns)</option>
-                    </select>
                   </div>
 
                   <div>
