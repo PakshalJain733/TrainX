@@ -445,17 +445,8 @@ export default function LearningContent() {
               <div className="lc-viewer-actions">
                 <button
                   className="lc-viewer-action-btn"
-                  onClick={() => {
-                    const target =
-                      viewerModal.type === "video"
-                        ? viewerModal.url
-                        : blobDocUrl
-                        ? blobDocUrl
-                        : effectiveDocSrc.includes("docs.google.com/viewer")
-                        ? `https://docs.google.com/viewer?url=${encodeURIComponent(viewerModal.url)}`
-                        : viewerModal.url;
-                    window.open(target, "_blank", "noopener,noreferrer");
-                  }}
+                  onClick={() => window.open(viewerModal.url, "_blank", "noopener,noreferrer")}
+                  title="Open in new window"
                 >
                   <ExternalLink size={15} /> Open in New Tab
                 </button>
@@ -463,11 +454,12 @@ export default function LearningContent() {
                   <button
                     className="lc-viewer-action-btn lc-viewer-btn-primary"
                     onClick={() => handleDownloadDocument(viewerModal.originalItem)}
+                    title="Download File"
                   >
                     <Download size={15} /> Download
                   </button>
                 )}
-                <button className="lc-viewer-close-btn" onClick={() => setViewerModal(null)}>
+                <button className="lc-viewer-close-btn" onClick={() => setViewerModal(null)} title="Close Viewer">
                   <X size={18} />
                 </button>
               </div>
