@@ -90,12 +90,9 @@ export default function AdminLearningContent() {
     }
 
     const url = viewingDocument.url;
-    const isOfficeDoc = /\.(doc|docx|ppt|pptx|xls|xlsx)($|\?)/i.test(url);
-    const isTextDoc = /\.txt($|\?)/i.test(url);
-    const isPdfDoc = /\.pdf($|\?)/i.test(url);
-    const isInlineBlobCandidate = !isOfficeDoc && (isPdfDoc || isTextDoc || String(viewingDocument.type || "").toLowerCase() === "document");
+    const isPdfOrDoc = url.match(/\.(pdf|doc|docx|ppt|pptx|xls|xlsx|txt)($|\?)/i) || viewingDocument.type === "Document";
 
-    if (isInlineBlobCandidate && url.startsWith("http")) {
+    if (isPdfOrDoc && url.startsWith("http")) {
       setBlobLoading(true);
       fetch(url)
         .then((res) => {
@@ -104,16 +101,7 @@ export default function AdminLearningContent() {
         })
         .then((blob) => {
           if (!active) return;
-          if (!isPdfDoc && !isTextDoc && blob.type && !blob.type.includes("pdf") && !blob.type.startsWith("text/") && !blob.type.startsWith("image/")) {
-            setBlobDocUrl(null);
-            setBlobLoading(false);
-            return;
-          }
-          const mimeType = isPdfDoc
-            ? "application/pdf"
-            : isTextDoc
-            ? "text/plain"
-            : blob.type || "application/pdf";
+          const mimeType = url.match(/\.pdf($|\?)/i) ? "application/pdf" : (blob.type || "application/octet-stream");
           const newBlobUrl = URL.createObjectURL(new Blob([blob], { type: mimeType }));
           setBlobDocUrl(newBlobUrl);
           setBlobLoading(false);
@@ -136,13 +124,6 @@ export default function AdminLearningContent() {
       }
     };
   }, [viewingDocument?.url]);
-
-  const isLocalOfficeDoc = useMemo(() => {
-    if (!viewingDocument?.url) return false;
-    const url = viewingDocument.url;
-    const isOffice = /\.(doc|docx|ppt|pptx|xls|xlsx)($|\?)/i.test(url);
-    return isOffice && (!url.startsWith("http") || url.includes("localhost") || url.includes("127.0.0.1"));
-  }, [viewingDocument]);
 
   const effectiveDocSrc = useMemo(() => {
     if (!viewingDocument) return "";
@@ -833,24 +814,20 @@ export default function AdminLearningContent() {
                   </div>
                 ) : viewingDocument.url.match(/\.(mp4|webm|ogg)$/i) ? (
                   <video controls autoPlay src={viewingDocument.url} className="lc-viewer-video" />
-                ) : blobLoading ? (
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', color: '#64748b', fontSize: '14px', gap: '8px' }}>
-                    <RefreshCw size={18} className="animate-spin" /> Loading document...
-                  </div>
-                ) : isLocalOfficeDoc ? (
-                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', color: '#475569', textAlign: 'center', padding: '24px', gap: '12px' }}>
-                    <FileText size={40} style={{ color: '#2563eb' }} />
-                    <div style={{ fontWeight: 700, fontSize: '15px', color: '#0f172a' }}>{viewingDocument.title}</div>
-                    <div style={{ fontSize: '13px', color: '#64748b', maxWidth: '420px' }}>
-                      Inline browser preview is unavailable for Office files on localhost. Use the Download button above to open the file.
-                    </div>
-                  </div>
                 ) : (
-                  <iframe
-                    src={effectiveDocSrc}
-                    title={viewingDocument.title}
-                    className="lc-viewer-iframe"
-                  />
+                  <>
+                    {blobLoading && (
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', color: '#64748b', fontSize: '14px', gap: '8px' }}>
+                        <RefreshCw size={18} className="animate-spin" /> Loading document...
+                      </div>
+                    )}
+                    <iframe
+                      src={effectiveDocSrc}
+                      title={viewingDocument.title}
+                      className="lc-viewer-iframe"
+                      style={blobLoading ? { display: 'none' } : {}}
+                    />
+                  </>
                 )
               )}
             </div>

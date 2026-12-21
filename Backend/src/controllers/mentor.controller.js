@@ -402,7 +402,7 @@ const resolveAttendance = (userId, metrics) => {
   if (summary) {
     const total = toInt(summary.total_classes) || 0;
     return {
-      percentage: total > 0 ? Math.round(Number(summary.attendance_percentage || 0)) : null,
+      percentage: total > 0 ? round1(summary.attendance_percentage) : null,
       totalSessions: total,
       present: toInt(summary.present_count) || 0,
       absent: toInt(summary.absent_count) || 0,
@@ -866,7 +866,6 @@ export const getMentorBatches = async (req, res, next) => {
          FROM task_submissions ts
          JOIN batch_tasks bt ON bt.id = ts.task_id
          WHERE bt.batch_id IN (${inPlaceholders(batchIds)})
-           AND (LOWER(COALESCE(ts.status, '')) IN ('passed', 'completed', 'accepted') OR COALESCE(ts.marks_obtained, ts.score, 0) > 0)
          GROUP BY bt.batch_id`,
         batchIds
       );
@@ -896,7 +895,7 @@ export const getMentorBatches = async (req, res, next) => {
         code: batchCode,
         batchCode,
         college: row.college || roster.find((s) => s.college)?.college || null,
-        department: row.department && row.department !== '—' ? row.department : null,
+        department: row.department && row.department !== '—' ? row.department : roster.find((s) => s.department)?.department || null,
         schedule: row.schedule || null,
         year: row.year || null,
         division: row.division || null,
@@ -1167,7 +1166,7 @@ export const getMentorWeeklyReports = async (req, res, next) => {
         batchId: student.batch_id != null ? toInt(student.batch_id) : null,
         department: student.department || null,
         overallScore: r.overall_score != null ? round1(r.overall_score) : null,
-        attendance: r.attendance_score != null ? Math.round(Number(r.attendance_score || 0)) : null,
+        attendance: r.attendance_score != null ? round1(r.attendance_score) : null,
         quiz: r.quiz_score != null ? round1(r.quiz_score) : null,
         coding: r.coding_score != null ? round1(r.coding_score) : null,
         interview: r.interview_score != null ? round1(r.interview_score) : null,

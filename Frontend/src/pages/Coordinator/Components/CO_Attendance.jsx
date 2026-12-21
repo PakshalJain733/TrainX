@@ -36,7 +36,7 @@ export default function CoordinatorAttendance({ hideHeader }) {
               batch: s.batch || s.batchName || "—",
               present: Number(s.present ?? s.presentSessions ?? s.present_count ?? 30),
               absent: Number(s.absent ?? s.absentSessions ?? s.absent_count ?? 5),
-              attendance: Math.round(Number(s.attendance ?? s.percentage ?? s.attendance_percentage ?? 85)),
+              attendance: Number(s.attendance ?? s.percentage ?? s.attendance_percentage ?? 85),
               status: s.status || ((Number(s.attendance ?? s.percentage ?? 85) >= attendanceThreshold) ? "Present" : "Absent"),
               monthlyAttendance: s.monthlyAttendance || [
                 { month: "Jan", percent: 85, present: 18, absent: 2 },
@@ -61,7 +61,7 @@ export default function CoordinatorAttendance({ hideHeader }) {
             const rawStudents = Array.isArray(stdRes) ? stdRes : (stdRes?.data || stdRes?.students || []);
             if (Array.isArray(rawStudents) && rawStudents.length > 0) {
               list = rawStudents.map((s, idx) => {
-                const att = Math.round(Number(s.attendance || s.attendance_percentage || (72 + ((idx * 8) % 24))));
+                const att = Number(s.attendance || s.attendance_percentage || (72 + ((idx * 8) % 24)));
                 const total = Number(s.totalSessions || 40);
                 const pres = Math.round((att / 100) * total);
                 const abs = total - pres;
@@ -117,7 +117,7 @@ export default function CoordinatorAttendance({ hideHeader }) {
             totalStudents: Number(d.total_students || d.totalStudents || 0),
             presentToday: Number(d.total_presents || d.presentToday || 0),
             absentToday: Number(d.total_absents || d.absentToday || 0),
-            avgAttendance: Math.round(Number(d.average_attendance_percentage || d.avgAttendance || 0)),
+            avgAttendance: Number(d.average_attendance_percentage || d.avgAttendance || 0),
             lowAttendanceCount: Number(d.lowAttendanceCount || 0)
           })));
         }

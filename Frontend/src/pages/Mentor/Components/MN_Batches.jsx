@@ -1093,6 +1093,7 @@ export default function Batches() {
                     <div className="mentor-batch-details-block">
                       <h3 className="mentor-batch-main-title">{name}</h3>
                       <p className="mentor-batch-college-sub">{college}</p>
+                      <p className="mentor-batch-dept-sub">{department}</p>
                     </div>
 
                     <div className="mentor-batch-stats-stack">

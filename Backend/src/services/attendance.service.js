@@ -16,9 +16,9 @@ import {
 export const calculateAttendancePercentage = (presentCount, totalClasses) => {
   const present = Number(presentCount) || 0;
   const total = Number(totalClasses) || 0;
-  if (total <= 0) return 0;
+  if (total <= 0) return 0.0;
   const percentage = (present / total) * 100;
-  return Math.round(percentage);
+  return Number(percentage.toFixed(2));
 };
 
 /**

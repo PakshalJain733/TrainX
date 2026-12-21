@@ -428,12 +428,7 @@
 }
 
 .qr-video-container--hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  opacity: 0;
-  pointer-events: none;
-  overflow: hidden;
+  display: none;
 }
 
 /* Live video element fills video container without stretching */
@@ -1511,12 +1506,8 @@
 }
 
 .qr-video-container--hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  opacity: 0;
-  pointer-events: none;
-  overflow: hidden;
+  position: relative;
+  display: none;
 }
 
 .qr-status-pill--success {
