@@ -1,61 +1,5 @@
 import TrainXLogo from "../assets/TrainX.png";
 import { parsePortalDate } from "./dateTime";
-import { apiFetch } from "./api";
-
-const urlBase64ToUint8Array = (base64String) => {
-  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
-  const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
-  const rawData = window.atob(base64);
-  const outputArray = new Uint8Array(rawData.length);
-  for (let i = 0; i < rawData.length; ++i) {
-    outputArray[i] = rawData.charCodeAt(i);
-  }
-  return outputArray;
-};
-
-/**
- * Registers /sw.js and subscribes the current browser/device to TrainX Web Push.
- */
-export const subscribeUserToPush = async () => {
-  try {
-    if (
-      typeof window === "undefined" ||
-      !("serviceWorker" in navigator) ||
-      !("PushManager" in window) ||
-      !isNotificationSupported() ||
-      Notification.permission !== "granted"
-    ) {
-      return false;
-    }
-
-    const token = sessionStorage.getItem("token") || localStorage.getItem("token");
-    if (!token) return false;
-
-    const registration = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
-    await navigator.serviceWorker.ready;
-
-    const keyRes = await apiFetch("/notifications/push-public-key").catch(() => null);
-    const publicKey = keyRes?.data?.publicKey || keyRes?.publicKey;
-    if (!publicKey) return false;
-
-    let subscription = await registration.pushManager.getSubscription();
-    if (!subscription) {
-      subscription = await registration.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(publicKey),
-      });
-    }
-
-    await apiFetch("/notifications/push-subscribe", {
-      method: "POST",
-      body: JSON.stringify({ subscription }),
-    });
-    return true;
-  } catch (err) {
-    console.warn("[WebPush] Subscription notice:", err?.message || err);
-    return false;
-  }
-};
 
 /**
  * Check if the browser supports Desktop Notifications API.
@@ -87,7 +31,6 @@ export const requestNotificationPermission = async () => {
         icon: TrainXLogo,
         tag: "permission-welcome",
       });
-      subscribeUserToPush().catch(() => {});
     }
     return permission;
   } catch (err) {

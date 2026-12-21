@@ -8,7 +8,6 @@ import {
   markNotifAsSeen,
   getStableNotifId,
   formatNotificationTime,
-  subscribeUserToPush,
 } from "../../utils/browserNotification";
 import { parsePortalDate } from "../../utils/dateTime";
 
@@ -17,16 +16,6 @@ export default function DesktopNotificationListener() {
 
   useEffect(() => {
     if (!isNotificationSupported()) return;
-
-    // Register background Service Worker immediately so PWA & Web Push are ready
-    if (typeof navigator !== "undefined" && "serviceWorker" in navigator) {
-      navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {});
-    }
-
-    // Ensure Service Worker & Web Push subscription is active when already granted
-    if (Notification.permission === "granted") {
-      subscribeUserToPush().catch(() => {});
-    }
 
     // Trigger permission request on first user gesture if still 'default'
     const handleFirstGesture = () => {

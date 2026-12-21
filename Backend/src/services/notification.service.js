@@ -2,7 +2,6 @@ import { query } from '../config/db.js';
 import { getCollegeForUser } from '../models/user.model.js';
 import { emitNotificationToUser, emitBroadcastNotification } from '../socket/interview.socket.js';
 import { toIsoUtc } from '../utils/dateTime.js';
-import { sendPushToTarget } from './push.service.js';
 
 let tablesEnsured = false;
 
@@ -185,21 +184,6 @@ export const createNotification = async ({
       emitBroadcastNotification(notifPayload, effectiveActorId);
     }
   } catch (_) {}
-
-  // Dispatch background Web Push to subscribed mobile & laptop devices (non-blocking)
-  sendPushToTarget({
-    userId: user_id || null,
-    collegeId: colId,
-    target,
-    excludeUserId: effectiveActorId,
-    payload: {
-      id: notifPayload.id,
-      title: cleanTitle,
-      message: cleanMessage,
-      url: action_url || '/',
-      tag: `trainx-notif-${notifPayload.id}`,
-    },
-  }).catch(() => {});
 
   return notifPayload;
 };

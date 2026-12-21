@@ -247,7 +247,6 @@ export default function CodingPlatform() {
   const [terminationReason, setTerminationReason] = useState("");
   const [clipboardWarning, setClipboardWarning] = useState("");
   const [proctorConfirmModal, setProctorConfirmModal] = useState(null); // { title, message, onConfirm, isDanger }
-  const [submitConfirmOpen, setSubmitConfirmOpen] = useState(false);
   const proctorArmedRef = useRef(false);
   const proctorViolationsRef = useRef(0);
   const lastViolationTimeRef = useRef(0);
@@ -1606,11 +1605,6 @@ export default function CodingPlatform() {
       return;
     }
 
-    if (!isAuto && !opts?.confirmed) {
-      setSubmitConfirmOpen(true);
-      return;
-    }
-
     if (isBatch && (submissions.length >= 1 || taskData?.alreadySubmitted) && !isRetakeActive) {
       setHasSubmitted(true);
       setConsoleOutput("🔒 You have already submitted this batch task. The compiler is locked and reattempts are not allowed.");
@@ -2124,7 +2118,7 @@ export default function CodingPlatform() {
             <button
               type="button"
               className={`cp-submit-btn ${!isModuleActive("codingCompiler") || isCompilerLocked ? 'cp-btn--off' : ''}`}
-              onClick={() => handleSubmit()}
+              onClick={handleSubmit}
               disabled={!isModuleActive("codingCompiler") || isSubmitting || isRunning || isCompilerLocked}
               title={
                 isRetakeActive
@@ -3410,45 +3404,6 @@ export default function CodingPlatform() {
                   style={{ background: proctorConfirmModal.isDanger ? "linear-gradient(135deg, #dc2626 0%, #b91c1c 100%)" : "linear-gradient(135deg, #ea580c 0%, #c2410c 100%)" }}
                 >
                   Confirm Exit
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* ── Submit Task Confirmation Dialog ── */}
-        {submitConfirmOpen && (
-          <div className="proctor-termination-modal-overlay" style={{ zIndex: 1000001 }}>
-            <div className="proctor-termination-card" style={{ borderColor: "#c7d2fe" }}>
-              <div className="proctor-termination-icon-wrap" style={{ background: "#eef2ff", borderColor: "#c7d2fe" }}>
-                <CheckCircle2 size={36} color="#4f46e5" />
-              </div>
-              <h3 className="proctor-term-title" style={{ color: "#1e1b4b" }}>
-                {isBatch ? "Confirm Task Submission" : "Confirm Code Submission"}
-              </h3>
-              <p className="proctor-term-desc">
-                {isBatch
-                  ? "Are you sure you want to submit this task now? Once submitted, your code will be locked and you won't be able to edit it."
-                  : `Are you sure you want to submit your code now? (${Math.max(0, 3 - submissions.length)} of 3 attempts remaining)`}
-              </p>
-              <div className="proctor-term-btn-row">
-                <button
-                  type="button"
-                  onClick={() => setSubmitConfirmOpen(false)}
-                  className="proctor-term-btn-review"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSubmitConfirmOpen(false);
-                    handleSubmit({ confirmed: true });
-                  }}
-                  className="proctor-term-btn-exit"
-                  style={{ background: "linear-gradient(135deg, #4f46e5 0%, #4338ca 100%)" }}
-                >
-                  {isBatch ? "Yes, Submit Task" : "Yes, Submit"}
                 </button>
               </div>
             </div>
