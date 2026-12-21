@@ -788,6 +788,12 @@ export const getBatchAttendanceHistory = async (req, res, next) => {
          WHERE LOWER(u_tot.role) = 'student'
            AND COALESCE(u_tot.is_active, 1) = 1
            AND (u_tot.college_id = COALESCE(MAX(b.college_id), ?) OR ? IS NULL)) as portalTotalStudents,
+        (SELECT COUNT(DISTINCT uid)
+         FROM (
+           SELECT s_en.user_id AS uid FROM students s_en WHERE s_en.batch_id = a.batch_id
+           UNION
+           SELECT sb_en.user_id AS uid FROM student_batches sb_en WHERE sb_en.batch_id = a.batch_id
+         ) enrolled_batch) as batchEnrolledStudents,
         COUNT(a.id) as total,
         SUM(CASE WHEN a.status = 'present' THEN 1 ELSE 0 END) as present,
         SUM(CASE WHEN a.status = 'absent' THEN 1 ELSE 0 END) as absent,
@@ -825,21 +831,27 @@ export const getBatchAttendanceHistory = async (req, res, next) => {
       }
     }
 
-    const formattedHistory = (history || []).map((row, idx) => ({
-      id: `HIST-${row.batchId}-${row.date}-${idx}`,
-      batchId: row.batchId,
-      date: row.date,
-      batchCode: row.batchCode,
-      batchName: row.batchName,
-      trainer: row.trainer || '',
-      portalTotalStudents: Number(row.portalTotalStudents) || Number(row.total) || 0,
-      total: Number(row.total) || 0,
-      present: Number(row.present) || 0,
-      absent: Number(row.absent) || 0,
-      rate: Number(row.rate) || 0,
-      savedBy: row.savedBy || 'System Admin',
-      savedAt: row.savedAt || formatISTDateTime(new Date())
-    }));
+    const formattedHistory = (history || []).map((row, idx) => {
+      const present = Number(row.present) || 0;
+      const total = Math.max(Number(row.batchEnrolledStudents) || 0, Number(row.total) || 0, present);
+      const absent = Math.max(0, total - present);
+      const rate = total > 0 ? Math.round((present / total) * 100) : 0;
+      return {
+        id: `HIST-${row.batchId}-${row.date}-${idx}`,
+        batchId: row.batchId,
+        date: row.date,
+        batchCode: row.batchCode,
+        batchName: row.batchName,
+        trainer: row.trainer || '',
+        portalTotalStudents: Number(row.portalTotalStudents) || total,
+        total,
+        present,
+        absent,
+        rate,
+        savedBy: row.savedBy || 'System Admin',
+        savedAt: row.savedAt || formatISTDateTime(new Date())
+      };
+    });
 
     return sendSuccess(res, 'Batch attendance history retrieved successfully', formattedHistory);
   } catch (error) {
