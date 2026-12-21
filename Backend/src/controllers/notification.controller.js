@@ -6,6 +6,12 @@ import {
   deleteNotification,
   clearAllNotifications,
 } from '../services/notification.service.js';
+import {
+  getVapidPublicKey,
+  savePushSubscription,
+  removePushSubscription,
+  sendPushToTarget,
+} from '../services/push.service.js';
 import { sendSuccess, sendError } from '../utils/response.js';
 
 /**
@@ -122,6 +128,74 @@ export const clearAllMyNotifications = async (req, res, next) => {
 
     await clearAllNotifications(userId, ids);
     return sendSuccess(res, 'All notifications cleared in database for user');
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * GET /api/v1/notifications/push-public-key
+ */
+export const getPushPublicKey = async (req, res) => {
+  const publicKey = getVapidPublicKey();
+  return sendSuccess(res, 'VAPID public key retrieved', { publicKey });
+};
+
+/**
+ * POST /api/v1/notifications/push-subscribe
+ */
+export const subscribePush = async (req, res, next) => {
+  try {
+    const userId = req.user?.id || req.user?.userId;
+    const collegeId = req.user?.college_id || req.user?.collegeId || 1;
+    const { subscription } = req.body || {};
+    if (!subscription?.endpoint || !subscription?.keys) {
+      return sendError(res, 'Valid push subscription is required', 400);
+    }
+    await savePushSubscription({
+      userId,
+      collegeId,
+      subscription,
+      userAgent: req.headers['user-agent'] || null,
+    });
+    return sendSuccess(res, 'Device subscribed to TrainX push notifications');
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * DELETE /api/v1/notifications/push-unsubscribe
+ */
+export const unsubscribePush = async (req, res, next) => {
+  try {
+    const userId = req.user?.id || req.user?.userId;
+    const { endpoint } = req.body || {};
+    await removePushSubscription({ userId, endpoint });
+    return sendSuccess(res, 'Device unsubscribed from push notifications');
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * POST /api/v1/notifications/push-test
+ */
+export const sendTestPush = async (req, res, next) => {
+  try {
+    const userId = req.user?.id || req.user?.userId;
+    const collegeId = req.user?.college_id || req.user?.collegeId || 1;
+    const result = await sendPushToTarget({
+      userId,
+      collegeId,
+      payload: {
+        title: 'TrainX Test Notification',
+        message: 'Background notifications are active on this device!',
+        url: '/',
+        tag: `trainx-test-${Date.now()}`,
+      },
+    });
+    return sendSuccess(res, 'Test push dispatched', result);
   } catch (error) {
     next(error);
   }
