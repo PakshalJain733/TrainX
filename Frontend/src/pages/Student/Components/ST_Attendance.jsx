@@ -136,7 +136,7 @@ export default function Attendance() {
         const total = Number(summary.total_classes ?? summary.totalSessions ?? 0);
         const present = Number(summary.present_count ?? summary.present ?? 0);
         const missed = Number(summary.absent_count ?? summary.absent ?? Math.max(0, total - present));
-        const pct = Number(summary.attendance_percentage ?? summary.percentage ?? (total > 0 ? Math.round((present / total) * 100) : 0));
+        const pct = Math.round(Number(summary.attendance_percentage ?? summary.percentage ?? (total > 0 ? (present / total) * 100 : 0)));
         const hoursPerSession = Number(res.data.hoursPerSession ?? summary.hoursPerSession ?? 8) || 8;
 
         setData({
@@ -266,25 +266,44 @@ export default function Attendance() {
     }
 
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } }
-      });
+      let stream = null;
+      const constraintOptions = [
+        { video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false },
+        { video: { facingMode: "environment" }, audio: false },
+        { video: true, audio: false },
+      ];
+      let lastCamErr = null;
+      for (const constraints of constraintOptions) {
+        try {
+          stream = await navigator.mediaDevices.getUserMedia(constraints);
+          if (stream) break;
+        } catch (cErr) {
+          lastCamErr = cErr;
+        }
+      }
+      if (!stream) throw lastCamErr || new Error("Unable to access camera.");
+
       streamRef.current = stream;
       if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        await videoRef.current.play();
+        const videoEl = videoRef.current;
+        videoEl.setAttribute("playsinline", "true");
+        videoEl.setAttribute("webkit-playsinline", "true");
+        videoEl.muted = true;
+        videoEl.srcObject = stream;
+        await videoEl.play();
         setCameraStatus("active");
 
-        // Universal frame scanner loop using jsQR + fallback BarcodeDetector
+        // Universal frame scanner loop using jsQR (downscaled for iOS Safari performance) + BarcodeDetector fallback
         scanIntervalRef.current = setInterval(() => {
           if (!videoRef.current || videoRef.current.readyState < 2) return;
           const video = videoRef.current;
           try {
-            // First try canvas jsQR decoding
             const canvas = canvasRef.current || document.createElement("canvas");
             if (video.videoWidth > 0 && video.videoHeight > 0) {
-              canvas.width = video.videoWidth;
-              canvas.height = video.videoHeight;
+              const maxDim = 640;
+              const scale = Math.min(1, maxDim / Math.max(video.videoWidth, video.videoHeight));
+              canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
+              canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
               const ctx = canvas.getContext("2d", { willReadFrequently: true });
               if (ctx) {
                 ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
@@ -299,7 +318,6 @@ export default function Attendance() {
               }
             }
 
-            // Secondary native BarcodeDetector fallback if supported
             if ("BarcodeDetector" in window) {
               const detector = new window.BarcodeDetector({ formats: ["qr_code"] });
               detector.detect(video).then((codes) => {

@@ -369,7 +369,7 @@ export const getSuperAdminStudents = async (req, res, next) => {
        LIMIT 500`
     );
     return sendSuccess(res, 'Students retrieved successfully', rows.map((s) => {
-      const attendance = round1(s.attendance_percentage);
+      const attendance = s.attendance_percentage != null ? Math.round(Number(s.attendance_percentage || 0)) : null;
       const score = round1(s.assessment);
       let riskLevel = 'Low';
       if (attendance != null && attendance < 50) riskLevel = 'High';
@@ -397,7 +397,7 @@ export const getSuperAdminAttendance = async (req, res, next) => {
     const rows = await query(
       `SELECT b.id, b.name AS batch_name, c.name AS college_name,
               (SELECT COUNT(DISTINCT sb.user_id) FROM student_batches sb WHERE sb.batch_id = b.id) AS total_students,
-              (SELECT ROUND(AVG(att.attendance_percentage), 1) FROM attendance_summary att
+              (SELECT ROUND(AVG(att.attendance_percentage), 0) FROM attendance_summary att
                  JOIN student_batches sb2 ON sb2.user_id = att.user_id WHERE sb2.batch_id = b.id) AS avg_attendance,
               (SELECT COUNT(DISTINCT att2.user_id) FROM attendance_summary att2
                  JOIN student_batches sb3 ON sb3.user_id = att2.user_id
@@ -407,7 +407,7 @@ export const getSuperAdminAttendance = async (req, res, next) => {
        ORDER BY b.id DESC`
     );
     return sendSuccess(res, 'Attendance overview retrieved successfully', rows.map((b) => {
-      const avg = round1(b.avg_attendance);
+      const avg = b.avg_attendance != null ? Math.round(Number(b.avg_attendance || 0)) : null;
       const status = avg == null ? 'No Data' : avg >= 90 ? 'Healthy' : avg >= 80 ? 'Moderate' : 'Attention Required';
       return {
         id: b.id,

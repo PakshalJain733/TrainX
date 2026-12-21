@@ -306,25 +306,16 @@ const loadMentorMetrics = async (userIds = []) => {
   if (availability.task_submissions) {
     jobs.push(
       query(
-        `SELECT best.user_id,
-                ROUND(AVG(LEAST(100, (best.best_marks / NULLIF(best.task_points, 0)) * 100)), 1) AS avg_percentage,
-                SUM(best.attempts) AS submissions,
-                COUNT(DISTINCT CASE WHEN best.is_solved = 1 THEN best.task_id END) AS solved,
-                COALESCE(SUM(best.best_marks), 0) AS total_marks
-           FROM (
-             SELECT ts.user_id,
-                    ts.task_id,
-                    MAX(COALESCE(ts.marks_obtained, ts.score, 0)) AS best_marks,
-                    COALESCE(MAX(bt.points), 100) AS task_points,
-                    COUNT(*) AS attempts,
-                    MAX(CASE WHEN LOWER(COALESCE(ts.status, '')) IN ('passed', 'completed', 'accepted')
-                                  OR COALESCE(ts.marks_obtained, ts.score, 0) > 0 THEN 1 ELSE 0 END) AS is_solved
-               FROM task_submissions ts
-               LEFT JOIN batch_tasks bt ON ts.task_id = bt.id
-              WHERE ts.user_id IN (${placeholders})
-              GROUP BY ts.user_id, ts.task_id
-           ) best
-          GROUP BY best.user_id`,
+        `SELECT ts.user_id,
+                ROUND(AVG(LEAST(100, (COALESCE(ts.marks_obtained, ts.score, 0) / NULLIF(COALESCE(bt.points, 100), 0)) * 100)), 1) AS avg_percentage,
+                COUNT(*) AS submissions,
+                COUNT(DISTINCT CASE WHEN LOWER(COALESCE(ts.status, '')) IN ('passed', 'completed', 'accepted')
+                                      OR COALESCE(ts.marks_obtained, ts.score, 0) >= COALESCE(bt.points, 100) THEN ts.task_id END) AS solved,
+                COALESCE(SUM(COALESCE(ts.marks_obtained, ts.score, 0)), 0) AS total_marks
+           FROM task_submissions ts
+           LEFT JOIN batch_tasks bt ON ts.task_id = bt.id
+          WHERE ts.user_id IN (${placeholders})
+          GROUP BY ts.user_id`,
         userIds
       ).then((rows) => {
         (rows || []).forEach((r) => metrics.tasks.set(Number(r.user_id), r));
@@ -402,7 +393,7 @@ const resolveAttendance = (userId, metrics) => {
   if (summary) {
     const total = toInt(summary.total_classes) || 0;
     return {
-      percentage: total > 0 ? round1(summary.attendance_percentage) : null,
+      percentage: total > 0 ? Math.round(Number(summary.attendance_percentage || 0)) : null,
       totalSessions: total,
       present: toInt(summary.present_count) || 0,
       absent: toInt(summary.absent_count) || 0,
@@ -549,7 +540,6 @@ const buildStudentMetrics = (student, metrics) => {
     assessment: components.assessment,
     assessmentAttempts: assessmentRow ? toInt(assessmentRow.attempts) : 0,
     coding: components.coding,
-    codingMarks: (codingRow ? Number(codingRow.total_marks || 0) : 0) + (taskRow ? Number(taskRow.total_marks || 0) : 0),
     codingSubmissions: totalCodingSubs,
     codingSolved: (codingRow ? toInt(codingRow.solved) : 0) + (taskRow ? toInt(taskRow.solved) : 0),
     interview: components.interview,
@@ -866,6 +856,7 @@ export const getMentorBatches = async (req, res, next) => {
          FROM task_submissions ts
          JOIN batch_tasks bt ON bt.id = ts.task_id
          WHERE bt.batch_id IN (${inPlaceholders(batchIds)})
+           AND (LOWER(COALESCE(ts.status, '')) IN ('passed', 'completed', 'accepted') OR COALESCE(ts.marks_obtained, ts.score, 0) > 0)
          GROUP BY bt.batch_id`,
         batchIds
       );
@@ -895,7 +886,7 @@ export const getMentorBatches = async (req, res, next) => {
         code: batchCode,
         batchCode,
         college: row.college || roster.find((s) => s.college)?.college || null,
-        department: row.department && row.department !== '—' ? row.department : roster.find((s) => s.department)?.department || null,
+        department: row.department && row.department !== '—' ? row.department : null,
         schedule: row.schedule || null,
         year: row.year || null,
         division: row.division || null,
@@ -949,29 +940,20 @@ export const getMentorLeaderboard = async (req, res, next) => {
       });
     }
 
-    const getLeaderboardPoints = (s) => {
-      const marks = Math.round(Number(s.codingMarks || 0));
-      if (marks > 0) return marks;
-      return typeof s.overallScore === 'number' ? Math.round(s.overallScore) : (s.coding || 0);
-    };
-
     const sorted = [...(students || [])].sort((a, b) => {
-      const ptsA = getLeaderboardPoints(a);
-      const ptsB = getLeaderboardPoints(b);
-      if (ptsB !== ptsA) return ptsB - ptsA;
+      const scoreA = typeof a.overallScore === 'number' ? a.overallScore : (a.coding || 0);
+      const scoreB = typeof b.overallScore === 'number' ? b.overallScore : (b.coding || 0);
+      if (scoreB !== scoreA) return scoreB - scoreA;
       const solvedA = a.codingSolved || 0;
       const solvedB = b.codingSolved || 0;
       if (solvedB !== solvedA) return solvedB - solvedA;
-      const scoreA = typeof a.overallScore === 'number' ? a.overallScore : 0;
-      const scoreB = typeof b.overallScore === 'number' ? b.overallScore : 0;
-      if (scoreB !== scoreA) return scoreB - scoreA;
       return (a.name || '').localeCompare(b.name || '');
     });
 
     const leaderboard = sorted.map((s, index) => {
-      const points = getLeaderboardPoints(s);
+      const points = typeof s.overallScore === 'number' ? Math.round(s.overallScore) : (s.coding || 0);
       const solved = s.codingSolved || 0;
-      const streak = Math.max(1, Math.min(14, Math.floor((s.overallScore || points) / 12) + (index % 4) + 1));
+      const streak = Math.max(1, Math.min(14, Math.floor(points / 12) + (index % 4) + 1));
       let badge = 'Active';
       if (index === 0 && points > 0) badge = 'Top Performer';
       else if (index < 3 && points > 0) badge = 'Champion';
@@ -1166,7 +1148,7 @@ export const getMentorWeeklyReports = async (req, res, next) => {
         batchId: student.batch_id != null ? toInt(student.batch_id) : null,
         department: student.department || null,
         overallScore: r.overall_score != null ? round1(r.overall_score) : null,
-        attendance: r.attendance_score != null ? round1(r.attendance_score) : null,
+        attendance: r.attendance_score != null ? Math.round(Number(r.attendance_score || 0)) : null,
         quiz: r.quiz_score != null ? round1(r.quiz_score) : null,
         coding: r.coding_score != null ? round1(r.coding_score) : null,
         interview: r.interview_score != null ? round1(r.interview_score) : null,
