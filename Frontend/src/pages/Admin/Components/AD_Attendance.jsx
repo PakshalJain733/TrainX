@@ -21,8 +21,21 @@ const defaultStudentsMap = {};
 const defaultHistoryRecords = [];
 
 // Helper functions for Excel (.xlsx) export
-const exportRosterToExcel = async (record) => {
+const exportRosterToExcel = async (record, departmentFilter = "ALL") => {
   if (!record || !record.roster) return;
+
+  const normalizedDept = String(departmentFilter || "ALL").trim();
+  const isDeptFiltered = normalizedDept && normalizedDept.toUpperCase() !== "ALL";
+  const scopedRoster = isDeptFiltered
+    ? record.roster.filter(
+        (s) => String(s.department || "").trim().toLowerCase() === normalizedDept.toLowerCase()
+      )
+    : record.roster;
+
+  if (scopedRoster.length === 0) {
+    window.alert(`No student records found for department "${normalizedDept}".`);
+    return;
+  }
 
   const workbook = new ExcelJS.Workbook();
   workbook.creator = "TrainX";
@@ -98,7 +111,7 @@ const exportRosterToExcel = async (record) => {
   worksheet.getRow(5).height = 28;
 
   // Normalize & sort rows by Department (A-Z), then Roll Number (natural order)
-  const normalizedRows = record.roster.map((student) => ({
+  const normalizedRows = scopedRoster.map((student) => ({
     ...student,
     status: String(student.status || "").toLowerCase() === "present" ? "Present" : "Absent",
   }));
@@ -114,7 +127,7 @@ const exportRosterToExcel = async (record) => {
 
   // Summary row (Row 6): Trainer | Batch Code | Present / Total Enrolled | Absent Count
   const totalCount = sortedRows.length;
-  const portalTotal = Number(record.portalTotalStudents) || totalCount;
+  const portalTotal = isDeptFiltered ? totalCount : (Number(record.portalTotalStudents) || totalCount);
   const presentCount = sortedRows.filter((s) => s.status === "Present").length;
   const absentCount = totalCount - presentCount;
   const trainerName = String(record.trainer || record.trainerName || record.savedBy || "Not Assigned").trim();
@@ -153,7 +166,7 @@ const exportRosterToExcel = async (record) => {
   // Row 7: Left ("Attendance Sheet") | Right ("Date: YYYY-MM-DD")
   worksheet.mergeCells("A7:C7");
   const sheetLabelCell = worksheet.getCell("A7");
-  sheetLabelCell.value = "Attendance Sheet";
+  sheetLabelCell.value = isDeptFiltered ? `Attendance Sheet (${normalizedDept})` : "Attendance Sheet";
   sheetLabelCell.font = { bold: true, size: 11, color: { argb: "FF0F172A" } };
   sheetLabelCell.alignment = { horizontal: "left", vertical: "middle", indent: 1 };
 
@@ -222,7 +235,8 @@ const exportRosterToExcel = async (record) => {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = `Attendance_${record.batchCode}_${record.date}.xlsx`;
+  const deptFilePart = isDeptFiltered ? `_${normalizedDept.replace(/[^a-zA-Z0-9_-]/g, "_")}` : "";
+  link.download = `Attendance_${record.batchCode}${deptFilePart}_${record.date}.xlsx`;
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
@@ -270,6 +284,7 @@ export default function AdminAttendance() {
   const [attendance, setAttendance] = useState({});
   const [qrScannedMap, setQrScannedMap] = useState({});
   const [rosterFilter, setRosterFilter] = useState("all"); // "all" | "qr_scanned" | "present" | "absent"
+  const [rosterDeptFilter, setRosterDeptFilter] = useState("ALL");
   const [rosterSearch, setRosterSearch] = useState("");
   const [saved, setSaved] = useState(false);
   const [lastScannedName, setLastScannedName] = useState("");
@@ -278,6 +293,7 @@ export default function AdminAttendance() {
   const [historyModalOpen, setHistoryModalOpen] = useState(false);
   const [historyRecords, setHistoryRecords] = useState([]);
   const [selectedHistoryDetail, setSelectedHistoryDetail] = useState(null);
+  const [historyDeptFilter, setHistoryDeptFilter] = useState("ALL");
 
   // QR Config state
   const [hoursPerSession, setHoursPerSession] = useState(8);
@@ -370,6 +386,7 @@ export default function AdminAttendance() {
   };
 
   const handleViewHistoryRoster = async (rec) => {
+    setHistoryDeptFilter("ALL");
     setSelectedHistoryDetail(rec);
     if (rec.roster && rec.roster.length > 0) {
       return;
@@ -796,10 +813,19 @@ export default function AdminAttendance() {
   const ratePct = totalCount ? Math.round((presentCount / totalCount) * 100) : 0;
   const currentBatchObj = batches.find(b => b.code === selectedBatchCode) || batches[0];
 
+  const liveDeptOptions = Array.from(
+    new Set(students.map((s) => String(s.department || "").trim()).filter(Boolean))
+  ).sort((a, b) => a.localeCompare(b));
+
   const filteredStudents = students.filter(s => {
     if (rosterFilter === "qr_scanned" && !qrScannedMap[s.id]) return false;
     if (rosterFilter === "present" && !attendance[s.id]) return false;
     if (rosterFilter === "absent" && attendance[s.id]) return false;
+
+    if (rosterDeptFilter !== "ALL") {
+      const sDept = String(s.department || "").trim().toLowerCase();
+      if (sDept !== rosterDeptFilter.toLowerCase()) return false;
+    }
 
     const q = rosterSearch.trim().toLowerCase();
     if (q) {
@@ -1002,33 +1028,76 @@ export default function AdminAttendance() {
             </div>
 
             <div className="admin-qr-modal-body">
-              {selectedHistoryDetail ? (
+              {selectedHistoryDetail ? (() => {
+                const rawHistoryRoster = selectedHistoryDetail.roster || [];
+                const historyDeptOptions = Array.from(
+                  new Set(rawHistoryRoster.map((r) => String(r.department || "").trim()).filter(Boolean))
+                ).sort((a, b) => a.localeCompare(b));
+                const filteredHistoryRoster =
+                  historyDeptFilter === "ALL"
+                    ? rawHistoryRoster
+                    : rawHistoryRoster.filter(
+                        (r) => String(r.department || "").trim().toLowerCase() === historyDeptFilter.toLowerCase()
+                      );
+                const dispPresent = historyDeptFilter === "ALL"
+                  ? selectedHistoryDetail.present
+                  : filteredHistoryRoster.filter((r) => r.status === "Present").length;
+                const dispTotal = historyDeptFilter === "ALL"
+                  ? selectedHistoryDetail.total
+                  : filteredHistoryRoster.length;
+                const dispRate = dispTotal > 0 ? Math.round((dispPresent / dispTotal) * 100) : 0;
+
+                return (
                 /* History Detail Roster View */
                 <div style={{ width: "100%", flex: 1, minHeight: 0, display: "flex", flexDirection: "column", gap: "16px" }}>
-                  <div className="flex-between">
+                  <div className="flex-between" style={{ flexWrap: "wrap", gap: "10px" }}>
                     <button
-                      onClick={() => setSelectedHistoryDetail(null)}
+                      onClick={() => { setSelectedHistoryDetail(null); setHistoryDeptFilter("ALL"); }}
                       style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "13px", fontWeight: "600", color: "#2563eb", background: "none", border: "none", cursor: "pointer" }}
                     >
                       <ArrowLeft size={16} /> Back to History List
                     </button>
-                    <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
                       <span style={{ fontSize: "12px", color: "#64748b", fontWeight: "600" }}>
                         Session Date: {selectedHistoryDetail.date}
                       </span>
+                      <select
+                        value={historyDeptFilter}
+                        onChange={(e) => setHistoryDeptFilter(e.target.value)}
+                        title="Filter Attendance & Export by Department"
+                        style={{
+                          padding: "6px 10px",
+                          borderRadius: "6px",
+                          border: "1px solid #cbd5e1",
+                          fontSize: "12px",
+                          fontWeight: "600",
+                          color: "#0f172a",
+                          background: "#ffffff",
+                          cursor: "pointer",
+                          outline: "none",
+                        }}
+                      >
+                        <option value="ALL">All Departments</option>
+                        {historyDeptOptions.map((dept) => (
+                          <option key={dept} value={dept}>{dept}</option>
+                        ))}
+                      </select>
                       <button
                         onClick={() => {
                           const matchedBatch = batches.find(
                             (b) => String(b.id) === String(selectedHistoryDetail.batchId) || b.code === selectedHistoryDetail.batchCode
                           );
-                          exportRosterToExcel({
-                            ...selectedHistoryDetail,
-                            trainer: selectedHistoryDetail.trainer || matchedBatch?.trainer || matchedBatch?.mentor || "",
-                          });
+                          exportRosterToExcel(
+                            {
+                              ...selectedHistoryDetail,
+                              trainer: selectedHistoryDetail.trainer || matchedBatch?.trainer || matchedBatch?.mentor || "",
+                            },
+                            historyDeptFilter
+                          );
                         }}
                         style={{ display: "inline-flex", alignItems: "center", gap: "6px", padding: "6px 14px", background: "linear-gradient(135deg, #15803d 0%, #16a34a 100%)", color: "#ffffff", border: "none", borderRadius: "6px", fontSize: "12px", fontWeight: "600", cursor: "pointer", boxShadow: "0 2px 6px rgba(22, 163, 74, 0.25)" }}
                       >
-                        <FileSpreadsheet size={15} /> Export Excel (.xlsx)
+                        <FileSpreadsheet size={15} /> {historyDeptFilter !== "ALL" ? `Export ${historyDeptFilter} (.xlsx)` : "Export Excel (.xlsx)"}
                       </button>
                     </div>
                   </div>
@@ -1039,8 +1108,8 @@ export default function AdminAttendance() {
                       <p style={{ margin: "2px 0 0", fontSize: "12px", color: "#64748b" }}>Batch Code: {selectedHistoryDetail.batchCode} · Saved by {selectedHistoryDetail.savedBy}</p>
                     </div>
                     <div style={{ display: "flex", gap: "16px" }}>
-                      <div><span style={{ fontSize: "11px", color: "#64748b" }}>Present</span><br /><strong style={{ color: "#16a34a" }}>{selectedHistoryDetail.present} / {selectedHistoryDetail.total}</strong></div>
-                      <div><span style={{ fontSize: "11px", color: "#64748b" }}>Attendance Rate</span><br /><strong style={{ color: "#2563eb" }}>{selectedHistoryDetail.rate}%</strong></div>
+                      <div><span style={{ fontSize: "11px", color: "#64748b" }}>Present</span><br /><strong style={{ color: "#16a34a" }}>{dispPresent} / {dispTotal}</strong></div>
+                      <div><span style={{ fontSize: "11px", color: "#64748b" }}>Attendance Rate</span><br /><strong style={{ color: "#2563eb" }}>{dispRate}%</strong></div>
                     </div>
                   </div>
 
@@ -1050,6 +1119,7 @@ export default function AdminAttendance() {
                         <tr>
                           <th>Roll No</th>
                           <th>Student Name</th>
+                          <th>Department</th>
                           <th>Status</th>
                           <th>Verification Mode</th>
                         </tr>
@@ -1057,24 +1127,25 @@ export default function AdminAttendance() {
                       <tbody>
                         {rosterLoading ? (
                           <tr>
-                            <td colSpan="4" style={{ textAlign: "center", padding: "28px 16px", color: "#64748b" }}>
+                            <td colSpan="5" style={{ textAlign: "center", padding: "28px 16px", color: "#64748b" }}>
                               <div style={{ display: "inline-flex", alignItems: "center", gap: "8px", fontSize: "13px", fontWeight: "600" }}>
                                 <RefreshCw size={16} className="animate-spin" />
                                 <span>Loading student roster from database...</span>
                               </div>
                             </td>
                           </tr>
-                        ) : (!selectedHistoryDetail.roster || selectedHistoryDetail.roster.length === 0) ? (
+                        ) : filteredHistoryRoster.length === 0 ? (
                           <tr>
-                            <td colSpan="4" style={{ textAlign: "center", padding: "28px 16px", color: "#64748b", fontSize: "13px" }}>
-                              No student attendance records found for this session.
+                            <td colSpan="5" style={{ textAlign: "center", padding: "28px 16px", color: "#64748b", fontSize: "13px" }}>
+                              No student attendance records found for this selection.
                             </td>
                           </tr>
                         ) : (
-                          selectedHistoryDetail.roster.map((s, idx) => (
+                          filteredHistoryRoster.map((s, idx) => (
                             <tr key={idx}>
                               <td className="att-roll">{s.rollNo}</td>
                               <td className="att-name">{s.name}</td>
+                              <td><span style={{ fontSize: "11.5px", fontWeight: "600", color: "#475569", background: "#f1f5f9", padding: "2px 8px", borderRadius: "6px" }}>{s.department || "—"}</span></td>
                               <td>
                                 <span className={`att-status-pill ${s.status === "Present" ? "att-pill-present" : s.status === "Excused" ? "att-pill-excused" : "att-pill-absent"}`}>
                                   {s.status}
@@ -1109,7 +1180,8 @@ export default function AdminAttendance() {
                     </table>
                   </div>
                 </div>
-              ) : (
+                );
+              })() : (
                 /* History Records Table */
                 <div style={{ width: "100%", flex: 1, minHeight: 0, overflowY: "auto", overflowX: "auto", border: "1px solid #e2e8f0", borderRadius: "10px" }}>
                   <table className="att-table">
@@ -1583,6 +1655,27 @@ export default function AdminAttendance() {
           </div>
 
           <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+            <select
+              value={rosterDeptFilter}
+              onChange={(e) => setRosterDeptFilter(e.target.value)}
+              title="Filter Roster by Department"
+              style={{
+                padding: "7px 10px",
+                borderRadius: "8px",
+                border: "1px solid #cbd5e1",
+                fontSize: "12.5px",
+                fontWeight: "600",
+                color: "#0f172a",
+                background: "#ffffff",
+                outline: "none",
+                cursor: "pointer",
+              }}
+            >
+              <option value="ALL">All Departments</option>
+              {liveDeptOptions.map((dept) => (
+                <option key={dept} value={dept}>{dept}</option>
+              ))}
+            </select>
             <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
               <Search size={14} style={{ position: "absolute", left: "10px", color: "#64748b", pointerEvents: "none" }} />
               <input
