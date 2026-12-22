@@ -91,13 +91,32 @@ export default function Overview() {
         }
       }),
       apiFetch("/mentor/batches?limit=5")
-        .then((res) => {
+        .then(async (res) => {
           if (!mounted) return;
           const list = res?.data?.batches || res?.data || (Array.isArray(res) ? res : []);
-          setBatches(Array.isArray(list) ? list.slice(0, 5) : []);
+          const safeList = Array.isArray(list) ? list : [];
+          setBatches(safeList.slice(0, 5));
+          if (safeList.length === 0) {
+            setTasksCount(0);
+            return;
+          }
+          const taskResults = await Promise.all(
+            safeList.slice(0, 5).map((b) =>
+              b?.id ? apiFetch(`/batches/${b.id}/tasks`).catch(() => null) : Promise.resolve(null)
+            )
+          );
+          if (!mounted) return;
+          const totalTasks = taskResults.reduce((sum, tRes) => {
+            const tList = tRes?.data || (Array.isArray(tRes) ? tRes : []);
+            return sum + (Array.isArray(tList) ? tList.length : 0);
+          }, 0);
+          setTasksCount(totalTasks);
         })
         .catch(() => {
-          if (mounted) setBatches([]);
+          if (mounted) {
+            setBatches([]);
+            setTasksCount(0);
+          }
         }),
       apiFetch("/mentor/students/performance").then((res) => {
         if (!mounted) return;
@@ -115,11 +134,6 @@ export default function Overview() {
         const list = res?.data || (Array.isArray(res) ? res : []);
         setLiveSessionsData(list);
         setSessionsCount(list.length);
-      }),
-      apiFetch("/batches/1/tasks").then((res) => {
-        if (!mounted) return;
-        const list = res?.data || (Array.isArray(res) ? res : []);
-        setTasksCount(list.length);
       })
     ]).finally(() => {
       if (mounted) setLoading(false);

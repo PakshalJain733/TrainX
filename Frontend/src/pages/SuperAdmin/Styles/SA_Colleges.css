@@ -472,5 +472,11 @@
     width: 100%;
     justify-content: center;
   }
+
+  .colleges-th:first-child,
+  .colleges-td:first-child,
+  .colleges-name {
+    min-width: 160px;
+  }
 }
 

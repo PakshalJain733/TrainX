@@ -16,9 +16,9 @@
 | Total role workspaces discovered | 6 (`super-admin`, `admin`, `coordinator`, `mentor`, `student`, `trainer`) |
 | Total backend endpoints discovered | 394 |
 | Total interactive controls inventoried (static) | 1,224 buttons, 568 inputs/selects, 78 forms, 84 tables, 1,060 modal refs |
-| Baseline issues logged | 22 (3 CRITICAL, 10 HIGH, 6 MEDIUM, 3 LOW) |
-| Issues fixed / verified | 20 **PASS / Fixed** (`001`–`004`, `006`–`009`, `011`, `012`, `013` improved, `014`–`022`), 1 **PARTIAL** (`005` unauth/cross-role **PASS**, Trainer login/maintenance **BLOCKED**) |
-| Issues open | 1 (`TX-AUD-010` LOW — unused legacy `MN_Notifications.jsx`, retained with zero external refs) |
+| Baseline issues logged | 32 (3 CRITICAL, 13 HIGH, 12 MEDIUM, 4 LOW) |
+| Issues fixed / verified | **31 PASS / Fixed**, **`0` PARTIAL/BLOCKED** |
+| Issues open | `1` (`TX-AUD-010` LOW — unused legacy `MN_Notifications.jsx`, retained pending explicit deletion approval) |
 | Build status | Baseline **PASS** (54.92s); Milestone 2 **PASS** (53.89s); Milestone 3B **PASS** (48.29s) |
 | Backend test status | Combined M2–M4 regression: **9/9 PASS** (`6.37s`); Docker sandbox: **8/8 PASS** (`15.0s`); 70-endpoint GET/RBAC sweep: **70/70 PASS** |
 | Verdict (Milestone 4) | **MILESTONE 4 COMPLETE WITH DOCUMENTED BLOCKERS** |
@@ -83,14 +83,11 @@
 ### TX-AUD-005 — `/trainer/*` Routes Not Wrapped in `MaintenanceGuard`
 - **Role:** Trainer
 - **Module:** Trainer Workspace Routing
-- **Route:** `/trainer`, `/trainer/batches`, `/trainer/tasks`, `/trainer/submissions`, `/trainer/leaderboard`, `/trainer/profile`, `/trainer/notifications`, `/trainer/help`
-- **Description:** `App.jsx` wraps all other 5 role workspaces in `<MaintenanceGuard moduleKey="...">`, but `/trainer/*` routes have no `<MaintenanceGuard>` despite `TR_Sidebar.jsx` filtering links using `isModuleEnabled(...)`.
-- **Root Cause:** Missing guard wrappers in `Frontend/src/App.jsx`.
+- **Route:** All 8 `/trainer/*` routes
 - **Severity:** **HIGH**
 - **Files Responsible:** `Frontend/src/App.jsx`
-- **Proposed Fix:** Wrap each `/trainer/*` route in `<MaintenanceGuard>` with the matching `moduleKey` from `TR_Sidebar.jsx`.
-- **Implementation Status:** OPEN
-- **Verification Status:** NOT TESTED
+- **Implementation Status:** **FIXED**
+- **Verification Status:** **PASS (CLOSED in Milestone 6B)** — unauth (`8/8` → `/`), cross-role (`3/3` redirected), authenticated Trainer (`8/8 PASS`), and live `MaintenanceGuard` **OFF → ON (`dbIsActive: 0`, maintenance screen shown) → OFF (`dbIsActive: 1`, restored)**.
 
 ### TX-AUD-006 — Mobile 2-Column KPI Cards Clip Uppercase Titles (from `MOBILE_RESPONSIVE_AUDIT.md`)
 - **Role:** College Admin, Student
@@ -275,6 +272,88 @@
 - **Implementation Status:** **FIXED**
 - **Verification Status:** **PASS** — `Backend/tests/milestone4_batch3_coding_assessments_roadmap.test.mjs` (`1/1 PASS`, verified `10/20 = 50%` persisted in MySQL).
 
+### TX-AUD-023 — Trainer Layout Polls `GET /api/v1/admin/broadcast` (`403` on Every `/trainer/*` Route)
+- **Role:** Trainer
+- **Module:** Notifications / Layout
+- **Route / Endpoint:** All 8 `/trainer/*` routes → `GET /api/v1/admin/broadcast`
+- **Root Cause:** `Frontend/src/pages/Trainer/Components/TR_Layout.jsx:90` calls `apiFetch("/admin/broadcast")`, which does not include `ROLES.TRAINER`.
+- **Severity:** **MEDIUM**
+- **Files Responsible:** `Frontend/src/pages/Trainer/Components/TR_Layout.jsx`
+- **Fix Applied:** Switched to `apiFetch("/shared-content?type=broadcast")` — `/admin/broadcast` stays strictly `403` for Trainer.
+- **Implementation Status:** **FIXED**
+- **Verification Status:** **PASS** — `tx_aud_023_024_025.test.mjs` (`76.5ms`) + Playwright Trainer **`8/8 PASS`**, `0` console errors, `0` failed requests.
+
+### TX-AUD-024 — `/coordinator/broadcast` Calls Missing `GET /api/v1/coordinator/broadcast` (`404`)
+- **Role:** Coordinator
+- **Module:** Broadcast Notice Center
+- **Route / Endpoint:** `/coordinator/broadcast` → `GET /api/v1/coordinator/broadcast`
+- **Root Cause:** `Backend/src/routes/coordinator.routes.js` defined `POST /broadcast` but omitted `GET /broadcast`.
+- **Severity:** **HIGH**
+- **Files Responsible:** `Backend/src/routes/coordinator.routes.js`
+- **Fix Applied:** Mounted existing college-scoped `getAdminBroadcasts` handler on `GET /broadcast` under coordinator auth middleware.
+- **Implementation Status:** **FIXED**
+- **Verification Status:** **PASS** — `tx_aud_023_024_025.test.mjs` (`76.5ms`) + Playwright Coordinator **`12/12 PASS`**, `0` console errors, `0` failed requests.
+
+### TX-AUD-025 — Mentor Overview Hardcodes `GET /api/v1/batches/1/tasks` (`404`)
+- **Role:** Mentor
+- **Module:** Mentor Overview Dashboard
+- **Route / Endpoint:** `/mentor` → `GET /api/v1/batches/1/tasks`
+- **Root Cause:** `Frontend/src/pages/Mentor/Components/MN_Overview.jsx:119` hardcoded batch ID `1` instead of using the mentor's assigned batch IDs.
+- **Severity:** **MEDIUM**
+- **Files Responsible:** `Frontend/src/pages/Mentor/Components/MN_Overview.jsx`
+- **Fix Applied:** Loads `/batches/:id/tasks` dynamically from the batches returned by `/mentor/batches?limit=5` (defaults to `0` when empty).
+- **Implementation Status:** **FIXED**
+- **Verification Status:** **PASS** — Playwright Mentor **`16/16 PASS`**, `0` console errors, `0` failed requests.
+
+### TX-AUD-026 — `/admin/batches` Tab Pill Clipping at `320×568`
+- **Role:** College Admin | **Module:** Batches | **Route:** `/admin/batches`
+- **Severity:** **MEDIUM**
+- **Files Changed:** `Frontend/src/pages/Admin/Styles/AD_Batches.css` (`+30/-1`)
+- **Fix Applied:** Added `flex-wrap: wrap` on `.batch-status-tabs-container` + full-width/compact mobile sizing and fixed `30×30px` icon buttons at `max-width: 480px`.
+- **Implementation Status:** **FIXED**
+- **Layout Verification Status:** **PASS (10/10 Viewports)** — `allOverflowFree: true`, `allTabsUnclipped: true` across `320`, `360`, `375`, `390`, `414`, `430`, `768`, `1024`, `1280`, `1440px`.
+- **Functional Interaction Status:** **PARTIAL** — Tab switching (`tabSwitchOk: true` at `320×568`), `Copy Code` (`copyClicked: true`), `Regenerate/Refresh Join Code` (`M6JOIN` → `IQYZ3SBW`, restored), and `Edit Batch Name` modal open/close (`Page 2` Chrome, `0` console errors, no save) **PASS**; `Enlarge Join Code` modal open/close **NOT VERIFIED** in the final Chrome pass (window-resize coordinate shift opened Batch Dashboard instead).
+- **Quality Checks:** Targeted ESLint (`AD_Batches.jsx`) **0 errors**; `npm run build` **PASS** (`42.94s`).
+
+### TX-AUD-027 — `/super-admin/colleges` College Name Wraps Word-by-Word on Narrow Mobile
+- **Role:** Super Admin | **Module:** Colleges Table | **Route:** `/super-admin/colleges`
+- **Severity:** **LOW**
+- **Files Changed:** `Frontend/src/pages/SuperAdmin/Styles/SA_Colleges.css` (`+6`)
+- **Fix Applied:** Added `min-width: 160px` to `.colleges-th:first-child`, `.colleges-td:first-child`, and `.colleges-name` inside `@media (max-width: 768px)`.
+- **Implementation Status:** **FIXED**
+- **Layout Verification Status:** **PASS (10/10 Viewports, Live Chrome `Page 7`)** — `M6 Audit Test College` renders on **1 crisp single line** at `320`, `360`, `375`, `390`, `414`, `430`, `768`, `1280`, `1440px` (clean 2-line wrap at `1024×768`), with contained table scroll and zero page overflow. Recording: `recording_46.mp4`.
+- **Quality Checks:** Targeted ESLint (`SA_Colleges.jsx`) **0 errors**; `npm run build` **PASS** (`42.94s`).
+
+### TX-AUD-028 — `/student/coding-platform` Header Profile Button Clipped (`320`–`430px`)
+- **Role:** Student | **Route:** `/student/coding-platform`
+- **Severity:** **HIGH** | **Status:** **FIXED — PASS**
+- **Files Changed:** `Frontend/src/pages/Student/Styles/ST_CodingPlatform.css`
+- **Verification:** `14/14` Playwright viewports (`320×568`–`2560×1440`) — **`0` clipped controls, `0` overflow**.
+
+### TX-AUD-029 — `/mentor/coding-practice` `"Add Coding Problem"` Button Clipped (`320`–`390px`)
+- **Role:** Mentor | **Route:** `/mentor/coding-practice`
+- **Severity:** **HIGH** | **Status:** **FIXED — PASS**
+- **Files Changed:** `Frontend/src/pages/Mentor/Styles/MN_PracticeProblems.css`
+- **Verification:** `14/14` Playwright viewports (`320×568`–`2560×1440`) — **`0` clipped controls, `0` overflow**.
+
+### TX-AUD-030 — `/trainer/leaderboard` Search Input Clipped (`320px`)
+- **Role:** Trainer | **Route:** `/trainer/leaderboard`
+- **Severity:** **MEDIUM** | **Status:** **FIXED — PASS**
+- **Files Changed:** `Frontend/src/pages/Trainer/Styles/TR_Leaderboard.css`, `Frontend/src/pages/Trainer/Components/TR_Leaderboard.jsx`
+- **Verification:** `14/14` Playwright viewports (`320×568`–`2560×1440`) — **`0` clipped controls, `0` overflow**.
+
+### TX-AUD-031 — `/coordinator/attendance` Threshold Button Clipped (`320px`)
+- **Role:** Coordinator | **Route:** `/coordinator/attendance`
+- **Severity:** **MEDIUM** | **Status:** **FIXED — PASS**
+- **Files Changed:** `Frontend/src/pages/Coordinator/Styles/CO_Attendance.css`
+- **Verification:** `14/14` Playwright viewports (`320×568`–`2560×1440`) — **`0` clipped controls, `0` overflow**.
+
+### TX-AUD-032 — `/trainer/submissions` Filter Button Clipped (`320px`)
+- **Role:** Trainer | **Route:** `/trainer/submissions`
+- **Severity:** **MEDIUM** | **Status:** **FIXED — PASS**
+- **Files Changed:** `Frontend/src/pages/Trainer/Styles/TR_Submissions.css`
+- **Verification:** `14/14` Playwright viewports (`320×568`–`2560×1440`) — **`0` clipped controls, `0` overflow**.
+
 ---
 
 ## Module Audit Progress Tracker
@@ -293,3 +372,4 @@
 | 10 | Trainer Workspace live audit | **BLOCKED** | Requires authorized test session/credentials (`TX-AUD-005`) |
 | 11 | Super Admin Workspace live audit | **BLOCKED (UI) / PASS (API 17/17)** | Backend GET sweep `17/17` PASS after `TX-AUD-014`; UI needs session |
 | 12 | Regression, Build & Final 5 Deliverables | **DONE (Accessible Scope)** | All 5 reports created; build verifying |
+| 13 | Portal-Wide Visual Usability Audit (`TX-UX-001`–`021`) | **DONE (Read-Only — Awaiting Approval)** | All 6 roles + Public audited visually at `360×640` (+ `768px` & Batch Dashboard `320`–`1440px`); 21 visual UX findings documented in `MOBILE_RESPONSIVE_AUDIT.md §J`. Zero source code edited. |

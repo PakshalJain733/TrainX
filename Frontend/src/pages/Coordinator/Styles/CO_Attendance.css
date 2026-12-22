@@ -359,6 +359,30 @@
   flex-shrink: 0;
 }
 
+@media (max-width: 480px) {
+  .coord-threshold-bar {
+    width: 100%;
+    max-width: 100%;
+    flex-wrap: wrap;
+    flex-shrink: 1;
+    box-sizing: border-box;
+    padding: 8px 10px;
+  }
+
+  .coord-threshold-inner {
+    width: 100%;
+    flex-wrap: wrap;
+    flex-shrink: 1;
+  }
+
+  .coord-threshold-select {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    flex-shrink: 1;
+  }
+}
+
 /* Additional Attendance View Classes */
 .coord-att-title-row {
   display: flex;

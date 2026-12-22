@@ -1,5 +1,15 @@
 # TrainX — Complete End-to-End Mobile Responsiveness Audit
 
+> **Milestone 6D Final Verification Closure (2026-12-23):**
+> - **`TX-AUD-026` (`/admin/batches`):** **Layout: `PASS`** (`10/10` widths `320`–`1440px`, `0` overflows, `allTabsUnclipped: true`). **Interactions: `PARTIAL`** — tab switching (`320×568` Playwright), `Copy Code`, `Regenerate/Refresh Join Code` (`M6JOIN` → `IQYZ3SBW`, restored), and `Edit Batch Name` modal open/close (`Page 2` Chrome, `0` console errors, no data modified) **PASS**; `Enlarge Join Code` modal open/close **NOT VERIFIED** in the final Chrome pass (window-resize coordinate shift opened Batch Dashboard instead).
+> - **`TX-AUD-027` (`/super-admin/colleges`):** **Layout: `PASS`** (`10/10` widths `320`, `360`, `375`, `390`, `414`, `430`, `768`, `1024`, `1280`, `1440px` live on authenticated Super Admin `Page 7`; single crisp line at `320/360/375/390/414/430/768/1280/1440px`, clean 2-line wrap at `1024×768`, contained table scroll, zero page overflow). Recording: `recording_46.mp4`.
+> - **`TX-AUD-028` through `TX-AUD-032`:** **FIXED & VERIFIED `PASS`** (`70/70` checks across all 14 viewports `320×568`–`2560×1440`, `0` clipped controls, `0` overflows).
+> - **Targeted ESLint (`AD_Batches.jsx`, `SA_Colleges.jsx`):** **PASS (`0` errors, `83` pre-existing warnings)**. **`npm run build`:** **PASS** (`42.94s`).
+
+> **Milestone 6D 14-Viewport Fixes COMPLETE (2026-12-23):** All **7 responsive defects (`TX-AUD-026` through `TX-AUD-032`)** patched; `70/70` checks across all 14 viewports (`320×568` through `2560×1440`) returned **`0` clipped controls** and **`0` horizontal page overflows**. `npm run build` **PASS** (`42.94s`).
+
+> **Milestone 6C Update (2026-12-23):** Live Playwright DOM audit completed **`720/720` checks (`72` routes × `10` exact viewports: `320×568`–`1440×900`)** with **`0` horizontal page overflows** across Public (`5`), Trainer (`8`), Coordinator (`12`), Mentor (`16`), Student (`12`), and College Admin (`19`). Chrome mobile spot-checks on Super Admin (`Page 7`: `/colleges`, `/users`, `/maintenance` at `320`, `375`, `768`, `1440px`) and College Admin (`Page 2`: `/batches`, `/users` at `320`, `768`, `1440px`) found **0 CRITICAL / 0 HIGH** issues and **2 minor CSS findings** (`TX-AUD-026` MEDIUM on `/admin/batches` @ `320×568`, `TX-AUD-027` LOW on `/super-admin/colleges` @ `320/375px`). Super Admin intermediate Playwright widths remain not run due to `.env`-restricted login (`auth.service.js:890`). Source code unchanged pending approval.
+
 > **Audit Mode:** STRICTLY READ-ONLY (zero source code modified)  
 > **Application URL:** `http://localhost:5173` (Backend: `http://localhost:5000`)  
 > **Audit Date:** 2026-12-23  
@@ -381,3 +391,77 @@ Previously passing fixes (Setup Institution logo, Registration logo, Activate Ac
 - Other roles (`Super Admin`, `Coordinator`, `Mentor`, `Trainer`) and authenticated subpages have **not** been live-verified yet; the application should not be claimed fully responsive across all routes.
 
 **Next Step:** Run independent browser re-verification on `/` (`320px`) and `/trainings/register`, and provide test access for remaining roles to complete full responsive QA.
+
+
+---
+
+## J. Portal-Wide Visual Usability Redesign Audit & Phased Plan (2026-12-23)
+
+> **Audit Mode:** Strictly read-only (zero application source code modified).  
+> **Scope:** Live authenticated visual inspection of **College Admin Batch Dashboard (`Page 2`, 7 widths `320`–`1440px`)** + automated Playwright visual/DOM usability audit across **55 routes** (`public`, `trainer`, `coordinator`, `mentor`, `student` at `360×640` and `768×1024`) + static JSX/CSS anti-pattern scan across all **105 JSX files** & **84 `<table>` elements**.  
+> **Evidence:** Screenshots saved under `scratch/responsive_audit/` + live Chrome recording `recording_48.mp4`.
+
+### Complete Defect Inventory (Grouped by Scope & Root Cause)
+
+#### A. Shared / Layout & Cross-Role Root Causes
+| Finding ID | Scope / Roles | Affected Viewports | Root Cause & Observed Defect | Proposed Files |
+| :--- | :--- | :--- | :--- | :--- |
+| **`TX-UX-010`** | Trainer Header (`/trainer/*`) | `360×640` | Top-right `MT` profile button renders a stretched wide oval pill behind the circular avatar. | `TR_Layout.css` |
+| **`TX-UX-011`** | Help Pages (`/*/help` — 4 roles) | `360×640`, `768×1024` | Help category pills (`Account & Security`, `Exams & Marks`, `Coding & Quizzes`, `AI Prep & Roadmap`) clip horizontally off-screen without scroll cue. | `TR_Help`, `CO_Help`, `MN_Help`, `ST_Help` CSS |
+| **`TX-UX-013`** | Empty States Inside Wide Tables (`MN_Defaulters`, `AD_Defaulters`) | `360×640` | **HIGH:** Empty-state text (`"No records yet"` / `"No defaulters..."`) sits centered inside the `623px+` scrollable `<table>`, so mobile shows only **`"N"`** or **`"rds yet"`**. Move empty-state block **outside** the `<table>` scroll container. | `MN_Defaulters.jsx` / `.css`, `mobile-foundation.css` |
+| **`TX-UX-014`** | Dense Data Tables (14 Routes across 5 Roles) | `360×640`, `768×1024` | **HIGH:** Tables hide 3–8 columns off-screen with zero visual scroll affordance. Add reusable right-edge scroll fade + subtle `"Swipe →"` hint in `mobile-foundation.css` when `scrollWidth > clientWidth`. | `mobile-foundation.css` + role table wrappers |
+
+#### B. College Admin & Super Admin Defects (Live Chrome `360×640`, `Page 2` & `Page 7`)
+| Finding ID | Role | Route | Severity | Observed Defect | Proposed Files |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **`TX-UX-001`** | College Admin | `/admin/batches` *(Batch Dashboard)* | **HIGH** | `.batch-detail-tabs` uses inline `display: "flex"` without `flexWrap` / `overflowX`. At `320`–`430px`, tabs balloon to 2–3 lines, 3rd tab (`Add Batch Task`) slices to `"+"` / `"Ad / Bat / Ta"`, and 4th tab (`Assigned Tasks`) is hidden off-screen. | `AD_Batches.jsx`, `AD_Batches.css` |
+| **`TX-UX-009`** | College Admin | `/admin/batches` *(Batch Dashboard)* | **MEDIUM** | Inline `minWidth: "260px"` on roster search; placeholder `"Search name, roll no, dept, email..."` truncates even at `1440px`; filter + badge push roster below fold on `360×640`. | `AD_Batches.jsx`, `AD_Batches.css` |
+| **`TX-UX-012`** | College Admin | `/admin/batches` *(Batch Dashboard)* | **MEDIUM** | **Root Cause Confirmed:** Open Batch Dashboard is ephemeral `useState(null)` at `AD_Batches.jsx:187` with no URL param/route (`/admin/batches/:batchId` or `?batchId=`). Any component remount, page refresh, or Chrome `isMobile` reload resets the user back to `/admin/batches`. | `AD_Batches.jsx` (+ optional `App.jsx` route) |
+| **`TX-UX-015`** | College Admin | `/admin/progress` | **HIGH** | **3 of 4 KPI cards overflow/collide!** `↗ 0 High Ach` pill bleeds across into `QUIZ ASSESSMENT AVG`; `Strong Practical` and `Regular` pills bleed past right borders. Stack to 1-col on `< 640px` or wrap value+badge row. | `AD_Progress.css` |
+| **`TX-UX-016`** | College Admin | `/admin/approve-users` | **HIGH** | `COORDINATORS` KPI card shield icon overflows right outside card border in 2-col mobile grid. | `AD_ApproveUsers.css` |
+| **`TX-UX-017`** | Super Admin | `/super-admin/tickets` | **MEDIUM** | Segmented filter bar clips `"Resolved"` tab off the right edge with no scroll indicator. | `SA_Tickets.css` |
+| **`TX-UX-018`** | Super Admin | `/super-admin/batches` | **LOW** *(copy)* | First table column header literally reads **`"BATCH BATCH"`**. | `SA_Batches.jsx` |
+
+#### C. Coordinator, Mentor, Trainer, Student & Public Defects (Playwright Visual Audit + Screenshots)
+| Finding ID | Role | Route | Severity | Screenshot / Evidence & Observed Defect | Proposed Files |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **`TX-UX-005`** | Mentor | `/mentor/roadmaps` | **CRITICAL** | `mentor_roadmaps_360.png`: Search input collapses to **`54px`** square and **overlaps `"Filter Batch:"`** (`"ilter Batch:"`). | `MN_Roadmaps.jsx`, `MN_Roadmaps.css` |
+| **`TX-UX-019`** | Mentor | `/mentor/batches` | **CRITICAL** | `mentor_batches_360.png`: Search input collapses to **`74px`** square and **physically covers `"All (1)"` tab pill** (`"ll (1)"`). | `MN_Batches.jsx`, `MN_Batches.css` |
+| **`TX-UX-006`** | Trainer | `/trainer/leaderboard` | **HIGH** | `trainer_leaderboard_360.png`: Ranking label squeezes search to **`88px`** (`"Search by s"`), `MS` table avatar squishes into vertical oval (missing `flex-shrink: 0`), 3/5 columns hidden. | `TR_Leaderboard.jsx`, `TR_Leaderboard.css` |
+| **`TX-UX-002`** | Coordinator | `/coordinator/performances` | **HIGH** | `coordinator_performances_360.png`: `Quiz Performance` slices to `"Quiz Perf"` with zero scroll cue; heading icon misaligned beside body text. | `CO_Performances.jsx`, `CO_CodingPerformance.css` |
+| **`TX-UX-003`** | Coordinator | `/coordinator/attendance` | **MEDIUM** | `Defaulter View (2)` tab clipped right; table `969/282px` (`8/9` cols hidden at `360px`). | `CO_Attendance.jsx`, `CO_Attendance.css` |
+| **`TX-UX-020`** | Coordinator | `/coordinator/improvement` | **MEDIUM** | `coordinator_improvement_360.png`: Middle KPI card (`"Most Common Weak Skills"`) clips top/bottom text (`"Affecting 2 students"` sliced). | `CO_StudentsNeedImprovement.css` |
+| **`TX-UX-004`** | Mentor | `/mentor/coding-practice` | **MEDIUM** | `mentor_coding_practice_360.png`: `DIFFICULTY` header & `EASY` badge sliced mid-word; stacked 3-tab pills consume half viewport. | `MN_PracticeProblems.css` |
+| **`TX-UX-008`** | Trainer | `/trainer/tasks` | **MEDIUM** | `Marks` numeric inputs squeezed to `70px` at `360px` & `768px`. | `TR_Batches.css` |
+| **`TX-UX-021`** | Public | `/trainings/register` | **LOW** | `public_trainings_register_360.png`: 2-column mobile row clips `"10-digit mobile"` placeholder at `360px`. | `TrainingRegistration.css` |
+
+#### D. Student Roster Design Decision: Mobile Cards vs. Contained Horizontal-Scroll Table
+- **Recommendation for `/admin/batches` Student Roster: Mobile Cards on `< 640px` (keep desktop 5-column table intact on `>= 640px`).**
+  - Each row has **only 4 unique fields** (`Name`, `Roll No`, `Department`, `Enrollment Status`; `Email` is duplicated in both `Student Details` subtext and its own column) and requires **no cross-row metric comparison**.
+  - Mobile cards eliminate horizontal scrolling entirely, show every field cleanly above the fold, remove redundant email text, and give clean space for future row actions.
+- **Where Contained Horizontal-Scroll Tables Are Better:** Multi-metric comparison matrices (`MN_Performance` 8 cols, `CO_Attendance` 9 cols, `MN_SkillGaps` 7 cols, `MN_Leaderboard` 7 cols) — pair with a visible scroll fade + `"Swipe →"` hint AND move empty states outside the `<table>`.
+
+#### E. Coverage Limitations (Strictly Honest)
+- **College Admin (`Page 2`):** 10 of 17 sub-routes + Batch Dashboard visually confirmed; 7 frames (`/admin/practice`, `quiz`, `attendance`, `weekly-reports`, `career-gateway`, `help`, `profile`) captured the mobile drawer or a mid-navigation redirect during rapid sweep and remain **`NOT VERIFIED`** for visual polish.
+- **Student (`m6.student1`):** All 14 routes audited in Playwright; note the `"Complete Your Profile"` onboarding modal rendered cleanly centered at `360×640` over underlying routes — dismiss via `"Skip for now"` during post-fix verification to inspect underlying Student views unobstructed.
+- **Super Admin (`Page 7`):** All 12/12 core routes visually verified at `360×640` (`11 PASS`, `1 FAIL` `TX-UX-017`, `1 LOW` copy bug `TX-UX-018`).
+
+### Recommended Phased Implementation Plan (Awaiting Approval)
+
+- **Batch 1 — Batch Dashboard Redesign (`AD_Batches.jsx`, `AD_Batches.css`):**
+  1. Fix `TX-UX-001` (crisp 2×2 grid or `nowrap` scrollable tab strip with fade cue on `< 640px` — user preference requested).
+  2. Fix `TX-UX-009` (full-width roster search, `"Search students..."`, side-by-side dept filter + count badge).
+  3. Convert Student Roster to **mobile cards on `< 640px`** (desktop 5-col table intact, fix `768px` `ENROLLMENT STATUS` clip).
+  4. Fix `TX-UX-012` (sync `selectedBatch` with URL `?batchId=` so refresh & resize never reset the open dashboard).
+
+- **Batch 2 — Critical Overlaps, KPI Bleed & Header Fixes (`MN_Roadmaps`, `MN_Batches`, `AD_Progress`, `AD_ApproveUsers`, `TR_Leaderboard`, `TR_Layout.css`, `CO_StudentsNeedImprovement`):**
+  - Resolves **`TX-UX-005`** (`54px` overlapping search), **`TX-UX-019`** (`74px` overlapping search), **`TX-UX-015`** (`/admin/progress` KPI bleed), **`TX-UX-016`** (`/admin/approve-users` icon bleed), **`TX-UX-006`** + **`TX-UX-010`** (`TR_Leaderboard` search/oval avatar + `MT` header pill), and **`TX-UX-020`** (`CO_Improvement` KPI clip).
+
+- **Batch 3 — Clipped Tabs, Empty States & Minor Polish (`CO_Performances`, `CO_Attendance`, `SA_Tickets`, `SA_Batches`, `MN_Defaulters`, `MN_PracticeProblems`, `TR_Batches.css`, `TrainingRegistration.css`, `/*/help`):**
+  - Resolves `TX-UX-002`, `003`, `004`, `008`, `011`, `013` (empty state outside table), `017`, `018`, `021`.
+
+- **Batch 4 — Shared Table Scroll Affordance & Verification Gate:**
+  - Add reusable `"Swipe →"` / right-fade scroll indicator in `mobile-foundation.css` for the 14 dense analytics tables (`TX-UX-014`).
+  - Targeted ESLint + `npm run build` + Playwright before/after screenshots across `320`, `360`, `375`, `390`, `414`, `430`, `600`, `768`, `1024`, `1280`, `1366`, `1440`, `1600`, `1920`, `2560px` + real interaction tests (and re-capture the 7 `NOT VERIFIED` Admin sub-routes + unobstructed Student views).
+
+*Status: **WAITING FOR USER APPROVAL** before modifying any source code.*

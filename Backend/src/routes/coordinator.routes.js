@@ -29,6 +29,7 @@ router.use(authenticateToken);
 router.use(authorizeRoles(ROLES.COORDINATOR, ROLES.COLLEGE_ADMIN, ROLES.SUPER_ADMIN));
 
 import {
+  getAdminBroadcasts,
   getAdminPracticeProblems,
   createAdminPracticeProblem,
   deleteAdminPracticeProblem,
@@ -43,6 +44,7 @@ router.post('/mentors', createCoordinatorMentor);
 router.get('/mentors/:id/students', getCoordinatorMentorStudents);
 router.get('/requests', getCoordinatorRequests);
 router.put('/requests/:id', updateCoordinatorRequestStatus);
+router.get('/broadcast', getAdminBroadcasts);
 router.post('/broadcast', createCoordinatorBroadcast);
 router.get('/skill-gaps', getCoordinatorSkillGaps);
 router.get('/weekly-reports', getCoordinatorWeeklyReports);

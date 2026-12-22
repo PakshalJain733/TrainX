@@ -21,7 +21,18 @@ Queried local `training_portal_db` (`users` grouped by role/status):
 
 ---
 
-## 2. API & RBAC Verification Results (`Backend/tests/milestone6_remaining_roles_api_rbac.test.mjs`)
+## 2. Live Browser UI Verification (Isolated Playwright Contexts — `http://localhost:5173`)
+
+Credentials were read strictly in memory from `scratch\m6_local_dev_credentials.txt` (never printed, copied, or transmitted). Zero interference with existing College Admin or Student tabs.
+
+| Role | Account | Login Landing | Routes Tested | Clean PASS | Tenant Isolation | Cross-Role Guard (`/admin`, `/super-admin`) | New Defect Found |
+| :--- | :--- | :--- | :---: | :---: | :---: | :---: | :--- |
+| **Trainer** | `m6.trainer@test.local` | `/trainer` | 8 | **`8/8 PASS`** *(0 errors, 0 failed reqs)* | **PASS** (`M6 Test Batch` visible; `0` College 11 leaks) | **PASS** (`2/2` redirected to `/trainer`) | **`TX-AUD-023` FIXED & PASS** (`TR_Layout.jsx:90` → `/shared-content?type=broadcast`) |
+| **Coordinator** | `m6.coordinator@test.local` | `/coordinator` | 12 | **`12/12 PASS`** *(0 errors, 0 failed reqs)* | **PASS** (`M6 Test Batch` visible; `0` College 11 leaks) | **PASS** (`2/2` redirected to `/coordinator`) | **`TX-AUD-024` FIXED & PASS** (`GET /coordinator/broadcast` added, college-scoped) |
+| **Mentor** | `m6.mentor@test.local` | `/mentor` | 16 | **`16/16 PASS`** *(0 errors, 0 failed reqs)* | **PASS** (`M6 Test Batch` visible; `0` College 11 leaks) | **PASS** (`2/2` redirected to `/mentor`) | **`TX-AUD-025` FIXED & PASS** (`MN_Overview.jsx` loads tasks from real assigned batch IDs) |
+| **Super Admin** | `trainx.admin@gmail.com` *(existing Chrome tab)* | `/super-admin` | 12 | **`12/12 PASS`** *(0 errors, 0 failed reqs)* | **PASS** (shows both `M6 Audit Test College` & `kj somiya`) | Top-level role | **ALL 12 PASS**; `/super-admin/maintenance` shows `129/129` systems Online incl. all 7 Trainer switches |
+
+## 3. API & RBAC Verification Results (`Backend/tests/milestone6_remaining_roles_api_rbac.test.mjs`)
 
 **Suite Result:** **1/1 PASS** (`1.46s`, `M6_FINDINGS: []`, `0` errors)
 
@@ -34,9 +45,15 @@ Queried local `training_portal_db` (`users` grouped by role/status):
 
 ---
 
-## 3. Exact Blockers to Close Remaining UI Tests
-1. **Super Admin UI & Trainer UI (`TX-AUD-005`):** Provide valid authorized browser login sessions (do not share passwords in reports) to verify live UI navigation and toggling a Trainer `MaintenanceGuard` module switch on/off.
-2. **Coordinator UI & Mentor UI:** Create/provide dedicated authorized test accounts in the local DB (currently `0` exist for both roles) and sign in via the standard login UI.
+## 4. Milestone 6B — Final Closure Summary
+- **Super Admin UI (`Page 7`, `trainx.admin@gmail.com`):** **`12/12 PASS`** (`0` HTTP 4xx/5xx, `0` console errors). Verified Overview, Colleges (`M6TEST` & `KJSS`), Approve Users, Users, Batches, Maintenance (`129/129` Online), Health, Tickets, Leaderboard, Reports, Weekly Reports, Profile.
+- **`TX-AUD-005` (`MaintenanceGuard` OFF → ON → OFF):** **PASS (CLOSED)**
+  - **Test A (OFF, `is_active = 1`):** `/trainer/leaderboard` loaded normally (`showsMaintenance: false`).
+  - **Test B (ON, `is_active = 0`):** `PUT /api/v1/feature-switches/toggle` returned `200`, MySQL persisted `dbIsActive: 0`, Trainer saw MaintenanceGuard screen (`showsMaintenance: true`).
+  - **Test C (Restored, `is_active = 1`):** `PUT` returned `200`, MySQL persisted `dbIsActive: 1` (`restoredToOriginal: true`), Trainer access restored (`showsMaintenance: false`).
+- **`TX-AUD-010` (`MN_Notifications.jsx`):** Confirmed zero external imports, routes, or navigation references. Safe to remove in a future cleanup sprint; retained untouched pending explicit deletion approval.
+- **Note:** On `/super-admin/users`, default table (`"Search admins..."`) displays `rahul` (`kj somiya`) and does not list `m6.college` (expected as no `m6` college_admin account was created).
+- **Existing College Admin (`Page 2`) & Student (`Page 6`) tabs:** Left completely untouched.
 
 ---
 
