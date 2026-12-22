@@ -100,7 +100,7 @@ app.use(apiMetricsMiddleware);
 // Security Rate Limiters (skip preflight OPTIONS and preserve CORS headers on 429)
 export const authLimiter = rateLimit({
   windowMs: 10 * 60 * 1000, // 10 minutes
-  max: nodeEnv === 'production' ? 120 : 2000, // Rate limit for authentication attempts (per IP/identifier)
+  max: nodeEnv === 'production' ? 40 : 2000, // Rate limit for authentication attempts (per IP/identifier)
   keyGenerator: (req) => {
     // Key by email/token when available so students on shared campus IP don't lock each other out
     const identifier = req.body?.email || req.body?.mobile || req.body?.identifier || (req.headers.authorization ? req.headers.authorization.slice(-16) : req.ip);
@@ -127,7 +127,7 @@ export const authLimiter = rateLimit({
 
 export const aiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 500, // Limit each authenticated user (or IP fallback) to 500 AI operations per windowMs
+  max: 120, // Limit each authenticated user (or IP fallback) to 120 AI operations per windowMs
   keyGenerator: (req) => {
     const userId = req.user?.userId || req.user?.id;
     if (userId) return `ai_user_${userId}`;
@@ -252,7 +252,7 @@ app.use('/api/system/health', systemHealthRoutes);
 
 // Mount Module Routes under /api/v1 (Section 11)
 app.use('/api/v1/auth', authLimiter, authRoutes);
-app.use('/api/v1', authRoutes);
+app.use('/api/v1', authLimiter, authRoutes);
 app.use('/api/v1/students', studentRoutes);
 app.use('/api/v1/student', studentRoutes);
 app.use('/api/v1/practice-problems', studentRoutes);
@@ -273,8 +273,8 @@ app.use('/api/v1/leaderboard', leaderboardRoutes);
 app.use('/api/v1/roadmaps', aiLimiter, roadmapRoutes);
 app.use('/api/v1/roadmap', aiLimiter, roadmapRoutes);
 app.use('/api/v1/interviews', aiLimiter, interviewRoutes);
-app.use('/api/v1/skill-gaps', skillGapRoutes);
-app.use('/api/v1/skill-gap', skillGapRoutes);
+app.use('/api/v1/skill-gaps', aiLimiter, skillGapRoutes);
+app.use('/api/v1/skill-gap', aiLimiter, skillGapRoutes);
 app.use('/api/v1/interventions', interventionRoutes);
 app.use('/api/v1/drives', driveRoutes);
 app.use('/api/v1/mock-drives', driveRoutes);

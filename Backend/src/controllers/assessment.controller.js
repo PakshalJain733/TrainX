@@ -141,6 +141,12 @@ export const getAssessmentById = async (req, res, next) => {
       return sendError(res, 'Assessment not found', 404);
     }
 
+    const callerRole = String(req.user?.role || '').toLowerCase();
+    const callerCollegeId = req.user?.college_id || req.user?.collegeId || null;
+    if (callerRole !== 'super_admin' && callerCollegeId && assessment.college_id && Number(assessment.college_id) !== Number(callerCollegeId)) {
+      return sendError(res, 'Access denied: Cross-college assessment access is forbidden', 403);
+    }
+
     if (req.user?.role === 'student' && assessment.created_by) {
       const hasAccess = await canStudentAccessMentorItem(req.user?.userId || req.user?.id, assessment.created_by);
       if (!hasAccess) {
@@ -544,10 +550,19 @@ export const getAssessmentResults = async (req, res, next) => {
     let results = [];
     try {
       let assessTitle = '';
+      let assessCollegeId = null;
       try {
-        const aRows = await query(`SELECT title FROM assessments WHERE id = ?`, [id]);
-        if (aRows && aRows.length > 0) assessTitle = aRows[0].title;
+        const aRows = await query(`SELECT title, college_id FROM assessments WHERE id = ?`, [id]);
+        if (aRows && aRows.length > 0) {
+          assessTitle = aRows[0].title;
+          assessCollegeId = aRows[0].college_id;
+        }
       } catch (_) {}
+      const callerRole = String(req.user?.role || '').toLowerCase();
+      const callerCollegeId = req.user?.college_id || req.user?.collegeId || null;
+      if (callerRole !== 'super_admin' && callerCollegeId && assessCollegeId && Number(assessCollegeId) !== Number(callerCollegeId)) {
+        return sendError(res, 'Access denied: Cross-college assessment results access is forbidden', 403);
+      }
       if (!assessTitle) {
         try {
           const sRows = await query(`SELECT title FROM shared_content WHERE id = ?`, [id]);

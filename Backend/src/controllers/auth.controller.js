@@ -338,8 +338,6 @@ export const checkRegistrationStatus = async (req, res, next) => {
       email: user.email,
       isApproved: Boolean(isApproved),
       status: isApproved ? 'approved' : 'pending',
-      role: user.role,
-      name: user.name,
     });
   } catch (error) {
     next(error);
@@ -369,7 +367,7 @@ export const requestSecureCode = async (req, res, next) => {
           if (registeredEmail && cleanEmail !== registeredEmail) {
             return sendError(
               res,
-              `Admin secure code for "${colRows[0].name}" can only be requested using the registered college email (${registeredEmail}).`,
+              `Admin secure code for "${colRows[0].name}" can only be requested using the registered college email.`,
               403
             );
           }

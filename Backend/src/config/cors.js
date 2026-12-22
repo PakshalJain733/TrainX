@@ -62,7 +62,7 @@ export const isOriginAllowed = (origin) => {
   }
 
   // 5. Match authorized TrainX platform deployment domains on Render and Vercel
-  if (/^https:\/\/(trainx-[a-zA-Z0-9-]+\.onrender\.com|(trainx|campus-training-portal)[a-zA-Z0-9-]*\.vercel\.app)$/i.test(normalized)) {
+  if (/^https:\/\/(trainx-6w8m\.onrender\.com|(trainx|campus-training-portal)\.vercel\.app)$/i.test(normalized)) {
     return true;
   }
 
