@@ -848,7 +848,7 @@ export const createUserAdmin = async (req, res, next) => {
         let finalSem = semester ? String(semester).replace(/^[^\d]*/, '').trim() : '';
         if (!finalSem) finalSem = defaultSem;
 
-        const [stRows] = await query('SELECT id FROM students WHERE user_id = ? LIMIT 1', [existing.id]);
+        const stRows = await query('SELECT id FROM students WHERE user_id = ? LIMIT 1', [existing.id]);
         if (stRows && stRows.length > 0) {
           await query(
             'UPDATE students SET college_id = ?, department_id = ?, batch_id = COALESCE(?, batch_id), roll_number = COALESCE(?, roll_number), department = ?, year = ?, division = ?, semester = ? WHERE user_id = ?',

@@ -36,49 +36,56 @@ const DEFAULT_FEATURES = [
 ];
 
 let isTableInitialized = false;
+let initPromise = null;
 const ensureTableExists = async () => {
   if (isTableInitialized) return;
-  try {
-    await query(`
-      CREATE TABLE IF NOT EXISTS feature_switches (
-        id INT AUTO_INCREMENT PRIMARY KEY,
-        feature_key VARCHAR(100) NOT NULL UNIQUE,
-        feature_name VARCHAR(255) NOT NULL,
-        category VARCHAR(100) DEFAULT 'General',
-        is_active TINYINT(1) NOT NULL DEFAULT 1,
-        is_enabled TINYINT(1) NOT NULL DEFAULT 1,
-        notice_message TEXT NULL,
-        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-    `);
-
+  if (initPromise) return initPromise;
+  initPromise = (async () => {
     try {
-      const colRows = await query(
-        `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
-         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'feature_switches' AND COLUMN_NAME = 'is_enabled'`
-      );
-      if (!colRows || colRows.length === 0) {
-        await query(`ALTER TABLE feature_switches ADD COLUMN is_enabled TINYINT(1) NOT NULL DEFAULT 1 AFTER is_active`);
-      }
-    } catch (_) {}
+      await query(`
+        CREATE TABLE IF NOT EXISTS feature_switches (
+          id INT AUTO_INCREMENT PRIMARY KEY,
+          feature_key VARCHAR(100) NOT NULL UNIQUE,
+          feature_name VARCHAR(255) NOT NULL,
+          category VARCHAR(100) DEFAULT 'General',
+          is_active TINYINT(1) NOT NULL DEFAULT 1,
+          is_enabled TINYINT(1) NOT NULL DEFAULT 1,
+          notice_message TEXT NULL,
+          updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+      `);
 
-    // Seed missing default feature switches without overriding existing active states
-    for (const f of DEFAULT_FEATURES) {
       try {
-        await query(`
-          INSERT INTO feature_switches (feature_key, feature_name, category, is_active)
-          VALUES (?, ?, ?, ?)
-          ON DUPLICATE KEY UPDATE
-            feature_name = VALUES(feature_name),
-            category = VALUES(category)
-        `, [f.key, f.name, f.category, f.active]);
+        const colRows = await query(
+          `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+           WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'feature_switches' AND COLUMN_NAME = 'is_enabled'`
+        );
+        if (!colRows || colRows.length === 0) {
+          await query(`ALTER TABLE feature_switches ADD COLUMN is_enabled TINYINT(1) NOT NULL DEFAULT 1 AFTER is_active`);
+        }
       } catch (_) {}
-    }
 
-    isTableInitialized = true;
-  } catch (err) {
-    console.warn('[FeatureSwitches] Table check warning:', err.message);
-  }
+      // Seed missing default feature switches without overriding existing active states
+      for (const f of DEFAULT_FEATURES) {
+        try {
+          await query(`
+            INSERT INTO feature_switches (feature_key, feature_name, category, is_active)
+            VALUES (?, ?, ?, ?)
+            ON DUPLICATE KEY UPDATE
+              feature_name = VALUES(feature_name),
+              category = VALUES(category)
+          `, [f.key, f.name, f.category, f.active]);
+        } catch (_) {}
+      }
+
+      isTableInitialized = true;
+    } catch (err) {
+      console.warn('[FeatureSwitches] Table check warning:', err.message);
+    } finally {
+      initPromise = null;
+    }
+  })();
+  return initPromise;
 };
 
 /**

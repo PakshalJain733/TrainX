@@ -141,9 +141,10 @@ export const getAssessmentById = async (req, res, next) => {
       return sendError(res, 'Assessment not found', 404);
     }
 
-    const callerRole = String(req.user?.role || '').toLowerCase();
+    const callerRole = String(req.user?.role || '').toLowerCase().trim();
+    const isSuper = callerRole === 'super_admin' || callerRole === 'superadmin';
     const callerCollegeId = req.user?.college_id || req.user?.collegeId || null;
-    if (callerRole !== 'super_admin' && callerCollegeId && assessment.college_id && Number(assessment.college_id) !== Number(callerCollegeId)) {
+    if (!isSuper && assessment.college_id && (!callerCollegeId || Number(assessment.college_id) !== Number(callerCollegeId))) {
       return sendError(res, 'Access denied: Cross-college assessment access is forbidden', 403);
     }
 
@@ -558,9 +559,10 @@ export const getAssessmentResults = async (req, res, next) => {
           assessCollegeId = aRows[0].college_id;
         }
       } catch (_) {}
-      const callerRole = String(req.user?.role || '').toLowerCase();
+      const callerRole = String(req.user?.role || '').toLowerCase().trim();
+      const isSuper = callerRole === 'super_admin' || callerRole === 'superadmin';
       const callerCollegeId = req.user?.college_id || req.user?.collegeId || null;
-      if (callerRole !== 'super_admin' && callerCollegeId && assessCollegeId && Number(assessCollegeId) !== Number(callerCollegeId)) {
+      if (!isSuper && assessCollegeId && (!callerCollegeId || Number(assessCollegeId) !== Number(callerCollegeId))) {
         return sendError(res, 'Access denied: Cross-college assessment results access is forbidden', 403);
       }
       if (!assessTitle) {
@@ -663,11 +665,20 @@ export const getAssessmentResults = async (req, res, next) => {
 export const submitAssessment = async (req, res, next) => {
   try {
     const assessmentId = req.params.id || req.params.assessmentId;
-    const attemptId = req.params.attemptId || (req.params.id !== 'attempts' ? req.params.id : null);
+    const explicitAttemptId = req.params.attemptId || req.body?.attempt_id || req.body?.attemptId || null;
     const userId = req.user?.userId || req.user?.id || 1;
-    const { answers = [] } = req.body;
+    const { answers: rawAnswers = [] } = req.body || {};
+    const answers = Array.isArray(rawAnswers)
+      ? rawAnswers
+      : (rawAnswers && typeof rawAnswers === 'object'
+          ? Object.entries(rawAnswers).map(([question_id, selected_option]) => ({
+              question_id,
+              selected_option,
+            }))
+          : []);
 
     let targetAssessmentId = assessmentId;
+    let attemptId = explicitAttemptId;
     if ((!targetAssessmentId || targetAssessmentId === 'attempts') && attemptId) {
       targetAssessmentId = req.body.assessment_id || req.query.assessment_id || null;
       if (!targetAssessmentId) {
@@ -770,20 +781,32 @@ export const submitAssessment = async (req, res, next) => {
     };
 
     try {
-      if (attemptId && attemptId !== 'attempts') {
+      let resolvedAttemptId = attemptId && attemptId !== 'attempts' ? attemptId : null;
+      if (!resolvedAttemptId && targetAssessmentId && targetAssessmentId !== 'attempts') {
+        const openRows = await query(
+          `SELECT id FROM assessment_attempts WHERE assessment_id = ? AND user_id = ? AND status = 'in_progress' ORDER BY id DESC LIMIT 1`,
+          [targetAssessmentId, userId]
+        ).catch(() => []);
+        if (openRows && openRows.length > 0) {
+          resolvedAttemptId = openRows[0].id;
+        }
+      }
+
+      if (resolvedAttemptId) {
+        attempt.id = resolvedAttemptId;
         try {
           await query(
             `UPDATE assessment_attempts 
              SET score = ?, marks_obtained = ?, total_marks = ?, percentage = ?, correct_count = ?, correct_answers = ?, attempted_questions = ?, total_questions = ?, status = 'completed', completed_at = NOW(), submitted_at = NOW() 
-             WHERE id = ?`,
-            [marksObtained, marksObtained, totalMarks, percentage, correctCount, correctCount, totalQuestions, totalQuestions, attemptId]
+             WHERE id = ? AND user_id = ?`,
+            [marksObtained, marksObtained, totalMarks, percentage, correctCount, correctCount, totalQuestions, totalQuestions, resolvedAttemptId, userId]
           );
         } catch (_) {
           await query(
             `UPDATE assessment_attempts 
-             SET score = ?, marks_obtained = ?, percentage = ?, correct_count = ?, status = 'completed', submitted_at = NOW() 
-             WHERE id = ?`,
-            [marksObtained, marksObtained, percentage, correctCount, attemptId]
+             SET score = ?, marks_obtained = ?, total_marks = ?, percentage = ?, correct_count = ?, correct_answers = ?, total_questions = ?, status = 'completed', completed_at = NOW(), submitted_at = NOW() 
+             WHERE id = ? AND user_id = ?`,
+            [marksObtained, marksObtained, totalMarks, percentage, correctCount, correctCount, totalQuestions, resolvedAttemptId, userId]
           );
         }
       } else if (targetAssessmentId) {

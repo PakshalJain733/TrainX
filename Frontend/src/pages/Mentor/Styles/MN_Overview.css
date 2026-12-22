@@ -701,4 +701,26 @@
   color: #4f46e5 !important;
 }
 
+@media (max-width: 768px) {
+  .overview-hero-card-mentor {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 18px 16px;
+    min-height: auto;
+    border-radius: 14px;
+  }
+  .overview-hero-left {
+    width: 100%;
+    max-width: 100%;
+    gap: 12px;
+  }
+  .overview-hero-title {
+    font-size: 20px;
+  }
+  .overview-hero-actions {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+}
+
 

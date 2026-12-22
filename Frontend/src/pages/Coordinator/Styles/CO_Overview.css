@@ -14,6 +14,8 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
   box-shadow: 0 10px 28px rgba(15, 41, 66, 0.15);
   position: relative;
   overflow: hidden;
@@ -1412,6 +1414,23 @@
 .co-date-today-btn:hover {
   background: #c7d2fe;
   color: #312e81;
+}
+
+@media (max-width: 768px) {
+  .overview-hero-card-coordinator {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 18px 16px;
+    min-height: auto;
+    border-radius: 14px;
+  }
+  .overview-hero-card-coordinator h1 {
+    font-size: 20px;
+  }
+  .overview-hero-card-coordinator .overview-hero-actions {
+    width: 100%;
+    flex-wrap: wrap;
+  }
 }
 
 

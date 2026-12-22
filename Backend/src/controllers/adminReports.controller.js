@@ -262,7 +262,7 @@ export const getOverallReport = async (req, res, next) => {
                   ROUND(AVG(COALESCE(ri.progress, CASE WHEN LOWER(COALESCE(ri.status, '')) = 'completed' THEN 100 ELSE 0 END)), 1) AS avgRoadmapPct
              FROM roadmaps r
              LEFT JOIN roadmap_items ri ON ri.roadmap_id = r.id
-             JOIN users u ON r.user_id = u.id
+             JOIN users u ON r.student_id = u.id
              LEFT JOIN students s ON s.user_id = u.id
              LEFT JOIN batches b ON s.batch_id = b.id
              LEFT JOIN departments d ON s.department_id = d.id
@@ -357,11 +357,11 @@ export const getOverallReport = async (req, res, next) => {
              (SELECT COUNT(*)
                 FROM roadmap_items ri
                 JOIN roadmaps r ON ri.roadmap_id = r.id
-               WHERE r.user_id = u.id) AS roadmapItems,
+               WHERE r.student_id = u.id) AS roadmapItems,
              (SELECT ROUND(AVG(COALESCE(ri.progress, CASE WHEN LOWER(COALESCE(ri.status, '')) = 'completed' THEN 100 ELSE 0 END)), 1)
                 FROM roadmap_items ri
                 JOIN roadmaps r ON ri.roadmap_id = r.id
-               WHERE r.user_id = u.id) AS avgRoadmapPct
+               WHERE r.student_id = u.id) AS avgRoadmapPct
         FROM users u
         LEFT JOIN students s ON s.user_id = u.id
         LEFT JOIN departments d ON s.department_id = d.id

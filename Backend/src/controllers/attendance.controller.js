@@ -34,6 +34,32 @@ export const getMyAttendanceSummary = async (req, res, next) => {
  * GET /api/v1/attendance/student/:studentId
  * Fetch specific student's attendance summary.
  */
+const isSuperAdminRole = (role) => {
+  const r = String(role || '').toLowerCase().trim();
+  return r === 'super_admin' || r === 'superadmin';
+};
+
+const verifyStaffCollegeAccess = async (req, targetUserId) => {
+  const callerRole = String(req.user?.role || '').toLowerCase().trim();
+  if (isSuperAdminRole(callerRole) || callerRole === 'student') return { ok: true };
+  const callerCollegeId = req.user?.college_id || req.user?.collegeId || null;
+  if (!callerCollegeId) {
+    return { ok: false, message: 'Access denied: Staff college scope is missing' };
+  }
+  const targetRows = await query(
+    `SELECT COALESCE(s.college_id, u.college_id) AS college_id
+     FROM users u
+     LEFT JOIN students s ON s.user_id = u.id
+     WHERE u.id = ? LIMIT 1`,
+    [targetUserId]
+  );
+  const targetCollegeId = targetRows?.[0]?.college_id ?? null;
+  if (!targetCollegeId || Number(targetCollegeId) !== Number(callerCollegeId)) {
+    return { ok: false, message: 'Access denied: Cross-college attendance access is forbidden' };
+  }
+  return { ok: true };
+};
+
 export const getStudentAttendanceById = async (req, res, next) => {
   try {
     const studentId = Number(req.params.studentId);
@@ -44,6 +70,10 @@ export const getStudentAttendanceById = async (req, res, next) => {
     const callerRole = (req.user?.role || '').toLowerCase();
     if (callerRole === 'student' && Number(callerId) !== studentId) {
       return sendError(res, 'Access denied: You can only view your own attendance', 403);
+    }
+    const access = await verifyStaffCollegeAccess(req, studentId);
+    if (!access.ok) {
+      return sendError(res, access.message, 403);
     }
     const data = await getStudentAttendanceSummaryService(studentId);
     return sendSuccess(res, 'Student attendance summary retrieved successfully', data);
@@ -66,6 +96,12 @@ export const getStudentAttendanceHistory = async (req, res, next) => {
     }
     if (callerRole === 'student' && Number(callerId) !== Number(studentId)) {
       return sendError(res, 'Access denied: You can only view your own attendance history', 403);
+    }
+    if (req.params.studentId) {
+      const access = await verifyStaffCollegeAccess(req, studentId);
+      if (!access.ok) {
+        return sendError(res, access.message, 403);
+      }
     }
     const limit = req.query.limit ? Number(req.query.limit) : 50;
     const data = await getStudentAttendanceHistoryService(studentId, limit);

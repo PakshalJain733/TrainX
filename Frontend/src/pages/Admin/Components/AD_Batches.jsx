@@ -3123,7 +3123,7 @@ export default function AdminBatches() {
                     </div>
                   </div>
 
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "12px" }}>
+                  <div className="form-grid-3">
                     <div>
                       <label style={{ display: "block", fontSize: "12.5px", fontWeight: 600, color: "#334155", marginBottom: "5px" }}>Difficulty</label>
                       <select

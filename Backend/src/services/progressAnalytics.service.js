@@ -79,7 +79,7 @@ export const calculateStudentProgressAnalytics = async (userId) => {
     const publishedQuizzes = await safeQuery(
       `SELECT id, title, category, created_at
        FROM assessments
-       WHERE status = 'published' OR is_published = 1
+       WHERE LOWER(COALESCE(status, '')) = 'published'
        ORDER BY created_at ASC`,
       [],
       'publishedQuizzes'
@@ -128,7 +128,7 @@ export const calculateStudentProgressAnalytics = async (userId) => {
               COALESCE(ri.updated_at, ri.created_at) as updated_at, ri.created_at
        FROM roadmap_items ri
        JOIN roadmaps r ON ri.roadmap_id = r.id
-       WHERE r.user_id = ?
+       WHERE r.student_id = ?
        ORDER BY ri.created_at ASC`,
       [numId],
       'roadmapItems'

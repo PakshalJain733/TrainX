@@ -742,8 +742,8 @@ function Login() {
                         <button
                           type="button"
                           className="password-toggle-btn"
+                          aria-label={showPassword ? "Hide password" : "Show password"}
                           onClick={() => setShowPassword(!showPassword)}
-                          tabIndex={-1}
                         >
                           {showPassword ? Icons.eyeOff : Icons.eye}
                         </button>
@@ -1053,8 +1053,8 @@ function Login() {
                         <button
                           type="button"
                           className="password-toggle-btn"
+                          aria-label={showPassword ? "Hide password" : "Show password"}
                           onClick={() => setShowPassword(!showPassword)}
-                          tabIndex={-1}
                         >
                           {showPassword ? Icons.eyeOff : Icons.eye}
                         </button>

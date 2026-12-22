@@ -426,7 +426,7 @@ export default function ActivateAccount() {
                   type={showPassword ? "text" : "password"}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter a secure password (min 8 chars)"
+                  placeholder="Min. 8 characters"
                   required
                   autoFocus
                   disabled={loading}

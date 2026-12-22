@@ -2,7 +2,6 @@ import React, { useState, useEffect } from "react";
 import { useSearchParams, useNavigate, Link } from "react-router-dom";
 import { getApiBaseUrl } from "../../utils/api";
 import Logo from "../../assets/Logo2.png";
-import TrainXIcon from "../../assets/TrainX.png";
 import "./SetupInstitution.css";
 
 const Icons = {
@@ -222,13 +221,9 @@ export default function SetupInstitution() {
       <div className="setup-inst-card">
         {/* Brand Banner */}
         <div className="setup-inst-banner">
-          <img src={Logo} alt="Logo" className="setup-inst-logo" />
+          <img src={Logo} alt="TrainX" className="setup-inst-logo" />
           <div className="setup-inst-divider"></div>
           <div className="setup-inst-banner-text">
-            <div className="setup-inst-brand-row">
-              <span className="setup-brand-training">Train</span>
-              <img src={TrainXIcon} alt="X" className="setup-brand-x" />
-            </div>
             <p className="setup-inst-subtitle">Institutional Administrator Onboarding</p>
           </div>
         </div>

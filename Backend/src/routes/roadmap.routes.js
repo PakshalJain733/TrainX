@@ -17,15 +17,15 @@ import { requireFeature } from '../middleware/featureSwitch.middleware.js';
 
 const router = Router();
 
-// Public educational learning endpoints (YouTube Video, AI Theory, Practice Challenge & Quiz)
+// Protect all roadmap routes (including AI theory, practice, quiz, and video helpers)
+router.use(authenticateToken);
+router.use(requireFeature('aiRoadmaps'));
+
+// Educational learning endpoints (YouTube Video, AI Theory, Practice Challenge & Quiz)
 router.get('/video', getMilestoneVideo);
 router.post('/theory/generate', generateMilestoneTheory);
 router.post('/practice/generate', generateMilestonePractice);
 router.post('/quiz/generate', generateTopicQuiz);
-
-// Protect roadmap routes
-router.use(authenticateToken);
-router.use(requireFeature('aiRoadmaps'));
 
 // Rate limiting & lock status check (7-day generation cooldown)
 router.get('/lock-status', getRoadmapLockStatus);
@@ -41,9 +41,6 @@ router.get('/student/:id', getRoadmapData);
 // AI Roadmap Generation
 router.post('/generate', generateRoadmap);
 router.post('/student/:id/generate', generateRoadmap);
-
-// AI Quiz Generation
-router.post('/quiz/generate', generateTopicQuiz);
 
 // Milestone Item Status & Full Roadmap Progress Updates
 router.patch('/items/:itemId', updateMilestone);

@@ -328,7 +328,7 @@ export default function LeetCodeProblemConfig({
       </div>
 
       {/* Limits & Comparison Flags */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 8, alignItems: "end" }}>
+      <div className="lc-limits-grid">
         <div>
           <label style={{ display: "block", fontSize: 11, fontWeight: 600, color: "#475569", marginBottom: 4 }}>
             Time Limit (ms)
@@ -430,7 +430,7 @@ export default function LeetCodeProblemConfig({
           </button>
         </div>
         {examples.map((ex, i) => (
-          <div key={i} style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr auto", gap: 6, marginBottom: 6 }}>
+          <div key={i} className="lc-example-row">
             <input
               placeholder="nums = [2,7,11,15], target = 9"
               value={ex.input}

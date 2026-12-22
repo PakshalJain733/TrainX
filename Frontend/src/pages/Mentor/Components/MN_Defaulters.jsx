@@ -16,7 +16,12 @@ const getPayload = (response) => {
 
 const getDefaulters = (response) => {
   const payload = getPayload(response);
-  return Array.isArray(payload.defaulters) ? payload.defaulters : [];
+  if (Array.isArray(payload.defaulters)) return payload.defaulters;
+  if (Array.isArray(payload.queue)) return payload.queue;
+  if (Array.isArray(payload.students)) return payload.students;
+  if (Array.isArray(payload.records)) return payload.records;
+  if (Array.isArray(response?.data)) return response.data;
+  return [];
 };
 
 const textValue = (value) => {
@@ -52,7 +57,7 @@ const riskClass = (risk) => {
     : "mentor-defaulter-risk-badge--medium";
 };
 
-export default function Defaulters() {
+export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedRisk, setSelectedRisk] = useState('All');
   const [defaulters, setDefaulters] = useState([]);
@@ -62,7 +67,7 @@ export default function Defaulters() {
 
   useEffect(() => {
     let mounted = true;
-    apiFetch("/mentor/defaulters")
+    apiFetch(apiEndpoint)
       .then((response) => {
         if (!mounted) return;
         const payload = getPayload(response);
@@ -76,7 +81,7 @@ export default function Defaulters() {
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [apiEndpoint]);
 
   const riskLevels = useMemo(
     () => ["All", ...new Set(defaulters.map((student) => textValue(firstValue(student, ["riskLevel", "risk_level", "risk", "status"]))).filter(Boolean))],
