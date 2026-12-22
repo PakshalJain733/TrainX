@@ -952,8 +952,16 @@ export const getAttendanceReports = async (req, res, next) => {
 
     if (mode === 'datewise') {
       const dateRows = await query(
-        `SELECT DATE_FORMAT(att.session_date, '%Y-%m-%d') AS sessionDate,
+        `SELECT att.batch_id AS batchId,
+                DATE_FORMAT(att.session_date, '%Y-%m-%d') AS sessionDate,
                 COALESCE(b.name, 'Unassigned') AS batchName,
+                COALESCE(MAX(b.join_code), MAX(b.code), CONCAT('BATCH-', att.batch_id)) AS batchCode,
+                COALESCE(NULLIF(TRIM(MAX(b.trainer)), ''), NULLIF(TRIM(MAX(b.mentor)), ''), '') AS trainer,
+                (SELECT COUNT(DISTINCT u_tot.id)
+                 FROM users u_tot
+                 WHERE LOWER(u_tot.role) = 'student'
+                   AND COALESCE(u_tot.is_active, 1) = 1
+                   AND (u_tot.college_id = COALESCE(MAX(b.college_id), ?) OR ? IS NULL)) AS portalTotalStudents,
                 COUNT(DISTINCT att.user_id) AS totalStudents,
                 SUM(CASE WHEN LOWER(att.status) IN ('present', 'late') THEN 1 ELSE 0 END) AS presentCount,
                 SUM(CASE WHEN LOWER(att.status) = 'absent' THEN 1 ELSE 0 END) AS absentCount
@@ -967,9 +975,11 @@ export const getAttendanceReports = async (req, res, next) => {
             ${batchId && batchId !== 'all' ? 'AND att.batch_id = ?' : ''}
             ${startDate ? 'AND att.session_date >= ?' : ''}
             ${endDate ? 'AND att.session_date <= ?' : ''}
-          GROUP BY DATE_FORMAT(att.session_date, '%Y-%m-%d'), COALESCE(b.name, 'Unassigned')
+          GROUP BY DATE_FORMAT(att.session_date, '%Y-%m-%d'), att.batch_id, COALESCE(b.name, 'Unassigned')
           ORDER BY sessionDate DESC, batchName ASC`,
         [
+          collegeId || null,
+          collegeId || null,
           ...(collegeId ? [collegeId] : []),
           ...(batchId && batchId !== 'all' ? [toInt(batchId)] : []),
           ...(startDate ? [startDate] : []),
@@ -979,10 +989,14 @@ export const getAttendanceReports = async (req, res, next) => {
       const searchTerm = search ? String(search).trim().toLowerCase() : '';
       const formattedDateRows = (dateRows || [])
         .map((r) => {
-          const tot = Number(r.totalStudents || 0);
           const pres = Number(r.presentCount || 0);
-          const abs = Number(r.absentCount || 0);
+          const tot = Math.max(Number(r.portalTotalStudents || 0), Number(r.totalStudents || 0), pres);
+          const abs = Math.max(0, tot - pres);
           return {
+            batchId: r.batchId,
+            batchCode: r.batchCode,
+            trainer: r.trainer || '',
+            portalTotalStudents: Number(r.portalTotalStudents || 0) || tot,
             sessionDate: r.sessionDate,
             batchName: r.batchName,
             totalStudents: tot,

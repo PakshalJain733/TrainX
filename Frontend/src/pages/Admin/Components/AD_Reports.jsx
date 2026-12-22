@@ -24,6 +24,8 @@ import {
   exportReportToPdf,
   exportCompleteStudentExcel
 } from "../../../utils/reportExporter";
+import { downloadBatchTaskReport } from "../../../utils/batchReportExporter";
+import { exportRosterToExcel } from "../../../utils/attendanceSheetExporter";
 import "../Styles/AD_Reports.css";
 
 const INITIAL_FILTERS = {
@@ -66,6 +68,7 @@ export default function AD_Reports() {
   // Individual Complete Student Report modal
   const [studentModalData, setStudentModalData] = useState(null);
   const [loadingStudent, setLoadingStudent] = useState(false);
+  const [downloadingSheetKey, setDownloadingSheetKey] = useState("");
 
   useEffect(() => {
     apiFetch("/admin/reports/filters")
@@ -101,10 +104,72 @@ export default function AD_Reports() {
     [activeTab, overallGroupBy, taskMode, quizMode, attMode, filters, page]
   );
 
+  const effectiveTaskBatch = useMemo(() => {
+    const batches = filterOptions.batches || [];
+    if (filters.batchId !== "all") {
+      const found = batches.find((b) => String(b.id) === String(filters.batchId));
+      return found || { id: filters.batchId, name: "" };
+    }
+    return batches[0] || null;
+  }, [filters.batchId, filterOptions.batches]);
+
   const fetchReport = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
+      if (activeTab === "tasks" && taskMode === "batch") {
+        if (!effectiveTaskBatch?.id) {
+          setReportData({ batch: null, tasks: [], rows: [], pagination: { page: 1, totalPages: 1, total: 0 } });
+          return;
+        }
+        const res = await apiFetch(`/batches/${effectiveTaskBatch.id}/task-report`);
+        if (res?.error) throw new Error(res.error);
+        const raw = res?.data || {};
+        const allTasks = raw.tasks || [];
+        const visibleTasks =
+          filters.taskId !== "all"
+            ? allTasks.filter((t) => String(t.id) === String(filters.taskId))
+            : allTasks;
+
+        let students = raw.students || [];
+        if (filters.departmentId !== "all") {
+          const deptObj = (filterOptions.departments || []).find(
+            (d) => String(d.id) === String(filters.departmentId)
+          );
+          if (deptObj) {
+            const dCode = String(deptObj.code || "").trim().toLowerCase();
+            const dName = String(deptObj.name || "").trim().toLowerCase();
+            students = students.filter((s) => {
+              const sd = String(s.department || "").trim().toLowerCase();
+              return (dCode && sd === dCode) || (dName && sd === dName) || (dName && sd.includes(dName));
+            });
+          }
+        }
+        if (filters.search.trim()) {
+          const q = filters.search.trim().toLowerCase();
+          students = students.filter(
+            (s) =>
+              String(s.name || "").toLowerCase().includes(q) ||
+              String(s.rollNo || "").toLowerCase().includes(q) ||
+              String(s.email || "").toLowerCase().includes(q)
+          );
+        }
+
+        const limit = 25;
+        const total = students.length;
+        const totalPages = Math.max(1, Math.ceil(total / limit));
+        const safePage = Math.min(page, totalPages);
+        const rows = students.slice((safePage - 1) * limit, safePage * limit);
+
+        setReportData({
+          batch: raw.batch || effectiveTaskBatch,
+          tasks: visibleTasks,
+          rows,
+          pagination: { page: safePage, totalPages, total },
+        });
+        return;
+      }
+
       const endpointMap = {
         overall: "/admin/reports/overall",
         tasks: "/admin/reports/tasks",
@@ -120,7 +185,7 @@ export default function AD_Reports() {
     } finally {
       setLoading(false);
     }
-  }, [activeTab, buildQueryParams]);
+  }, [activeTab, taskMode, effectiveTaskBatch, filters.taskId, filters.departmentId, filters.search, filterOptions.departments, page, buildQueryParams]);
 
   useEffect(() => {
     fetchReport();
@@ -130,6 +195,44 @@ export default function AD_Reports() {
     setFilters(INITIAL_FILTERS);
     setPage(1);
     setSortCol("");
+  };
+
+  const handleDownloadAttendanceSheet = async (row) => {
+    if (!row?.batchId || !row?.sessionDate) return;
+    const key = `${row.batchId}_${row.sessionDate}`;
+    setDownloadingSheetKey(key);
+    try {
+      const res = await apiFetch(
+        `/attendance/session-roster?batch_id=${encodeURIComponent(row.batchId)}&date=${encodeURIComponent(row.sessionDate)}`
+      );
+      const rosterData = Array.isArray(res?.data) ? res.data : [];
+      const deptObj =
+        filters.departmentId !== "all"
+          ? (filterOptions.departments || []).find((d) => String(d.id) === String(filters.departmentId))
+          : null;
+      const deptFilterCode = deptObj ? deptObj.code || deptObj.name || "ALL" : "ALL";
+      await exportRosterToExcel(
+        {
+          batchId: row.batchId,
+          batchCode: row.batchCode || `BATCH-${row.batchId}`,
+          batchName: row.batchName || "Training Batch",
+          trainer: row.trainer || "",
+          date: row.sessionDate,
+          portalTotalStudents: row.portalTotalStudents || row.totalStudents,
+          roster: rosterData.map((r) => ({
+            rollNo: r.rollNo,
+            name: r.name,
+            department: r.department || "",
+            status: String(r.status || "").toLowerCase() === "present" ? "Present" : "Absent",
+          })),
+        },
+        deptFilterCode
+      );
+    } catch (err) {
+      alert(err?.message || "Failed to download attendance sheet.");
+    } finally {
+      setDownloadingSheetKey("");
+    }
   };
 
   const openCompleteStudentReport = async (userId) => {
@@ -203,19 +306,25 @@ export default function AD_Reports() {
         ];
       }
       if (taskMode === "batch") {
-        return [
-          { key: "batchName", label: "Batch", align: "left" },
-          { key: "taskTitle", label: "Task Title", align: "left" },
-          { key: "rollNumber", label: "College ID" },
-          { key: "studentName", label: "Student Name", align: "left" },
-          { key: "assignedDate", label: "Assigned On" },
-          {
-            key: "submittedAt",
-            label: "Submitted On",
-            accessor: (r) => (r.submittedAt ? String(r.submittedAt).slice(0, 10) : "—"),
+        const taskCols = (reportData?.tasks || []).map((t) => ({
+          key: `task_${t.id}`,
+          label: t.title || `Task ${t.id}`,
+          isTaskMatrixCol: true,
+          accessor: (r) => {
+            const d = r.tasks?.[t.id];
+            if (!d || !d.submitted) return "Not Submitted";
+            return `${d.status || "Submitted"} (${d.score ?? 0}/${d.maxPoints ?? 100})`;
           },
-          { key: "status", label: "Submission Status" },
-          { key: "marks", label: "Score", accessor: (r) => `${r.marks}/${r.maxMarks}` },
+        }));
+        return [
+          { key: "rollNo", label: "Roll Number" },
+          { key: "name", label: "Full Name", align: "left" },
+          { key: "department", label: "Department" },
+          ...taskCols,
+          { key: "completedTasks", label: "Completed Tasks", accessor: (r) => `${r.completedTasks ?? 0}/${r.totalTasks ?? 0}` },
+          { key: "totalScore", label: "Total Score" },
+          { key: "maxScore", label: "Max Score" },
+          { key: "completionPercentage", label: "Completion (%)", accessor: (r) => `${r.completionPercentage ?? 0}%` },
         ];
       }
       return [
@@ -296,7 +405,7 @@ export default function AD_Reports() {
       { key: "attendancePct", label: "Attendance %", accessor: (r) => `${r.attendancePct}%` },
       { key: "status", label: "Status" },
     ];
-  }, [activeTab, overallGroupBy, taskMode, quizMode, attMode]);
+  }, [activeTab, overallGroupBy, taskMode, quizMode, attMode, reportData?.tasks]);
 
   const sortedRows = useMemo(() => {
     const raw = reportData?.rows || [];
@@ -316,6 +425,7 @@ export default function AD_Reports() {
     (activeTab === "overall" && overallGroupBy === "student") ||
     (activeTab === "tasks" && taskMode === "student") ||
     (activeTab === "quizzes" && quizMode === "student");
+  const showAttendanceSheetCol = activeTab === "attendance" && attMode === "datewise";
 
   const handleSort = (key) => {
     if (sortCol === key) {
@@ -329,6 +439,27 @@ export default function AD_Reports() {
   const handleExport = async (format) => {
     setExporting(true);
     try {
+      if (activeTab === "tasks" && taskMode === "batch" && format === "xlsx") {
+        if (!effectiveTaskBatch?.id) {
+          alert("Please select a batch first.");
+          return;
+        }
+        const deptObj =
+          filters.departmentId !== "all"
+            ? (filterOptions.departments || []).find((d) => String(d.id) === String(filters.departmentId))
+            : null;
+        const deptFilterCode = deptObj ? deptObj.code || deptObj.name || "ALL" : "ALL";
+        const result = await downloadBatchTaskReport(
+          effectiveTaskBatch.id,
+          effectiveTaskBatch.name || reportData?.batch?.name || "",
+          deptFilterCode
+        );
+        if (result && result.success === false) {
+          alert(result.message || "No records found to export.");
+        }
+        return;
+      }
+
       const endpointMap = {
         overall: "/admin/reports/overall",
         tasks: "/admin/reports/tasks",
@@ -567,6 +698,7 @@ export default function AD_Reports() {
       {!(activeTab === "overall" && overallGroupBy === "department") && (() => {
         const isOverallBatch = activeTab === "overall" && overallGroupBy === "batch";
         const isTaskOverall = activeTab === "tasks" && taskMode === "overall";
+        const isTaskBatch = activeTab === "tasks" && taskMode === "batch";
         const isQuizOverall = activeTab === "quizzes" && quizMode === "overall";
         const isAttDatewise = activeTab === "attendance" && attMode === "datewise";
         const isAttBatch = activeTab === "attendance" && attMode === "batch";
@@ -577,10 +709,10 @@ export default function AD_Reports() {
           (activeTab === "attendance" && (attMode === "overall" || attMode === "student"));
         const showDepartment =
           (activeTab === "overall" && overallGroupBy === "student") ||
-          (activeTab === "tasks" && taskMode === "student") ||
+          (activeTab === "tasks" && (taskMode === "student" || taskMode === "batch")) ||
           (activeTab === "quizzes" && quizMode === "student") ||
-          (activeTab === "attendance" && (attMode === "overall" || attMode === "student"));
-        const showDates = !isOverallBatch;
+          (activeTab === "attendance" && (attMode === "overall" || attMode === "student" || attMode === "datewise"));
+        const showDates = !isOverallBatch && !isTaskBatch;
 
         const searchLabel = isOverallBatch || isAttBatch
           ? "Search Batch"
@@ -650,12 +782,16 @@ export default function AD_Reports() {
               <div className="ad-filter-field">
                 <label className="ad-filter-label">Batch</label>
                 <CustomSelect
-                  value={filters.batchId}
+                  value={isTaskBatch && effectiveTaskBatch?.id ? String(effectiveTaskBatch.id) : filters.batchId}
                   onChange={(v) => { setFilters({ ...filters, batchId: v }); setPage(1); }}
-                  options={[
-                    { value: "all", label: "All Batches" },
-                    ...filterOptions.batches.map((b) => ({ value: String(b.id), label: b.name })),
-                  ]}
+                  options={
+                    isTaskBatch && filterOptions.batches.length > 0
+                      ? filterOptions.batches.map((b) => ({ value: String(b.id), label: b.name }))
+                      : [
+                          { value: "all", label: "All Batches" },
+                          ...filterOptions.batches.map((b) => ({ value: String(b.id), label: b.name })),
+                        ]
+                  }
                 />
               </div>
 
@@ -743,6 +879,7 @@ export default function AD_Reports() {
                       </th>
                     ))}
                     {showCompleteReportCol && <th>Complete Report</th>}
+                    {showAttendanceSheetCol && <th>Attendance Sheet</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -750,6 +887,20 @@ export default function AD_Reports() {
                     <tr key={r.userId ? `${r.userId}-${idx}` : idx}>
                       {columns.map((c) => {
                         const val = typeof c.accessor === "function" ? c.accessor(r) : r[c.key];
+                        if (c.isTaskMatrixCol) {
+                          const low = String(val || "").toLowerCase();
+                          const cls =
+                            low.startsWith("completed") || low.startsWith("submitted") || low.startsWith("passed")
+                              ? "ad-status-pill--ok"
+                              : low.startsWith("failed")
+                              ? "ad-status-pill--bad"
+                              : "ad-status-pill--warn";
+                          return (
+                            <td key={c.key}>
+                              <span className={`ad-status-pill ${cls}`}>{val || "Not Submitted"}</span>
+                            </td>
+                          );
+                        }
                         if (c.key === "status") {
                           const low = String(val || "").toLowerCase();
                           const cls =
@@ -779,6 +930,28 @@ export default function AD_Reports() {
                             >
                               <Eye size={13} />
                               <span>View Report</span>
+                            </button>
+                          ) : (
+                            "—"
+                          )}
+                        </td>
+                      )}
+                      {showAttendanceSheetCol && (
+                        <td>
+                          {r.batchId && r.sessionDate ? (
+                            <button
+                              type="button"
+                              className="ad-rep-btn ad-rep-btn--excel"
+                              style={{ padding: "5px 10px", fontSize: "11.5px" }}
+                              disabled={downloadingSheetKey === `${r.batchId}_${r.sessionDate}`}
+                              onClick={() => handleDownloadAttendanceSheet(r)}
+                            >
+                              <FileSpreadsheet size={13} />
+                              <span>
+                                {downloadingSheetKey === `${r.batchId}_${r.sessionDate}`
+                                  ? "Exporting..."
+                                  : "Download (.xlsx)"}
+                              </span>
                             </button>
                           ) : (
                             "—"

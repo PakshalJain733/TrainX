@@ -907,8 +907,8 @@ export const getSessionRoster = async (req, res, next) => {
            ) OR a.remarks LIKE '%QR%' OR a.remarks LIKE '%Scan%' THEN 'QR Scan'
            ELSE 'Manual' 
          END) as mode
-       FROM attendance a
-       JOIN users u ON a.user_id = u.id
+       FROM users u
+       LEFT JOIN attendance a ON a.user_id = u.id AND a.batch_id = ? AND DATE(a.session_date) = DATE(?)
        LEFT JOIN students s ON s.user_id = u.id
        LEFT JOIN departments d ON d.id = s.department_id
        LEFT JOIN departments d2 ON d.id IS NULL
@@ -917,8 +917,8 @@ export const getSessionRoster = async (req, res, next) => {
            LOWER(TRIM(d2.name)) = LOWER(TRIM(COALESCE(s.department, u.department, '')))
            OR LOWER(TRIM(d2.code)) = LOWER(TRIM(COALESCE(s.department, u.department, '')))
          )
-       WHERE a.batch_id = ?
-         AND DATE(a.session_date) = DATE(?)
+       WHERE LOWER(u.role) = 'student'
+         AND COALESCE(u.is_active, 1) = 1
          AND (u.college_id = ? OR ? IS NULL)
        GROUP BY u.id, u.name, s.roll_number, d.code, d2.code, d.name, s.department, u.department, a.id, a.status, a.remarks, a.batch_id, a.session_date
        ORDER BY u.name ASC`,
