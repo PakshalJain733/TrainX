@@ -857,6 +857,11 @@ export const startInteractiveSession = async ({
       stdio: ['pipe', 'pipe', 'pipe'],
     });
   } else {
+    if (process.env.NODE_ENV === 'production') {
+      onCompileError('Code execution sandbox (Docker) is currently unavailable on the server.');
+      await cleanup();
+      return { writeStdin: () => {}, endStdin: () => {}, kill: () => {} };
+    }
     // Non-production local host fallback when Docker daemon is not running
     const isWindows = process.platform === 'win32';
     const pyCmd = isWindows ? 'python' : 'python3';

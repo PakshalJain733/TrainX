@@ -1,4 +1,5 @@
 import { sendSuccess, sendError } from '../utils/response.js';
+import { query } from '../config/db.js';
 import {
   saveCodingSubmissionService,
   getSubmissionByIdService,
@@ -84,8 +85,15 @@ export const getCodingSubmissionById = async (req, res, next) => {
 
     const callerId = req.user?.userId || req.user?.id;
     const role = (req.user?.role || '').toLowerCase();
+    const callerCollegeId = req.user?.college_id || req.user?.collegeId || null;
     if (role === 'student' && String(submission.student_id) !== String(callerId)) {
       return sendError(res, 'Access denied: You can only view your own coding submissions', 403);
+    }
+    if (role !== 'super_admin' && role !== 'student' && callerCollegeId) {
+      const targetCollegeId = submission.college_id ?? (await query('SELECT college_id FROM users WHERE id = ? LIMIT 1', [submission.student_id]))?.[0]?.college_id ?? null;
+      if (targetCollegeId && Number(targetCollegeId) !== Number(callerCollegeId)) {
+        return sendError(res, 'Access denied: Cross-college coding submission access is forbidden', 403);
+      }
     }
 
     return sendSuccess(res, 'Coding submission retrieved successfully', submission, 200);
@@ -107,8 +115,16 @@ export const getStudentCodingSubmissions = async (req, res, next) => {
     // BOLA / IDOR Defense: Students can only view their own submissions
     const role = (req.user?.role || '').toLowerCase();
     const callerId = req.user?.userId || req.user?.id;
+    const callerCollegeId = req.user?.college_id || req.user?.collegeId || null;
     if (role === 'student' && String(callerId) !== String(studentId)) {
       return sendError(res, 'Access denied: You can only view your own submissions', 403);
+    }
+    if (role !== 'super_admin' && role !== 'student' && callerCollegeId) {
+      const targetUserRows = await query('SELECT college_id FROM users WHERE id = ? LIMIT 1', [studentId]);
+      const targetCollegeId = targetUserRows?.[0]?.college_id ?? null;
+      if (targetCollegeId && Number(targetCollegeId) !== Number(callerCollegeId)) {
+        return sendError(res, 'Access denied: Cross-college student submission access is forbidden', 403);
+      }
     }
     const result = await getStudentSubmissionsService(studentId);
     return sendSuccess(res, 'Student coding submissions retrieved successfully', result, 200);
