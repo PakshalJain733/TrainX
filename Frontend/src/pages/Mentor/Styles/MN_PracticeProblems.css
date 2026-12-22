@@ -94,6 +94,23 @@
   flex-shrink: 0;
 }
 
+@media (max-width: 640px) {
+  .ui-section-action-MN {
+    width: 100%;
+    max-width: 100%;
+    flex-shrink: 1;
+    box-sizing: border-box;
+  }
+
+  .ui-section-action-MN > button,
+  .ui-section-action-MN .mentor-btn-ai-generate-MN {
+    max-width: 100%;
+    white-space: normal;
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+}
+
 /* ── Header Action Buttons (-MN) ── */
 .mentor-btn-ai-generate-MN {
   display: inline-flex;

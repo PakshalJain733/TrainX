@@ -198,7 +198,7 @@ function App() {
               <Route path="leaderboard" element={<MaintenanceGuard moduleKey="adminLeaderboard"><AdminLeaderboard /></MaintenanceGuard>} />
               <Route path="weekly-reports" element={<MaintenanceGuard moduleKey="adminWeeklyReports"><AdminWeeklyReports /></MaintenanceGuard>} />
               <Route path="reports" element={<MaintenanceGuard moduleKey="adminReports"><AdminReports /></MaintenanceGuard>} />
-              <Route path="defaulters" element={<MaintenanceGuard moduleKey="defaulters"><MentorDefaulters /></MaintenanceGuard>} />
+              <Route path="defaulters" element={<MaintenanceGuard moduleKey="defaulters"><MentorDefaulters apiEndpoint="/interventions/admin" /></MaintenanceGuard>} />
               <Route path="help" element={<MaintenanceGuard moduleKey="adminHelp"><AdminHelp /></MaintenanceGuard>} />
               <Route path="career-gateway" element={<MaintenanceGuard moduleKey="adminCareerGatewaySync"><AdminCareerGatewaySync /></MaintenanceGuard>} />
               <Route path="profile" element={<MaintenanceGuard moduleKey="adminProfile"><AdminProfile /></MaintenanceGuard>} />
@@ -225,7 +225,7 @@ function App() {
               <Route path="attendance" element={<MaintenanceGuard moduleKey="mentorAttendance"><MentorAttendance /></MaintenanceGuard>} />
               <Route path="performance" element={<MaintenanceGuard moduleKey="mentorPerformance"><MentorPerformance /></MaintenanceGuard>} />
               <Route path="leaderboard" element={<MaintenanceGuard moduleKey="mentorLeaderboard"><MentorLeaderboard /></MaintenanceGuard>} />
-              <Route path="defaulters" element={<MaintenanceGuard moduleKey="defaulters"><MentorDefaulters /></MaintenanceGuard>} />
+              <Route path="defaulters" element={<MaintenanceGuard moduleKey="defaulters"><MentorDefaulters apiEndpoint="/mentor/defaulters" /></MaintenanceGuard>} />
               <Route path="study-material" element={<MaintenanceGuard moduleKey="mentorStudyMaterial"><MentorStudyMaterial /></MaintenanceGuard>} />
               <Route path="weekly-reports" element={<MaintenanceGuard moduleKey="mentorWeeklyReports"><MentorWeeklyReports /></MaintenanceGuard>} />
               <Route path="batches" element={<MaintenanceGuard moduleKey="mentorBatches"><MentorBatches /></MaintenanceGuard>} />
@@ -280,14 +280,14 @@ function App() {
                 </ProtectedRoute>
               }
             >
-              <Route index element={<TrainerOverview />} />
-              <Route path="batches" element={<TrainerBatches />} />
-              <Route path="tasks" element={<TrainerTasks />} />
-              <Route path="submissions" element={<TrainerSubmissions />} />
-              <Route path="leaderboard" element={<TrainerLeaderboard />} />
-              <Route path="profile" element={<TrainerProfile />} />
-              <Route path="notifications" element={<Notifications apiEndpoint="/notifications" rolePrefix="/trainer" />} />
-              <Route path="help" element={<MentorHelp />} />
+              <Route index element={<MaintenanceGuard moduleKey="trainerOverview"><TrainerOverview /></MaintenanceGuard>} />
+              <Route path="batches" element={<MaintenanceGuard moduleKey="trainerBatches"><TrainerBatches /></MaintenanceGuard>} />
+              <Route path="tasks" element={<MaintenanceGuard moduleKey="trainerTasks"><TrainerTasks /></MaintenanceGuard>} />
+              <Route path="submissions" element={<MaintenanceGuard moduleKey="trainerSubmissions"><TrainerSubmissions /></MaintenanceGuard>} />
+              <Route path="leaderboard" element={<MaintenanceGuard moduleKey="trainerLeaderboard"><TrainerLeaderboard /></MaintenanceGuard>} />
+              <Route path="profile" element={<MaintenanceGuard moduleKey="trainerProfile"><TrainerProfile /></MaintenanceGuard>} />
+              <Route path="notifications" element={<MaintenanceGuard moduleKey="trainerNotifications"><Notifications apiEndpoint="/notifications" rolePrefix="/trainer" /></MaintenanceGuard>} />
+              <Route path="help" element={<MaintenanceGuard moduleKey="trainerHelp"><MentorHelp /></MaintenanceGuard>} />
             </Route>
 
             {/* Super Admin Workspace Routes */}

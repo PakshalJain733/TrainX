@@ -165,9 +165,9 @@ const Icons = {
 };
 
 /* ── Label with inline icon ─────────────────────────── */
-function FieldLabel({ icon, children }) {
+function FieldLabel({ icon, htmlFor, children }) {
   return (
-    <label className="label-with-icon">
+    <label className="label-with-icon" htmlFor={htmlFor}>
       <span className="label-icon">{icon}</span>
       {children}
     </label>
@@ -220,15 +220,17 @@ function Register() {
     const email = (formData.email || "").trim();
     if (!email.includes("@") || email.split("@")[1].length < 3) {
       setDetectedCollege(null);
-      // Load general portal departments so coordinator/students can select immediately
-      fetch(`${getApiBaseUrl()}/auth/departments-by-email?email=`)
-        .then((res) => res.json())
-        .then((data) => {
-          if (data.success && Array.isArray(data.data) && data.data.length > 0) {
-            setDeptOptions(data.data);
-          }
-        })
-        .catch(() => {});
+      // Load general portal departments once when email domain is not yet complete
+      if (deptOptions.length === 0) {
+        fetch(`${getApiBaseUrl()}/auth/departments-by-email?email=`)
+          .then((res) => res.json())
+          .then((data) => {
+            if (data.success && Array.isArray(data.data) && data.data.length > 0) {
+              setDeptOptions(data.data);
+            }
+          })
+          .catch(() => {});
+      }
       return;
     }
 
@@ -830,10 +832,12 @@ function Register() {
               {/* Row 1: Full Name | College ID */}
               <div className="form-grid-2">
                   <div className="input-group">
-                    <FieldLabel icon={Icons.user}>Full Name</FieldLabel>
+                    <FieldLabel icon={Icons.user} htmlFor="reg-student-name">Full Name</FieldLabel>
                     <input
+                      id="reg-student-name"
                       type="text"
                       name="name"
+                      autoComplete="name"
                       required
                       placeholder="Full name"
                       value={formData.name}
@@ -842,8 +846,9 @@ function Register() {
                   </div>
 
                   <div className="input-group">
-                    <FieldLabel icon={Icons.id}>College ID</FieldLabel>
+                    <FieldLabel icon={Icons.id} htmlFor="reg-student-roll">College ID</FieldLabel>
                     <input
+                      id="reg-student-roll"
                       type="text"
                       name="roll_number"
                       autoComplete="off"
@@ -876,7 +881,7 @@ function Register() {
                   {emailVerified ? (
                     <div className="input-group" style={{ marginBottom: 0 }}>
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                        <FieldLabel icon={Icons.email}>College Email</FieldLabel>
+                        <FieldLabel icon={Icons.email} htmlFor="reg-student-email-verified">College Email</FieldLabel>
                         <button
                           type="button"
                           style={{
@@ -899,6 +904,7 @@ function Register() {
                         </button>
                       </div>
                       <input
+                        id="reg-student-email-verified"
                         type="email"
                         name="email"
                         autoComplete="email"
@@ -912,9 +918,10 @@ function Register() {
                   ) : (
                     <div className={emailOtpSent ? "form-grid-2" : "input-group"} style={{ marginBottom: 0 }}>
                       <div className="input-group" style={{ marginBottom: 0 }}>
-                        <FieldLabel icon={Icons.email}>College Email</FieldLabel>
+                        <FieldLabel icon={Icons.email} htmlFor="reg-student-email">College Email</FieldLabel>
                         <div className="email-with-otp-row">
                           <input
+                            id="reg-student-email"
                             type="email"
                             name="email"
                             autoComplete="email"
@@ -995,8 +1002,9 @@ function Register() {
                 {/* Row 4: Mobile No. | Year | Division */}
                 <div className="form-grid-3 form-grid-student-mobile-yr-div" style={{ position: 'relative', zIndex: 15 }}>
                   <div className="input-group">
-                    <FieldLabel icon={Icons.phone}>Mobile No.</FieldLabel>
+                    <FieldLabel icon={Icons.phone} htmlFor="reg-student-mobile">Mobile No.</FieldLabel>
                     <input
+                      id="reg-student-mobile"
                       type="tel"
                       name="mobile_number"
                       autoComplete="tel"
@@ -1026,8 +1034,9 @@ function Register() {
                   </div>
 
                   <div className="input-group">
-                    <FieldLabel icon={Icons.division}>Division</FieldLabel>
+                    <FieldLabel icon={Icons.division} htmlFor="reg-student-division">Division</FieldLabel>
                     <input
+                      id="reg-student-division"
                       type="text"
                       name="division"
                       autoComplete="off"
@@ -1042,11 +1051,13 @@ function Register() {
                 {/* Row 4: Password | Confirm Password */}
                 <div className="form-grid-2">
                   <div className="input-group">
-                    <FieldLabel icon={Icons.lock}>Password</FieldLabel>
+                    <FieldLabel icon={Icons.lock} htmlFor="reg-student-password">Password</FieldLabel>
                     <div className="register-password-wrapper">
                       <input
+                        id="reg-student-password"
                         type={showPassword ? "text" : "password"}
                         name="password"
+                        autoComplete="new-password"
                         required
                         placeholder="••••••••"
                         value={formData.password}
@@ -1055,8 +1066,8 @@ function Register() {
                       <button
                         type="button"
                         className="register-password-toggle"
+                        aria-label={showPassword ? "Hide password" : "Show password"}
                         onClick={() => setShowPassword(!showPassword)}
-                        tabIndex={-1}
                       >
                         {showPassword ? Icons.eyeOff : Icons.eye}
                       </button>
@@ -1064,11 +1075,13 @@ function Register() {
                   </div>
 
                   <div className="input-group">
-                    <FieldLabel icon={Icons.lock}>Confirm Password</FieldLabel>
+                    <FieldLabel icon={Icons.lock} htmlFor="reg-student-confirm-password">Confirm Password</FieldLabel>
                     <div className="register-password-wrapper">
                       <input
+                        id="reg-student-confirm-password"
                         type={showConfirmPassword ? "text" : "password"}
                         name="confirm_password"
+                        autoComplete="new-password"
                         required
                         placeholder="••••••••"
                         value={formData.confirm_password}
@@ -1077,8 +1090,8 @@ function Register() {
                       <button
                         type="button"
                         className="register-password-toggle"
+                        aria-label={showConfirmPassword ? "Hide confirm password" : "Show confirm password"}
                         onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                        tabIndex={-1}
                       >
                         {showConfirmPassword ? Icons.eyeOff : Icons.eye}
                       </button>
@@ -1130,8 +1143,11 @@ function Register() {
             ) : (
               <form onSubmit={handleDemoSubmit} className="sa-modal-body">
                 <div className="input-group">
-                  <FieldLabel icon={Icons.dept}>Institution / College Name *</FieldLabel>
+                  <FieldLabel icon={Icons.dept} htmlFor="demo-college-name">Institution / College Name *</FieldLabel>
                   <input
+                    id="demo-college-name"
+                    name="collegeName"
+                    autoComplete="organization"
                     type="text"
                     required
                     className="form-input-admin"
@@ -1143,8 +1159,11 @@ function Register() {
 
                 <div className="form-grid-2">
                   <div className="input-group">
-                    <FieldLabel icon={Icons.user}>Contact Person Name *</FieldLabel>
+                    <FieldLabel icon={Icons.user} htmlFor="demo-contact-person">Contact Person Name *</FieldLabel>
                     <input
+                      id="demo-contact-person"
+                      name="contactPerson"
+                      autoComplete="name"
                       type="text"
                       required
                       className="form-input-admin"
@@ -1154,8 +1173,11 @@ function Register() {
                     />
                   </div>
                   <div className="input-group">
-                    <FieldLabel icon={Icons.id}>Official Designation *</FieldLabel>
+                    <FieldLabel icon={Icons.id} htmlFor="demo-designation">Official Designation *</FieldLabel>
                     <input
+                      id="demo-designation"
+                      name="designation"
+                      autoComplete="organization-title"
                       type="text"
                       required
                       className="form-input-admin"
@@ -1168,8 +1190,11 @@ function Register() {
 
                 <div className="form-grid-2">
                   <div className="input-group">
-                    <FieldLabel icon={Icons.email}>Institutional Email *</FieldLabel>
+                    <FieldLabel icon={Icons.email} htmlFor="demo-email">Institutional Email *</FieldLabel>
                     <input
+                      id="demo-email"
+                      name="email"
+                      autoComplete="email"
                       type="email"
                       required
                       className="form-input-admin"
@@ -1179,8 +1204,11 @@ function Register() {
                     />
                   </div>
                   <div className="input-group">
-                    <FieldLabel icon={Icons.phone}>Phone Number *</FieldLabel>
+                    <FieldLabel icon={Icons.phone} htmlFor="demo-phone">Phone Number *</FieldLabel>
                     <input
+                      id="demo-phone"
+                      name="phone"
+                      autoComplete="tel"
                       type="tel"
                       required
                       className="form-input-admin"

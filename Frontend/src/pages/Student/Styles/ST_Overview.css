@@ -812,11 +812,13 @@
 }
 
 @media (max-width: 768px) {
-  .overview-hero-card {
+  .overview-hero-card,
+  .overview-hero-card-student {
     padding: 16px 16px !important;
     flex-direction: column !important;
     align-items: flex-start !important;
     gap: 14px !important;
+    min-height: auto !important;
     border-radius: 12px !important;
   }
 

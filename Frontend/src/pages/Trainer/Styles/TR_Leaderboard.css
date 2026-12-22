@@ -72,9 +72,17 @@
     flex-wrap: wrap;
     white-space: normal;
   }
+  .trainer-lb-search-box {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+  }
   .trainer-lb-search-box input {
     min-width: 0 !important;
-    width: 100%;
+    max-width: 100% !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
   }
 }
 
@@ -125,6 +133,26 @@
   padding: 40px;
   text-align: center;
   color: #64748b;
+}
+
+@media (max-width: 480px) {
+  .trainer-lb-filter-group {
+    display: flex;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    flex-wrap: wrap;
+    flex-shrink: 1;
+    white-space: normal;
+  }
+
+  .trainer-lb-search-box,
+  .trainer-lb-search-box input {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+  }
 }
 
 .trainer-lb-empty-box {

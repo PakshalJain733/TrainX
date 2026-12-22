@@ -2414,17 +2414,23 @@ input::-ms-clear {
   }
 
   .mobile-banner-logo-wrap {
-    display: flex;
+    display: inline-flex;
     align-items: center;
     justify-content: center;
+    max-width: 100%;
+    background: #ffffff;
+    border: 1px solid rgba(255, 255, 255, 0.85);
+    padding: 8px 18px;
+    border-radius: 16px;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
   }
 
   .mobile-banner-logo-img {
-    height: 76px;
+    height: 56px;
     width: auto;
-    max-width: 280px;
+    max-width: 100%;
     object-fit: contain;
-    filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.3));
+    display: block;
   }
 
   /* Card content body padding */
@@ -2588,6 +2594,19 @@ input::-ms-clear {
 @media (max-width: 374px) {
   .login-page {
     padding: 8px !important;
+  }
+
+  .mobile-login-top-banner {
+    padding: 20px 14px 18px !important;
+  }
+
+  .mobile-banner-logo-wrap {
+    padding: 7px 14px;
+    border-radius: 14px;
+  }
+
+  .mobile-banner-logo-img {
+    height: 48px;
   }
 
   .login-card-welcome-header,

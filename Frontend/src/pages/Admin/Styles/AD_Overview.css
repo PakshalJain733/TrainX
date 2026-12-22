@@ -419,13 +419,22 @@
 }
 
 @media (max-width: 768px) {
-  .overview-hero-card {
+  .overview-hero-card,
+  .overview-hero-card-admin {
     padding: 16px !important;
     flex-direction: column !important;
     align-items: flex-start !important;
+    min-height: auto !important;
+    border-radius: 14px !important;
   }
   .overview-hero-left {
     width: 100% !important;
+    max-width: 100% !important;
+    gap: 12px !important;
+  }
+  .overview-hero-actions {
+    width: 100% !important;
+    flex-wrap: wrap !important;
   }
   .overview-grid-4 {
     grid-template-columns: 1fr !important;

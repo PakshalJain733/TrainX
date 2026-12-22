@@ -326,9 +326,19 @@ export const checkRegistrationStatus = async (req, res, next) => {
       return sendError(res, 'Email is required to check registration status', 400);
     }
     const cleanEmail = String(email).trim().toLowerCase();
+    const callerRole = String(req.user?.role || '').toLowerCase().trim();
+    const callerEmail = String(req.user?.email || '').trim().toLowerCase();
+    const isPrivileged = ['super_admin', 'superadmin', 'college_admin', 'admin', 'hod'].includes(callerRole);
+
+    if (!isPrivileged && callerEmail && callerEmail !== cleanEmail) {
+      return sendError(res, 'Access denied: You can only check your own registration status', 403);
+    }
+
     const user = await findUserByEmailOrMobile(cleanEmail);
     if (!user) {
-      return sendError(res, 'No registered account found for this email', 404);
+      return sendSuccess(res, 'If an account matches this email, its status is being reviewed.', {
+        status: 'unknown',
+      });
     }
     const approvalRequired = await isApprovalFeatureActive();
     const isApproved = !approvalRequired ||

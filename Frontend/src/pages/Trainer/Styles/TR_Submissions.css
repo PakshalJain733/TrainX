@@ -142,6 +142,27 @@
   min-width: 190px;
 }
 
+@media (max-width: 480px) {
+  .trainer-submissions-filter-bar {
+    padding: 10px 12px;
+    gap: 8px;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+
+  .trainer-filter-item {
+    width: 100%;
+    min-width: 0;
+    flex-wrap: wrap;
+  }
+
+  .trainer-custom-select {
+    min-width: 0;
+    width: 100%;
+    max-width: 100%;
+  }
+}
+
 .trainer-filter-label {
   font-size: 13px;
   font-weight: 600;

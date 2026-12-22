@@ -107,14 +107,14 @@ export function TrainerLeaderboard() {
             Showing rankings for: <strong>{selectedBatch?.name || "Selected Batch"}</strong> ({filteredLeaderboard.length} students)
           </span>
 
-          <div style={{ display: "flex", alignItems: "center", gap: "8px", background: "#f8fafc", padding: "6px 12px", borderRadius: "8px", border: "1px solid #cbd5e1" }}>
-            <Search size={14} style={{ color: "#64748b" }} />
+          <div className="trainer-lb-search-box" style={{ display: "flex", alignItems: "center", gap: "8px", background: "#f8fafc", padding: "6px 12px", borderRadius: "8px", border: "1px solid #cbd5e1", minWidth: 0, maxWidth: "100%", boxSizing: "border-box" }}>
+            <Search size={14} style={{ color: "#64748b", flexShrink: 0 }} />
             <input
               type="text"
               placeholder="Search by student name or roll..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              style={{ border: "none", background: "transparent", outline: "none", fontSize: "13px", minWidth: "220px" }}
+              style={{ border: "none", background: "transparent", outline: "none", fontSize: "13px", width: "100%", minWidth: 0 }}
             />
           </div>
         </div>

@@ -1121,7 +1121,7 @@ export const getStudentPerformance = async (req, res, next) => {
       // 1. Attendance score & detailed attendance logs
       try {
         const attRows = await query(
-          `SELECT a.id, a.session_date, a.status, a.remark, b.name as batch_name
+          `SELECT a.id, a.session_date, a.status, a.remarks AS remark, b.name as batch_name
            FROM attendance a
            LEFT JOIN batches b ON a.batch_id = b.id
            WHERE a.user_id = ?
@@ -1156,7 +1156,7 @@ export const getStudentPerformance = async (req, res, next) => {
           `SELECT aa.id, aa.assessment_id, COALESCE(a.title, CONCAT('Quiz #', aa.assessment_id)) as title,
                   COALESCE(a.category, 'Technical Quiz') as category,
                   aa.marks_obtained, aa.total_marks, aa.score, aa.percentage, aa.status,
-                  COALESCE(aa.completed_at, aa.submitted_at, aa.created_at) as attempt_date
+                  COALESCE(aa.completed_at, aa.submitted_at, aa.started_at) as attempt_date
            FROM assessment_attempts aa 
            LEFT JOIN assessments a ON aa.assessment_id = a.id 
            WHERE aa.user_id = ?

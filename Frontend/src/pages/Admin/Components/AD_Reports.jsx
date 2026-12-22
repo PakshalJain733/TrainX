@@ -737,10 +737,12 @@ export default function AD_Reports() {
           <div className="ad-filters-card">
             <div className="ad-filters-grid">
               <div className="ad-filter-field">
-                <label className="ad-filter-label">{searchLabel}</label>
+                <label className="ad-filter-label" htmlFor="ad-reports-search">{searchLabel}</label>
                 <div style={{ position: "relative" }}>
                   <Search size={14} style={{ position: "absolute", left: "10px", top: "50%", transform: "translateY(-50%)", color: "#94a3b8" }} />
                   <input
+                    id="ad-reports-search"
+                    name="search"
                     type="text"
                     className="ad-filter-input"
                     style={{ paddingLeft: "30px" }}
@@ -826,8 +828,10 @@ export default function AD_Reports() {
               {showDates && (
                 <>
                   <div className="ad-filter-field">
-                    <label className="ad-filter-label">Start Date</label>
+                    <label className="ad-filter-label" htmlFor="ad-reports-start-date">Start Date</label>
                     <input
+                      id="ad-reports-start-date"
+                      name="startDate"
                       type="date"
                       className="ad-filter-input"
                       value={filters.startDate}
@@ -836,8 +840,10 @@ export default function AD_Reports() {
                   </div>
 
                   <div className="ad-filter-field">
-                    <label className="ad-filter-label">End Date</label>
+                    <label className="ad-filter-label" htmlFor="ad-reports-end-date">End Date</label>
                     <input
+                      id="ad-reports-end-date"
+                      name="endDate"
                       type="date"
                       className="ad-filter-input"
                       value={filters.endDate}

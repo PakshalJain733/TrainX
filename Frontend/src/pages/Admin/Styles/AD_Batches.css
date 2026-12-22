@@ -1230,9 +1230,37 @@ textarea.form-input-admin {
 .batch-status-tabs-container {
   display: flex;
   align-items: center;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 10px;
   margin-top: 20px;
   margin-bottom: 10px;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+@media (max-width: 480px) {
+  .batch-status-tabs-container {
+    gap: 8px;
+  }
+
+  .batch-status-tab-btn {
+    padding: 8px 12px;
+    font-size: 12.5px;
+    flex: 1 1 auto;
+    justify-content: center;
+    white-space: nowrap;
+  }
+
+  .batch-copy-code-btn,
+  .batch-renew-code-btn,
+  .batch-code-refresh-btn {
+    flex-shrink: 0 !important;
+    align-self: center !important;
+    height: 30px !important;
+    min-height: 30px !important;
+    width: 30px !important;
+    min-width: 30px !important;
+  }
 }
 
 .batch-status-tab-btn {

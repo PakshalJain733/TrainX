@@ -1273,7 +1273,7 @@ export const getStudentSubmissionsService = async (studentId) => {
  * Fetch all coding submissions with student and problem details for Admin / Instructors
  */
 export const getAllCodingSubmissionsService = async (filters = {}) => {
-  const { problem_id, student_id, status, limit = 100, page = 1 } = filters;
+  const { problem_id, student_id, status, college_id, limit = 100, page = 1 } = filters;
 
   let sql = `
     SELECT 
@@ -1325,6 +1325,11 @@ export const getAllCodingSubmissionsService = async (filters = {}) => {
   if (status) {
     sql += ' AND LOWER(cs.status) = LOWER(?)';
     params.push(String(status).trim());
+  }
+
+  if (college_id !== undefined && college_id !== null && String(college_id).trim() !== '') {
+    sql += ' AND u.college_id = ?';
+    params.push(parseInt(college_id, 10));
   }
 
   sql += ' ORDER BY cs.submitted_at DESC, cs.id DESC';

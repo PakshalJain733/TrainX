@@ -311,6 +311,24 @@
   text-transform: uppercase;
 }
 
+@media (max-width: 640px) {
+  .cp-header-right {
+    gap: 6px;
+    min-width: 0;
+    flex-shrink: 1;
+  }
+
+  .cp-user-profile-btn {
+    padding: 0 5px;
+    gap: 0;
+    flex-shrink: 0;
+  }
+
+  .cp-user-meta {
+    display: none;
+  }
+}
+
 .cp-user-chevron {
   color: #64748b;
   transition: transform 0.2s ease;
@@ -1261,6 +1279,7 @@
   .cp-header-right {
     width: 100%;
     justify-content: space-between;
+    flex-wrap: wrap;
     gap: 6px;
   }
 

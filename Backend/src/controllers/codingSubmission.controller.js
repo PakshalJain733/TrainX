@@ -71,6 +71,11 @@ export const createCodingSubmission = async (req, res, next) => {
   }
 };
 
+const isSuperAdmin = (role) => {
+  const r = String(role || '').toLowerCase().trim();
+  return r === 'super_admin' || r === 'superadmin';
+};
+
 /**
  * Controller: Get a single coding submission by ID
  * GET /api/v1/coding-submissions/:id
@@ -84,14 +89,17 @@ export const getCodingSubmissionById = async (req, res, next) => {
     }
 
     const callerId = req.user?.userId || req.user?.id;
-    const role = (req.user?.role || '').toLowerCase();
+    const role = String(req.user?.role || '').toLowerCase().trim();
     const callerCollegeId = req.user?.college_id || req.user?.collegeId || null;
     if (role === 'student' && String(submission.student_id) !== String(callerId)) {
       return sendError(res, 'Access denied: You can only view your own coding submissions', 403);
     }
-    if (role !== 'super_admin' && role !== 'student' && callerCollegeId) {
+    if (!isSuperAdmin(role) && role !== 'student') {
+      if (!callerCollegeId) {
+        return sendError(res, 'Access denied: Staff college scope is missing', 403);
+      }
       const targetCollegeId = submission.college_id ?? (await query('SELECT college_id FROM users WHERE id = ? LIMIT 1', [submission.student_id]))?.[0]?.college_id ?? null;
-      if (targetCollegeId && Number(targetCollegeId) !== Number(callerCollegeId)) {
+      if (!targetCollegeId || Number(targetCollegeId) !== Number(callerCollegeId)) {
         return sendError(res, 'Access denied: Cross-college coding submission access is forbidden', 403);
       }
     }
@@ -113,16 +121,19 @@ export const getStudentCodingSubmissions = async (req, res, next) => {
   try {
     const { studentId } = req.params;
     // BOLA / IDOR Defense: Students can only view their own submissions
-    const role = (req.user?.role || '').toLowerCase();
+    const role = String(req.user?.role || '').toLowerCase().trim();
     const callerId = req.user?.userId || req.user?.id;
     const callerCollegeId = req.user?.college_id || req.user?.collegeId || null;
     if (role === 'student' && String(callerId) !== String(studentId)) {
       return sendError(res, 'Access denied: You can only view your own submissions', 403);
     }
-    if (role !== 'super_admin' && role !== 'student' && callerCollegeId) {
+    if (!isSuperAdmin(role) && role !== 'student') {
+      if (!callerCollegeId) {
+        return sendError(res, 'Access denied: Staff college scope is missing', 403);
+      }
       const targetUserRows = await query('SELECT college_id FROM users WHERE id = ? LIMIT 1', [studentId]);
       const targetCollegeId = targetUserRows?.[0]?.college_id ?? null;
-      if (targetCollegeId && Number(targetCollegeId) !== Number(callerCollegeId)) {
+      if (!targetCollegeId || Number(targetCollegeId) !== Number(callerCollegeId)) {
         return sendError(res, 'Access denied: Cross-college student submission access is forbidden', 403);
       }
     }
@@ -143,12 +154,20 @@ export const getStudentCodingSubmissions = async (req, res, next) => {
 export const getAllCodingSubmissionsAdmin = async (req, res, next) => {
   try {
     const { problem_id, student_id, status, limit, page } = req.query;
+    const role = String(req.user?.role || '').toLowerCase().trim();
+    const callerCollegeId = req.user?.college_id || req.user?.collegeId || null;
+
+    if (!isSuperAdmin(role) && !callerCollegeId) {
+      return sendError(res, 'Access denied: Staff college scope is missing', 403);
+    }
+
     const submissions = await getAllCodingSubmissionsService({
       problem_id,
       student_id,
       status,
       limit,
       page,
+      college_id: isSuperAdmin(role) ? undefined : callerCollegeId,
     });
     return sendSuccess(res, 'Coding submissions retrieved successfully', submissions, 200);
   } catch (error) {
@@ -167,7 +186,23 @@ export const updateSubmissionFeedbackController = async (req, res, next) => {
   try {
     const { id } = req.params;
     const { feedback } = req.body || {};
-    const reviewerName = req.user?.name || (req.user?.role === 'mentor' ? 'Mentor' : 'Admin');
+    const role = String(req.user?.role || '').toLowerCase().trim();
+    const callerCollegeId = req.user?.college_id || req.user?.collegeId || null;
+    const reviewerName = req.user?.name || (role === 'mentor' ? 'Mentor' : 'Admin');
+
+    if (!isSuperAdmin(role)) {
+      if (!callerCollegeId) {
+        return sendError(res, 'Access denied: Staff college scope is missing', 403);
+      }
+      const submission = await getSubmissionByIdService(id);
+      if (!submission) {
+        return sendError(res, 'Coding submission not found', 404);
+      }
+      const targetCollegeId = submission.college_id ?? (await query('SELECT college_id FROM users WHERE id = ? LIMIT 1', [submission.student_id]))?.[0]?.college_id ?? null;
+      if (!targetCollegeId || Number(targetCollegeId) !== Number(callerCollegeId)) {
+        return sendError(res, 'Access denied: Cross-college feedback modification is forbidden', 403);
+      }
+    }
 
     const result = await submitCodeFeedbackService({
       submission_id: id,

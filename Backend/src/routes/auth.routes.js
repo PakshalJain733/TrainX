@@ -37,7 +37,7 @@ const router = Router();
 // email verification cannot be bypassed.
 router.get('/departments-by-email', getDepartmentsByEmail);
 router.get('/college-by-email', getCollegeByEmail);
-router.get('/registration-status', checkRegistrationStatus);
+router.get('/registration-status', authenticateToken, checkRegistrationStatus);
 router.post('/register/send-otp', validateRequestBody(['email']), sendRegisterOtp);
 router.post('/register/verify-email-otp', validateRequestBody(['email', 'otp']), verifyRegisterEmailOtp);
 router.post('/register/verify-otp', validateRequestBody(['email']), verifyRegisterOtp);

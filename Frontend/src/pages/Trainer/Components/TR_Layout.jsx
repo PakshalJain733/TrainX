@@ -87,7 +87,7 @@ export function TrainerLayout() {
       try {
         const [dbRes, broadcastRes] = await Promise.all([
           apiFetch("/notifications").catch(() => null),
-          apiFetch("/admin/broadcast").catch(() => null),
+          apiFetch("/shared-content?type=broadcast").catch(() => null),
         ]);
         const dbItems = Array.isArray(dbRes?.data) ? dbRes.data : [];
         const bItems = Array.isArray(broadcastRes?.data) ? broadcastRes.data : (Array.isArray(broadcastRes) ? broadcastRes : []);

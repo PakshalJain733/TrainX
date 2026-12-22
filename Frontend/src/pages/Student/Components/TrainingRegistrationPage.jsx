@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSearchParams, Link } from "react-router-dom";
 import {
   Briefcase,
@@ -11,7 +11,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { formatLocalDate } from "../../../utils/dateTime";
-import { apiFetch } from "../../../utils/api";
+import { apiFetch, getAuthToken, isTokenExpired } from "../../../utils/api";
 import "../Styles/TrainingRegistration.css";
 
 export default function TrainingRegistrationPage() {
@@ -41,6 +41,8 @@ export default function TrainingRegistrationPage() {
     payment_proof_url: "",
   });
   const [departments, setDepartments] = useState([]);
+  const hasFetchedDeptsRef = useRef(false);
+  const isMountedRef = useRef(true);
 
   useEffect(() => {
     try {
@@ -53,19 +55,52 @@ export default function TrainingRegistrationPage() {
   }, []);
 
   useEffect(() => {
-    apiFetch("/departments")
-      .then((res) => {
-        const list = res?.data || res || [];
-        if (Array.isArray(list) && list.length > 0) {
-          setDepartments(list);
-          setFormData((prev) => ({
-            ...prev,
-            branch: prev.branch || list[0].code || list[0].value,
-          }));
-        }
-      })
-      .catch(() => {});
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
+  useEffect(() => {
+    if (hasFetchedDeptsRef.current) return;
+    hasFetchedDeptsRef.current = true;
+
+    const applyDepartments = (res) => {
+      if (!isMountedRef.current) return false;
+      const list = res?.data || res || [];
+      if (Array.isArray(list) && list.length > 0) {
+        setDepartments(list);
+        setFormData((prev) => ({
+          ...prev,
+          branch: prev.branch || list[0].code || list[0].value,
+        }));
+        return true;
+      }
+      return false;
+    };
+
+    const loadPublicDepartments = () =>
+      apiFetch("/auth/departments-by-email?email=")
+        .then(applyDepartments)
+        .catch(() => {});
+
+    const token = getAuthToken();
+    const hasValidToken = Boolean(token && !isTokenExpired(token));
+
+    if (hasValidToken) {
+      apiFetch("/departments")
+        .then((res) => {
+          if (!applyDepartments(res)) {
+            return loadPublicDepartments();
+          }
+        })
+        .catch(() => loadPublicDepartments());
+    } else {
+      loadPublicDepartments();
+    }
+  }, []);
+
+  useEffect(() => {
     async function loadTraining() {
       setLoading(true);
       setError("");
@@ -304,10 +339,13 @@ export default function TrainingRegistrationPage() {
               {/* Student Details Grid */}
               <div className="reg-form-grid mobile-pair-2">
                 <div className="mobile-field-full">
-                  <label className="reg-label">
+                  <label className="reg-label" htmlFor="reg-full-name">
                     Full Name <span className="req">*</span>
                   </label>
                   <input
+                    id="reg-full-name"
+                    name="full_name"
+                    autoComplete="name"
                     type="text"
                     className="reg-input"
                     placeholder="e.g. John Doe"
@@ -318,10 +356,13 @@ export default function TrainingRegistrationPage() {
                 </div>
 
                 <div className="mobile-field-full">
-                  <label className="reg-label">
+                  <label className="reg-label" htmlFor="reg-email">
                     Email Address <span className="req">*</span>
                   </label>
                   <input
+                    id="reg-email"
+                    name="email"
+                    autoComplete="email"
                     type="email"
                     className="reg-input"
                     placeholder="student@example.com"
@@ -332,10 +373,13 @@ export default function TrainingRegistrationPage() {
                 </div>
 
                 <div>
-                  <label className="reg-label">
+                  <label className="reg-label" htmlFor="reg-mobile">
                     Mobile Number <span className="req">*</span>
                   </label>
                   <input
+                    id="reg-mobile"
+                    name="mobile"
+                    autoComplete="tel"
                     type="tel"
                     className="reg-input"
                     placeholder="10-digit mobile number"
@@ -346,10 +390,12 @@ export default function TrainingRegistrationPage() {
                 </div>
 
                 <div>
-                  <label className="reg-label">
+                  <label className="reg-label" htmlFor="reg-roll-number">
                     Roll Number / PRN <span className="req">*</span>
                   </label>
                   <input
+                    id="reg-roll-number"
+                    name="roll_number"
                     type="text"
                     className="reg-input"
                     placeholder="e.g. 2026CS101"
@@ -360,8 +406,11 @@ export default function TrainingRegistrationPage() {
                 </div>
 
                 <div className="mobile-field-full">
-                  <label className="reg-label">College Name</label>
+                  <label className="reg-label" htmlFor="reg-college">College Name</label>
                   <input
+                    id="reg-college"
+                    name="college"
+                    autoComplete="organization"
                     type="text"
                     className="reg-input"
                     placeholder="e.g. PVPPCOE"
@@ -371,8 +420,10 @@ export default function TrainingRegistrationPage() {
                 </div>
 
                 <div>
-                  <label className="reg-label">Branch / Department</label>
+                  <label className="reg-label" htmlFor="reg-branch">Branch / Department</label>
                   <select
+                    id="reg-branch"
+                    name="branch"
                     className="reg-select"
                     value={formData.branch}
                     onChange={(e) => setFormData({ ...formData, branch: e.target.value })}
@@ -393,8 +444,10 @@ export default function TrainingRegistrationPage() {
                 </div>
 
                 <div>
-                  <label className="reg-label">Year of Study</label>
+                  <label className="reg-label" htmlFor="reg-year">Year of Study</label>
                   <select
+                    id="reg-year"
+                    name="year"
                     className="reg-select"
                     value={formData.year}
                     onChange={(e) => setFormData({ ...formData, year: e.target.value })}
@@ -407,9 +460,12 @@ export default function TrainingRegistrationPage() {
                 </div>
 
                 <div className="mobile-field-full">
-                  <label className="reg-label">Division & Batch</label>
+                  <label className="reg-label" htmlFor="reg-division">Division & Batch</label>
                   <div style={{ display: "flex", gap: "8px" }}>
                     <input
+                      id="reg-division"
+                      name="division"
+                      aria-label="Division"
                       type="text"
                       className="reg-input"
                       placeholder="Div (e.g. A)"
@@ -417,6 +473,9 @@ export default function TrainingRegistrationPage() {
                       onChange={(e) => setFormData({ ...formData, division: e.target.value })}
                     />
                     <input
+                      id="reg-batch"
+                      name="batch"
+                      aria-label="Batch"
                       type="text"
                       className="reg-input"
                       placeholder="Batch (e.g. B1)"
@@ -427,8 +486,10 @@ export default function TrainingRegistrationPage() {
                 </div>
 
                 <div>
-                  <label className="reg-label">Amount Paid (₹)</label>
+                  <label className="reg-label" htmlFor="reg-amount-paid">Amount Paid (₹)</label>
                   <input
+                    id="reg-amount-paid"
+                    name="amount_paid"
                     type="number"
                     className="reg-input"
                     value={formData.amount_paid}
@@ -438,8 +499,10 @@ export default function TrainingRegistrationPage() {
                 </div>
 
                 <div>
-                  <label className="reg-label">UTR / Transaction ID</label>
+                  <label className="reg-label" htmlFor="reg-utr">UTR / Transaction ID</label>
                   <input
+                    id="reg-utr"
+                    name="utr_number"
                     type="text"
                     className="reg-input"
                     placeholder="12-digit UPI reference number"
@@ -449,8 +512,10 @@ export default function TrainingRegistrationPage() {
                 </div>
 
                 <div className="reg-form-full">
-                  <label className="reg-label">Payment Proof Link (Google Drive / Image URL)</label>
+                  <label className="reg-label" htmlFor="reg-payment-proof">Payment Proof Link (Google Drive / Image URL)</label>
                   <input
+                    id="reg-payment-proof"
+                    name="payment_proof_url"
                     type="url"
                     className="reg-input"
                     placeholder="https://drive.google.com/file/d/..."

@@ -428,7 +428,11 @@ export const getSuperAdminPerformance = async (req, res, next) => {
   try {
     const [overall] = await query(
       `SELECT ROUND(AVG(per.avg_assessment), 1) AS overall_pass_rate,
-              ROUND(AVG(per.combined), 1) AS readiness
+              ROUND(AVG(CASE
+                WHEN per.avg_assessment IS NOT NULL AND per.attendance_percentage IS NOT NULL
+                  THEN (per.avg_assessment + per.attendance_percentage) / 2
+                ELSE COALESCE(per.avg_assessment, per.attendance_percentage)
+              END), 1) AS readiness
        FROM (
          SELECT s.user_id,
                 (SELECT ROUND(AVG(aa.percentage), 1) FROM assessment_attempts aa
@@ -447,7 +451,7 @@ export const getSuperAdminPerformance = async (req, res, next) => {
                  SELECT s3.user_id, (SELECT ROUND(AVG(aa2.percentage), 1) FROM assessment_attempts aa2
                    WHERE aa2.user_id = s3.user_id AND aa2.status = 'completed') AS avg
                  FROM students s3 WHERE s3.college_id = c.id) x WHERE x.avg IS NOT NULL) AS pass_rate,
-              (SELECT ROUND(AVG(y.combined), 1) FROM (
+              (SELECT ROUND(AVG((y.avg + y.att) / 2), 1) FROM (
                  SELECT s4.user_id,
                         (SELECT ROUND(AVG(aa3.percentage), 1) FROM assessment_attempts aa3
                           WHERE aa3.user_id = s4.user_id AND aa3.status = 'completed') AS avg,
