@@ -833,7 +833,12 @@ export const getBatchAttendanceHistory = async (req, res, next) => {
 
     const formattedHistory = (history || []).map((row, idx) => {
       const present = Number(row.present) || 0;
-      const total = Math.max(Number(row.batchEnrolledStudents) || 0, Number(row.total) || 0, present);
+      const total = Math.max(
+        Number(row.portalTotalStudents) || 0,
+        Number(row.batchEnrolledStudents) || 0,
+        Number(row.total) || 0,
+        present
+      );
       const absent = Math.max(0, total - present);
       const rate = total > 0 ? Math.round((present / total) * 100) : 0;
       return {
