@@ -428,21 +428,23 @@ export const validateCodeController = async (req, res, next) => {
       );
       const results = runs.map((r, idx) => {
         const tc = rawCases[idx] || {};
-        const expected = String(tc.expectedOutput ?? tc.expected_output ?? tc.output ?? '').trim();
+        const rawExpected = String(tc.expectedOutput ?? tc.expected_output ?? tc.output ?? '').replace(/\r\n/g, '\n').replace(/^\n+|\s+$/g, '');
         const actual = normalizeOutput(r.stdout);
-        const expNorm = normalizeOutput(expected);
+        const expNorm = normalizeOutput(rawExpected);
         const hasErr = Boolean(r.compilationError || r.timedOut || r.exitCode !== 0);
+        const isJsonOut = (expNorm.startsWith('[') && expNorm.endsWith(']')) || (expNorm.startsWith('{') && expNorm.endsWith('}'));
+        const matchMode = output_matching === 'exact' ? 'exact' : 'flexible';
         const passed = !hasErr && (
-          execution_mode === 'interactive'
-            ? matchesInteractiveExpected(actual, expNorm, output_matching === 'exact' ? 'exact' : 'flexible')
-            : actual === expNorm
+          isJsonOut
+            ? actual === expNorm
+            : matchesInteractiveExpected(r.stdout, rawExpected, matchMode)
         );
         return {
           index: idx,
           passed,
           input: tc.input || '',
-          actualOutput: r.compilationError ? (r.stderr || 'Compile Error') : (r.timedOut ? 'Time Limit Exceeded' : actual),
-          expectedOutput: expected,
+          actualOutput: r.compilationError ? (r.stderr || 'Compile Error') : (r.timedOut ? 'Time Limit Exceeded' : String(r.stdout ?? '').replace(/\r\n/g, '\n').replace(/^\n+|\s+$/g, '')),
+          expectedOutput: rawExpected,
           error: r.compilationError ? 'Compile Error' : (r.timedOut ? 'Time Limit Exceeded' : (r.exitCode !== 0 ? (r.stderr || 'Runtime Error') : null)),
         };
       });

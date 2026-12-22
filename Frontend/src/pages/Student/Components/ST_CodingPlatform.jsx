@@ -1035,6 +1035,12 @@ export default function CodingPlatform() {
       });
     });
 
+    sock.on("code:interactive:evaluating", ({ sessionId } = {}) => {
+      if (sessionId && activeInteractiveSessionIdRef.current && sessionId !== activeInteractiveSessionIdRef.current) return;
+      setInteractiveWaitingOutput(true);
+      setInteractiveStarted(false);
+    });
+
     sock.on("code:interactive:exit", ({ sessionId, exitCode, timedOut, verdict, expectedOutput, errorDetail, sampleMatchMessage } = {}) => {
       if (sessionId && activeInteractiveSessionIdRef.current && sessionId !== activeInteractiveSessionIdRef.current) return;
       if (interactiveReadyTimerRef.current) { clearTimeout(interactiveReadyTimerRef.current); interactiveReadyTimerRef.current = null; }
@@ -1483,18 +1489,43 @@ export default function CodingPlatform() {
         });
         setConsoleOutput("");
       } else {
-        const outputText = result.stdout?.trim() || "(no output)";
+        const cleanRawOut = (val) => String(val ?? "").replace(/\r\n/g, "\n").replace(/^\n+|\s+$/g, "");
+        const matchesClientExpected = (actRaw, expRaw, mode = "flexible") => {
+          const a = cleanRawOut(actRaw);
+          const e = cleanRawOut(expRaw);
+          if (!e.trim()) return a.trim() === e.trim();
+          if (a === e) return true;
+          if (mode === "exact") return false;
+          if (e.includes("\n")) {
+            const trimEdges = (arr) => {
+              let s = 0;
+              while (s < arr.length && arr[s].trim() === "") s++;
+              let end = arr.length - 1;
+              while (end >= s && arr[end].trim() === "") end--;
+              return arr.slice(s, end + 1).map((l) => l.replace(/\s+$/g, ""));
+            };
+            const aLines = trimEdges(a.split("\n"));
+            const eLines = trimEdges(e.split("\n"));
+            if (aLines.length !== eLines.length) return false;
+            return eLines.every((el, i) => aLines[i] === el || (i === 0 && el === el.trimStart() && aLines[i].trimStart() === el));
+          }
+          return a.replace(/\s+/g, "") === e.replace(/\s+/g, "");
+        };
+        const matchMode = (taskData?.output_matching || taskData?.outputMatching) === "exact" ? "exact" : "flexible";
+        const rawOut = cleanRawOut(result.stdout);
+        const outputText = rawOut.trim() ? rawOut : "(no output)";
         const dynamicExpected =
           result.hasReferenceSolution && result.expectedOutput != null
-            ? String(result.expectedOutput).trim()
+            ? cleanRawOut(result.expectedOutput)
             : null;
+        const rawCaseExpected = sampleTc?.expected_output ?? sampleTc?.expectedOutput ?? null;
         const expectedText =
           dynamicExpected !== null
             ? dynamicExpected
-            : (sampleTc?.expected_output?.trim() ?? sampleTc?.expectedOutput?.trim() ?? null);
+            : (rawCaseExpected != null ? cleanRawOut(rawCaseExpected) : null);
 
         if (dynamicExpected !== null) {
-          const matched = outputText === dynamicExpected;
+          const matched = matchesClientExpected(rawOut, dynamicExpected, matchMode);
           if (!matched) {
             setConsoleStatus("error");
             setRunResult({
@@ -1515,9 +1546,9 @@ export default function CodingPlatform() {
           }
         } else if (isCustomDifferent && sampleCheck?.res?.ok) {
           const sampleResData = sampleCheck.data?.data || sampleCheck.data;
-          const sampleOut = sampleResData?.stdout?.trim() || "(no output)";
-          const sampleMatched = expectedText !== null ? sampleOut === expectedText : null;
-          const customMatched = expectedText !== null ? outputText === expectedText : null;
+          const sampleOut = cleanRawOut(sampleResData?.stdout) || "(no output)";
+          const sampleMatched = expectedText !== null ? matchesClientExpected(sampleOut, expectedText, matchMode) : null;
+          const customMatched = expectedText !== null ? matchesClientExpected(rawOut, expectedText, matchMode) : null;
 
           if (sampleMatched === false || customMatched === false) {
             setConsoleStatus("error");
@@ -1541,7 +1572,7 @@ export default function CodingPlatform() {
             });
           }
         } else {
-          const matched = expectedText !== null ? outputText === expectedText : null;
+          const matched = expectedText !== null ? matchesClientExpected(rawOut, expectedText, matchMode) : null;
 
           if (matched === false) {
             setConsoleStatus("error");
@@ -1692,8 +1723,13 @@ export default function CodingPlatform() {
         setConsoleStatus("tle");
         header = `⏱️  Time Limit Exceeded\n`;
       } else if (passed === total && total > 0) {
-        setConsoleStatus("success");
-        header = `✅ ${passed} / ${total} test cases passed  —  ACCEPTED\n`;
+        if (result.is_overdue) {
+          setConsoleStatus("warning");
+          header = `⚠️ ${passed} / ${total} test cases passed  —  ACCEPTED (Overdue: 0 pts awarded)\n`;
+        } else {
+          setConsoleStatus("success");
+          header = `✅ ${passed} / ${total} test cases passed  —  ACCEPTED\n`;
+        }
       } else if (passed > 0) {
         setConsoleStatus("warning");
         header = `⚠️ ${passed} / ${total} test cases passed  —  PARTIALLY ACCEPTED\n`;
@@ -1702,7 +1738,7 @@ export default function CodingPlatform() {
         header = `❌ ${passed} / ${total} test cases passed  —  WRONG ANSWER\n`;
       }
 
-      const scoreVal = result.marks ?? result.score ?? 0;
+      const scoreVal = result.marks_obtained ?? result.marks ?? result.score ?? 0;
       const totalMarksVal = result.total_marks ?? taskData?.points ?? 100;
       const scoreLine = `Marks: ${scoreVal} / ${totalMarksVal} pts  (${result.percentage ?? 0}%)\n`;
       const timeLine = result.execution_time_ms != null ? `Execution Time: ${result.execution_time_ms}ms\n` : "";
@@ -1756,9 +1792,12 @@ export default function CodingPlatform() {
             setInteractiveError({ title: "Compile Error", message: result.formattedError || "Compilation failed. Fix syntax errors and try again." });
           } else {
             setInteractiveError(null);
-            const summaryLine = `${passed} / ${total} test cases passed — Marks: ${scoreVal} / ${totalMarksVal} pts`;
+            const summaryLine = `${passed} / ${total} test cases passed — Marks: ${scoreVal} / ${totalMarksVal} pts${result.is_overdue ? " (Overdue: 0 pts)" : ""}`;
             if (passed === total && total > 0) {
-              setInteractiveVerdict({ verdict: "Accepted", summary: summaryLine });
+              setInteractiveVerdict({
+                verdict: result.is_overdue ? "Accepted (Overdue — 0 pts)" : "Accepted",
+                summary: summaryLine,
+              });
             } else {
               const firstFail = (result.test_results || []).find((tc) => !tc.passed && !tc.not_evaluated);
               const isHiddenFail = Boolean(firstFail?.is_hidden);
@@ -2457,7 +2496,7 @@ export default function CodingPlatform() {
                       const statusLabel = rawVerdict
                         ? rawVerdict
                         : (isAccepted ? "Accepted" : isPartial ? "Partially Accepted" : isCompileErr ? "Compilation Error" : isTle ? "Time Limit Exceeded" : "Wrong Answer");
-                      const marksVal = s.marks ?? s.score ?? 0;
+                      const marksVal = s.marks_obtained ?? s.marks ?? s.score ?? 0;
                       const attemptNum = submissions.length - i;
                       const hasLegacyInstructorFeedback = Boolean(
                         s.feedback &&

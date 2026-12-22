@@ -128,8 +128,8 @@ async function fetchInteractiveProblemMeta({ language, problem_id, source, task_
                 const trimmedIn = pub.input != null ? String(pub.input).trim() : '';
                 sampleInput = trimmedIn !== '' ? String(pub.input) : null;
                 const exp = pub.expected_output ?? pub.expectedOutput ?? pub.output;
-                const trimmedExp = exp != null ? String(exp).trim() : '';
-                sampleExpected = trimmedExp !== '' ? trimmedExp : null;
+                const cleanExp = exp != null ? String(exp).replace(/\r\n/g, '\n').replace(/^\n+|\s+$/g, '') : '';
+                sampleExpected = cleanExp.trim() !== '' ? cleanExp : null;
               }
             } catch (_) {}
           }
@@ -170,7 +170,7 @@ async function evaluateInteractiveOutcome({ language, code, functionName, proble
     });
     if (matchedIdx >= 0) {
       const matchedCase = visibleCases[matchedIdx];
-      const exp = String(matchedCase.expected_output ?? matchedCase.expectedOutput ?? matchedCase.output ?? '').trim();
+      const exp = String(matchedCase.expected_output ?? matchedCase.expectedOutput ?? matchedCase.output ?? '').replace(/\r\n/g, '\n').replace(/^\n+|\s+$/g, '');
       const isMatch = matchesInteractiveExpected(stdoutText, exp, outputMatching);
       return {
         verdict: isMatch ? 'Accepted' : 'Wrong Answer',
@@ -193,7 +193,7 @@ async function evaluateInteractiveOutcome({ language, code, functionName, proble
         function_name: functionName,
       });
       if (refRes && !refRes.compilationError && !refRes.timedOut && refRes.exitCode === 0) {
-        const expectedOutput = String(refRes.stdout ?? '').trim();
+        const expectedOutput = String(refRes.stdout ?? '').replace(/\r\n/g, '\n').replace(/^\n+|\s+$/g, '');
         const isMatch = matchesInteractiveExpected(stdoutText, expectedOutput, outputMatching);
         return {
           verdict: isMatch ? 'Accepted' : 'Wrong Answer',
@@ -230,7 +230,7 @@ async function evaluateInteractiveOutcome({ language, code, functionName, proble
   }
 
   if (sampleExpected !== null) {
-    const customMatched = matchesInteractiveExpected(stdoutText, sampleExpected);
+    const customMatched = matchesInteractiveExpected(stdoutText, sampleExpected, outputMatching);
     if (!customMatched) {
       return {
         verdict: 'Wrong Answer',
@@ -409,7 +409,7 @@ export function registerCodeSocketHandlers(codeNs) {
                 sampleMatchMessage = evalRes.sampleMatchMessage || null;
                 socket.emit('code:interactive:exit', { sessionId, exitCode, timedOut, executionTime, verdict, expectedOutput, errorDetail, sampleMatchMessage });
               } else {
-                socket.emit('code:interactive:exit', { sessionId, exitCode, timedOut, executionTime, verdict: null, expectedOutput: null, errorDetail: null, sampleMatchMessage: null });
+                socket.emit('code:interactive:evaluating', { sessionId });
                 const evalRes = await evaluateInteractiveOutcome({
                   language,
                   code,
@@ -421,15 +421,11 @@ export function registerCodeSocketHandlers(codeNs) {
                   stdoutText,
                   preloadedMeta: meta,
                 });
-                if (evalRes.verdict) {
-                  socket.emit('code:interactive:verdict', {
-                    sessionId,
-                    verdict: evalRes.verdict,
-                    expectedOutput: evalRes.expectedOutput,
-                    errorDetail: evalRes.errorDetail,
-                    sampleMatchMessage: evalRes.sampleMatchMessage || null,
-                  });
-                }
+                verdict = evalRes.verdict;
+                expectedOutput = evalRes.expectedOutput;
+                errorDetail = evalRes.errorDetail;
+                sampleMatchMessage = evalRes.sampleMatchMessage || null;
+                socket.emit('code:interactive:exit', { sessionId, exitCode, timedOut, executionTime, verdict, expectedOutput, errorDetail, sampleMatchMessage });
               }
             } else {
               socket.emit('code:interactive:exit', { sessionId, exitCode, timedOut, executionTime, verdict, expectedOutput, errorDetail, sampleMatchMessage });

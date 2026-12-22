@@ -478,12 +478,21 @@ export const submitCodeAndSaveService = async ({ student_id, problem_id, code, l
     if (!deadline || typeof deadline !== 'string') return false;
     const clean = deadline.replace(/^Due\s+/i, '').trim();
     if (!clean || clean.toLowerCase() === 'no deadline' || clean.toLowerCase() === 'none') return false;
-    const d = new Date(clean);
-    if (!isNaN(d.getTime())) {
-      if (/^\d{4}-\d{2}-\d{2}$/.test(clean)) {
-        d.setHours(23, 59, 59, 999);
-      }
-      return d.getTime() < Date.now();
+    // Interpret naive YYYY-MM-DD or YYYY-MM-DD[ T]HH:mm(:ss) strings as IST (+05:30)
+    // so deadlines don't shift early/late on UTC servers (e.g. Render).
+    let parsedMs = NaN;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(clean)) {
+      parsedMs = Date.parse(`${clean}T23:59:59.999+05:30`);
+    } else if (/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2})?$/.test(clean)) {
+      const iso = clean.replace(' ', 'T');
+      const withSec = iso.length === 16 ? `${iso}:00` : iso;
+      parsedMs = Date.parse(`${withSec}+05:30`);
+    } else {
+      const d = new Date(clean);
+      parsedMs = d.getTime();
+    }
+    if (!isNaN(parsedMs)) {
+      return parsedMs < Date.now();
     }
     return false;
   };
@@ -686,10 +695,11 @@ export const submitCodeAndSaveService = async ({ student_id, problem_id, code, l
     const actual = normalizeOutput(runResult.stdout);
     const expected = normalizeOutput(tc.expected_output);
     const outputMatchingMode = (batchTaskRecord?.output_matching || problem?.output_matching) === 'exact' ? 'exact' : 'flexible';
+    const isJsonOutput = (expected.startsWith('[') && expected.endsWith(']')) || (expected.startsWith('{') && expected.endsWith('}'));
     const passed = !runtimeError && (
-      isInteractiveTask
-        ? matchesInteractiveExpected(actual, expected, outputMatchingMode)
-        : actual === expected
+      isJsonOutput
+        ? actual === expected
+        : matchesInteractiveExpected(runResult.stdout, tc.expected_output, outputMatchingMode)
     );
 
     if (passed) passedTests += 1;

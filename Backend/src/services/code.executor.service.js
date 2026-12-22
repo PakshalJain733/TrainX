@@ -899,7 +899,23 @@ export const startInteractiveSession = async ({
     }
   }
 
+  const MAX_INTERACTIVE_STDOUT_BYTES = 64 * 1024; // 64 KB cap stops infinite print loops immediately
+  let stdoutBytes = 0;
+  let outputLimitExceeded = false;
+
   child.stdout.on('data', (chunk) => {
+    if (outputLimitExceeded) return;
+    stdoutBytes += chunk.length;
+    if (stdoutBytes > MAX_INTERACTIVE_STDOUT_BYTES) {
+      outputLimitExceeded = true;
+      timedOut = true;
+      onStderr('\nOutput Limit Exceeded (possible infinite loop detected). Execution stopped.\n');
+      try {
+        if (child && !child.killed) child.kill('SIGKILL');
+      } catch (_) {}
+      cleanup();
+      return;
+    }
     onStdout(chunk.toString('utf8'));
   });
 

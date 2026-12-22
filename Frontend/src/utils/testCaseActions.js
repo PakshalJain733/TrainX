@@ -31,7 +31,7 @@ export async function generateExpectedOutputForInput({ referenceSolution, refere
   if (d.exitCode !== 0) {
     throw new Error(d.stderr || `Exited with code ${d.exitCode}`);
   }
-  return String(d.stdout ?? "").trim();
+  return String(d.stdout ?? "").replace(/\r\n/g, "\n").replace(/^\n+|\s+$/g, "");
 }
 
 export async function validateReferenceAgainstCases({
