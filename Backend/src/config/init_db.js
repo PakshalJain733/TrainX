@@ -963,6 +963,8 @@ export async function initializeDatabase() {
         difficulty VARCHAR(50) DEFAULT 'Medium',
         points INT DEFAULT 100,
         deadline VARCHAR(100) NULL,
+        scheduled_at VARCHAR(100) NULL,
+        schedule_notified TINYINT(1) DEFAULT 0,
         description TEXT NULL,
         test_cases TEXT NULL,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,

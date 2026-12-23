@@ -6,6 +6,8 @@ import { pool, query } from '../config/db.js';
 import { getMentorAssignedBatchIds } from './mentor.controller.js';
 import { createNotification } from '../services/notification.service.js';
 import { getISTDateString } from '../utils/dateTime.js';
+import { isTaskPublished, isTaskScheduledForFuture, normalizeScheduledAt } from '../utils/taskSchedule.js';
+import { dispatchBatchTaskNotifications } from '../scheduler/taskScheduler.js';
 
 export function generateAlphaNumericCode(length = 8) {
   const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
@@ -103,6 +105,8 @@ async function ensureTables() {
     await safeAlter("ALTER TABLE batch_tasks ADD COLUMN test_cases TEXT NULL");
     await safeAlter("ALTER TABLE batch_tasks ADD COLUMN language VARCHAR(50) DEFAULT 'Java'");
     await safeAlter("ALTER TABLE batch_tasks ADD COLUMN task_date VARCHAR(50) NULL AFTER deadline");
+    await safeAlter("ALTER TABLE batch_tasks ADD COLUMN scheduled_at VARCHAR(100) NULL AFTER task_date");
+    await safeAlter("ALTER TABLE batch_tasks ADD COLUMN schedule_notified TINYINT(1) DEFAULT 0 AFTER scheduled_at");
     await safeAlter("ALTER TABLE task_submissions ADD COLUMN batch_id INT NULL");
     await safeAlter("ALTER TABLE task_submissions ADD COLUMN code_submission TEXT NULL");
     await safeAlter("ALTER TABLE task_submissions ADD COLUMN marks_obtained INT DEFAULT 0");
@@ -157,6 +161,10 @@ function parseTaskRecord(t, isStudent = false) {
     hasReferenceSolution: hasRef,
     execution_mode: execMode,
     executionMode: execMode,
+    scheduled_at: t.scheduled_at || null,
+    scheduledAt: t.scheduled_at || null,
+    isScheduled: isTaskScheduledForFuture(t),
+    isPublished: isTaskPublished(t),
   };
   if (isStudent) {
     delete base.reference_solution;
@@ -1064,7 +1072,9 @@ export const getBatchTasks = async (req, res, next) => {
       }
     } catch (_) {}
 
-    const combinedTasks = [...(dbTasks || []), ...batchPracticeTasks];
+    const combinedTasks = [...(dbTasks || []), ...batchPracticeTasks].filter(
+      (t) => !isStudent || isTaskPublished(t)
+    );
 
     let studentSubmissions = new Map();
     let studentRetakes = new Set();
@@ -1222,11 +1232,16 @@ export const getTaskById = async (req, res, next) => {
         return sendError(res, 'Access denied. You are not enrolled in the batch this task belongs to.', 403);
       }
 
-      // Enforce day-by-day sequential unlocking for students
-      const batchDayTasks = await query(
-        `SELECT id, task_date, created_at FROM batch_tasks WHERE batch_id = ? ORDER BY id ASC`,
+      if (!isTaskPublished(targetTask)) {
+        return sendError(res, `This task is scheduled to open at ${targetTask.scheduled_at}. Please check back then.`, 403);
+      }
+
+      // Enforce day-by-day sequential unlocking for students (only among published tasks)
+      const allBatchDayTasks = await query(
+        `SELECT id, task_date, scheduled_at, created_at FROM batch_tasks WHERE batch_id = ? ORDER BY id ASC`,
         [targetTask.batch_id]
       );
+      const batchDayTasks = (allBatchDayTasks || []).filter((t) => isTaskPublished(t));
       if (Array.isArray(batchDayTasks) && batchDayTasks.length > 0) {
         const subTaskRows = await query(
           `SELECT DISTINCT task_id FROM task_submissions WHERE user_id = ? AND batch_id = ?`,
@@ -1345,7 +1360,7 @@ export const createBatchTask = async (req, res, next) => {
       }
     }
 
-    const { title, topic, difficulty, points, deadline, task_date, taskDate, date, desc, description, language, testCases, test_cases, reference_solution, referenceSolution, reference_language, referenceLanguage, execution_mode, executionMode, output_matching, outputMatching, function_signature, starter_code, hints, constraints_list, examples_list, editorial, any_order, float_tolerance, time_limit_ms, memory_limit_mb, tags } = req.body;
+    const { title, topic, difficulty, points, deadline, task_date, taskDate, date, scheduled_at, scheduledAt, desc, description, language, testCases, test_cases, reference_solution, referenceSolution, reference_language, referenceLanguage, execution_mode, executionMode, output_matching, outputMatching, function_signature, starter_code, hints, constraints_list, examples_list, editorial, any_order, float_tolerance, time_limit_ms, memory_limit_mb, tags } = req.body;
 
     if (!title || typeof title !== 'string' || !title.trim()) {
       return sendError(res, 'Task title is required', 400);
@@ -1357,6 +1372,9 @@ export const createBatchTask = async (req, res, next) => {
     const taskPoints = points ? Number(points) : 100;
     const taskDeadline = deadline || '';
     const scheduledDate = String(task_date || taskDate || date || getISTDateString()).trim();
+    const scheduledAtVal = normalizeScheduledAt(scheduled_at !== undefined ? scheduled_at : scheduledAt);
+    const isFutureScheduled = isTaskScheduledForFuture(scheduledAtVal);
+    const scheduleNotifiedVal = isFutureScheduled ? 0 : 1;
     const taskLang = language || 'Java';
     const tcList = testCases || test_cases || [];
     const testCasesJson = typeof tcList === 'string' ? tcList : JSON.stringify(tcList);
@@ -1371,10 +1389,10 @@ export const createBatchTask = async (req, res, next) => {
 
     const createdBy = req.user?.userId || req.user?.id || null;
     const result = await query(
-      `INSERT INTO batch_tasks (batch_id, title, topic, difficulty, points, deadline, task_date, description, language, test_cases, reference_solution, reference_language, execution_mode, output_matching, function_signature, starter_code, hints, constraints_list, examples_list, editorial, any_order, float_tolerance, time_limit_ms, memory_limit_mb, tags, created_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO batch_tasks (batch_id, title, topic, difficulty, points, deadline, task_date, scheduled_at, schedule_notified, description, language, test_cases, reference_solution, reference_language, execution_mode, output_matching, function_signature, starter_code, hints, constraints_list, examples_list, editorial, any_order, float_tolerance, time_limit_ms, memory_limit_mb, tags, created_by)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
-        cleanBatchId, title.trim(), taskTopic, taskDiff, taskPoints, taskDeadline, scheduledDate, taskDesc, taskLang, testCasesJson, refSolVal, refLangVal, execModeVal, outMatchVal,
+        cleanBatchId, title.trim(), taskTopic, taskDiff, taskPoints, taskDeadline, scheduledDate, scheduledAtVal, scheduleNotifiedVal, taskDesc, taskLang, testCasesJson, refSolVal, refLangVal, execModeVal, outMatchVal,
         toJsonText(function_signature), toJsonText(starter_code), toJsonText(hints), toJsonText(constraints_list), toJsonText(examples_list), editorial || null,
         any_order ? 1 : 0, Number(float_tolerance) || 1e-6, parseInt(time_limit_ms, 10) || 2000, parseInt(memory_limit_mb, 10) || 256, toJsonText(tags),
         createdBy
@@ -1383,98 +1401,33 @@ export const createBatchTask = async (req, res, next) => {
 
     const [newTask] = await query('SELECT * FROM batch_tasks WHERE id = ?', [result.insertId]);
 
-    // Dispatch notifications with strict role permissions and self-notification prevention
-    try {
-      const actorUserId = createdBy;
-      const creatorName = req.user?.name || 'Administrator';
-      const creatorRole = req.user?.role || 'Admin';
-
-      // 1. Resolve all eligible students belonging to the selected batch
-      const studentRows = await query(
-        `SELECT DISTINCT u.id 
-         FROM users u
-         LEFT JOIN student_batches sb ON sb.user_id = u.id
-         LEFT JOIN students s ON s.user_id = u.id
-         WHERE (sb.batch_id = ? OR s.batch_id = ?) 
-           AND u.role = 'student'
-           AND COALESCE(u.is_active, 1) = 1`,
-        [cleanBatchId, cleanBatchId]
-      );
-
-      // 2. Resolve relevant assigned mentors for this batch
-      const mentorRows = await query(
-        `SELECT DISTINCT u.id 
-         FROM users u
-         WHERE u.role = 'mentor'
-           AND COALESCE(u.is_active, 1) = 1
-           AND (
-             EXISTS (SELECT 1 FROM mentor_assignments ma WHERE ma.batch_id = ? AND ma.mentor_id = u.id)
-             OR EXISTS (SELECT 1 FROM batch_trainers bt WHERE bt.batch_id = ? AND bt.user_id = u.id)
-             OR EXISTS (SELECT 1 FROM batches b WHERE b.id = ? AND (b.mentor_id = u.id OR LOWER(b.mentor) = LOWER(u.name) OR LOWER(b.mentor) = LOWER(u.email)))
-           )`,
-        [cleanBatchId, cleanBatchId, cleanBatchId]
-      );
-
-      const studentTaskNoticeTitle = `New Task: ${title.trim()}`;
-      const studentTaskNoticeMsg = `A new task "${title.trim()}" (${taskTopic}) has been assigned to batch "${batchRow.name}". Points: ${taskPoints}. Due: ${taskDeadline || 'No deadline'}.`;
-
-      const mentorTaskNoticeTitle = `Batch Task Created: ${title.trim()}`;
-      const mentorTaskNoticeMsg = `A new task "${title.trim()}" has been assigned to your batch "${batchRow.name}". Points: ${taskPoints}. Due: ${taskDeadline || 'No deadline'}.`;
-
-      // 1. Notify all eligible students in the batch (strictly excluding the creator)
-      if (Array.isArray(studentRows) && studentRows.length > 0) {
-        for (const stu of studentRows) {
-          if (stu.id && (!actorUserId || Number(stu.id) !== Number(actorUserId))) {
-            await createNotification({
-              user_id: stu.id,
-              actor_user_id: actorUserId,
-              college_id: batchRow.college_id || 1,
-              title: studentTaskNoticeTitle,
-              message: studentTaskNoticeMsg,
-              type: 'task',
-              category: 'Task',
-              priority: 'High Priority',
-              target: batchRow.name,
-              created_by: actorUserId,
-              created_by_name: creatorName,
-              sender_role: creatorRole,
-              action_url: '/student/batches',
-              action_label: 'Solve Task',
-              action_color: 'primary'
-            }).catch(() => {});
-          }
-        }
+    // Only dispatch notifications immediately if NOT scheduled for a future time.
+    // Future-scheduled tasks will be released & notified by taskScheduler.
+    if (!isFutureScheduled) {
+      try {
+        await dispatchBatchTaskNotifications({
+          task: newTask || {
+            batch_id: cleanBatchId,
+            title: title.trim(),
+            topic: taskTopic,
+            points: taskPoints,
+            deadline: taskDeadline,
+          },
+          batchName: batchRow.name,
+          collegeId: batchRow.college_id || 1,
+          actorUserId: createdBy,
+          creatorName: req.user?.name || 'Administrator',
+          creatorRole: req.user?.role || 'Admin',
+        });
+      } catch (notifErr) {
+        console.warn('[BatchController] createBatchTask notification dispatch notice:', notifErr.message);
       }
-
-      // 2. Notify relevant assigned mentors (strictly excluding the creator)
-      if (Array.isArray(mentorRows) && mentorRows.length > 0) {
-        for (const mentor of mentorRows) {
-          if (mentor.id && (!actorUserId || Number(mentor.id) !== Number(actorUserId))) {
-            await createNotification({
-              user_id: mentor.id,
-              actor_user_id: actorUserId,
-              college_id: batchRow.college_id || 1,
-              title: mentorTaskNoticeTitle,
-              message: mentorTaskNoticeMsg,
-              type: 'task',
-              category: 'Task',
-              priority: 'Normal',
-              target: batchRow.name,
-              created_by: actorUserId,
-              created_by_name: creatorName,
-              sender_role: creatorRole,
-              action_url: '/mentor/batches',
-              action_label: 'View Batch',
-              action_color: 'secondary'
-            }).catch(() => {});
-          }
-        }
-      }
-    } catch (notifErr) {
-      console.warn('[BatchController] createBatchTask notification dispatch notice:', notifErr.message);
     }
 
-    return sendSuccess(res, 'Task created and assigned to batch successfully', parseTaskRecord(newTask), 201);
+    const message = isFutureScheduled
+      ? `Task scheduled for release at ${scheduledAtVal} (IST)`
+      : 'Task created and assigned to batch successfully';
+    return sendSuccess(res, message, parseTaskRecord(newTask), 201);
   } catch (error) {
     next(error);
   }
@@ -1521,7 +1474,7 @@ export const updateBatchTask = async (req, res, next) => {
       }
     }
 
-    const { title, topic, difficulty, points, deadline, task_date, taskDate, date, desc, description, language, testCases, test_cases } = req.body;
+    const { title, topic, difficulty, points, deadline, task_date, taskDate, date, scheduled_at, scheduledAt, desc, description, language, testCases, test_cases } = req.body;
 
     const taskTitle = title !== undefined ? String(title).trim() : taskRow.title;
     const taskDesc = desc !== undefined ? desc : (description !== undefined ? description : taskRow.description);
@@ -1530,6 +1483,13 @@ export const updateBatchTask = async (req, res, next) => {
     const taskPoints = points !== undefined ? Number(points) : taskRow.points;
     const taskDeadline = deadline !== undefined ? deadline : taskRow.deadline;
     const scheduledDate = task_date !== undefined ? String(task_date).trim() : (taskDate !== undefined ? String(taskDate).trim() : (date !== undefined ? String(date).trim() : (taskRow.task_date || getISTDateString())));
+    const hasScheduledAt = scheduled_at !== undefined || scheduledAt !== undefined;
+    const scheduledAtVal = hasScheduledAt
+      ? normalizeScheduledAt(scheduled_at !== undefined ? scheduled_at : scheduledAt)
+      : (taskRow.scheduled_at ?? null);
+    const scheduleNotifiedVal = hasScheduledAt
+      ? (isTaskScheduledForFuture(scheduledAtVal) ? 0 : (taskRow.schedule_notified ? 1 : 0))
+      : (taskRow.schedule_notified ?? 1);
     const taskLang = language !== undefined ? language : taskRow.language;
     let testCasesJson = taskRow.test_cases;
     if (testCases !== undefined || test_cases !== undefined) {
@@ -1558,11 +1518,11 @@ export const updateBatchTask = async (req, res, next) => {
 
     await query(
       `UPDATE batch_tasks 
-       SET title = ?, topic = ?, difficulty = ?, points = ?, deadline = ?, task_date = ?, description = ?, language = ?, test_cases = ?, reference_solution = ?, reference_language = ?, execution_mode = ?, output_matching = ?,
+       SET title = ?, topic = ?, difficulty = ?, points = ?, deadline = ?, task_date = ?, scheduled_at = ?, schedule_notified = ?, description = ?, language = ?, test_cases = ?, reference_solution = ?, reference_language = ?, execution_mode = ?, output_matching = ?,
            function_signature = ?, starter_code = ?, hints = ?, constraints_list = ?, examples_list = ?, editorial = ?, any_order = ?, float_tolerance = ?, time_limit_ms = ?, memory_limit_mb = ?, tags = ?
        WHERE id = ?`,
       [
-        taskTitle, taskTopic, taskDiff, taskPoints, taskDeadline, scheduledDate, taskDesc, taskLang, testCasesJson, refSolVal, refLangVal, execModeVal, outMatchVal,
+        taskTitle, taskTopic, taskDiff, taskPoints, taskDeadline, scheduledDate, scheduledAtVal, scheduleNotifiedVal, taskDesc, taskLang, testCasesJson, refSolVal, refLangVal, execModeVal, outMatchVal,
         toJsonText(function_signature, taskRow.function_signature ?? null),
         toJsonText(starter_code, taskRow.starter_code ?? null),
         toJsonText(hints, taskRow.hints ?? null),

@@ -199,6 +199,7 @@ export default function AdminBatches() {
     difficulty: "Medium",
     points: 100,
     taskDate: getLocalTodayISO(),
+    scheduledAt: "",
     deadline: "",
     desc: "",
     language: "Java",
@@ -625,6 +626,8 @@ export default function AdminBatches() {
       points: taskForm.points || 100,
       task_date: taskForm.taskDate || getLocalTodayISO(),
       taskDate: taskForm.taskDate || getLocalTodayISO(),
+      scheduled_at: taskForm.scheduledAt || null,
+      scheduledAt: taskForm.scheduledAt || null,
       deadline: taskForm.deadline || "",
       description: taskForm.desc || "",
       language: taskForm.language || "Java",
@@ -644,6 +647,7 @@ export default function AdminBatches() {
         body: JSON.stringify({
           batch_id: selectedBatch.id,
           task_date: taskForm.taskDate || getLocalTodayISO(),
+          scheduled_at: taskForm.scheduledAt || null,
           ...taskForm,
           reference_solution: taskForm.referenceSolution || "",
           reference_language: taskForm.referenceLanguage || taskForm.language || "Java",
@@ -653,7 +657,9 @@ export default function AdminBatches() {
       });
       setBatchFeedback({
         type: "success",
-        message: `Task "${taskForm.title}" successfully assigned to batch "${selectedBatch.name}"!`,
+        message: taskForm.scheduledAt
+          ? `Task "${taskForm.title}" scheduled to auto-assign at ${taskForm.scheduledAt.replace("T", " ")} IST!`
+          : `Task "${taskForm.title}" successfully assigned to batch "${selectedBatch.name}"!`,
       });
       setTaskForm(resetForm);
       fetchBatchTasks(selectedBatch.id);
@@ -787,6 +793,7 @@ export default function AdminBatches() {
     language: "Java",
     points: 100,
     task_date: "",
+    scheduled_at: "",
     deadline: "",
     description: "",
     output_matching: "flexible",
@@ -815,6 +822,13 @@ export default function AdminBatches() {
     } else if (/^\d{4}-\d{2}-\d{2}$/.test(rawDeadline)) {
       normalizedDeadline = `${rawDeadline}T23:59`;
     }
+    const rawScheduled = String(task.scheduled_at || task.scheduledAt || "").trim();
+    let normalizedScheduled = "";
+    if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(rawScheduled)) {
+      normalizedScheduled = rawScheduled.slice(0, 16);
+    } else if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(rawScheduled)) {
+      normalizedScheduled = rawScheduled.slice(0, 16).replace(" ", "T");
+    }
     setEditingTask(task);
     setEditTaskForm({
       title: task.title || "",
@@ -823,6 +837,7 @@ export default function AdminBatches() {
       language: task.language || "Java",
       points: task.points ?? 100,
       task_date: task.task_date || task.taskDate || task.date || "",
+      scheduled_at: normalizedScheduled,
       deadline: normalizedDeadline,
       description: task.description || task.desc || "",
       output_matching: (task.output_matching || task.outputMatching) === "exact" ? "exact" : "flexible",
@@ -844,6 +859,7 @@ export default function AdminBatches() {
         language: editTaskForm.language,
         points: Number(editTaskForm.points) || 100,
         task_date: editTaskForm.task_date || undefined,
+        scheduled_at: editTaskForm.scheduled_at || null,
         deadline: editTaskForm.deadline,
         description: editTaskForm.description,
         output_matching: editTaskForm.output_matching,
@@ -1422,6 +1438,22 @@ export default function AdminBatches() {
 
                   <div className="form-group-admin mobile-field-full">
                     <label className="add-task-label">
+                      <Clock size={14} color="#d97706" />
+                      <span>Schedule Release Time (Optional — Auto-Assign to Students, IST)</span>
+                    </label>
+                    <input
+                      type="datetime-local"
+                      className="form-input-admin"
+                      value={taskForm.scheduledAt}
+                      onChange={(e) => setTaskForm((p) => ({ ...p, scheduledAt: e.target.value }))}
+                    />
+                    <span style={{ fontSize: "11.5px", color: "#64748b", marginTop: "4px", display: "block" }}>
+                      Leave blank to assign immediately. If set, students will not see or get notified until this date &amp; time.
+                    </span>
+                  </div>
+
+                  <div className="form-group-admin mobile-field-full">
+                    <label className="add-task-label">
                       <FileText size={14} color="#64748b" />
                       <span>Task Instructions & Description</span>
                     </label>
@@ -1797,6 +1829,21 @@ export default function AdminBatches() {
                             {(t.task_date || t.taskDate || t.date) && (
                               <span style={{ display: "inline-flex", alignItems: "center", gap: "4px", color: "#4f46e5", fontWeight: "600" }}>
                                 <Calendar size={14} /> Date: {t.task_date || t.taskDate || t.date}
+                              </span>
+                            )}
+                            {(t.scheduled_at || t.scheduledAt) && (
+                              <span style={{
+                                display: "inline-flex",
+                                alignItems: "center",
+                                gap: "4px",
+                                color: t.isScheduled ? "#b45309" : "#047857",
+                                background: t.isScheduled ? "#fef3c7" : "#d1fae5",
+                                padding: "2px 8px",
+                                borderRadius: "9999px",
+                                fontWeight: "700",
+                                fontSize: "11px",
+                              }}>
+                                <Clock size={12} /> {t.isScheduled ? "Scheduled" : "Released"}: {String(t.scheduled_at || t.scheduledAt).replace("T", " ").slice(0, 16)} IST
                               </span>
                             )}
                             <span style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>
@@ -3167,6 +3214,18 @@ export default function AdminBatches() {
                       type="datetime-local"
                       value={editTaskForm.deadline}
                       onChange={(e) => setEditTaskForm((p) => ({ ...p, deadline: e.target.value }))}
+                      style={{ width: "100%", padding: "9px 12px", borderRadius: "8px", border: "1px solid #cbd5e1", fontSize: "13.5px", color: "#0f172a", boxSizing: "border-box" }}
+                    />
+                  </div>
+
+                  <div>
+                    <label style={{ display: "block", fontSize: "12.5px", fontWeight: 600, color: "#b45309", marginBottom: "5px" }}>
+                      Schedule Release Time (Optional — IST)
+                    </label>
+                    <input
+                      type="datetime-local"
+                      value={editTaskForm.scheduled_at}
+                      onChange={(e) => setEditTaskForm((p) => ({ ...p, scheduled_at: e.target.value }))}
                       style={{ width: "100%", padding: "9px 12px", borderRadius: "8px", border: "1px solid #cbd5e1", fontSize: "13.5px", color: "#0f172a", boxSizing: "border-box" }}
                     />
                   </div>

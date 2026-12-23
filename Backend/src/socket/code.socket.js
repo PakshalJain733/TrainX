@@ -29,16 +29,60 @@ export function matchesInteractiveExpected(stdoutText, expectedOutput, matchingM
       while (end >= start && lines[end].trim() === '') end--;
       return lines.slice(start, end + 1).map((l) => l.replace(/\s+$/g, ''));
     };
+
+    const PROMPT_LINE_RE = /^(?:please\s+)?(?:enter|input|type|provide|give)\b[^:\n]*:\s*$/i;
+    const PROMPT_PREFIX_RE = /^(?:please\s+)?(?:enter|input|type|provide|give)\b[^:\n]*:\s*/i;
+
+    const stripLeadingPrompts = (lines) => {
+      let idx = 0;
+      while (idx < lines.length && (lines[idx].trim() === '' || PROMPT_LINE_RE.test(lines[idx].trim()))) {
+        idx++;
+      }
+      return lines.slice(idx);
+    };
+
+    const compareLines = (aLines, eLines) => {
+      if (aLines.length !== eLines.length) return false;
+      return eLines.every((expLine, idx) => {
+        const actLine = aLines[idx];
+        if (actLine === expLine) return true;
+        // Allow line 0 leading spaces/prompt tolerance if expected line 0 was trimmed on save
+        if (idx === 0 && expLine === expLine.trimStart() && actLine.trimStart() === expLine) return true;
+        return false;
+      });
+    };
+
     const actLines = stripEmptyEdgeLines(rawActual.split('\n'));
     const expLines = stripEmptyEdgeLines(rawExpected.split('\n'));
-    if (actLines.length !== expLines.length) return false;
-    return expLines.every((expLine, idx) => {
-      const actLine = actLines[idx];
-      if (actLine === expLine) return true;
-      // Allow line 0 leading spaces/prompt tolerance if expected line 0 was trimmed on save
-      if (idx === 0 && expLine === expLine.trimStart() && actLine.trimStart() === expLine) return true;
-      return false;
-    });
+    if (compareLines(actLines, expLines)) return true;
+
+    // In flexible mode, treat leading input prompt lines (e.g. "Enter 8 elements:")
+    // as optional on both sides so students pass whether or not they print them.
+    const actNoPrompt = stripEmptyEdgeLines(stripLeadingPrompts(actLines));
+    const expNoPrompt = stripEmptyEdgeLines(stripLeadingPrompts(expLines));
+    if (actNoPrompt.length > 0 && expNoPrompt.length > 0) {
+      if (compareLines(actNoPrompt, expNoPrompt)) return true;
+
+      // Also handle inline prompts like: System.out.print("Enter 8 elements: ");
+      const actStrippedFirst = [...actNoPrompt];
+      const expStrippedFirst = [...expNoPrompt];
+      if (PROMPT_PREFIX_RE.test(actStrippedFirst[0]) && !PROMPT_PREFIX_RE.test(expStrippedFirst[0])) {
+        const remainder = actStrippedFirst[0].replace(PROMPT_PREFIX_RE, '');
+        if (remainder.trim() !== '') {
+          actStrippedFirst[0] = remainder;
+          if (compareLines(actStrippedFirst, expStrippedFirst)) return true;
+        }
+      }
+      if (PROMPT_PREFIX_RE.test(expStrippedFirst[0]) && !PROMPT_PREFIX_RE.test(actStrippedFirst[0])) {
+        const remainder = expStrippedFirst[0].replace(PROMPT_PREFIX_RE, '');
+        if (remainder.trim() !== '') {
+          expStrippedFirst[0] = remainder;
+          if (compareLines(actStrippedFirst, expStrippedFirst)) return true;
+        }
+      }
+    }
+
+    return false;
   }
 
   // Single-line flexible matching

@@ -16,6 +16,7 @@ import { getOverallLeaderboard, formatStudentName } from '../services/leaderboar
 import { filterContentByMentorAssignment } from '../utils/mentorStudentHelper.js';
 import { calculateStudentProgressAnalytics } from '../services/progressAnalytics.service.js';
 import { formatISTDate, getISTDateString, PORTAL_TIMEZONE } from '../utils/dateTime.js';
+import { isTaskPublished } from '../utils/taskSchedule.js';
 
 export const isDeadlineExpired = (deadline) => {
   if (!deadline) return false;
@@ -418,7 +419,7 @@ export const getStudentDashboard = async (req, res, next) => {
       if (enrolledBatchIds.length > 0) {
         const placeholders = enrolledBatchIds.map(() => '?').join(',');
         const taskSql = `
-          SELECT bt.id, bt.title, bt.deadline, bt.task_date, bt.topic, bt.difficulty, bt.created_at, bt.batch_id, bt.points,
+          SELECT bt.id, bt.title, bt.deadline, bt.task_date, bt.scheduled_at, bt.topic, bt.difficulty, bt.created_at, bt.batch_id, bt.points,
                  (
                    SELECT ts.status
                    FROM task_submissions ts
@@ -446,7 +447,7 @@ export const getStudentDashboard = async (req, res, next) => {
         `;
         const batchTaskRows = await query(taskSql, [callerId, callerId, callerId, ...enrolledBatchIds]);
         if (batchTaskRows && batchTaskRows.length > 0) {
-          batchTaskRows.forEach((t) => {
+          batchTaskRows.filter((t) => isTaskPublished(t)).forEach((t) => {
             const expired = isDeadlineExpired(t.deadline);
             const rawStatus = String(t.submission_status || '').toLowerCase().trim();
             const totalPoints = Number(t.points || 0);

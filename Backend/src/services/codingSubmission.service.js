@@ -15,6 +15,7 @@ import {
 } from './code.executor.service.js';
 import { query } from '../config/db.js';
 import { formatISTDateTime } from '../utils/dateTime.js';
+import { isTaskPublished } from '../utils/taskSchedule.js';
 import { runLeetCodeCasesInSandbox, formatLeetCodeError } from './leetcodeDriver.service.js';
 import { matchesInteractiveExpected } from '../socket/code.socket.js';
 
@@ -422,8 +423,13 @@ export const submitCodeAndSaveService = async ({ student_id, problem_id, code, l
     }
   }
 
-  // Enforce batch enrollment and single-submission rule for batch tasks
+  // Enforce batch enrollment, scheduled release time, and single-submission rule for batch tasks
   if (isBatchTask && batchTaskRecord) {
+    if (!isTaskPublished(batchTaskRecord)) {
+      const error = new Error(`This task is scheduled to open at ${batchTaskRecord.scheduled_at}. Submissions are not open yet.`);
+      error.statusCode = 403;
+      throw error;
+    }
     const sId = student.id || student_id;
     try {
       const enrollment = await query(

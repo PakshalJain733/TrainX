@@ -8,6 +8,7 @@ import { initializeDatabase } from './src/config/init_db.js';
 import { migrateOnBoot } from './src/config/migrator.js';
 import { initInterviewSocket } from './src/socket/interview.socket.js';
 import { initCareerGatewayScheduler } from './src/scheduler/careerGatewayScheduler.js';
+import { initTaskScheduler } from './src/scheduler/taskScheduler.js';
 import http from 'node:http';
 
 const startServer = async () => {
@@ -18,6 +19,7 @@ const startServer = async () => {
       await initializeDatabase();
       await migrateOnBoot();
       initCareerGatewayScheduler();
+      initTaskScheduler();
     } catch (dbErr) {
       console.error('Initial database connection warning:', dbErr.message);
       console.log('Server will continue starting to serve CORS and health check endpoints. Retrying DB in background...');
@@ -27,6 +29,7 @@ const startServer = async () => {
           await initializeDatabase();
           await migrateOnBoot();
           initCareerGatewayScheduler();
+      initTaskScheduler();
           console.log('Background database initialization succeeded.');
         } catch (retryErr) {
           console.error('Background DB retry error:', retryErr.message);
