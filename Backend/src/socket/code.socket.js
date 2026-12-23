@@ -63,22 +63,26 @@ export function matchesInteractiveExpected(stdoutText, expectedOutput, matchingM
     if (actNoPrompt.length > 0 && expNoPrompt.length > 0) {
       if (compareLines(actNoPrompt, expNoPrompt)) return true;
 
-      // Also handle inline prompts like: System.out.print("Enter 8 elements: ");
+      // Also handle one or more inline prompts like:
+      // System.out.print("Enter rows: "); System.out.print("Enter columns: "); ...
+      const stripInlinePrompts = (line) => {
+        let cur = String(line ?? '');
+        while (PROMPT_PREFIX_RE.test(cur)) {
+          const next = cur.replace(PROMPT_PREFIX_RE, '');
+          if (next === cur) break;
+          cur = next;
+        }
+        return cur;
+      };
+
       const actStrippedFirst = [...actNoPrompt];
       const expStrippedFirst = [...expNoPrompt];
-      if (PROMPT_PREFIX_RE.test(actStrippedFirst[0]) && !PROMPT_PREFIX_RE.test(expStrippedFirst[0])) {
-        const remainder = actStrippedFirst[0].replace(PROMPT_PREFIX_RE, '');
-        if (remainder.trim() !== '') {
-          actStrippedFirst[0] = remainder;
-          if (compareLines(actStrippedFirst, expStrippedFirst)) return true;
-        }
-      }
-      if (PROMPT_PREFIX_RE.test(expStrippedFirst[0]) && !PROMPT_PREFIX_RE.test(actStrippedFirst[0])) {
-        const remainder = expStrippedFirst[0].replace(PROMPT_PREFIX_RE, '');
-        if (remainder.trim() !== '') {
-          expStrippedFirst[0] = remainder;
-          if (compareLines(actStrippedFirst, expStrippedFirst)) return true;
-        }
+      const actRem = stripInlinePrompts(actStrippedFirst[0]);
+      const expRem = stripInlinePrompts(expStrippedFirst[0]);
+      if (actRem.trim() !== '' && expRem.trim() !== '') {
+        actStrippedFirst[0] = actRem;
+        expStrippedFirst[0] = expRem;
+        if (compareLines(actStrippedFirst, expStrippedFirst)) return true;
       }
     }
 
