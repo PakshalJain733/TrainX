@@ -28,6 +28,16 @@ const sanitizeReturnTo = (url) => {
   return '/mentor/live-sessions';
 };
 
+const ALLOWED_OAUTH_ROLES = new Set(['super_admin', 'college_admin', 'mentor', 'trainer', 'coordinator']);
+
+const requireGoogleOAuthRole = (req, res, next) => {
+  const role = String(req.user?.role || req.user?.role_name || '').toLowerCase();
+  if (!ALLOWED_OAUTH_ROLES.has(role)) {
+    return res.status(403).json({ success: false, message: 'Access denied. You are not authorized to link Google Calendar.' });
+  }
+  return next();
+};
+
 /**
  * GET /status
  * Checks system-level configuration
@@ -91,19 +101,38 @@ router.post('/disconnect', authenticateToken, async (req, res) => {
 });
 
 /**
- * GET /login
- * Redirects user to Google consent screen, carrying userId in state
+ * POST /initiate
+ * D3: Authenticated endpoint that derives userId strictly from the verified JWT session
+ * and returns a signed Google OAuth authorization URL.
  */
-router.get('/login', async (req, res) => {
+router.post('/initiate', authenticateToken, requireGoogleOAuthRole, async (req, res) => {
   try {
-    const rawUserId = req.query.userId;
-    const userId = rawUserId !== undefined && rawUserId !== null && rawUserId !== '' ? parseInt(rawUserId, 10) : null;
-    if (rawUserId !== undefined && rawUserId !== '' && (!userId || isNaN(userId) || userId <= 0)) {
-      return res.status(400).send('Invalid userId parameter.');
+    const userId = req.user?.userId || req.user?.id;
+    if (!userId) {
+      return res.status(401).json({ success: false, message: 'User not authenticated' });
+    }
+    const returnTo = sanitizeReturnTo(req.body?.returnTo);
+    const authUrl = await getAuthUrl({ userId: Number(userId), returnTo });
+    return res.json({ success: true, authUrl });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+/**
+ * GET /login
+ * D3: Requires verified authentication and derives userId strictly from req.user.
+ * Never trusts an unauthenticated ?userId= query parameter.
+ */
+router.get('/login', authenticateToken, requireGoogleOAuthRole, async (req, res) => {
+  try {
+    const userId = req.user?.userId || req.user?.id;
+    if (!userId) {
+      return res.status(401).send('Authentication required.');
     }
     const returnTo = sanitizeReturnTo(req.query.returnTo);
 
-    const url = await getAuthUrl({ userId, returnTo });
+    const url = await getAuthUrl({ userId: Number(userId), returnTo });
     return res.redirect(url);
   } catch (err) {
     const safeMsg = escapeHtml(err.message);

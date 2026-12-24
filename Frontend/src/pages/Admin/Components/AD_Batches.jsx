@@ -1986,6 +1986,7 @@ export default function AdminBatches() {
 
             return createPortal(
               <div
+                className={`submissions-modal-overlay ${isSubmissionsFullScreen ? "is-fullscreen" : ""}`}
                 style={{
                   position: "fixed",
                   inset: 0,
@@ -2004,11 +2005,12 @@ export default function AdminBatches() {
                 }}
               >
                 <div
+                  className={`submissions-modal-card ${isSubmissionsFullScreen ? "is-fullscreen" : ""}`}
                   style={{
                     background: "#ffffff",
                     borderRadius: isSubmissionsFullScreen ? "0px" : "18px",
                     width: isSubmissionsFullScreen ? "100vw" : "min(1440px, calc(100vw - 32px))",
-                    height: isSubmissionsFullScreen ? "100vh" : "min(880px, calc(100vh - 32px))",
+                    height: isSubmissionsFullScreen ? "100vh" : "min(880px, calc(100dvh - 32px))",
                     maxWidth: isSubmissionsFullScreen ? "100vw" : "1440px",
                     maxHeight: isSubmissionsFullScreen ? "100vh" : "880px",
                     display: "flex",
@@ -2020,7 +2022,7 @@ export default function AdminBatches() {
                   onClick={(e) => e.stopPropagation()}
                 >
                   {/* Clean White Modal Header matching Assign Topics Portal */}
-                  <div style={{
+                  <div className="submissions-modal-header" style={{
                     padding: "16px 24px",
                     borderBottom: "1px solid #e2e8f0",
                     display: "flex",
@@ -2123,17 +2125,20 @@ export default function AdminBatches() {
                     </div>
                   </div>
 
+                  {/* Scrollable Wrapper for Summary + Table on Short/Mobile Viewports */}
+                  <div className="submissions-modal-scroll-area" style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0, overflowY: "auto" }}>
                   {/* Summary KPI Banner & Filters Bar */}
-                  <div style={{
+                  <div className="submissions-modal-summary" style={{
                     padding: "16px 28px",
                     background: "#ffffff",
                     borderBottom: "1px solid #e2e8f0",
                     display: "flex",
                     flexDirection: "column",
-                    gap: "14px"
+                    gap: "14px",
+                    flexShrink: 0
                   }}>
                     {/* KPI Cards Row */}
-                    <div className="form-grid-3" style={{ gap: "14px" }}>
+                    <div className="form-grid-3 submissions-kpi-grid" style={{ gap: "14px" }}>
                       <div style={{
                         background: "#f8fafc",
                         border: "1px solid #e2e8f0",
@@ -2194,8 +2199,8 @@ export default function AdminBatches() {
                     </div>
 
                     {/* Filter and Search Bar */}
-                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "16px", flexWrap: "wrap" }}>
-                      <div style={{ position: "relative", flex: "1 1 320px", maxWidth: "450px" }}>
+                    <div className="submissions-filter-bar" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "16px", flexWrap: "wrap" }}>
+                      <div className="submissions-search-wrap" style={{ position: "relative", flex: "1 1 260px", maxWidth: "450px", minWidth: 0 }}>
                         <Search size={16} style={{ position: "absolute", left: "12px", top: "50%", transform: "translateY(-50%)", color: "#94a3b8" }} />
                         <input
                           type="text"
@@ -2218,7 +2223,7 @@ export default function AdminBatches() {
                       </div>
 
                       {/* Filter Tabs */}
-                      <div style={{ display: "flex", alignItems: "center", gap: "6px", background: "#f1f5f9", padding: "4px", borderRadius: "10px" }}>
+                      <div className="submissions-filter-tabs" style={{ display: "flex", alignItems: "center", gap: "6px", background: "#f1f5f9", padding: "4px", borderRadius: "10px", overflowX: "auto", WebkitOverflowScrolling: "touch", maxWidth: "100%" }}>
                         {[
                           { id: "all", label: `All (${totalSubmissionsCount})` },
                           { id: "passed", label: `Passed (${passedSubmissionsCount})` },
@@ -2249,7 +2254,7 @@ export default function AdminBatches() {
                   </div>
 
                   {/* Modal Content / Submissions Table */}
-                  <div style={{ padding: "20px 28px", overflowY: "auto", flex: 1, background: "#f8fafc" }}>
+                  <div className="submissions-modal-body" style={{ padding: "20px 28px", overflowY: "auto", flex: 1, minHeight: "180px", background: "#f8fafc" }}>
                     {loadingSubmissions ? (
                       <div style={{ textAlign: "center", padding: "80px 0", color: "#64748b" }}>
                         <RefreshCw size={32} style={{ animation: "spin 1s linear infinite", color: "#4f46e5", marginBottom: "12px" }} />
@@ -2284,8 +2289,8 @@ export default function AdminBatches() {
                         </button>
                       </div>
                     ) : (
-                      <div style={{ background: "#ffffff", borderRadius: "14px", border: "1px solid #e2e8f0", overflow: "hidden", boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
-                        <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "left" }}>
+                      <div className="submissions-table-scroll" style={{ background: "#ffffff", borderRadius: "14px", border: "1px solid #e2e8f0", overflowX: "auto", WebkitOverflowScrolling: "touch", boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
+                        <table className="submissions-table" style={{ width: "100%", minWidth: "780px", borderCollapse: "collapse", textAlign: "left" }}>
                           <thead>
                             <tr style={{ background: "#f8fafc", borderBottom: "1px solid #e2e8f0", fontSize: "12px", color: "#475569", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.5px" }}>
                               <th style={{ padding: "14px 20px" }}>Student Details</th>
@@ -2464,9 +2469,10 @@ export default function AdminBatches() {
                       </div>
                     )}
                   </div>
+                  </div>
 
                   {/* Modal Footer */}
-                  <div style={{
+                  <div className="submissions-modal-footer" style={{
                     padding: "16px 28px",
                     borderTop: "1px solid #e2e8f0",
                     background: "#f8fafc",

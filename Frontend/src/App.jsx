@@ -41,6 +41,7 @@ const AdminLayout = lazy(() => import('./pages/Admin/Components/AD_Layout'));
 const AdminOverview = lazy(() => import('./pages/Admin/Components/AD_Overview'));
 const AdminUsers = lazy(() => import('./pages/Admin/Components/AD_Users'));
 const AdminBatches = lazy(() => import('./pages/Admin/Components/AD_Batches'));
+const AdminLiveSessions = lazy(() => import('./pages/Admin/Components/AD_LiveSessions'));
 const AdminAttendance = lazy(() => import('./pages/Admin/Components/AD_Attendance'));
 const AdminLearningContent = lazy(() => import('./pages/Admin/Components/AD_LearningContent'));
 const AdminQuizzes = lazy(() => import('./pages/Admin/Components/AD_Quizzes'));
@@ -184,6 +185,7 @@ function App() {
               <Route path="users" element={<MaintenanceGuard moduleKey="manageUsers"><AdminUsers /></MaintenanceGuard>} />
               <Route path="approve-users" element={<MaintenanceGuard moduleKey="adminApproveUsers"><AdminApproveUsers /></MaintenanceGuard>} />
               <Route path="batches" element={<MaintenanceGuard moduleKey="adminBatches"><AdminBatches /></MaintenanceGuard>} />
+              <Route path="live-sessions" element={<AdminLiveSessions />} />
               <Route path="departments" element={<MaintenanceGuard moduleKey="adminDepartments"><AdminDepartmentsPage /></MaintenanceGuard>} />
               <Route path="trainings" element={<MaintenanceGuard moduleKey="adminC2CEnrollments"><AdminTrainings /></MaintenanceGuard>} />
               <Route path="c2c" element={<MaintenanceGuard moduleKey="adminC2CEnrollments"><AdminTrainings /></MaintenanceGuard>} />

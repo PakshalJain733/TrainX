@@ -212,8 +212,8 @@ function QuizResultsPanel({ quiz, onBack }) {
           </p>
         </div>
       ) : (
-        <div className="quiz-table-container" style={{ background: "#ffffff", borderRadius: "12px", border: "1px solid #e2e8f0", overflow: "hidden" }}>
-          <table className="quiz-table-full" style={{ width: "100%", borderCollapse: "collapse" }}>
+        <div className="quiz-table-container" style={{ background: "#ffffff", borderRadius: "12px", border: "1px solid #e2e8f0", overflowX: "auto", WebkitOverflowScrolling: "touch", maxWidth: "100%" }}>
+          <table className="quiz-table-full" style={{ width: "100%", minWidth: "680px", borderCollapse: "collapse" }}>
             <thead>
               <tr className="quiz-table-head-row" style={{ background: "#f8fafc" }}>
                 {['Student', 'Score / Total', 'Percentage', 'Correct Answers', 'Result Status', 'Submitted At'].map(h => (

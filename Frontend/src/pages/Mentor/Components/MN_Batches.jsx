@@ -630,12 +630,6 @@ export default function Batches() {
                                         <Clock size={12} />
                                         <span>{st.pendingTasksCount} Pending</span>
                                       </span>
-                                      {Array.isArray(st.pendingTaskTitles) && st.pendingTaskTitles.length > 0 && (
-                                        <div className="mentor-pending-task-preview" title={st.pendingTaskTitles.join(", ")}>
-                                          Pending: {st.pendingTaskTitles.slice(0, 2).join(", ")}
-                                          {st.pendingTaskTitles.length > 2 ? ` +${st.pendingTaskTitles.length - 2} more` : ""}
-                                        </div>
-                                      )}
                                     </div>
                                   )}
                                 </td>

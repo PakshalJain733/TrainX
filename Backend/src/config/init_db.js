@@ -550,6 +550,63 @@ export async function initializeDatabase() {
     try { await conn.query(`ALTER TABLE live_sessions ADD COLUMN student_id VARCHAR(100) NULL`); } catch (_) { }
     try { await conn.query(`ALTER TABLE live_sessions ADD COLUMN student_name VARCHAR(255) NULL`); } catch (_) { }
     try { await conn.query(`ALTER TABLE live_sessions ADD COLUMN notes TEXT NULL`); } catch (_) { }
+    try { await conn.query(`ALTER TABLE live_sessions ADD COLUMN college_id INT NULL`); } catch (_) { }
+    try { await conn.query(`ALTER TABLE live_sessions ADD COLUMN target_type VARCHAR(50) DEFAULT 'batch'`); } catch (_) { }
+    try { await conn.query(`ALTER TABLE live_sessions ADD COLUMN target_department VARCHAR(100) NULL`); } catch (_) { }
+    try { await conn.query(`ALTER TABLE live_sessions ADD COLUMN google_event_id VARCHAR(255) NULL`); } catch (_) { }
+    try { await conn.query(`ALTER TABLE live_sessions ADD COLUMN send_calendar_invite TINYINT(1) DEFAULT 0`); } catch (_) { }
+    try { await conn.query(`ALTER TABLE live_sessions ADD COLUMN emailed_count INT DEFAULT 0`); } catch (_) { }
+    try { await conn.query(`ALTER TABLE live_sessions ADD COLUMN email_failed_count INT DEFAULT 0`); } catch (_) { }
+    try { await conn.query(`ALTER TABLE live_sessions ADD COLUMN created_by_role VARCHAR(30) DEFAULT 'mentor'`); } catch (_) { }
+    try { await conn.query(`ALTER TABLE live_sessions ADD COLUMN batch_id INT NULL`); } catch (_) { }
+    try { await conn.query(`ALTER TABLE live_sessions ADD COLUMN department_id INT NULL`); } catch (_) { }
+    try { await conn.query(`ALTER TABLE live_sessions ADD COLUMN end_time VARCHAR(50) NULL`); } catch (_) { }
+    try { await conn.query(`ALTER TABLE live_sessions ADD COLUMN assigned_mentor_id INT NULL`); } catch (_) { }
+    try { await conn.query(`ALTER TABLE live_sessions ADD COLUMN assigned_trainer_id INT NULL`); } catch (_) { }
+    try { await conn.query(`ALTER TABLE live_sessions ADD COLUMN calendar_sync_status VARCHAR(30) DEFAULT 'PENDING'`); } catch (_) { }
+    try { await conn.query(`ALTER TABLE live_sessions ADD COLUMN calendar_sync_error TEXT NULL`); } catch (_) { }
+    try { await conn.query(`ALTER TABLE live_sessions ADD COLUMN meet_status VARCHAR(30) DEFAULT 'PENDING'`); } catch (_) { }
+    try { await conn.query(`ALTER TABLE live_sessions ADD COLUMN cancelled_at DATETIME NULL`); } catch (_) { }
+    try { await conn.query(`ALTER TABLE live_sessions MODIFY COLUMN status ENUM('Upcoming', 'Live', 'Completed', 'Cancelled') DEFAULT 'Upcoming'`); } catch (_) { }
+
+    // 11c. Per-recipient email delivery tracking (prevents duplicate emails on retry)
+    await conn.query(`
+      CREATE TABLE IF NOT EXISTS session_email_deliveries (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        session_id INT NOT NULL,
+        notification_type VARCHAR(30) NOT NULL DEFAULT 'invite',
+        recipient_id INT NOT NULL,
+        recipient_email VARCHAR(255) NOT NULL,
+        recipient_name VARCHAR(255) NULL,
+        recipient_role VARCHAR(30) NOT NULL DEFAULT 'student',
+        status ENUM('Pending', 'Sent', 'Failed') NOT NULL DEFAULT 'Pending',
+        sent_at DATETIME NULL,
+        failure_reason TEXT NULL,
+        retry_count INT NOT NULL DEFAULT 0,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        UNIQUE KEY uniq_session_type_recipient (session_id, notification_type, recipient_id),
+        INDEX idx_sed_session_status (session_id, status),
+        FOREIGN KEY (session_id) REFERENCES live_sessions(id) ON DELETE CASCADE
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    `);
+
+    // 11d. Session audit history (CREATED / RESCHEDULED / CANCELLED / EMAIL_RETRY / CANCEL_SYNC_FAILED)
+    await conn.query(`
+      CREATE TABLE IF NOT EXISTS session_audit_logs (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        session_id INT NOT NULL,
+        action VARCHAR(50) NOT NULL,
+        actor_user_id INT NULL,
+        actor_name VARCHAR(255) NULL,
+        previous_values TEXT NULL,
+        new_values TEXT NULL,
+        notes TEXT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_sal_session (session_id),
+        FOREIGN KEY (session_id) REFERENCES live_sessions(id) ON DELETE CASCADE
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    `);
 
     // 11b. Ensure User OAuth Tokens (Google Meet / Calendar)
     await conn.query(`

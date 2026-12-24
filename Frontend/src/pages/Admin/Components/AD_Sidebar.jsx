@@ -1,6 +1,6 @@
 import React, { useRef, useEffect } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { LayoutDashboard, UserCog, UserCheck, CalendarCheck, BookOpenCheck, GraduationCap, Terminal, LineChart, Trophy, FileCheck2, HelpCircle, Megaphone, Code2, AlertTriangle, Briefcase, Zap, BarChart3, X } from "lucide-react";
+import { LayoutDashboard, UserCog, UserCheck, CalendarCheck, BookOpenCheck, GraduationCap, Terminal, LineChart, Trophy, FileCheck2, HelpCircle, Megaphone, Code2, AlertTriangle, Briefcase, Zap, BarChart3, Video, X } from "lucide-react";
 import { useSystemMaintenance } from "../../../context/SystemMaintenanceContext";
 import logoImg from "../../../assets/Logo.png";
 import trainXImg from "../../../assets/TrainX.png";
@@ -54,6 +54,7 @@ const navGroups = [
     label: "Academics & Practice",
     items: [
       { title: "Batches", url: "/admin/batches", icon: Code2, moduleKey: "adminBatches" },
+      { title: "Online Sessions", url: "/admin/live-sessions", icon: Video },
       { title: "Trainings & Enrollments", url: "/admin/trainings", icon: Briefcase, moduleKey: "adminC2CEnrollments" },
       { title: "Manage Content", url: "/admin/learning", icon: BookOpenCheck, moduleKey: "adminLearningContent" },
       { title: "Coding Practice", url: "/admin/practice", icon: Terminal, moduleKey: "adminPracticeProblems" },

@@ -2866,21 +2866,26 @@ export const getMentorBatchDetails = async (req, res, next) => {
       const sUserId = Number(student.user_id);
       const studentSubs = taskSubmissionsList.filter((sub) => Number(sub.user_id) === sUserId);
 
-      // Unique tasks completed
+      // Unique tasks completed & attempted (failed/submitted tasks are NOT pending)
       const completedTaskIds = new Set();
+      const attemptedTaskIds = new Set();
       studentSubs.forEach((sub) => {
+        const taskId = Number(sub.task_id);
+        if (!Number.isNaN(taskId) && taskId > 0) {
+          attemptedTaskIds.add(taskId);
+        }
         const lower = String(sub.status || '').toLowerCase();
         const score = Number(sub.marks_obtained ?? sub.score ?? 0);
         if (lower === 'passed' || lower === 'completed' || lower === 'accepted' || score > 0) {
-          completedTaskIds.add(Number(sub.task_id));
+          completedTaskIds.add(taskId);
         }
       });
 
       const completedCount = completedTaskIds.size;
-      const pendingCount = Math.max(0, totalBatchTasksCount - completedCount);
       const pendingTaskList = batchTasks
-        .filter((t) => !completedTaskIds.has(Number(t.id)))
+        .filter((t) => !attemptedTaskIds.has(Number(t.id)))
         .map((t) => ({ id: t.id, title: t.title, deadline: t.deadline }));
+      const pendingCount = pendingTaskList.length;
 
       return {
         userId: sUserId,

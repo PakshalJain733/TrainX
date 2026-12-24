@@ -341,14 +341,24 @@ async function getClientForUser(userId = null) {
 }
 
 /**
- * Generates a real Google Meet link using the specific mentor's Google Calendar
+ * Creates a Google Calendar event with an auto-generated Google Meet link.
+ * Supports optional attendee invitations (sendUpdates: 'all' | 'none').
  */
-async function generateRealGoogleMeetLink(summary = 'Mentorship Meeting', startDateTime = null, durationMinutes = 60, userId = null, timeStr = null) {
+async function createGoogleCalendarMeetEvent({
+  summary = 'Online Training Session',
+  description = '',
+  startDateTime = null,
+  durationMinutes = 60,
+  userId = null,
+  timeStr = null,
+  attendees = [],
+  sendUpdates = 'none',
+} = {}) {
   const clientInfo = await getClientForUser(userId);
   const g = await getGoogleApi();
 
   if (!g || !clientInfo) {
-    throw new Error('Google Meet integration is not connected. Mentor needs to authorize their Google account.');
+    throw new Error('Google Calendar is not connected. Please authorize your Google account first.');
   }
 
   const { client, userEmail } = clientInfo;
@@ -369,9 +379,19 @@ async function generateRealGoogleMeetLink(summary = 'Mentorship Meeting', startD
   const durMins = parseDurationMinutes(durationMinutes, 60);
   const end = new Date(start.getTime() + durMins * 60 * 1000);
 
+  const validAttendees = Array.isArray(attendees)
+    ? Array.from(
+        new Set(
+          attendees
+            .map((a) => (typeof a === 'string' ? a : a?.email || '').trim().toLowerCase())
+            .filter((email) => email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
+        )
+      ).map((email) => ({ email }))
+    : [];
+
   const event = {
-    summary: summary,
-    description: `TrainX Live Mentorship Session: ${summary}`,
+    summary,
+    description: description || `TrainX Online Session: ${summary}`,
     start: {
       dateTime: start.toISOString(),
       timeZone: PORTAL_TIMEZONE,
@@ -386,6 +406,7 @@ async function generateRealGoogleMeetLink(summary = 'Mentorship Meeting', startD
         conferenceSolutionKey: { type: 'hangoutsMeet' },
       },
     },
+    ...(validAttendees.length > 0 ? { attendees: validAttendees } : {}),
   };
 
   try {
@@ -393,24 +414,150 @@ async function generateRealGoogleMeetLink(summary = 'Mentorship Meeting', startD
       calendarId: 'primary',
       resource: event,
       conferenceDataVersion: 1,
+      ...(validAttendees.length > 0 && sendUpdates === 'all' ? { sendUpdates: 'all' } : {}),
     });
 
-    if (res.data && res.data.hangoutLink) {
-      console.log(`[Google Meet] Real Google Meet generated via calendar ${userEmail}: ${res.data.hangoutLink}`);
-      return res.data.hangoutLink;
-    } else if (res.data && res.data.conferenceData?.entryPoints) {
+    let hangoutLink = res.data?.hangoutLink || null;
+    if (!hangoutLink && res.data?.conferenceData?.entryPoints) {
       const meetEp = res.data.conferenceData.entryPoints.find((ep) => ep.entryPointType === 'video');
-      if (meetEp?.uri) return meetEp.uri;
+      hangoutLink = meetEp?.uri || null;
+    }
+    if (!hangoutLink) {
+      throw new Error('No hangoutLink returned by Google Calendar API');
     }
 
-    throw new Error('No hangoutLink returned by Google Calendar API');
+    console.log(`[Google Meet] Real Google Meet generated via calendar ${userEmail}: ${hangoutLink} (eventId=${res.data?.id || 'n/a'}, attendees=${validAttendees.length})`);
+    return {
+      hangoutLink,
+      eventId: res.data?.id || null,
+      htmlLink: res.data?.htmlLink || null,
+    };
   } catch (error) {
     console.error('[Google Meet] Error creating Google Meet event:', error.message);
     throw error;
   }
 }
 
+/**
+ * Generates a real Google Meet link using the specific user's Google Calendar (backward-compatible)
+ */
+async function generateRealGoogleMeetLink(summary = 'Mentorship Meeting', startDateTime = null, durationMinutes = 60, userId = null, timeStr = null) {
+  const created = await createGoogleCalendarMeetEvent({
+    summary,
+    description: `TrainX Live Mentorship Session: ${summary}`,
+    startDateTime,
+    durationMinutes,
+    userId,
+    timeStr,
+  });
+  return created.hangoutLink;
+}
+
+/**
+ * Updates an existing Google Calendar event while preserving its event ID and Google Meet link.
+ */
+async function updateGoogleCalendarMeetEvent({
+  eventId,
+  summary,
+  description = '',
+  startDateTime = null,
+  timeStr = null,
+  durationMinutes = 60,
+  userId = null,
+} = {}) {
+  if (!eventId) {
+    throw new Error('Missing Google Calendar eventId for reschedule.');
+  }
+  const clientInfo = await getClientForUser(userId);
+  const g = await getGoogleApi();
+  if (!g || !clientInfo) {
+    throw new Error('Google Calendar is not connected. Please authorize your Google account first.');
+  }
+
+  const calendar = g.calendar({ version: 'v3', auth: clientInfo.client });
+
+  let start;
+  if (startDateTime instanceof Date && !Number.isNaN(startDateTime.getTime())) {
+    start = startDateTime;
+  } else if (startDateTime && timeStr) {
+    start = parseScheduleDateTime(startDateTime, timeStr);
+  } else {
+    start = startDateTime ? new Date(startDateTime) : new Date();
+  }
+  if (Number.isNaN(start.getTime())) start = new Date();
+
+  const durMins = parseDurationMinutes(durationMinutes, 60);
+  const end = new Date(start.getTime() + durMins * 60 * 1000);
+
+  const patchBody = {
+    ...(summary ? { summary } : {}),
+    ...(description ? { description } : {}),
+    start: { dateTime: start.toISOString(), timeZone: PORTAL_TIMEZONE },
+    end: { dateTime: end.toISOString(), timeZone: PORTAL_TIMEZONE },
+  };
+
+  try {
+    const res = await calendar.events.patch({
+      calendarId: 'primary',
+      eventId,
+      resource: patchBody,
+      conferenceDataVersion: 1,
+    });
+
+    let hangoutLink = res.data?.hangoutLink || null;
+    if (!hangoutLink && res.data?.conferenceData?.entryPoints) {
+      const meetEp = res.data.conferenceData.entryPoints.find((ep) => ep.entryPointType === 'video');
+      hangoutLink = meetEp?.uri || null;
+    }
+
+    console.log(`[Google Calendar] Updated event ${eventId} via ${clientInfo.userEmail} (Meet preserved: ${Boolean(hangoutLink)})`);
+    return {
+      eventId: res.data?.id || eventId,
+      hangoutLink,
+      htmlLink: res.data?.htmlLink || null,
+    };
+  } catch (error) {
+    console.error(`[Google Calendar] Error updating event ${eventId}:`, error.message);
+    throw error;
+  }
+}
+
+/**
+ * Deletes a previously created Google Calendar event by ID.
+ * Returns { ok: true } or { ok: false, error: string } so callers never silently report success.
+ */
+async function deleteGoogleCalendarEvent({ eventId, userId = null, sendUpdates = 'none' } = {}) {
+  if (!eventId) return { ok: true, skipped: true };
+  const clientInfo = await getClientForUser(userId);
+  const g = await getGoogleApi();
+  if (!g || !clientInfo) {
+    return { ok: false, error: 'Google Calendar is not connected for the event owner.' };
+  }
+
+  const calendar = g.calendar({ version: 'v3', auth: clientInfo.client });
+  try {
+    await calendar.events.delete({
+      calendarId: 'primary',
+      eventId,
+      ...(sendUpdates === 'all' ? { sendUpdates: 'all' } : {}),
+    });
+    console.log(`[Google Calendar] Deleted event ${eventId} via ${clientInfo.userEmail}`);
+    return { ok: true };
+  } catch (err) {
+    // 404/410 means already deleted on Google Calendar side
+    const code = err?.code || err?.response?.status;
+    if (code === 404 || code === 410) {
+      return { ok: true, alreadyDeleted: true };
+    }
+    console.warn(`[Google Calendar] Could not delete event ${eventId}:`, err.message);
+    return { ok: false, error: err.message || 'Failed to delete Google Calendar event.' };
+  }
+}
+
 export {
+  createGoogleCalendarMeetEvent,
+  updateGoogleCalendarMeetEvent,
+  deleteGoogleCalendarEvent,
   generateRealGoogleMeetLink,
   getAuthUrl,
   handleAuthCallback,

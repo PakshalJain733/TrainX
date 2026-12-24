@@ -1719,3 +1719,175 @@ export const sendAccountRejectionEmail = async ({
     return null;
   }
 };
+
+/**
+ * D4: Escape HTML special characters before interpolating user-controlled text into email HTML.
+ */
+export const escapeEmailHtml = (value) =>
+  String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+
+const sanitizeMeetingUrl = (url) => {
+  const trimmed = String(url ?? '').trim();
+  return /^https?:\/\//i.test(trimmed) ? trimmed : '';
+};
+
+/**
+ * Pure builder for session invite/reschedule/cancel email content (easy to unit-test).
+ */
+export const buildSessionInviteEmailContent = ({
+  toName = 'Student',
+  title = 'Online Training Session',
+  subject: topicSubject = 'Online Session',
+  department = '',
+  batch = '',
+  mentorName = '',
+  trainerName = '',
+  date = '',
+  time = '',
+  endTime = '',
+  duration = '60 mins',
+  meetingLink = '',
+  meetingCode = '',
+  notes = '',
+  organizerName = 'TrainX Admin',
+  notificationType = 'invite', // 'invite' | 'reschedule' | 'cancel'
+  isCancellation = false,
+}) => {
+  const mode = isCancellation ? 'cancel' : notificationType;
+  const rawName = String(toName || 'Student').trim();
+  const rawTitle = String(title || 'Online Training Session').trim();
+  const rawTopic = String(topicSubject || 'Online Session').trim();
+  const rawDept = String(department || '').trim();
+  const rawBatch = String(batch || '').trim();
+  const rawMentor = String(mentorName || '').trim();
+  const rawTrainer = String(trainerName || '').trim();
+  const rawDate = String(date || '').trim();
+  const rawTime = String(time || '').trim();
+  const rawEndTime = String(endTime || '').trim();
+  const rawDuration = String(duration || '60 mins').trim();
+  const rawMeetCode = String(meetingCode || '').trim();
+  const rawNotes = String(notes || '').trim();
+  const rawOrganizer = String(organizerName || 'TrainX Admin').trim();
+  const safeUrl = sanitizeMeetingUrl(meetingLink);
+
+  const safeName = escapeEmailHtml(rawName);
+  const safeTitle = escapeEmailHtml(rawTitle);
+  const safeTopic = escapeEmailHtml(rawTopic);
+  const safeDept = escapeEmailHtml(rawDept);
+  const safeBatch = escapeEmailHtml(rawBatch);
+  const safeDate = escapeEmailHtml(rawDate || 'TBD');
+  const safeDuration = escapeEmailHtml(rawDuration);
+  const safeMeetCode = escapeEmailHtml(rawMeetCode);
+  const safeNotes = escapeEmailHtml(rawNotes);
+  const safeOrganizer = escapeEmailHtml(rawOrganizer);
+  const safeHref = escapeEmailHtml(safeUrl);
+
+  const timeRangeRaw = rawEndTime ? `${rawTime} – ${rawEndTime} (IST)` : `${rawTime || 'TBD'} (IST)`;
+  const safeTimeRange = escapeEmailHtml(timeRangeRaw);
+  const hostLineRaw = [rawMentor ? `Mentor: ${rawMentor}` : '', rawTrainer ? `Trainer: ${rawTrainer}` : '']
+    .filter(Boolean)
+    .join(' | ');
+  const safeHostLine = escapeEmailHtml(hostLineRaw);
+
+  const emailSubject = mode === 'cancel'
+    ? `Cancelled: Online Training Session – ${rawTitle} – TrainX`
+    : mode === 'reschedule'
+    ? `Rescheduled: Online Training Session – ${rawTitle} – TrainX`
+    : 'New Online Training Session Scheduled – TrainX';
+
+  const heading = mode === 'cancel'
+    ? 'Session Cancelled'
+    : mode === 'reschedule'
+    ? 'Online Training Session Rescheduled'
+    : 'New Online Training Session Scheduled';
+
+  const introText = mode === 'cancel'
+    ? `The following online training session scheduled by <strong>${safeOrganizer}</strong> has been cancelled.`
+    : mode === 'reschedule'
+    ? `The schedule for <strong>${safeTitle}</strong> has been updated by <strong>${safeOrganizer}</strong>. Please use the updated date &amp; time below to join.`
+    : `<strong>${safeOrganizer}</strong> has scheduled a new online training session for you. Please join at the scheduled time using the button below.`;
+
+  const contentHtml = `
+    <div style="font-size: 20px; color: ${mode === 'cancel' ? '#b91c1c' : '#0f172a'}; font-weight: 700; margin-bottom: 10px;">
+      ${heading}
+    </div>
+    <p style="margin: 0 0 14px 0; color: #475569; font-size: 15px; line-height: 1.6;">
+      Hello <strong>${safeName}</strong>,
+    </p>
+    <p style="margin: 0 0 18px 0; color: #475569; font-size: 14.5px; line-height: 1.6;">
+      ${introText}
+    </p>
+
+    <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px 20px; margin: 18px 0;">
+      <table style="width: 100%; border-collapse: collapse; font-size: 14px; color: #1e293b;">
+        <tr><td style="padding: 5px 0; color: #64748b; width: 120px;"><strong>Session:</strong></td><td style="padding: 5px 0; font-weight: 700;">${safeTitle}</td></tr>
+        ${safeTopic ? `<tr><td style="padding: 5px 0; color: #64748b;"><strong>Description:</strong></td><td style="padding: 5px 0;">${safeTopic}</td></tr>` : ''}
+        ${safeDept ? `<tr><td style="padding: 5px 0; color: #64748b;"><strong>Department:</strong></td><td style="padding: 5px 0;">${safeDept}</td></tr>` : ''}
+        ${safeBatch ? `<tr><td style="padding: 5px 0; color: #64748b;"><strong>Batch:</strong></td><td style="padding: 5px 0;">${safeBatch}</td></tr>` : ''}
+        <tr><td style="padding: 5px 0; color: #64748b;"><strong>Date:</strong></td><td style="padding: 5px 0;">${safeDate}</td></tr>
+        <tr><td style="padding: 5px 0; color: #64748b;"><strong>Time:</strong></td><td style="padding: 5px 0; font-weight: 600;">${safeTimeRange}</td></tr>
+        <tr><td style="padding: 5px 0; color: #64748b;"><strong>Duration:</strong></td><td style="padding: 5px 0;">${safeDuration}</td></tr>
+        ${safeHostLine ? `<tr><td style="padding: 5px 0; color: #64748b;"><strong>Faculty:</strong></td><td style="padding: 5px 0;">${safeHostLine}</td></tr>` : ''}
+        ${mode !== 'cancel' && safeMeetCode ? `<tr><td style="padding: 5px 0; color: #64748b;"><strong>Meet Code:</strong></td><td style="padding: 5px 0; font-family: monospace; font-weight: 700;">${safeMeetCode}</td></tr>` : ''}
+      </table>
+    </div>
+
+    ${safeNotes ? `
+    <div style="background-color: #eef2ff; border-left: 4px solid #4f46e5; padding: 12px 16px; border-radius: 8px; margin: 16px 0;">
+      <div style="font-weight: 700; color: #3730a3; font-size: 12.5px; margin-bottom: 4px;">Instructions / Notes</div>
+      <div style="color: #334155; font-size: 13.5px; line-height: 1.5; white-space: pre-line;">${safeNotes}</div>
+    </div>` : ''}
+
+    ${mode !== 'cancel' && safeUrl ? `
+    <div style="text-align: center; margin: 26px 0 14px 0;">
+      <a href="${safeHref}" target="_blank" rel="noopener noreferrer"
+         style="display: inline-block; padding: 14px 30px; background: linear-gradient(135deg, #4f46e5 0%, #2563eb 100%); color: #ffffff; text-decoration: none; font-weight: 700; font-size: 15px; border-radius: 10px; letter-spacing: 0.03em;">
+        JOIN GOOGLE MEET
+      </a>
+    </div>
+    <p style="margin: 0 0 10px 0; color: #475569; font-size: 12.5px; text-align: center;">
+      Please join 5 minutes before the scheduled start time using your registered email account.
+    </p>
+    <p style="margin: 0; color: #64748b; font-size: 12px; text-align: center; word-break: break-all;">
+      Direct link: <a href="${safeHref}" style="color: #4f46e5;">${safeHref}</a>
+    </p>` : ''}
+
+    <p style="margin: 24px 0 0 0; color: #64748b; font-size: 13px; line-height: 1.6;">
+      Regards,<br/>
+      <strong>TrainX Training Team</strong>
+    </p>
+  `;
+
+  const htmlContent = renderBaseTemplate({
+    title: 'TrainX',
+    subtitle: mode === 'cancel' ? 'Session Cancellation Notice' : mode === 'reschedule' ? 'Updated Session Schedule' : 'Online Training Session',
+    contentHtml,
+    footerNote: 'This invitation was sent individually to you by TrainX. Other recipients\' emails are kept private.',
+  });
+
+  const textContent = mode === 'cancel'
+    ? `Hello ${rawName},\n\nThe online session "${rawTitle}" scheduled for ${rawDate} at ${timeRangeRaw} has been cancelled.${rawNotes ? `\n\nNotes: ${rawNotes}` : ''}\n\nRegards,\nTrainX Training Team`
+    : `Hello ${rawName},\n\n${heading}: ${rawTitle}\n${rawDept ? `Department: ${rawDept}\n` : ''}${rawBatch ? `Batch: ${rawBatch}\n` : ''}Date: ${rawDate}\nTime: ${timeRangeRaw}\nDuration: ${rawDuration}\n${hostLineRaw ? `${hostLineRaw}\n` : ''}${rawMeetCode ? `Meet Code: ${rawMeetCode}\n` : ''}Join Google Meet: ${safeUrl}\n\nPlease join 5 minutes before the scheduled start time.${rawNotes ? `\n\nNotes: ${rawNotes}` : ''}\n\nRegards,\nTrainX Training Team`;
+
+  return { subject: emailSubject, htmlContent, textContent };
+};
+
+/**
+ * Send branded Online Session invite, reschedule, or cancellation email with a direct Google Meet link.
+ */
+export const sendSessionInviteEmail = async (params) => {
+  const { to, toName = 'Student' } = params || {};
+  const { subject, htmlContent, textContent } = buildSessionInviteEmailContent(params || {});
+  return await sendEmail({
+    to,
+    toName: String(toName || 'Student').trim(),
+    subject,
+    htmlContent,
+    textContent,
+  });
+};
