@@ -56,10 +56,32 @@ export function matchesInteractiveExpected(stdoutText, expectedOutput, matchingM
     const expLines = stripEmptyEdgeLines(rawExpected.split('\n'));
     if (compareLines(actLines, expLines)) return true;
 
+    // Special flexible matcher for "Random Numbers:" tasks (e.g. Java Random class):
+    // accept any valid sequence of N integers in [1, 100] regardless of seed.
+    const isRandomNumbersOutput = (lines) => {
+      if (lines.length < 2) return false;
+      if (!/^random\s+numbers\s*:?\s*$/i.test(lines[0].trim())) return false;
+      const body = lines.slice(1).filter((l) => l.trim() !== '');
+      return body.length > 0 && body.every((l) => {
+        const t = l.trim();
+        if (!/^-?\d+$/.test(t)) return false;
+        const n = parseInt(t, 10);
+        return n >= 1 && n <= 100;
+      });
+    };
+
+    const actBodyLines = stripEmptyEdgeLines(stripLeadingPrompts(actLines));
+    const expBodyLines = stripEmptyEdgeLines(stripLeadingPrompts(expLines));
+    if (isRandomNumbersOutput(expBodyLines) && isRandomNumbersOutput(actBodyLines)) {
+      const expNums = expBodyLines.slice(1).filter((l) => l.trim() !== '');
+      const actNums = actBodyLines.slice(1).filter((l) => l.trim() !== '');
+      if (actNums.length === expNums.length) return true;
+    }
+
     // In flexible mode, treat leading input prompt lines (e.g. "Enter 8 elements:")
     // as optional on both sides so students pass whether or not they print them.
-    const actNoPrompt = stripEmptyEdgeLines(stripLeadingPrompts(actLines));
-    const expNoPrompt = stripEmptyEdgeLines(stripLeadingPrompts(expLines));
+    const actNoPrompt = actBodyLines;
+    const expNoPrompt = expBodyLines;
     if (actNoPrompt.length > 0 && expNoPrompt.length > 0) {
       if (compareLines(actNoPrompt, expNoPrompt)) return true;
 
