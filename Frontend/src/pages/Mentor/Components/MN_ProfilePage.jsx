@@ -27,7 +27,7 @@ import {
 import { Badge } from "../../../components/ui/Badge";
 import CustomSelect from "../../../components/ui/CustomSelect";
 import ChangePasswordModal from "../../../components/ui/ChangePasswordModal";
-import { apiFetch, getApiBaseUrl } from "../../../utils/api";
+import { apiFetch } from "../../../utils/api";
 import "../Styles/MN_ProfilePage.css";
 
 // ── Year Options for Mentors ──
@@ -77,16 +77,20 @@ function MN_ProfilePage() {
       .catch(() => {});
   };
 
-  const handleConnectGoogle = () => {
-    let localUser = {};
+  const handleConnectGoogle = async () => {
     try {
-      localUser = JSON.parse(sessionStorage.getItem("user") || localStorage.getItem("user")) || {};
-    } catch {}
-
-    const userId = localUser.id || localUser.userId || '';
-    const apiBase = getApiBaseUrl().replace(/\/v1$/, '');
-    const returnUrl = encodeURIComponent(window.location.pathname);
-    window.location.href = `${apiBase}/google/auth/login?userId=${userId}&returnTo=${returnUrl}`;
+      const res = await apiFetch("/google/auth/initiate", {
+        method: "POST",
+        body: JSON.stringify({ returnTo: window.location.pathname }),
+      });
+      if (res?.authUrl) {
+        window.location.href = res.authUrl;
+      } else {
+        setGoogleToast(res?.message || "Failed to start Google authorization.");
+      }
+    } catch (err) {
+      setGoogleToast(err?.message || "Failed to start Google authorization.");
+    }
   };
 
   const handleDisconnectGoogle = async () => {

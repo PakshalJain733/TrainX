@@ -1472,3 +1472,161 @@ body {
     min-height: 44px;
   }
 }
+
+/* ============================================================================
+   Step 8: Universal Scrollable Tables, Tab Bars & Modals (All 6 Dashboards)
+   Covers portrait phones (<= 768px), tablets (<= 1024px) & landscape (<= 540px h)
+   ============================================================================ */
+@media (max-width: 1024px) {
+  /* Every table wrapper across Admin, Mentor, Student, Coordinator, Trainer, SuperAdmin */
+  body [class*="-table-wrap"],
+  body [class*="-table-wrapper"],
+  body [class*="-table-responsive"],
+  body [class*="-table-container"],
+  body [class*="-table-scroll"],
+  body .table-responsive,
+  body .ui-table-wrap,
+  body .quiz-table-container {
+    width: 100% !important;
+    max-width: 100% !important;
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch !important;
+    scrollbar-width: thin !important;
+    box-sizing: border-box !important;
+  }
+
+  body [class*="-table-wrap"]::-webkit-scrollbar,
+  body [class*="-table-wrapper"]::-webkit-scrollbar,
+  body [class*="-table-responsive"]::-webkit-scrollbar,
+  body [class*="-table-container"]::-webkit-scrollbar,
+  body [class*="-table-scroll"]::-webkit-scrollbar,
+  body .table-responsive::-webkit-scrollbar,
+  body .ui-table-wrap::-webkit-scrollbar,
+  body .quiz-table-container::-webkit-scrollbar {
+    height: 6px;
+  }
+
+  body [class*="-table-wrap"]::-webkit-scrollbar-thumb,
+  body [class*="-table-wrapper"]::-webkit-scrollbar-thumb,
+  body [class*="-table-responsive"]::-webkit-scrollbar-thumb,
+  body [class*="-table-container"]::-webkit-scrollbar-thumb,
+  body [class*="-table-scroll"]::-webkit-scrollbar-thumb,
+  body .table-responsive::-webkit-scrollbar-thumb,
+  body .ui-table-wrap::-webkit-scrollbar-thumb,
+  body .quiz-table-container::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border-radius: 9999px;
+  }
+
+  /* Keep non-stacked data tables readable instead of crushing right-hand columns */
+  body [class*="-table-wrap"] > table:not(.mobile-stack-table),
+  body [class*="-table-wrapper"] > table:not(.mobile-stack-table),
+  body [class*="-table-responsive"] > table:not(.mobile-stack-table),
+  body [class*="-table-container"] > table:not(.mobile-stack-table),
+  body [class*="-table-scroll"] > table:not(.mobile-stack-table),
+  body .table-responsive > table:not(.mobile-stack-table),
+  body .ui-table-wrap > table:not(.mobile-stack-table),
+  body .quiz-table-container > table:not(.mobile-stack-table) {
+    min-width: 640px;
+  }
+}
+
+@media (max-width: 768px) {
+  /* Single-line horizontally scrollable tab strips across all dashboards */
+  body .batch-detail-tabs,
+  body .admin-status-tabs,
+  body .ad-reports-tabs,
+  body .coord-perf-tabs-nav,
+  body .leaderboard-tabs-row,
+  body .roadmap-step-tabs-row,
+  body .admin-lb-tabs,
+  body .admin-leave-filter-tabs,
+  body .batch-status-tabs-container,
+  body .submissions-filter-tabs,
+  body [class*="-filter-tabs"],
+  body [class*="-view-tabs"] {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    -webkit-overflow-scrolling: touch !important;
+    scrollbar-width: thin !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+  }
+
+  body .batch-detail-tabs > *,
+  body .admin-status-tabs > *,
+  body .ad-reports-tabs > *,
+  body .coord-perf-tabs-nav > *,
+  body .leaderboard-tabs-row > *,
+  body .roadmap-step-tabs-row > *,
+  body .admin-lb-tabs > *,
+  body .admin-leave-filter-tabs > *,
+  body .batch-status-tabs-container > *,
+  body .submissions-filter-tabs > *,
+  body [class*="-filter-tabs"] > *,
+  body [class*="-view-tabs"] > * {
+    flex-shrink: 0 !important;
+    white-space: nowrap !important;
+  }
+
+  /* Ensure all modals stay within viewport and scroll vertically on phones */
+  body [class*="-modal-card"]:not(.is-fullscreen),
+  body [class*="-modal-content"]:not(.is-fullscreen),
+  body [class*="-modal-box"]:not(.is-fullscreen),
+  body .modal-card:not(.is-fullscreen),
+  body .modal-content:not(.is-fullscreen),
+  body .ui-modal:not(.is-fullscreen) {
+    max-width: calc(100vw - 12px) !important;
+    max-height: calc(100dvh - 12px) !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    box-sizing: border-box !important;
+  }
+
+  /* Ensure modal body scrolls cleanly inside flex-column modals */
+  body [class*="-modal-body"],
+  body .modal-body {
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* Wrap toolbars/search rows cleanly on narrow portrait screens */
+  body [class*="-toolbar"],
+  body [class*="-filters-row"],
+  body [class*="-filter-row"] {
+    flex-wrap: wrap !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+  }
+}
+
+/* Short mobile landscape viewports (e.g. rotated phones) */
+@media (max-height: 540px) {
+  body [class*="-modal-card"]:not(.is-fullscreen),
+  body [class*="-modal-content"]:not(.is-fullscreen),
+  body [class*="-modal-box"]:not(.is-fullscreen),
+  body .modal-card:not(.is-fullscreen),
+  body .modal-content:not(.is-fullscreen),
+  body .ui-modal:not(.is-fullscreen) {
+    max-width: calc(100vw - 10px) !important;
+    max-height: calc(100dvh - 10px) !important;
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch !important;
+  }
+
+  body [class*="-modal-header"],
+  body .modal-header {
+    padding-top: 8px !important;
+    padding-bottom: 8px !important;
+  }
+
+  body [class*="-modal-footer"],
+  body .modal-footer {
+    padding-top: 8px !important;
+    padding-bottom: 8px !important;
+  }
+}
+

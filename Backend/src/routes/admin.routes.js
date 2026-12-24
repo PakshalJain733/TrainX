@@ -42,6 +42,17 @@ import {
   getAttendanceReports,
   getCompleteStudentReport,
 } from '../controllers/adminReports.controller.js';
+import {
+  getAdminLiveSessions,
+  getAdminSessionTargets,
+  getAdminSessionById,
+  createAdminLiveSession,
+  rescheduleAdminSession,
+  cancelAdminSession,
+  retryCalendarCancelSync,
+  retryFailedSessionEmails,
+  updateAdminSessionStatus,
+} from '../controllers/adminSessions.controller.js';
 import { authenticateToken } from '../middleware/auth.middleware.js';
 import { authorizeRoles } from '../middleware/role.middleware.js';
 import { ROLES } from '../utils/constants.js';
@@ -116,5 +127,18 @@ router.get('/reports/tasks', getTaskReports);
 router.get('/reports/quizzes', getQuizReports);
 router.get('/reports/attendance', getAttendanceReports);
 router.get('/reports/student/:studentId', getCompleteStudentReport);
+
+// Online Sessions & Google Calendar / Meet Integration
+router.get('/live-sessions', getAdminLiveSessions);
+router.get('/live-sessions/targets', getAdminSessionTargets);
+router.get('/live-sessions/:id', getAdminSessionById);
+router.post('/live-sessions', createAdminLiveSession);
+router.put('/live-sessions/:id/reschedule', rescheduleAdminSession);
+router.post('/live-sessions/:id/cancel', cancelAdminSession);
+router.post('/live-sessions/:id/retry-calendar-cancel', retryCalendarCancelSync);
+router.post('/live-sessions/:id/retry-emails', retryFailedSessionEmails);
+router.post('/live-sessions/:id/resend-emails', retryFailedSessionEmails);
+router.patch('/live-sessions/:id/status', updateAdminSessionStatus);
+router.delete('/live-sessions/:id', cancelAdminSession);
 
 export default router;

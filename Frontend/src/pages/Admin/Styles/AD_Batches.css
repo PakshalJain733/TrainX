@@ -507,15 +507,33 @@
 
 .batch-detail-tabs {
   display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
   background: #ffffff;
   border-bottom: 1px solid #e2e8f0;
   padding: 16px 28px;
   gap: 10px;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.batch-detail-tabs::-webkit-scrollbar {
+  height: 5px;
+}
+
+.batch-detail-tabs::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 9999px;
 }
 
 .batch-detail-tab-btn {
   display: inline-flex;
   align-items: center;
+  flex-shrink: 0;
+  white-space: nowrap;
   gap: 8px;
   padding: 8px 20px;
   font-size: 13px;
@@ -1726,11 +1744,14 @@ textarea.form-input-admin {
 .admin-users-table-responsive,
 .table-responsive {
   width: 100%;
+  max-width: 100%;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .admin-users-table {
   width: 100%;
+  min-width: 680px;
   border-collapse: collapse;
   text-align: left;
 }
@@ -1864,4 +1885,162 @@ textarea.form-input-admin {
 .status-inactive .status-dot {
   background: #ef4444;
 }
+
+/* ================================================================
+   Mobile Responsiveness & Scroll Fixes: Tabs, Roster & Submissions
+   ================================================================ */
+.submissions-table-scroll {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+}
+
+.submissions-table-scroll::-webkit-scrollbar,
+.admin-users-table-responsive::-webkit-scrollbar,
+.submissions-filter-tabs::-webkit-scrollbar {
+  height: 6px;
+}
+
+.submissions-table-scroll::-webkit-scrollbar-thumb,
+.admin-users-table-responsive::-webkit-scrollbar-thumb,
+.submissions-filter-tabs::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 9999px;
+}
+
+.submissions-filter-tabs button {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+@media (max-width: 768px) {
+  .batch-detail-tabs {
+    padding: 10px 4px !important;
+    gap: 8px !important;
+  }
+
+  .batch-detail-tab-btn {
+    padding: 8px 14px !important;
+    font-size: 12.5px !important;
+    flex-shrink: 0 !important;
+    white-space: nowrap !important;
+  }
+
+  .submissions-modal-overlay:not(.is-fullscreen) {
+    padding: 6px !important;
+  }
+
+  .submissions-modal-card:not(.is-fullscreen) {
+    width: calc(100vw - 12px) !important;
+    max-width: calc(100vw - 12px) !important;
+    height: calc(100dvh - 12px) !important;
+    max-height: calc(100dvh - 12px) !important;
+    border-radius: 14px !important;
+  }
+
+  .submissions-modal-header {
+    padding: 12px 14px !important;
+    gap: 10px !important;
+    align-items: flex-start !important;
+  }
+
+  .submissions-modal-header h3 {
+    font-size: 15px !important;
+    line-height: 1.3 !important;
+  }
+
+  .submissions-modal-summary {
+    padding: 12px 14px !important;
+    gap: 10px !important;
+  }
+
+  .submissions-kpi-grid {
+    grid-template-columns: 1fr !important;
+    gap: 8px !important;
+  }
+
+  .submissions-kpi-grid > div {
+    padding: 10px 12px !important;
+  }
+
+  .submissions-filter-bar {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 10px !important;
+  }
+
+  .submissions-search-wrap {
+    flex: 1 1 auto !important;
+    max-width: 100% !important;
+    width: 100% !important;
+  }
+
+  .submissions-filter-tabs {
+    width: 100% !important;
+    box-sizing: border-box !important;
+  }
+
+  .submissions-modal-body {
+    padding: 12px 14px !important;
+    overflow-y: auto !important;
+    flex: 1 0 auto !important;
+  }
+
+  .submissions-modal-footer {
+    padding: 10px 14px !important;
+    gap: 8px !important;
+    flex-wrap: wrap !important;
+  }
+}
+
+@media (max-height: 540px) {
+  .submissions-modal-overlay:not(.is-fullscreen) {
+    padding: 4px !important;
+  }
+
+  .submissions-modal-card:not(.is-fullscreen) {
+    width: calc(100vw - 8px) !important;
+    max-width: calc(100vw - 8px) !important;
+    height: calc(100dvh - 8px) !important;
+    max-height: calc(100dvh - 8px) !important;
+    border-radius: 12px !important;
+  }
+
+  .submissions-modal-header {
+    padding: 8px 14px !important;
+  }
+
+  .submissions-modal-header h3 {
+    font-size: 14px !important;
+  }
+
+  .submissions-modal-summary {
+    padding: 8px 14px !important;
+    gap: 8px !important;
+  }
+
+  .submissions-kpi-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+  }
+
+  .submissions-kpi-grid > div {
+    padding: 6px 10px !important;
+    gap: 8px !important;
+  }
+
+  .submissions-modal-body {
+    padding: 10px 14px !important;
+    min-height: 220px !important;
+    overflow-y: visible !important;
+    flex: 1 0 auto !important;
+  }
+
+  .submissions-modal-footer {
+    padding: 8px 14px !important;
+  }
+}
+
 

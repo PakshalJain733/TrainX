@@ -2869,21 +2869,26 @@ export const getMentorBatchDetails = async (req, res, next) => {
 
       // Unique batch tasks completed (Submitted or Partially Submitted)
       const completedTaskIds = new Set();
+      const attemptedTaskIds = new Set();
       studentSubs.forEach((sub) => {
         const tId = Number(sub.task_id);
         if (!batchTaskIdSet.has(tId)) return;
+        const taskId = Number(sub.task_id);
+        if (!Number.isNaN(taskId) && taskId > 0) {
+          attemptedTaskIds.add(taskId);
+        }
         const lower = String(sub.status || '').toLowerCase();
         const score = Number(sub.marks_obtained ?? sub.score ?? 0);
-        if (lower === 'passed' || lower === 'completed' || lower === 'accepted' || lower === 'partial' || score > 0) {
-          completedTaskIds.add(tId);
+        if (lower === 'passed' || lower === 'completed' || lower === 'accepted' || score > 0) {
+          completedTaskIds.add(taskId);
         }
       });
 
       const completedCount = completedTaskIds.size;
-      const pendingCount = Math.max(0, totalBatchTasksCount - completedCount);
       const pendingTaskList = batchTasks
-        .filter((t) => !completedTaskIds.has(Number(t.id)))
+        .filter((t) => !attemptedTaskIds.has(Number(t.id)))
         .map((t) => ({ id: t.id, title: t.title, deadline: t.deadline }));
+      const pendingCount = pendingTaskList.length;
 
       return {
         userId: sUserId,
