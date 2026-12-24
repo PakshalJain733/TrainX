@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Sparkles, CheckCircle2, XCircle, Loader2 } from "lucide-react";
 import { generateExpectedOutputForInput, validateReferenceAgainstCases } from "../../utils/testCaseActions";
+import CustomSelect from "./CustomSelect";
 
 export default function TestCasesActionBar({
   executionMode = "testcase",
@@ -89,16 +90,18 @@ export default function TestCasesActionBar({
             Input = exactly what the student would type, one entry per line, in the order the program reads it. Expected Output: Include prompts exactly as the program prints them, e.g. Enter two numbers: 15. Spaces and line breaks are ignored in Flexible mode.
           </div>
           {onOutputMatchingChange && (
-            <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "12px", color: "#334155" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "12px", color: "#334155", flexWrap: "wrap" }}>
               <label style={{ fontWeight: 600 }}>Output matching:</label>
-              <select
-                value={outputMatching || "flexible"}
-                onChange={(e) => onOutputMatchingChange(e.target.value)}
-                style={{ padding: "4px 8px", borderRadius: "6px", border: "1px solid #cbd5e1", fontSize: "12px", background: "#ffffff" }}
-              >
-                <option value="flexible">Flexible (ignore extra spaces &amp; line breaks)</option>
-                <option value="exact">Exact (match exact line breaks &amp; spaces)</option>
-              </select>
+              <div style={{ minWidth: "280px" }}>
+                <CustomSelect
+                  value={outputMatching || "flexible"}
+                  onChange={(val) => onOutputMatchingChange(val)}
+                  options={[
+                    { value: "flexible", label: "Flexible (ignore extra spaces & line breaks)" },
+                    { value: "exact", label: "Exact (match exact line breaks & spaces)" },
+                  ]}
+                />
+              </div>
             </div>
           )}
         </div>

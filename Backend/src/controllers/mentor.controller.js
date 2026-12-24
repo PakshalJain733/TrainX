@@ -2862,17 +2862,20 @@ export const getMentorBatchDetails = async (req, res, next) => {
 
     // 5. Compute per-student task completion and pending counts
     const totalBatchTasksCount = batchTasks.length;
+    const batchTaskIdSet = new Set(batchTasks.map((t) => Number(t.id)));
     const studentsWithTaskStats = uniqueStudents.map((student) => {
       const sUserId = Number(student.user_id);
       const studentSubs = taskSubmissionsList.filter((sub) => Number(sub.user_id) === sUserId);
 
-      // Unique tasks completed
+      // Unique batch tasks completed (Submitted or Partially Submitted)
       const completedTaskIds = new Set();
       studentSubs.forEach((sub) => {
+        const tId = Number(sub.task_id);
+        if (!batchTaskIdSet.has(tId)) return;
         const lower = String(sub.status || '').toLowerCase();
         const score = Number(sub.marks_obtained ?? sub.score ?? 0);
-        if (lower === 'passed' || lower === 'completed' || lower === 'accepted' || score > 0) {
-          completedTaskIds.add(Number(sub.task_id));
+        if (lower === 'passed' || lower === 'completed' || lower === 'accepted' || lower === 'partial' || score > 0) {
+          completedTaskIds.add(tId);
         }
       });
 

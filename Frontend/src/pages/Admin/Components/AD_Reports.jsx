@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { createPortal } from "react-dom";
+import { useSearchParams } from "react-router-dom";
 import {
   FileSpreadsheet,
   FileText,
@@ -40,13 +41,29 @@ const INITIAL_FILTERS = {
 };
 
 export default function AD_Reports() {
-  const [activeTab, setActiveTab] = useState("overall"); // overall | tasks | quizzes | attendance
-  const [overallGroupBy, setOverallGroupBy] = useState("student"); // college | department | batch | student
+  const [searchParams] = useSearchParams();
+  const [activeTab, setActiveTab] = useState(() => searchParams.get("tab") || "overall"); // overall | tasks | quizzes | attendance
+  const [overallGroupBy, setOverallGroupBy] = useState(() => searchParams.get("groupBy") || "student"); // college | department | batch | student
   const [taskMode, setTaskMode] = useState("overall"); // overall | batch | student
   const [quizMode, setQuizMode] = useState("overall"); // overall | batch | student
   const [attMode, setAttMode] = useState("overall"); // overall | batch | student | datewise
 
-  const [filters, setFilters] = useState(INITIAL_FILTERS);
+  const [filters, setFilters] = useState(() => ({
+    ...INITIAL_FILTERS,
+    departmentId: searchParams.get("departmentId") || "all",
+  }));
+
+  useEffect(() => {
+    const paramDept = searchParams.get("departmentId");
+    const paramTab = searchParams.get("tab");
+    const paramGroup = searchParams.get("groupBy");
+    if (paramTab) setActiveTab(paramTab);
+    if (paramGroup) setOverallGroupBy(paramGroup);
+    if (paramDept) {
+      setFilters((prev) => ({ ...prev, departmentId: paramDept }));
+      setPage(1);
+    }
+  }, [searchParams]);
   const [filterOptions, setFilterOptions] = useState({
     college: { name: "TrainX Institution" },
     academicYears: [],
@@ -1067,7 +1084,7 @@ export default function AD_Reports() {
                     </div>
                   </div>
 
-                  <div style={{ padding: "20px 24px", overflowY: "auto", display: "flex", flexDirection: "column", gap: "16px", background: "#f8fafc" }}>
+                  <div style={{ padding: "20px 24px", flex: 1, minHeight: 0, overflowY: "auto", display: "flex", flexDirection: "column", gap: "16px", background: "#f8fafc" }}>
                     <div className="ad-kpi-grid">
                       <div className="ad-kpi-card ad-kpi-card--blue">
                         <span className="ad-kpi-label">Tasks Completed</span>
@@ -1087,21 +1104,25 @@ export default function AD_Reports() {
                       <div style={{ padding: "10px 14px", fontWeight: 700, fontSize: "13px", borderBottom: "1px solid #e2e8f0" }}>
                         Task Submission History ({studentModalData.tasks?.length || 0})
                       </div>
-                      <div className="ad-table-wrap">
+                      <div className="ad-table-wrap" style={{ maxHeight: "240px", overflowY: "auto", overflowX: "auto" }}>
                         <table className="ad-reports-table">
                           <thead>
                             <tr><th>Task</th><th>Batch</th><th>Assigned</th><th>Status</th><th>Marks</th></tr>
                           </thead>
                           <tbody>
-                            {(studentModalData.tasks || []).map((t, i) => (
-                              <tr key={i}>
-                                <td>{t.taskTitle}</td>
-                                <td>{t.batchName}</td>
-                                <td>{t.assignedDate}</td>
-                                <td>{t.status}</td>
-                                <td>{t.marks || 0} / {t.maxMarks || 100}</td>
-                              </tr>
-                            ))}
+                            {(studentModalData.tasks || []).length > 0 ? (
+                              (studentModalData.tasks || []).map((t, i) => (
+                                <tr key={i}>
+                                  <td>{t.taskTitle}</td>
+                                  <td>{t.batchName}</td>
+                                  <td>{t.assignedDate}</td>
+                                  <td>{t.status}</td>
+                                  <td>{t.marks || 0} / {t.maxMarks || 100}</td>
+                                </tr>
+                              ))
+                            ) : (
+                              <tr><td colSpan={5} style={{ textAlign: "center", color: "#64748b", padding: "16px" }}>No task submissions found.</td></tr>
+                            )}
                           </tbody>
                         </table>
                       </div>
@@ -1111,21 +1132,25 @@ export default function AD_Reports() {
                       <div style={{ padding: "10px 14px", fontWeight: 700, fontSize: "13px", borderBottom: "1px solid #e2e8f0" }}>
                         Quiz Participation &amp; Scores ({studentModalData.quizzes?.length || 0})
                       </div>
-                      <div className="ad-table-wrap">
+                      <div className="ad-table-wrap" style={{ maxHeight: "240px", overflowY: "auto", overflowX: "auto" }}>
                         <table className="ad-reports-table">
                           <thead>
                             <tr><th>Quiz</th><th>Date</th><th>Marks</th><th>Percentage</th><th>Status</th></tr>
                           </thead>
                           <tbody>
-                            {(studentModalData.quizzes || []).map((q, i) => (
-                              <tr key={i}>
-                                <td>{q.quizTitle}</td>
-                                <td>{q.quizDate}</td>
-                                <td>{q.marksObtained} / {q.totalMarks}</td>
-                                <td>{q.percentage}%</td>
-                                <td>{q.status}</td>
-                              </tr>
-                            ))}
+                            {(studentModalData.quizzes || []).length > 0 ? (
+                              (studentModalData.quizzes || []).map((q, i) => (
+                                <tr key={i}>
+                                  <td>{q.quizTitle}</td>
+                                  <td>{q.quizDate}</td>
+                                  <td>{q.marksObtained} / {q.totalMarks}</td>
+                                  <td>{q.percentage}%</td>
+                                  <td>{q.status}</td>
+                                </tr>
+                              ))
+                            ) : (
+                              <tr><td colSpan={5} style={{ textAlign: "center", color: "#64748b", padding: "16px" }}>No quiz attempts recorded.</td></tr>
+                            )}
                           </tbody>
                         </table>
                       </div>

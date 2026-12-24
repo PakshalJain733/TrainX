@@ -57,6 +57,8 @@ export default function AdminAttendance() {
   };
 
   const [sessionDate, setSessionDate] = useState(getLocalTodayISO());
+  const [hasSessionRecordsForDate, setHasSessionRecordsForDate] = useState(true);
+  const [allowMarkPastEmptyDate, setAllowMarkPastEmptyDate] = useState(false);
   const [students, setStudents] = useState([]);
   const [attendance, setAttendance] = useState({});
   const [qrScannedMap, setQrScannedMap] = useState({});
@@ -296,6 +298,12 @@ export default function AdminAttendance() {
       const queryDate = sessionDate || getLocalTodayISO();
       const attRes = await apiFetch(`/attendance/list?date=${queryDate}&batch=${encodeURIComponent(selectedBatchCode || '')}&batch_id=${batchId || ''}&include_all=1`);
       const dbList = attRes && attRes.data && Array.isArray(attRes.data) ? attRes.data : [];
+      const anyDateActivity = dbList.some(
+        (d) =>
+          (d.today_status !== null && d.today_status !== undefined && String(d.today_status).trim() !== "") ||
+          Boolean(d.is_scanned)
+      );
+      setHasSessionRecordsForDate(anyDateActivity);
 
       // Dynamic union: include all college students regardless of whether they joined the batch
       const studentMap = new Map();
@@ -390,6 +398,7 @@ export default function AdminAttendance() {
     if (isNewBatchOrDate) {
       isDirtyRef.current = false;
       manualOverridesRef.current = {};
+      setAllowMarkPastEmptyDate(false);
       lastLoadedBatchRef.current = selectedBatchCode;
       lastLoadedDateRef.current = sessionDate;
       setAttendance({});
@@ -1515,7 +1524,39 @@ export default function AdminAttendance() {
                 </tr>
               </thead>
               <tbody>
-                {filteredStudents.length === 0 ? (
+                {Boolean(sessionDate && sessionDate < getLocalTodayISO() && !hasSessionRecordsForDate && !allowMarkPastEmptyDate) ? (
+                  <tr>
+                    <td colSpan="5" className="admin-table-empty-cell">
+                      <div style={{ padding: "32px 16px", textAlign: "center" }}>
+                        <div style={{ width: "48px", height: "48px", borderRadius: "50%", background: "#fef3c7", color: "#b45309", display: "inline-flex", alignItems: "center", justifyContent: "center", marginBottom: "10px" }}>
+                          <Calendar size={22} />
+                        </div>
+                        <p style={{ margin: "0 0 6px", fontSize: "15px", fontWeight: "700", color: "#0f172a" }}>
+                          Lecture Was Not Conducted on {sessionDate}
+                        </p>
+                        <p style={{ margin: "0 0 14px", fontSize: "13px", color: "#64748b" }}>
+                          No attendance records or QR scans were recorded for this batch on {sessionDate}.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => setAllowMarkPastEmptyDate(true)}
+                          style={{
+                            padding: "8px 16px",
+                            borderRadius: "8px",
+                            border: "1px solid #cbd5e1",
+                            background: "#ffffff",
+                            color: "#334155",
+                            fontSize: "12.5px",
+                            fontWeight: "600",
+                            cursor: "pointer",
+                          }}
+                        >
+                          Mark Attendance Anyway
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ) : filteredStudents.length === 0 ? (
                   <tr>
                     <td colSpan="5" className="admin-table-empty-cell">
                       {rosterFilter === 'qr_scanned' ? (

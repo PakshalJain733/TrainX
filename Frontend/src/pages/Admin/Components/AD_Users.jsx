@@ -2105,6 +2105,8 @@ export default function AdminUsers() {
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState(() => searchParams.get("role") || "all");
   const [userStatusFilter, setUserStatusFilter] = useState("all");
+  const [mentorFilter, setMentorFilter] = useState("all");
+  const [mentorsList, setMentorsList] = useState([]);
   const [statusFilterOpen, setStatusFilterOpen] = useState(false);
   const [statusMenuPos, setStatusMenuPos] = useState({ top: 0, right: 0 });
   const statusFilterRef = useRef(null);
@@ -2412,6 +2414,13 @@ export default function AdminUsers() {
 
   useEffect(() => {
     fetchStats();
+    apiFetch("/admin/users?role=mentor")
+      .then((res) => {
+        if (res && Array.isArray(res.data)) {
+          setMentorsList(res.data);
+        }
+      })
+      .catch(() => {});
   }, []);
 
   const [loadingDepts, setLoadingDepts] = useState(false);
@@ -2714,12 +2723,42 @@ export default function AdminUsers() {
     return { key: "pending", label: "Pending", isActive, isApproved, isPendingActivation };
   }, [isModuleActive]);
 
+  const mentorOptions = useMemo(() => {
+    const names = new Set();
+    (mentorsList || []).forEach((m) => {
+      const n = String(m.name || "").trim();
+      if (n) names.add(n);
+    });
+    (users || []).forEach((u) => {
+      const n = String(u.mentor_name || "").trim();
+      if (n) names.add(n);
+    });
+    const sorted = Array.from(names).sort((a, b) =>
+      a.localeCompare(b, undefined, { sensitivity: "base" })
+    );
+    return [
+      { value: "all", label: "All Mentors" },
+      { value: "unassigned", label: "Unassigned (No Mentor)" },
+      ...sorted.map((n) => ({ value: n, label: n })),
+    ];
+  }, [mentorsList, users]);
+
   const filteredUsersList = useMemo(() => {
     return users.filter((u) => {
-      if (userStatusFilter === "all") return true;
-      return getUserAccountStatus(u).key === userStatusFilter;
+      if (userStatusFilter !== "all" && getUserAccountStatus(u).key !== userStatusFilter) {
+        return false;
+      }
+      if (roleFilter === "student" && mentorFilter !== "all") {
+        const mName = String(u.mentor_name || "").trim();
+        if (mentorFilter === "unassigned") {
+          if (mName !== "") return false;
+        } else if (mName.toLowerCase() !== mentorFilter.toLowerCase()) {
+          return false;
+        }
+      }
+      return true;
     });
-  }, [users, userStatusFilter, getUserAccountStatus]);
+  }, [users, userStatusFilter, roleFilter, mentorFilter, getUserAccountStatus]);
 
   const handleGenerateReport = () => {
     if (!filteredUsersList || filteredUsersList.length === 0) {
@@ -2947,9 +2986,9 @@ export default function AdminUsers() {
           <div ref={statusFilterRef} style={{ position: "relative", display: "inline-flex" }}>
             <button
               type="button"
-              aria-label="Filter by account status"
-              title="Filter by status (Pending / Pending Activation)"
-              className={`admin-filter-pill ${userStatusFilter !== "all" ? "admin-filter-pill--active" : ""}`}
+              aria-label="Filter by status and department"
+              title="Filter by Status & Department"
+              className={`admin-filter-pill ${(userStatusFilter !== "all" || (departmentFilter && departmentFilter !== "all")) ? "admin-filter-pill--active" : ""}`}
               onClick={() => {
                 if (!statusFilterOpen && statusFilterRef.current) {
                   const rect = statusFilterRef.current.getBoundingClientRect();
@@ -2977,18 +3016,23 @@ export default function AdminUsers() {
                     position: "fixed",
                     top: `${statusMenuPos.top}px`,
                     right: `${statusMenuPos.right}px`,
-                    minWidth: "190px",
+                    minWidth: "230px",
+                    maxHeight: "380px",
+                    overflowY: "auto",
                     background: "#ffffff",
                     border: "1px solid #e2e8f0",
                     borderRadius: "12px",
                     boxShadow: "0 14px 32px rgba(15, 23, 42, 0.16)",
-                    padding: "6px",
+                    padding: "8px",
                     zIndex: 9999,
                     display: "flex",
                     flexDirection: "column",
                     gap: "2px",
                   }}
                 >
+                  <div style={{ fontSize: "11px", fontWeight: 700, color: "#64748b", textTransform: "uppercase", letterSpacing: "0.04em", padding: "4px 8px" }}>
+                    Status
+                  </div>
                   {[
                     { value: "all", label: "All Statuses" },
                     { value: "active", label: "Active" },
@@ -3008,7 +3052,46 @@ export default function AdminUsers() {
                           alignItems: "center",
                           justifyContent: "space-between",
                           width: "100%",
-                          padding: "8px 10px",
+                          padding: "7px 10px",
+                          border: "none",
+                          borderRadius: "8px",
+                          background: active ? "#eef2ff" : "transparent",
+                          color: active ? "#4f46e5" : "#334155",
+                          fontSize: "13px",
+                          fontWeight: active ? 600 : 500,
+                          cursor: "pointer",
+                          textAlign: "left",
+                        }}
+                      >
+                        <span>{opt.label}</span>
+                        {active && <Check size={14} />}
+                      </button>
+                    );
+                  })}
+
+                  <div style={{ height: "1px", background: "#e2e8f0", margin: "6px 4px" }} />
+                  <div style={{ fontSize: "11px", fontWeight: 700, color: "#64748b", textTransform: "uppercase", letterSpacing: "0.04em", padding: "4px 8px" }}>
+                    Department
+                  </div>
+                  {[
+                    { value: "", label: "All Departments" },
+                    ...departmentOptions,
+                  ].map((opt) => {
+                    const active = (departmentFilter || "") === opt.value;
+                    return (
+                      <button
+                        key={opt.value || "all-depts"}
+                        type="button"
+                        onClick={() => {
+                          setDepartmentFilter(opt.value);
+                          setStatusFilterOpen(false);
+                        }}
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          width: "100%",
+                          padding: "7px 10px",
                           border: "none",
                           borderRadius: "8px",
                           background: active ? "#eef2ff" : "transparent",
@@ -3030,6 +3113,64 @@ export default function AdminUsers() {
           </div>
         </div>
       </div>
+
+      {/* Mentor Filter Strip (shown when Students tab is selected) */}
+      {roleFilter === "student" && (
+        <div
+          style={{
+            background: "#ffffff",
+            borderRadius: "12px",
+            padding: "10px 16px",
+            border: "1px solid #f1f5f9",
+            display: "flex",
+            alignItems: "center",
+            flexWrap: "wrap",
+            gap: "8px",
+            marginBottom: "12px",
+            boxShadow: "0 1px 3px rgba(0, 0, 0, 0.04)",
+          }}
+        >
+          <span
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "6px",
+              fontSize: "12px",
+              fontWeight: 700,
+              color: "#64748b",
+              textTransform: "uppercase",
+              letterSpacing: "0.04em",
+              marginRight: "4px",
+            }}
+          >
+            <UserCheck size={14} style={{ color: "#4f46e5" }} />
+            <span>Filter by Mentor:</span>
+          </span>
+          {mentorOptions.map((opt) => {
+            const isActive = mentorFilter === opt.value;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                onClick={() => setMentorFilter(opt.value)}
+                style={{
+                  padding: "5px 12px",
+                  borderRadius: "999px",
+                  border: isActive ? "1.5px solid #4f46e5" : "1.5px solid #e2e8f0",
+                  background: isActive ? "#eef2ff" : "#f8fafc",
+                  color: isActive ? "#4338ca" : "#475569",
+                  fontSize: "12.5px",
+                  fontWeight: isActive ? 700 : 500,
+                  cursor: "pointer",
+                  transition: "all 0.15s ease",
+                }}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {/* Active Department Filter Banner */}
       {departmentFilter && (

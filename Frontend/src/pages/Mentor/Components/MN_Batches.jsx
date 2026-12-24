@@ -275,10 +275,70 @@ export default function Batches() {
     });
   };
 
+  const classifySubmissionResult = (sub) => {
+    if (!sub || sub.isMissed) {
+      return { key: "missed", label: "Missed", statusClass: "mentor-sub-status--missed", color: "#64748b" };
+    }
+    const statusLower = String(sub.status || "").toLowerCase();
+    const marksVal = Number(sub.marks_obtained ?? sub.score ?? 0);
+    const maxPoints = Number(sub.total_marks || 100);
+
+    if (statusLower === "partial" || (marksVal > 0 && marksVal < maxPoints)) {
+      return { key: "partial", label: "Partially Submitted", statusClass: "mentor-sub-status--partial", color: "#d97706" };
+    }
+    if (
+      statusLower === "passed" ||
+      statusLower === "completed" ||
+      statusLower === "accepted" ||
+      (maxPoints > 0 && marksVal >= maxPoints)
+    ) {
+      return { key: "submitted", label: "Submitted", statusClass: "mentor-sub-status--passed", color: "#16a34a" };
+    }
+    return { key: "failed", label: "Failed", statusClass: "mentor-sub-status--failed", color: "#dc2626" };
+  };
+
+  // Combine actual submissions with Missed (student, task) pairs
+  const allSubmissionsWithMissed = useMemo(() => {
+    if (!batchDetails) return [];
+    const actualSubs = Array.isArray(batchDetails.submissions) ? batchDetails.submissions : [];
+    const studentsList = Array.isArray(batchDetails.students) ? batchDetails.students : [];
+    const tasksList = Array.isArray(batchDetails.tasks) ? batchDetails.tasks : [];
+
+    const submittedKeys = new Set();
+    actualSubs.forEach((sub) => {
+      submittedKeys.add(`${Number(sub.user_id)}_${Number(sub.task_id)}`);
+    });
+
+    const missedRows = [];
+    studentsList.forEach((st) => {
+      tasksList.forEach((t) => {
+        const key = `${Number(st.userId)}_${Number(t.id)}`;
+        if (!submittedKeys.has(key)) {
+          missedRows.push({
+            id: `missed-${st.userId}-${t.id}`,
+            user_id: st.userId,
+            task_id: t.id,
+            name: st.name || "Student",
+            email: st.email || "",
+            roll_number: st.rollNumber || "N/A",
+            task_title: t.title || `Task #${t.id}`,
+            language: t.language || "Java",
+            status: "Missed",
+            marks_obtained: 0,
+            total_marks: Number(t.points || 100),
+            submitted_at: null,
+            isMissed: true,
+          });
+        }
+      });
+    });
+
+    return [...actualSubs, ...missedRows];
+  }, [batchDetails]);
+
   // Filtered submissions
   const filteredSubmissions = useMemo(() => {
-    if (!batchDetails || !Array.isArray(batchDetails.submissions)) return [];
-    return batchDetails.submissions.filter((sub) => {
+    return allSubmissionsWithMissed.filter((sub) => {
       const q = searchTerm.toLowerCase().trim();
       const matchSearch =
         !q ||
@@ -287,25 +347,14 @@ export default function Batches() {
         (sub.task_title && sub.task_title.toLowerCase().includes(q)) ||
         (sub.language && sub.language.toLowerCase().includes(q));
 
-      const statusLower = String(sub.status || "").toLowerCase();
       let matchStatus = true;
       if (statusFilter !== "all") {
-        if (statusFilter === "passed") {
-          matchStatus = statusLower === "passed" || statusLower === "completed" || statusLower === "accepted";
-        } else if (statusFilter === "failed") {
-          matchStatus = statusLower === "failed" || statusLower === "wrong_answer";
-        } else if (statusFilter === "error") {
-          matchStatus = statusLower.includes("error") || statusLower.includes("compilation");
-        } else if (statusFilter === "partial") {
-          matchStatus = statusLower === "partial";
-        } else if (statusFilter === "submitted") {
-          matchStatus = statusLower === "submitted" || statusLower === "pending";
-        }
+        matchStatus = classifySubmissionResult(sub).key === statusFilter;
       }
 
       return matchSearch && matchStatus;
     });
-  }, [batchDetails, searchTerm, statusFilter]);
+  }, [allSubmissionsWithMissed, searchTerm, statusFilter]);
 
   // Filtered students
   const filteredStudents = useMemo(() => {
@@ -589,8 +638,9 @@ export default function Batches() {
                         </thead>
                         <tbody>
                           {filteredStudents.map((st) => {
-                            const isAllDone = st.pendingTasksCount === 0;
-                            const hasPending = st.pendingTasksCount > 0;
+                            const computedPending = Math.max(0, (st.totalAssignedTasks || 0) - (st.completedTasksCount || 0));
+                            const pendingCount = Math.max(Number(st.pendingTasksCount || 0), computedPending);
+                            const isAllDone = pendingCount === 0 && (st.completedTasksCount || 0) >= (st.totalAssignedTasks || 0);
                             return (
                               <tr key={st.userId}>
                                 <td>
@@ -628,7 +678,7 @@ export default function Batches() {
                                     <div className="mentor-pending-stack">
                                       <span className="mentor-badge-warning-solid">
                                         <Clock size={12} />
-                                        <span>{st.pendingTasksCount} Pending</span>
+                                        <span>{pendingCount} Pending</span>
                                       </span>
                                       {Array.isArray(st.pendingTaskTitles) && st.pendingTaskTitles.length > 0 && (
                                         <div className="mentor-pending-task-preview" title={st.pendingTaskTitles.join(", ")}>
@@ -719,11 +769,10 @@ export default function Batches() {
                         icon={Filter}
                         options={[
                           { value: "all", label: "All Results" },
-                          { value: "passed", label: "Passed / Accepted" },
-                          { value: "partial", label: "Partial" },
-                          { value: "error", label: "Compilation Errors" },
-                          { value: "failed", label: "Failed / Wrong Answer" },
-                          { value: "submitted", label: "Submitted" }
+                          { value: "submitted", label: "Submitted" },
+                          { value: "partial", label: "Partially Submitted" },
+                          { value: "failed", label: "Failed" },
+                          { value: "missed", label: "Missed" }
                         ]}
                       />
                     </div>
@@ -757,23 +806,7 @@ export default function Batches() {
                         </thead>
                         <tbody>
                           {filteredSubmissions.map((sub) => {
-                            const statusLower = String(sub.status || "").toLowerCase();
-                            const isPassed =
-                              statusLower === "passed" ||
-                              statusLower === "completed" ||
-                              statusLower === "accepted";
-                            const isPartial = statusLower === "partial";
-                            const isError =
-                              statusLower.includes("error") || statusLower.includes("compilation");
-
-                            const statusClass = isPassed
-                              ? "mentor-sub-status--passed"
-                              : isPartial
-                              ? "mentor-sub-status--partial"
-                              : isError
-                              ? "mentor-sub-status--error"
-                              : "mentor-sub-status--failed";
-
+                            const resultInfo = classifySubmissionResult(sub);
                             const marksVal = sub.marks_obtained ?? sub.score ?? 0;
                             const maxPoints = sub.total_marks || 100;
 
@@ -802,17 +835,15 @@ export default function Batches() {
                                   </div>
                                 </td>
                                 <td>
-                                  <span className={`mentor-sub-status-badge ${statusClass}`}>
+                                  <span className={`mentor-sub-status-badge ${resultInfo.statusClass}`}>
                                     <span className="mentor-sub-dot"></span>
-                                    <span>{sub.status || "Submitted"}</span>
+                                    <span>{resultInfo.label}</span>
                                   </span>
                                 </td>
                                 <td>
                                   <div
                                     className="mentor-marks-text"
-                                    style={{
-                                      color: isPassed ? "#16a34a" : isPartial ? "#d97706" : isError ? "#dc2626" : "#475569"
-                                    }}
+                                    style={{ color: resultInfo.color }}
                                   >
                                     {marksVal} / {maxPoints} pts
                                   </div>
@@ -823,17 +854,21 @@ export default function Batches() {
                                   )}
                                 </td>
                                 <td style={{ fontSize: "12.5px", color: "#64748b" }}>
-                                  {sub.submitted_at ? formatLocalDateTime(sub.submitted_at, "N/A") : "N/A"}
+                                  {sub.submitted_at ? formatLocalDateTime(sub.submitted_at, "—") : "—"}
                                 </td>
                                 <td style={{ textAlign: "center" }}>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleOpenCodeModal(sub)}
-                                    className="mentor-view-code-btn"
-                                  >
-                                    <Code2 size={13} />
-                                    <span>View Code</span>
-                                  </button>
+                                  {sub.isMissed ? (
+                                    <span style={{ fontSize: "12px", color: "#94a3b8", fontWeight: 500 }}>Not Submitted</span>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleOpenCodeModal(sub)}
+                                      className="mentor-view-code-btn"
+                                    >
+                                      <Code2 size={13} />
+                                      <span>View Code</span>
+                                    </button>
+                                  )}
                                 </td>
                               </tr>
                             );

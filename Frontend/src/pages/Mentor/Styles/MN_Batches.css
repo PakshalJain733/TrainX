@@ -901,11 +901,20 @@
 }
 
 .mentor-sub-status--failed {
-  background: #f8fafc;
-  color: #475569;
-  border: 1px solid #e2e8f0;
+  background: #fee2e2;
+  color: #dc2626;
+  border: 1px solid #fecaca;
 }
 .mentor-sub-status--failed .mentor-sub-dot {
+  background: #dc2626;
+}
+
+.mentor-sub-status--missed {
+  background: #f8fafc;
+  color: #64748b;
+  border: 1px solid #cbd5e1;
+}
+.mentor-sub-status--missed .mentor-sub-dot {
   background: #94a3b8;
 }
 

@@ -12,6 +12,7 @@ import { getLocalTodayISO, formatLocalDateTime } from "../../../utils/dateTime";
 import BatchSchedulePicker from "../../../components/ui/BatchSchedulePicker";
 import LeetCodeProblemConfig from "../../../components/ui/LeetCodeProblemConfig";
 import TestCasesActionBar from "../../../components/ui/TestCasesActionBar";
+import CustomSelect from "../../../components/ui/CustomSelect";
 import { generateExpectedOutputForInput } from "../../../utils/testCaseActions";
 import "../Styles/AD_Batches.css";
 
@@ -3244,14 +3245,14 @@ export default function AdminBatches() {
                     <label style={{ display: "block", fontSize: "12.5px", fontWeight: 600, color: "#334155", marginBottom: "5px" }}>
                       Output Matching
                     </label>
-                    <select
+                    <CustomSelect
                       value={editTaskForm.output_matching || "flexible"}
-                      onChange={(e) => setEditTaskForm((p) => ({ ...p, output_matching: e.target.value }))}
-                      style={{ width: "100%", padding: "8px 12px", borderRadius: "8px", border: "1px solid #cbd5e1", fontSize: "13px", background: "#ffffff", boxSizing: "border-box" }}
-                    >
-                      <option value="flexible">Flexible (ignore extra spaces &amp; line breaks)</option>
-                      <option value="exact">Exact (match spaces &amp; line breaks strictly — best for patterns)</option>
-                    </select>
+                      onChange={(val) => setEditTaskForm((p) => ({ ...p, output_matching: val }))}
+                      options={[
+                        { value: "flexible", label: "Flexible (ignore extra spaces & line breaks)" },
+                        { value: "exact", label: "Exact (match spaces & line breaks strictly — best for patterns)" },
+                      ]}
+                    />
                   </div>
 
                   <div>

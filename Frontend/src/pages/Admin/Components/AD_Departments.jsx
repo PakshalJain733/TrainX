@@ -410,12 +410,13 @@ export default function Departments() {
               </div>
               <div
                 className="dept-stat-pill dept-stat-pill--clickable"
-                onClick={() => setViewDept(dept)}
-                title={`View ${dept.name} Overview & Details`}
+                onClick={() => navigate(`/admin/reports?tab=overall&groupBy=student&departmentId=${encodeURIComponent(dept.id)}`)}
+                title={`View ${dept.name} Students in Overall Report`}
                 role="button"
                 tabIndex={0}
+                style={{ color: "#1d4ed8", fontWeight: 600, fontSize: "12.5px" }}
               >
-                <StatusBadge status={dept.status || "Active"} />
+                <span>View Students</span>
               </div>
             </div>
           </div>

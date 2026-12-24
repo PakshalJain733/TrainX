@@ -1631,7 +1631,6 @@ export const getBatchStudents = async (req, res, next) => {
            OR LOWER(TRIM(d2.code)) = LOWER(TRIM(COALESCE(s.department, u.department, '')))
          )
        LEFT JOIN student_batches sb ON sb.user_id = u.id
-       LEFT JOIN attendance att ON att.user_id = u.id AND (att.batch_id = ? OR att.batch_id = ?)
        LEFT JOIN (
          SELECT best_per_task.user_id, SUM(best_per_task.task_xp) AS batch_xp
          FROM (
@@ -1647,12 +1646,12 @@ export const getBatchStudents = async (req, res, next) => {
          sb.batch_id = ? 
          OR sb.batch_id = ? 
          OR s.batch_id = ? 
-         OR s.batch_id = ? 
-         OR att.batch_id IS NOT NULL
+         OR s.batch_id = ?
        )
        AND u.role = 'student'
+       AND COALESCE(u.is_active, 1) = 1
        ORDER BY xp DESC, u.name ASC`,
-      [id, cleanId, id, cleanId, id, cleanId, id, cleanId, id, cleanId]
+      [id, cleanId, id, cleanId, id, cleanId, id, cleanId]
     );
 
     const formatted = (enrolledUsers || []).map((s, idx) => {
