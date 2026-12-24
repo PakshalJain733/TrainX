@@ -195,12 +195,38 @@ export const getAllDefaultersModel = async (filters = {}) => {
 
   try {
     let sql = `
-      SELECT d.*, u.name as student_name, u.email, s.roll_number, s.college_id, c.name as college_name, s.department_id, s.department, s.batch_id, b.name as batch_name
+      SELECT d.*,
+             u.name as student_name,
+             u.email,
+             COALESCE(NULLIF(TRIM(s.roll_number), ''), CONCAT('STU-', u.id)) as roll_number,
+             COALESCE(s.college_id, u.college_id) as college_id,
+             c.name as college_name,
+             s.department_id,
+             s.department,
+             COALESCE(s.batch_id, MIN(sb.batch_id)) as effective_batch_id,
+             MAX(b.name) as batch_name,
+             (SELECT ROUND((SUM(CASE WHEN LOWER(att.status) IN ('present', 'late') THEN 1 ELSE 0 END) / NULLIF(COUNT(att.id), 0)) * 100)
+              FROM attendance att
+              WHERE att.user_id = u.id) as live_attendance_pct,
+             (SELECT COUNT(DISTINCT bt.id)
+              FROM batch_tasks bt
+              WHERE bt.batch_id = COALESCE(s.batch_id, MIN(sb.batch_id))
+                AND bt.id NOT IN (
+                  SELECT ts.task_id FROM task_submissions ts
+                  WHERE ts.user_id = u.id
+                    AND (LOWER(COALESCE(ts.status, '')) IN ('passed', 'completed', 'accepted', 'partial') OR COALESCE(ts.marks_obtained, ts.score, 0) > 0)
+                )) as missed_assignments_count,
+             (SELECT ROUND((qa.score / NULLIF(qa.total_marks, 0)) * 100)
+              FROM quiz_attempts qa
+              WHERE qa.user_id = u.id
+              ORDER BY qa.completed_at DESC, qa.id DESC
+              LIMIT 1) as live_last_test_score
       FROM defaulters d
       JOIN users u ON d.user_id = u.id
-      JOIN students s ON s.user_id = u.id
-      LEFT JOIN colleges c ON s.college_id = c.id
-      LEFT JOIN batches b ON s.batch_id = b.id
+      LEFT JOIN students s ON s.user_id = u.id
+      LEFT JOIN student_batches sb ON sb.user_id = u.id
+      LEFT JOIN colleges c ON COALESCE(s.college_id, u.college_id) = c.id
+      LEFT JOIN batches b ON COALESCE(s.batch_id, sb.batch_id) = b.id
       WHERE 1=1
     `;
     const params = [];
@@ -219,25 +245,56 @@ export const getAllDefaultersModel = async (filters = {}) => {
       }
     }
     if (batch_id) {
-      sql += ' AND s.batch_id = ?';
-      params.push(parseInt(batch_id, 10));
+      sql += ' AND (s.batch_id = ? OR sb.batch_id = ?)';
+      params.push(parseInt(batch_id, 10), parseInt(batch_id, 10));
     }
     if (status && status !== 'all') {
       sql += ' AND d.status = ?';
       params.push(String(status));
     }
 
+    sql += ' GROUP BY d.id, u.id, u.name, u.email, s.roll_number, s.college_id, u.college_id, c.name, s.department_id, s.department, s.batch_id';
     sql += ' ORDER BY d.updated_at DESC';
 
     const rows = await query(sql, params);
     if (rows && Array.isArray(rows) && rows.length > 0) {
-      return rows.map((r) => ({
-        ...r,
-        department: r.department || null,
-        batch_name: r.batch_name || null,
-        reasons: typeof r.reasons === 'string' ? JSON.parse(r.reasons) : (r.reasons || []),
-        weak_areas: typeof r.weak_areas === 'string' ? JSON.parse(r.weak_areas) : (r.weak_areas || []),
-      }));
+      return rows.map((r) => {
+        const parsedReasons = typeof r.reasons === 'string' ? JSON.parse(r.reasons) : (r.reasons || []);
+        const parsedWeakAreas = typeof r.weak_areas === 'string' ? JSON.parse(r.weak_areas) : (r.weak_areas || []);
+        const attNum =
+          r.live_attendance_pct !== null && r.live_attendance_pct !== undefined
+            ? Number(r.live_attendance_pct)
+            : r.attendance_score !== null && r.attendance_score !== undefined
+            ? parseFloat(String(r.attendance_score).replace('%', ''))
+            : null;
+        const attendanceVal = Number.isFinite(attNum) ? Math.round(attNum) : null;
+        const lastTestVal =
+          r.live_last_test_score !== null && r.live_last_test_score !== undefined
+            ? Math.round(Number(r.live_last_test_score))
+            : r.overall_score !== null && r.overall_score !== undefined && Number(r.overall_score) > 0
+            ? Math.round(Number(r.overall_score))
+            : null;
+        const missedVal = r.effective_batch_id ? Number(r.missed_assignments_count || 0) : null;
+        const riskLabel = r.priority === 'High' ? 'High Risk' : r.priority === 'Medium' ? 'Moderate Risk' : (r.status || 'Needs Attention');
+
+        return {
+          ...r,
+          name: r.student_name || null,
+          rollNo: r.roll_number || null,
+          rollNumber: r.roll_number || null,
+          department: r.department || null,
+          batch: r.batch_name || null,
+          batchName: r.batch_name || null,
+          batch_name: r.batch_name || null,
+          attendance: attendanceVal,
+          missedAssignments: missedVal,
+          lastTestScore: lastTestVal,
+          reasons: parsedReasons,
+          reason: Array.isArray(parsedReasons) ? parsedReasons.join(', ') : String(parsedReasons || ''),
+          weak_areas: parsedWeakAreas,
+          riskLevel: riskLabel,
+        };
+      });
     }
   } catch (error) {
     console.warn(`[Intervention Model] DB query all defaulters fallback: ${error.message}`);

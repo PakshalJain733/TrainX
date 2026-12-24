@@ -41,7 +41,9 @@ const firstValue = (source, keys) => {
 
 const asNumber = (value) => {
   if (value === undefined || value === null || value === "") return null;
-  const number = Number(value);
+  const cleaned = typeof value === "string" ? value.replace(/%/g, "").trim() : value;
+  if (cleaned === "") return null;
+  const number = Number(cleaned);
   return Number.isFinite(number) ? number : null;
 };
 
@@ -179,15 +181,17 @@ export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
                 </tr>
               ) : (
                 filteredDefaulters.map((student, index) => {
-                  const name = textValue(student.name) || "N/A";
-                  const rollNo = textValue(student.rollNo || student.rollNumber) || "N/A";
-                  const batch = textValue(student.batch || student.batchName) || "N/A";
-                  const attendance = formatNumber(student.attendance, "%");
-                  const missed = asNumber(student.missedAssignments ?? student.missed_assignments);
-                  const missedAssignments = missed === null ? textValue(student.missedAssignments ?? student.missed_assignments) || "N/A" : `${missed} missed`;
-                  const lastTestScore = formatNumber(student.lastTestScore ?? student.last_test_score, "%");
-                  const reason = textValue(student.reason || student.reasons) || "N/A";
-                  const risk = textValue(firstValue(student, ["riskLevel", "risk_level", "risk", "status"])) || "N/A";
+                  const name = textValue(firstValue(student, ["name", "student_name", "studentName"])) || "N/A";
+                  const rollNo = textValue(firstValue(student, ["rollNo", "rollNumber", "roll_number"])) || "N/A";
+                  const batch = textValue(firstValue(student, ["batch", "batchName", "batch_name"])) || "N/A";
+                  const attendance = formatNumber(firstValue(student, ["attendance", "attendance_score", "attendancePct"]), "%");
+                  const missedRaw = firstValue(student, ["missedAssignments", "missed_assignments"]);
+                  const missed = asNumber(missedRaw);
+                  const missedAssignments = missed === null ? textValue(missedRaw) || "N/A" : `${missed} missed`;
+                  const lastTestScore = formatNumber(firstValue(student, ["lastTestScore", "last_test_score", "overall_score"]), "%");
+                  const rawReason = student.reason ?? student.reasons;
+                  const reason = Array.isArray(rawReason) ? (rawReason.join(", ") || "N/A") : (textValue(rawReason) || "N/A");
+                  const risk = textValue(firstValue(student, ["riskLevel", "risk_level", "risk", "priority", "status"])) || "N/A";
                   return (
                     <tr key={textValue(student.id || student.studentId) || index}>
                       <td style={{ fontWeight: 700, color: "#0f172a" }}>{name}</td>
