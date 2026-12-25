@@ -1646,11 +1646,13 @@ export default function AdminAttendance() {
               </tbody>
             </table>
           </div>
-          <div className="att-save-row">
-            <button className="att-save-btn" onClick={handleSave} disabled={students.length === 0}>
-              {saved ? "✓ Attendance Saved & Logged!" : "Save Batch Attendance"}
-            </button>
-          </div>
+          {!Boolean(sessionDate && sessionDate < getLocalTodayISO() && !hasSessionRecordsForDate && !allowMarkPastEmptyDate) && (
+            <div className="att-save-row">
+              <button className="att-save-btn" onClick={handleSave} disabled={students.length === 0}>
+                {saved ? "✓ Attendance Saved & Logged!" : "Save Batch Attendance"}
+              </button>
+            </div>
+          )}
         </CardContent>
       </Card>
     </div>

@@ -16,7 +16,8 @@ import {
   ChevronRight,
   AlertCircle,
   Loader2,
-  UserCheck
+    UserCheck,
+  Send
 } from "lucide-react";
 import { apiFetch } from "../../../utils/api";
 import CustomSelect from "../../../components/ui/CustomSelect";
@@ -33,6 +34,7 @@ const INITIAL_FILTERS = {
   academicYear: "all",
   departmentId: "all",
   batchId: "all",
+  mentorId: "all",
   taskId: "all",
   quizId: "all",
   search: "",
@@ -42,11 +44,12 @@ const INITIAL_FILTERS = {
 
 export default function AD_Reports() {
   const [searchParams] = useSearchParams();
-  const [activeTab, setActiveTab] = useState(() => searchParams.get("tab") || "overall"); // overall | tasks | quizzes | attendance
+  const [activeTab, setActiveTab] = useState(() => searchParams.get("tab") || "overall"); // overall | tasks | quizzes | attendance | mentors
   const [overallGroupBy, setOverallGroupBy] = useState(() => searchParams.get("groupBy") || "student"); // college | department | batch | student
   const [taskMode, setTaskMode] = useState("overall"); // overall | batch | student
   const [quizMode, setQuizMode] = useState("overall"); // overall | batch | student
   const [attMode, setAttMode] = useState("overall"); // overall | batch | student | datewise
+  const [mentorMode, setMentorMode] = useState("overall"); // overall | mentees
 
   const [filters, setFilters] = useState(() => ({
     ...INITIAL_FILTERS,
@@ -87,6 +90,93 @@ export default function AD_Reports() {
   const [loadingStudent, setLoadingStudent] = useState(false);
   const [downloadingSheetKey, setDownloadingSheetKey] = useState("");
 
+  // Mentor Report Broadcast modal
+  const [broadcastModalOpen, setBroadcastModalOpen] = useState(false);
+  const [broadcastTab, setBroadcastTab] = useState("send"); // send | history
+  const [broadcastMentorIds, setBroadcastMentorIds] = useState([]);
+  const [broadcastAttendance, setBroadcastAttendance] = useState(true);
+  const [broadcastTask, setBroadcastTask] = useState(false);
+  const [broadcastNote, setBroadcastNote] = useState("");
+  const [sendingBroadcast, setSendingBroadcast] = useState(false);
+  const [broadcastFeedback, setBroadcastFeedback] = useState({ type: "", message: "" });
+  const [broadcastHistory, setBroadcastHistory] = useState([]);
+  const [loadingBroadcastHistory, setLoadingBroadcastHistory] = useState(false);
+
+  const loadBroadcastHistory = async () => {
+    setLoadingBroadcastHistory(true);
+    try {
+      const res = await apiFetch("/admin/reports/mentors/broadcast-history");
+      setBroadcastHistory(Array.isArray(res?.data) ? res.data : []);
+    } catch (_) {
+      setBroadcastHistory([]);
+    } finally {
+      setLoadingBroadcastHistory(false);
+    }
+  };
+
+  const openBroadcastModal = () => {
+    const mentors = reportData?.mentors || [];
+    if (filters.mentorId !== "all") {
+      setBroadcastMentorIds([Number(filters.mentorId)]);
+    } else {
+      setBroadcastMentorIds(mentors.map((m) => Number(m.id)));
+    }
+    setBroadcastTab("send");
+    setBroadcastAttendance(true);
+    setBroadcastTask(false);
+    setBroadcastNote("");
+    setBroadcastFeedback({ type: "", message: "" });
+    setBroadcastModalOpen(true);
+    loadBroadcastHistory();
+  };
+
+  const handleSendMentorBroadcast = async () => {
+    if (!broadcastAttendance && !broadcastTask) {
+      setBroadcastFeedback({ type: "error", message: "Please select Attendance, Task, or both." });
+      return;
+    }
+    if (broadcastMentorIds.length === 0) {
+      setBroadcastFeedback({ type: "error", message: "Please select at least one mentor." });
+      return;
+    }
+    const reportType =
+      broadcastAttendance && broadcastTask
+        ? "both"
+        : broadcastAttendance
+        ? "attendance"
+        : "task";
+
+    setSendingBroadcast(true);
+    setBroadcastFeedback({ type: "", message: "" });
+    try {
+      const res = await apiFetch("/admin/reports/mentors/broadcast", {
+        method: "POST",
+        body: JSON.stringify({
+          mentorIds: broadcastMentorIds,
+          reportType,
+          note: broadcastNote,
+        }),
+      });
+      if (res?.error) throw new Error(res.error);
+      setBroadcastFeedback({
+        type: "success",
+        message: res?.message || `Broadcast sent to ${broadcastMentorIds.length} mentor(s).`,
+      });
+      loadBroadcastHistory();
+      setTimeout(() => {
+        setBroadcastModalOpen(false);
+        setBroadcastFeedback({ type: "", message: "" });
+      }, 1400);
+    } catch (err) {
+      setBroadcastFeedback({
+        type: "error",
+        message: err?.message || "Failed to send broadcast.",
+      });
+    } finally {
+      setSendingBroadcast(false);
+    }
+  };
+
   useEffect(() => {
     apiFetch("/admin/reports/filters")
       .then((res) => {
@@ -103,6 +193,7 @@ export default function AD_Reports() {
       if (filters.academicYear !== "all") qs.set("academicYear", filters.academicYear);
       if (filters.departmentId !== "all") qs.set("departmentId", filters.departmentId);
       if (filters.batchId !== "all") qs.set("batchId", filters.batchId);
+      if (filters.mentorId !== "all") qs.set("mentorId", filters.mentorId);
       if (filters.taskId !== "all") qs.set("taskId", filters.taskId);
       if (filters.quizId !== "all") qs.set("quizId", filters.quizId);
       if (filters.search.trim()) qs.set("search", filters.search.trim());
@@ -116,9 +207,10 @@ export default function AD_Reports() {
       if (activeTab === "tasks") qs.set("mode", taskMode);
       if (activeTab === "quizzes") qs.set("mode", quizMode);
       if (activeTab === "attendance") qs.set("mode", attMode);
+      if (activeTab === "mentors") qs.set("mode", mentorMode);
       return qs.toString();
     },
-    [activeTab, overallGroupBy, taskMode, quizMode, attMode, filters, page]
+    [activeTab, overallGroupBy, taskMode, quizMode, attMode, mentorMode, filters, page]
   );
 
   const effectiveTaskBatch = useMemo(() => {
@@ -192,6 +284,7 @@ export default function AD_Reports() {
         tasks: "/admin/reports/tasks",
         quizzes: "/admin/reports/quizzes",
         attendance: "/admin/reports/attendance",
+        mentors: "/admin/reports/mentors",
       };
       const res = await apiFetch(`${endpointMap[activeTab]}?${buildQueryParams()}`);
       if (res?.error) throw new Error(res.error);
@@ -411,6 +504,39 @@ export default function AD_Reports() {
         { key: "attendancePct", label: "Attendance %", accessor: (r) => `${r.attendancePct ?? 0}%` },
       ];
     }
+    if (activeTab === "mentors") {
+      if (mentorMode === "mentees") {
+        return [
+          { key: "mentorName", label: "Mentor", align: "left" },
+          { key: "rollNumber", label: "College ID" },
+          { key: "studentName", label: "Student Name", align: "left" },
+          { key: "department", label: "Dept" },
+          { key: "batchName", label: "Batch" },
+          { key: "completedTasks", label: "Tasks", accessor: (r) => `${r.completedTasks}/${r.assignedTasks}` },
+          { key: "codingPct", label: "Coding", accessor: (r) => `${r.solvedCoding ?? 0}/${r.assignedCoding ?? 0} (${r.codingPct ?? 0}%)` },
+          { key: "avgQuizPct", label: "Avg Quiz %", accessor: (r) => `${r.avgQuizPct}%` },
+          { key: "roadmapPct", label: "AI Roadmap %", accessor: (r) => `${r.roadmapPct ?? 0}%` },
+          { key: "attendancePct", label: "Attendance %", accessor: (r) => `${r.attendancePct}%` },
+          { key: "overallPct", label: "Overall %", accessor: (r) => `${r.overallPct}%` },
+          { key: "status", label: "Status" },
+        ];
+      }
+      return [
+        { key: "rank", label: "Rank", accessor: (r) => `#${r.rank}` },
+        { key: "mentorName", label: "Mentor Name", align: "left" },
+        { key: "studentsCount", label: "Mentees" },
+        { key: "assignedTasks", label: "Assigned Tasks" },
+        { key: "completedTasks", label: "Completed Tasks" },
+        { key: "taskCompletionPct", label: "Task %", accessor: (r) => `${r.taskCompletionPct ?? 0}%` },
+        { key: "codingPct", label: "Coding %", accessor: (r) => `${r.codingPct ?? 0}%` },
+        { key: "quizzesAttempted", label: "Quizzes Attempted" },
+        { key: "avgQuizPct", label: "Avg Quiz %", accessor: (r) => `${r.avgQuizPct ?? 0}%` },
+        { key: "roadmapPct", label: "AI Roadmap %", accessor: (r) => `${r.roadmapPct ?? 0}%` },
+        { key: "attendancePct", label: "Attendance %", accessor: (r) => `${r.attendancePct ?? 0}%` },
+        { key: "overallPct", label: "Overall %", accessor: (r) => `${r.overallPct ?? 0}%` },
+      ];
+    }
+
     return [
       { key: "rollNumber", label: "College ID" },
       { key: "studentName", label: "Student Name", align: "left" },
@@ -422,7 +548,7 @@ export default function AD_Reports() {
       { key: "attendancePct", label: "Attendance %", accessor: (r) => `${r.attendancePct}%` },
       { key: "status", label: "Status" },
     ];
-  }, [activeTab, overallGroupBy, taskMode, quizMode, attMode, reportData?.tasks]);
+  }, [activeTab, overallGroupBy, taskMode, quizMode, attMode, mentorMode, reportData?.tasks]);
 
   const sortedRows = useMemo(() => {
     const raw = reportData?.rows || [];
@@ -441,8 +567,10 @@ export default function AD_Reports() {
   const showCompleteReportCol =
     (activeTab === "overall" && overallGroupBy === "student") ||
     (activeTab === "tasks" && taskMode === "student") ||
-    (activeTab === "quizzes" && quizMode === "student");
+    (activeTab === "quizzes" && quizMode === "student") ||
+    (activeTab === "mentors" && mentorMode === "mentees");
   const showAttendanceSheetCol = activeTab === "attendance" && attMode === "datewise";
+  const showViewMenteesCol = activeTab === "mentors" && mentorMode === "overall";
 
   const handleSort = (key) => {
     if (sortCol === key) {
@@ -482,6 +610,7 @@ export default function AD_Reports() {
         tasks: "/admin/reports/tasks",
         quizzes: "/admin/reports/quizzes",
         attendance: "/admin/reports/attendance",
+        mentors: "/admin/reports/mentors",
       };
       const res = await apiFetch(`${endpointMap[activeTab]}?${buildQueryParams({ exportAll: true, page: 1 })}`);
       const allRows = res?.data?.rows || sortedRows;
@@ -491,6 +620,7 @@ export default function AD_Reports() {
         tasks: `Task Report (${taskMode})`,
         quizzes: `Quiz Report (${quizMode})`,
         attendance: `Attendance Report (${attMode})`,
+        mentors: mentorMode === "overall" ? "Mentor Overall & Ranks Report" : "Mentor's Mentees Report",
       };
       const title = tabTitles[activeTab];
       const fileName = `TrainX_${activeTab}_${new Date().toISOString().slice(0, 10)}`;
@@ -558,6 +688,17 @@ export default function AD_Reports() {
             <FileSpreadsheet size={15} />
             <span>Export Excel</span>
           </button>
+          {activeTab === "mentors" && (
+            <button
+              type="button"
+              className="ad-rep-btn ad-rep-btn--pdf"
+              disabled={loading}
+              onClick={openBroadcastModal}
+            >
+              <Send size={15} />
+              <span>Broadcast</span>
+            </button>
+          )}
           {activeTab === "overall" && (
             <button type="button" className="ad-rep-btn ad-rep-btn--pdf" disabled={exporting || loading} onClick={() => handleExport("pdf")}>
               <FileText size={15} />
@@ -574,6 +715,7 @@ export default function AD_Reports() {
           { id: "tasks", label: "Task Reports", icon: CheckSquare },
           { id: "quizzes", label: "Quiz Reports", icon: GraduationCap },
           { id: "attendance", label: "Attendance Reports", icon: CalendarCheck },
+          { id: "mentors", label: "Mentor Reports", icon: UserCheck },
         ].map((t) => {
           const Icon = t.icon;
           return (
@@ -679,6 +821,16 @@ export default function AD_Reports() {
                 {m.label}
               </button>
             ))}
+
+          {activeTab === "mentors" &&
+            [
+              { id: "overall", label: "Mentor Overall & Ranks" },
+              { id: "mentees", label: "Mentor's Mentees" },
+            ].map((m) => (
+              <button key={m.id} type="button" className={`ad-submode-pill ${mentorMode === m.id ? "active" : ""}`} onClick={() => { setMentorMode(m.id); setPage(1); }}>
+                {m.label}
+              </button>
+            ))}
         </div>
 
         <button type="button" className="ad-rep-btn ad-rep-btn--ghost" onClick={handleResetFilters}>
@@ -719,17 +871,21 @@ export default function AD_Reports() {
         const isQuizOverall = activeTab === "quizzes" && quizMode === "overall";
         const isAttDatewise = activeTab === "attendance" && attMode === "datewise";
         const isAttBatch = activeTab === "attendance" && attMode === "batch";
+        const isMentorOverall = activeTab === "mentors" && mentorMode === "overall";
+        const isMentorMentees = activeTab === "mentors" && mentorMode === "mentees";
         const showAcademicYear =
           activeTab === "overall" ||
           (activeTab === "tasks" && taskMode === "student") ||
           (activeTab === "quizzes" && quizMode === "student") ||
-          (activeTab === "attendance" && (attMode === "overall" || attMode === "student"));
+          (activeTab === "attendance" && (attMode === "overall" || attMode === "student")) ||
+          activeTab === "mentors";
         const showDepartment =
           (activeTab === "overall" && overallGroupBy === "student") ||
           (activeTab === "tasks" && (taskMode === "student" || taskMode === "batch")) ||
           (activeTab === "quizzes" && quizMode === "student") ||
-          (activeTab === "attendance" && (attMode === "overall" || attMode === "student" || attMode === "datewise"));
-        const showDates = !isOverallBatch && !isTaskBatch;
+          (activeTab === "attendance" && (attMode === "overall" || attMode === "student" || attMode === "datewise")) ||
+          activeTab === "mentors";
+        const showDates = !isOverallBatch && !isTaskBatch && activeTab !== "mentors";
 
         const searchLabel = isOverallBatch || isAttBatch
           ? "Search Batch"
@@ -739,6 +895,8 @@ export default function AD_Reports() {
           ? "Search Quiz"
           : isAttDatewise
           ? "Search Batch / Date"
+          : isMentorOverall
+          ? "Search Mentor"
           : "Search Student";
         const searchPlaceholder = isOverallBatch || isAttBatch
           ? "Search batch name..."
@@ -748,6 +906,8 @@ export default function AD_Reports() {
           ? "Search quiz title..."
           : isAttDatewise
           ? "Batch name or YYYY-MM-DD..."
+          : isMentorOverall
+          ? "Search mentor name or email..."
           : "Name, PRN, email...";
 
         return (
@@ -793,6 +953,20 @@ export default function AD_Reports() {
                     options={[
                       { value: "all", label: "All Departments" },
                       ...filterOptions.departments.map((d) => ({ value: String(d.id), label: `${d.code || d.name} — ${d.name}` })),
+                    ]}
+                  />
+                </div>
+              )}
+
+              {isMentorMentees && (
+                <div className="ad-filter-field">
+                  <label className="ad-filter-label">Mentor</label>
+                  <CustomSelect
+                    value={filters.mentorId}
+                    onChange={(v) => { setFilters({ ...filters, mentorId: v }); setPage(1); }}
+                    options={[
+                      { value: "all", label: "All Mentors" },
+                      ...(reportData?.mentors || []).map((m) => ({ value: String(m.id), label: m.name })),
                     ]}
                   />
                 </div>
@@ -903,6 +1077,7 @@ export default function AD_Reports() {
                     ))}
                     {showCompleteReportCol && <th>Complete Report</th>}
                     {showAttendanceSheetCol && <th>Attendance Sheet</th>}
+                    {showViewMenteesCol && <th>Mentees</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -910,6 +1085,33 @@ export default function AD_Reports() {
                     <tr key={r.userId ? `${r.userId}-${idx}` : idx}>
                       {columns.map((c) => {
                         const val = typeof c.accessor === "function" ? c.accessor(r) : r[c.key];
+                        if (c.key === "rank") {
+                          const rNum = Number(r.rank);
+                          const badgeBg =
+                            rNum === 1 ? "#fef3c7" : rNum === 2 ? "#f1f5f9" : rNum === 3 ? "#ffedd5" : "#f8fafc";
+                          const badgeColor =
+                            rNum === 1 ? "#b45309" : rNum === 2 ? "#334155" : rNum === 3 ? "#c2410c" : "#475569";
+                          return (
+                            <td key={c.key}>
+                              <span
+                                style={{
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  justifyContent: "center",
+                                  minWidth: "34px",
+                                  padding: "3px 8px",
+                                  borderRadius: "999px",
+                                  fontWeight: 700,
+                                  fontSize: "12px",
+                                  background: badgeBg,
+                                  color: badgeColor,
+                                }}
+                              >
+                                #{r.rank}
+                              </span>
+                            </td>
+                          );
+                        }
                         if (c.isTaskMatrixCol) {
                           const low = String(val || "").toLowerCase();
                           const cls =
@@ -979,6 +1181,23 @@ export default function AD_Reports() {
                           ) : (
                             "—"
                           )}
+                        </td>
+                      )}
+                      {showViewMenteesCol && (
+                        <td>
+                          <button
+                            type="button"
+                            className="ad-rep-btn ad-rep-btn--ghost"
+                            style={{ padding: "5px 10px", fontSize: "11.5px" }}
+                            onClick={() => {
+                              setFilters((prev) => ({ ...prev, mentorId: String(r.mentorId) }));
+                              setMentorMode("mentees");
+                              setPage(1);
+                            }}
+                          >
+                            <Eye size={13} />
+                            <span>View Mentees</span>
+                          </button>
                         </td>
                       )}
                     </tr>
@@ -1156,6 +1375,322 @@ export default function AD_Reports() {
                       </div>
                     </div>
                   </div>
+                </>
+              )}
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {/* Broadcast Mentor Report Modal */}
+      {broadcastModalOpen &&
+        createPortal(
+          <div
+            style={{
+              position: "fixed",
+              inset: 0,
+              backgroundColor: "rgba(15, 23, 42, 0.65)",
+              backdropFilter: "blur(6px)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              zIndex: 100000,
+              padding: "16px",
+            }}
+            onClick={() => !sendingBroadcast && setBroadcastModalOpen(false)}
+          >
+            <div
+              style={{
+                background: "#ffffff",
+                borderRadius: "16px",
+                width: "min(860px, calc(100vw - 32px))",
+                minHeight: "540px",
+                maxHeight: "90vh",
+                display: "flex",
+                flexDirection: "column",
+                overflow: "hidden",
+                border: "1px solid #cbd5e1",
+                boxShadow: "0 20px 50px rgba(15, 23, 42, 0.25)",
+              }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div style={{ padding: "16px 20px", borderBottom: "1px solid #e2e8f0", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                  <div style={{ width: "36px", height: "36px", borderRadius: "10px", background: "#eff6ff", color: "#1d4ed8", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                    <Send size={18} />
+                  </div>
+                  <div>
+                    <h3 style={{ margin: 0, fontSize: "16px", fontWeight: 800, color: "#0f172a" }}>
+                      Broadcast Mentor Report
+                    </h3>
+                    <p style={{ margin: "2px 0 0", fontSize: "12px", color: "#64748b" }}>
+                      Select mentor(s) and choose whether to broadcast Attendance or Task report
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => !sendingBroadcast && setBroadcastModalOpen(false)}
+                  style={{ background: "#f1f5f9", border: "none", borderRadius: "8px", width: "30px", height: "30px", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}
+                >
+                  <X size={15} />
+                </button>
+              </div>
+
+              <div style={{ padding: "10px 20px", borderBottom: "1px solid #e2e8f0", display: "flex", gap: "8px", background: "#f8fafc" }}>
+                {[
+                  { id: "send", label: "Send Broadcast" },
+                  { id: "history", label: `Broadcast History (${broadcastHistory.length})` },
+                ].map((tab) => {
+                  const active = broadcastTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => {
+                        setBroadcastTab(tab.id);
+                        if (tab.id === "history") loadBroadcastHistory();
+                      }}
+                      style={{
+                        padding: "6px 14px",
+                        borderRadius: "999px",
+                        border: active ? "1.5px solid #1d4ed8" : "1.5px solid #e2e8f0",
+                        background: active ? "#eff6ff" : "#ffffff",
+                        color: active ? "#1d4ed8" : "#475569",
+                        fontSize: "12.5px",
+                        fontWeight: active ? 700 : 500,
+                        cursor: "pointer",
+                      }}
+                    >
+                      {tab.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {broadcastTab === "history" ? (
+                <div style={{ padding: "16px 20px", overflowY: "auto", flex: 1, display: "flex", flexDirection: "column", gap: "10px", background: "#f8fafc" }}>
+                  {loadingBroadcastHistory ? (
+                    <div style={{ padding: "32px", textAlign: "center", color: "#64748b", fontSize: "13px" }}>
+                      Loading broadcast history...
+                    </div>
+                  ) : broadcastHistory.length === 0 ? (
+                    <div style={{ padding: "32px", textAlign: "center", color: "#64748b", fontSize: "13px" }}>
+                      No mentor report broadcasts sent yet.
+                    </div>
+                  ) : (
+                    broadcastHistory.map((h) => (
+                      <div
+                        key={h.id}
+                        style={{
+                          background: "#ffffff",
+                          border: "1px solid #e2e8f0",
+                          borderRadius: "10px",
+                          padding: "12px 14px",
+                          display: "flex",
+                          flexDirection: "column",
+                          gap: "6px",
+                        }}
+                      >
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                          <span style={{ fontWeight: 700, fontSize: "13px", color: "#0f172a" }}>
+                            {h.mentorName} — {h.title}
+                          </span>
+                          <span style={{ fontSize: "11.5px", color: "#64748b" }}>
+                            {h.createdAt ? new Date(h.createdAt).toLocaleString() : ""}
+                          </span>
+                        </div>
+                        <pre style={{ margin: 0, whiteSpace: "pre-wrap", fontFamily: "inherit", fontSize: "12.5px", color: "#334155", lineHeight: 1.45 }}>
+                          {h.message}
+                        </pre>
+                        <div style={{ fontSize: "11px", color: "#64748b" }}>
+                          Sent by: <strong>{h.sentBy}</strong>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              ) : (
+                <>
+                  <div style={{ padding: "18px 20px", overflowY: "auto", display: "flex", flexDirection: "column", gap: "16px" }}>
+                    {broadcastFeedback.message && (
+                      <div
+                        style={{
+                          padding: "10px 12px",
+                          borderRadius: "8px",
+                          fontSize: "13px",
+                          fontWeight: 600,
+                          background: broadcastFeedback.type === "success" ? "#dcfce7" : "#fee2e2",
+                          color: broadcastFeedback.type === "success" ? "#166534" : "#991b1b",
+                          border: `1px solid ${broadcastFeedback.type === "success" ? "#bbf7d0" : "#fecaca"}`,
+                        }}
+                      >
+                        {broadcastFeedback.message}
+                      </div>
+                    )}
+
+                    {/* Report Part Selection (Checkboxes) */}
+                    <div>
+                      <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "#334155", marginBottom: "8px", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+                        What to Broadcast
+                      </label>
+                      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "12px" }}>
+                        <label
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            gap: "12px",
+                            padding: "12px 14px",
+                            borderRadius: "10px",
+                            border: broadcastAttendance ? "1.5px solid #2563eb" : "1.5px solid #e2e8f0",
+                            background: broadcastAttendance ? "#eff6ff" : "#ffffff",
+                            cursor: "pointer",
+                            transition: "all 0.15s ease",
+                          }}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={broadcastAttendance}
+                            onChange={(e) => setBroadcastAttendance(e.target.checked)}
+                            style={{ width: "16px", height: "16px", margin: 0, accentColor: "#2563eb", cursor: "pointer", flexShrink: 0 }}
+                          />
+                          <div>
+                            <div style={{ fontSize: "13.5px", fontWeight: 700, color: broadcastAttendance ? "#1e40af" : "#0f172a", lineHeight: 1.2 }}>
+                              Attendance
+                            </div>
+                            <div style={{ fontSize: "11.5px", color: "#64748b", marginTop: "2px" }}>
+                              Daily mentee attendance summary
+                            </div>
+                          </div>
+                        </label>
+                        <label
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            gap: "12px",
+                            padding: "12px 14px",
+                            borderRadius: "10px",
+                            border: broadcastTask ? "1.5px solid #2563eb" : "1.5px solid #e2e8f0",
+                            background: broadcastTask ? "#eff6ff" : "#ffffff",
+                            cursor: "pointer",
+                            transition: "all 0.15s ease",
+                          }}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={broadcastTask}
+                            onChange={(e) => setBroadcastTask(e.target.checked)}
+                            style={{ width: "16px", height: "16px", margin: 0, accentColor: "#2563eb", cursor: "pointer", flexShrink: 0 }}
+                          />
+                          <div>
+                            <div style={{ fontSize: "13.5px", fontWeight: 700, color: broadcastTask ? "#1e40af" : "#0f172a", lineHeight: 1.2 }}>
+                              Task
+                            </div>
+                            <div style={{ fontSize: "11.5px", color: "#64748b", marginTop: "2px" }}>
+                              Today&apos;s tasks &amp; completion rate
+                            </div>
+                          </div>
+                        </label>
+                      </div>
+                    </div>
+
+                {/* Mentor Selection */}
+                <div>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
+                    <label style={{ fontSize: "12px", fontWeight: 700, color: "#334155", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+                      Select Mentors ({broadcastMentorIds.length} / {reportData?.mentors?.length || 0})
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const allIds = (reportData?.mentors || []).map((m) => Number(m.id));
+                        setBroadcastMentorIds(broadcastMentorIds.length === allIds.length ? [] : allIds);
+                      }}
+                      style={{ background: "none", border: "none", color: "#2563eb", fontSize: "12px", fontWeight: 600, cursor: "pointer" }}
+                    >
+                      {broadcastMentorIds.length === (reportData?.mentors?.length || 0) ? "Deselect All" : "Select All"}
+                    </button>
+                  </div>
+                  <div style={{ maxHeight: "260px", overflowY: "auto", border: "1px solid #e2e8f0", borderRadius: "10px", padding: "6px", display: "flex", flexDirection: "column", gap: "4px", background: "#f8fafc" }}>
+                    {(reportData?.mentors || []).length === 0 ? (
+                      <div style={{ padding: "14px", textAlign: "center", fontSize: "12.5px", color: "#64748b" }}>
+                        No active mentors found for this institution.
+                      </div>
+                    ) : (
+                      (reportData?.mentors || []).map((m) => {
+                        const mId = Number(m.id);
+                        const checked = broadcastMentorIds.includes(mId);
+                        return (
+                          <label
+                            key={mId}
+                            style={{
+                              display: "flex",
+                              alignItems: "center",
+                              gap: "10px",
+                              padding: "7px 10px",
+                              borderRadius: "8px",
+                              background: checked ? "#eff6ff" : "#ffffff",
+                              border: `1px solid ${checked ? "#bfdbfe" : "#e2e8f0"}`,
+                              cursor: "pointer",
+                              fontSize: "13px",
+                            }}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() =>
+                                setBroadcastMentorIds((prev) =>
+                                  prev.includes(mId) ? prev.filter((id) => id !== mId) : [...prev, mId]
+                                )
+                              }
+                            />
+                            <div style={{ flex: 1 }}>
+                              <div style={{ fontWeight: 600, color: "#0f172a" }}>{m.name}</div>
+                              {m.email && <div style={{ fontSize: "11.5px", color: "#64748b" }}>{m.email}</div>}
+                            </div>
+                          </label>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+
+                {/* Optional Note */}
+                <div>
+                  <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "#334155", marginBottom: "6px", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+                    Optional Note
+                  </label>
+                  <textarea
+                    rows={2}
+                    placeholder="Add a custom message or instructions for the selected mentor(s)..."
+                    value={broadcastNote}
+                    onChange={(e) => setBroadcastNote(e.target.value)}
+                    style={{ width: "100%", padding: "8px 10px", borderRadius: "8px", border: "1px solid #cbd5e1", fontSize: "13px", resize: "vertical", boxSizing: "border-box" }}
+                  />
+                </div>
+              </div>
+
+              <div style={{ padding: "14px 20px", borderTop: "1px solid #e2e8f0", display: "flex", justifyContent: "flex-end", gap: "10px", background: "#f8fafc" }}>
+                <button
+                  type="button"
+                  className="ad-rep-btn ad-rep-btn--ghost"
+                  disabled={sendingBroadcast}
+                  onClick={() => setBroadcastModalOpen(false)}
+                >
+                  {broadcastTab === "history" ? "Close" : "Cancel"}
+                </button>
+                {broadcastTab === "send" && (
+                  <button
+                    type="button"
+                    className="ad-rep-btn ad-rep-btn--pdf"
+                    disabled={sendingBroadcast || broadcastMentorIds.length === 0 || (!broadcastAttendance && !broadcastTask)}
+                    onClick={handleSendMentorBroadcast}
+                  >
+                    <Send size={14} />
+                    <span>{sendingBroadcast ? "Sending..." : "Send Broadcast"}</span>
+                  </button>
+                )}
+              </div>
                 </>
               )}
             </div>
