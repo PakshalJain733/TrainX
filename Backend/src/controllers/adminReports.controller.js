@@ -1898,8 +1898,8 @@ export const broadcastMentorReport = async (req, res, next) => {
         actor_user_id: senderId,
         created_by_name: senderName,
         sender_role: senderRole,
-        action_url: '/mentor/batches',
-        action_label: 'View Batches',
+        action_url: cleanType === 'attendance' ? '/mentor/attendance' : '/mentor/batches',
+        action_label: cleanType === 'attendance' ? 'View Attendance' : 'View Batches',
       });
       sentCount += 1;
     }
