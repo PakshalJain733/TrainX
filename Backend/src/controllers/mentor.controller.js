@@ -1641,10 +1641,15 @@ export const getMentorAttendanceBatches = async (req, res, next) => {
     if (availability.attendance && students.length > 0) {
       const userIds = students.map((s) => Number(s.user_id));
       const markedRows = await query(
-        `SELECT user_id, batch_id, status FROM attendance WHERE user_id IN (${inPlaceholders(userIds)}) AND session_date = ?`,
+        `SELECT user_id, batch_id, status, remarks FROM attendance WHERE user_id IN (${inPlaceholders(userIds)}) AND session_date = ?`,
         [...userIds, sessionDate]
       );
-      markedByStudent = new Map((markedRows || []).map((r) => [`${toInt(r.user_id)}_${toInt(r.batch_id)}`, r.status]));
+      markedByStudent = new Map(
+        (markedRows || []).map((r) => [
+          `${toInt(r.user_id)}_${toInt(r.batch_id)}`,
+          { status: r.status, remarks: r.remarks || '' },
+        ])
+      );
     }
 
     const batches = await Promise.all(batchIds.map(async (batchId) => {
@@ -1658,14 +1663,23 @@ export const getMentorAttendanceBatches = async (req, res, next) => {
         students: students
           .filter((s) => s.batch_id != null && toInt(s.batch_id) === batchId)
           .map((s) => {
-            const raw = markedByStudent.get(`${toInt(s.user_id)}_${batchId}`);
+            const rec = markedByStudent.get(`${toInt(s.user_id)}_${batchId}`);
+            const raw = rec?.status;
             const stat = raw ? (raw.toLowerCase() === 'present' ? 'Present' : 'Absent') : null;
+            const rawRemarks = String(rec?.remarks || '').trim();
+            const reason =
+              stat === 'Absent' &&
+              rawRemarks &&
+              rawRemarks !== 'Mentor Manual Attendance'
+                ? rawRemarks
+                : '';
             return {
               id: toInt(s.user_id),
               userId: toInt(s.user_id),
               name: s.name,
               roll: s.roll_number || '',
               status: stat,
+              reason,
             };
           }),
       };
@@ -1722,11 +1736,24 @@ export const saveMentorAttendance = async (req, res, next) => {
     }
 
     const records = attendance
-      .map((entry) => ({ userId: parseUserId(entry?.studentId ?? entry?.userId ?? entry?.id), status: normalizeStatus(entry?.status) }))
+      .map((entry) => ({
+        userId: parseUserId(entry?.studentId ?? entry?.userId ?? entry?.id),
+        status: normalizeStatus(entry?.status),
+        reason: String(entry?.reason ?? entry?.remarks ?? '').trim().slice(0, 255),
+      }))
       .filter((entry) => entry.userId && entry.status && assignedIds.has(entry.userId));
 
     if (records.length === 0) {
       return sendError(res, 'No valid attendance records for your assigned students were provided', 400);
+    }
+
+    const missingReason = records.filter((r) => r.status === 'absent' && !r.reason);
+    if (missingReason.length > 0) {
+      return sendError(
+        res,
+        `Please enter an absence reason for all absent students (${missingReason.length} missing).`,
+        400
+      );
     }
 
     // Resolve college_id safely (validate against colleges table to prevent FK errors)
@@ -1773,11 +1800,12 @@ export const saveMentorAttendance = async (req, res, next) => {
     );
 
     for (const record of records) {
+      const remarkValue = record.status === 'absent' ? record.reason : 'Mentor Manual Attendance';
       await connection.execute(
         `INSERT INTO attendance (college_id, batch_id, user_id, session_id, session_date, status, marked_by, remarks)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 'Mentor Manual Attendance')
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
          ON DUPLICATE KEY UPDATE session_id = VALUES(session_id), status = VALUES(status), marked_by = VALUES(marked_by), remarks = VALUES(remarks), updated_at = CURRENT_TIMESTAMP`,
-        [resolvedCollegeId, batchId, record.userId, sessionId, sessionDate, record.status, mentorId]
+        [resolvedCollegeId, batchId, record.userId, sessionId, sessionDate, record.status, mentorId, remarkValue]
       );
     }
 

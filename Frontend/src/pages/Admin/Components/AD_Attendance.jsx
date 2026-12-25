@@ -183,6 +183,7 @@ export default function AdminAttendance() {
             department: r.department || '',
             name: r.name,
             status: normalizedStatus,
+            remarks: String(r.remarks || '').trim(),
             mode: normalizedStatus === 'Absent' ? '—' : (r.mode || (normalizedStatus === 'Excused' ? 'Excused' : 'Manual'))
           };
         })
@@ -675,6 +676,7 @@ export default function AdminAttendance() {
                   department: r.department || '',
                   name: r.name,
                   status: normalizedStatus,
+                  remarks: String(r.remarks || '').trim(),
                   mode: normalizedStatus === 'Absent' ? '—' : (r.mode || (normalizedStatus === 'Excused' ? 'Excused' : 'Manual'))
                 };
               });
@@ -908,12 +910,13 @@ export default function AdminAttendance() {
                           <th>Department</th>
                           <th>Status</th>
                           <th>Verification Mode</th>
+                          <th>Absent Reason</th>
                         </tr>
                       </thead>
                       <tbody>
                         {rosterLoading ? (
                           <tr>
-                            <td colSpan="5" style={{ textAlign: "center", padding: "28px 16px", color: "#64748b" }}>
+                            <td colSpan="6" style={{ textAlign: "center", padding: "28px 16px", color: "#64748b" }}>
                               <div style={{ display: "inline-flex", alignItems: "center", gap: "8px", fontSize: "13px", fontWeight: "600" }}>
                                 <RefreshCw size={16} className="animate-spin" />
                                 <span>Loading student roster from database...</span>
@@ -922,12 +925,19 @@ export default function AdminAttendance() {
                           </tr>
                         ) : filteredHistoryRoster.length === 0 ? (
                           <tr>
-                            <td colSpan="5" style={{ textAlign: "center", padding: "28px 16px", color: "#64748b", fontSize: "13px" }}>
+                            <td colSpan="6" style={{ textAlign: "center", padding: "28px 16px", color: "#64748b", fontSize: "13px" }}>
                               No student attendance records found for this selection.
                             </td>
                           </tr>
                         ) : (
-                          filteredHistoryRoster.map((s, idx) => (
+                          filteredHistoryRoster.map((s, idx) => {
+                            const absentReason =
+                              s.status === "Absent" &&
+                              s.remarks &&
+                              s.remarks !== "Mentor Manual Attendance"
+                                ? s.remarks
+                                : "";
+                            return (
                             <tr key={idx}>
                               <td className="att-roll">{s.rollNo}</td>
                               <td className="att-name">{s.name}</td>
@@ -959,8 +969,12 @@ export default function AdminAttendance() {
                                   </span>
                                 )}
                               </td>
+                              <td style={{ fontSize: "12.5px", color: absentReason ? "#334155" : "#94a3b8", maxWidth: "240px", wordBreak: "break-word" }}>
+                                {absentReason || "—"}
+                              </td>
                             </tr>
-                          ))
+                            );
+                          })
                         )}
                       </tbody>
                     </table>

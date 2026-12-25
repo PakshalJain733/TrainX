@@ -6,6 +6,7 @@ import { parseJsonSafe, parseCaseInputsToParams, renderInlineMarkdown } from "..
 import { useSystemMaintenance } from "../../../context/SystemMaintenanceContext";
 import { EVENTS } from "../../../utils/sharedStore";
 import { formatLocalDate, formatLocalDateTime } from "../../../utils/dateTime";
+import PreTaskSystemCheckModal from "./PreTaskSystemCheckModal";
 import "../Styles/ST_CodingPlatform.css";
 
 /* ── Inline dropdown for Coding Platform (CSS: CodingPlatform.css .student-cp-select-*) ── */
@@ -248,6 +249,7 @@ export default function CodingPlatform() {
   const [clipboardWarning, setClipboardWarning] = useState("");
   const [proctorConfirmModal, setProctorConfirmModal] = useState(null); // { title, message, onConfirm, isDanger }
   const [submitConfirmOpen, setSubmitConfirmOpen] = useState(false);
+  const [systemCheckPassed, setSystemCheckPassed] = useState(false);
   const proctorArmedRef = useRef(false);
   const proctorViolationsRef = useRef(0);
   const lastViolationTimeRef = useRef(0);
@@ -356,6 +358,7 @@ export default function CodingPlatform() {
   // - Do not reset strikes merely because React re-renders or the component remounts during the same attempt.
   useEffect(() => {
     setIsProctorActive(false);
+    setSystemCheckPassed(false);
     if (isProctoredSession) {
       proctorViolationsRef.current = getStoredProctorStrikes();
     }
@@ -3369,8 +3372,30 @@ export default function CodingPlatform() {
           </div>
         )}
 
+        {/* ── Pre-Task System Check Gate (all tasks & practice problems) ── */}
+        {!notFound && !systemCheckPassed && !(hasSubmitted && !isRetakeActive) && !proctorTerminated && (
+          <PreTaskSystemCheckModal
+            taskTitle={taskData?.title || (taskId ? `Task ${String(taskId).toUpperCase()}` : "Coding Task")}
+            isBatchCoursework={isBatchCoursework}
+            isProctoredSession={isProctoredSession}
+            onPass={() => setSystemCheckPassed(true)}
+            onCancel={() => {
+              if (document.fullscreenElement) {
+                document.exitFullscreen?.().catch(() => {});
+              }
+              if (isBatchCoursework) {
+                navigate("/student/batches");
+              } else if (window.history.length > 2) {
+                navigate(-1);
+              } else {
+                navigate("/student/practice");
+              }
+            }}
+          />
+        )}
+
         {/* ── Proctored Full-Screen Gate Overlay ── */}
-        {isProctoredSession && !hasSubmitted && (!isProctorActive || !isFullscreen) && !proctorTerminated && (
+        {systemCheckPassed && isProctoredSession && !hasSubmitted && (!isProctorActive || !isFullscreen) && !proctorTerminated && (
           <div className="proctor-fullscreen-gate-overlay">
             <div className="proctor-gate-card">
               <div className="proctor-gate-badge">
