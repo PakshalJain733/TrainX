@@ -7,9 +7,18 @@ function escapeRegExp(str) {
   return String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+function sanitizeOutputText(text) {
+  return String(text ?? '')
+    .replace(/[\u200B-\u200D\uFEFF]/g, '')
+    .replace(/\u00A0/g, ' ')
+    .replace(/\r\n/g, '\n')
+    .replace(/\r/g, '\n')
+    .replace(/\s+$/g, '');
+}
+
 export function matchesInteractiveExpected(stdoutText, expectedOutput, matchingMode = 'flexible') {
-  const rawActual = String(stdoutText ?? '').replace(/\r\n/g, '\n').replace(/\s+$/g, '');
-  const rawExpected = String(expectedOutput ?? '').replace(/\r\n/g, '\n').replace(/\s+$/g, '');
+  const rawActual = sanitizeOutputText(stdoutText);
+  const rawExpected = sanitizeOutputText(expectedOutput);
   if (!rawExpected.trim()) return rawActual.trim() === rawExpected.trim();
   if (rawActual === rawExpected) return true;
 

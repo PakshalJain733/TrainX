@@ -263,6 +263,8 @@ const resolveSourceFilename = (language, code) => {
  */
 export const normalizeOutput = (text = '') => {
   const clean = String(text ?? '')
+    .replace(/[\u200B-\u200D\uFEFF]/g, '')
+    .replace(/\u00A0/g, ' ')
     .replace(/\r\n/g, '\n')
     .replace(/\r/g, '\n')
     .trim();

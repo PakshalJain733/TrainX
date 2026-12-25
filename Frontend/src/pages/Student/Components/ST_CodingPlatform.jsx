@@ -1415,11 +1415,43 @@ export default function CodingPlatform() {
           return;
         }
 
+        const cleanRawOut = (val) =>
+          String(val ?? "")
+            .replace(/[\u200B-\u200D\uFEFF]/g, "")
+            .replace(/\u00A0/g, " ")
+            .replace(/\r\n/g, "\n")
+            .replace(/\r/g, "\n")
+            .replace(/^\n+|\s+$/g, "");
+
+        const matchesClientExpected = (actRaw, expRaw, mode = "flexible") => {
+          const a = cleanRawOut(actRaw);
+          const e = cleanRawOut(expRaw);
+          if (!e.trim()) return a.trim() === e.trim();
+          if (a === e) return true;
+          if (mode === "exact") return false;
+          if (e.includes("\n")) {
+            const trimEdges = (arr) => {
+              let s = 0;
+              while (s < arr.length && arr[s].trim() === "") s++;
+              let end = arr.length - 1;
+              while (end >= s && arr[end].trim() === "") end--;
+              return arr.slice(s, end + 1).map((l) => l.replace(/[ \t]+$/g, ""));
+            };
+            const aLines = trimEdges(a.split("\n"));
+            const eLines = trimEdges(e.split("\n"));
+            if (aLines.length !== eLines.length) return false;
+            return eLines.every((el, i) => aLines[i] === el || (i === 0 && el === el.trimStart() && aLines[i].trimStart() === el));
+          }
+          return a.replace(/\s+/g, "") === e.replace(/\s+/g, "");
+        };
+
+        const tcMatchMode = (taskData?.output_matching || taskData?.outputMatching) === "exact" ? "exact" : "flexible";
         const cases = publicTcs.map((tc, i) => {
-          const out = results[i].stdout?.trim() || "(no output)";
+          const rawStdout = results[i].stdout;
+          const out = cleanRawOut(rawStdout) || "(no output)";
           const expRaw = tc?.expected_output ?? tc?.expectedOutput ?? tc?.output ?? null;
-          const exp = expRaw != null ? String(expRaw).trim() : null;
-          const passed = exp !== null ? out === exp : true;
+          const exp = expRaw != null ? cleanRawOut(expRaw) : null;
+          const passed = exp !== null ? matchesClientExpected(rawStdout, expRaw, tcMatchMode) : true;
           return {
             input: tc.input ?? "",
             output: out,
@@ -1489,7 +1521,13 @@ export default function CodingPlatform() {
         });
         setConsoleOutput("");
       } else {
-        const cleanRawOut = (val) => String(val ?? "").replace(/\r\n/g, "\n").replace(/^\n+|\s+$/g, "");
+        const cleanRawOut = (val) =>
+          String(val ?? "")
+            .replace(/[\u200B-\u200D\uFEFF]/g, "")
+            .replace(/\u00A0/g, " ")
+            .replace(/\r\n/g, "\n")
+            .replace(/\r/g, "\n")
+            .replace(/^\n+|\s+$/g, "");
         const matchesClientExpected = (actRaw, expRaw, mode = "flexible") => {
           const a = cleanRawOut(actRaw);
           const e = cleanRawOut(expRaw);
@@ -1502,7 +1540,7 @@ export default function CodingPlatform() {
               while (s < arr.length && arr[s].trim() === "") s++;
               let end = arr.length - 1;
               while (end >= s && arr[end].trim() === "") end--;
-              return arr.slice(s, end + 1).map((l) => l.replace(/\s+$/g, ""));
+              return arr.slice(s, end + 1).map((l) => l.replace(/[ \t]+$/g, ""));
             };
             const aLines = trimEdges(a.split("\n"));
             const eLines = trimEdges(e.split("\n"));
