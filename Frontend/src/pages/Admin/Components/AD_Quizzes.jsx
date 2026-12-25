@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
-import { Plus, Trash2, GraduationCap, Sparkles, ListPlus, CheckCircle2, X, Eye, HelpCircle, BookOpen, RefreshCw, ChevronDown, Check, ShieldCheck, ShieldX, AlertTriangle, Send, UploadCloud, FileSpreadsheet, FileText, Copy, Download, FileCheck, Pencil, BarChart2, Users, Search, Clock, ArrowLeft } from "lucide-react";
+import { Plus, Trash2, GraduationCap, Sparkles, ListPlus, CheckCircle2, X, Eye, HelpCircle, BookOpen, RefreshCw, ChevronDown, Check, ShieldCheck, ShieldX, AlertTriangle, Send, UploadCloud, FileSpreadsheet, FileText, Copy, Download, FileCheck, Pencil, BarChart2, Users, Search, Clock, ArrowLeft, Radio } from "lucide-react";
 import * as XLSX from "xlsx";
 import { Card, CardContent } from "../../../components/ui/Card";
 import { Badge } from "../../../components/ui/Badge";
 import { getSharedQuizzes, deleteSharedItem, EVENTS } from "../../../utils/sharedStore";
+import LiveQuizHostModal from "../../../components/quiz/LiveQuizHostModal";
 import "../Styles/AD_Quizzes.css";
 
 import CustomSelect from "../../../components/ui/CustomSelect";
@@ -227,6 +228,7 @@ export default function AdminQuizzes() {
 
   // View Submissions / Results Modal State
   const [viewSubmissionsQuiz, setViewSubmissionsQuiz] = useState(null);
+  const [hostLiveQuiz, setHostLiveQuiz] = useState(null);
   const [submissionsList, setSubmissionsList] = useState([]);
   const [loadingSubmissions, setLoadingSubmissions] = useState(false);
   const [submissionSearch, setSubmissionSearch] = useState("");
@@ -1865,6 +1867,14 @@ export default function AdminQuizzes() {
                 <div className="quiz-right">
                   <Badge variant={statusVariant(q.status)}>{q.status}</Badge>
                   <button
+                    className="quiz-view-btn"
+                    onClick={() => setHostLiveQuiz(q)}
+                    title="Host Live Game Session"
+                    style={{ background: "#eef2ff", borderColor: "#a5b4fc", color: "#4338ca" }}
+                  >
+                    <Radio size={14} /> Host Live
+                  </button>
+                  <button
                     className="quiz-submissions-action-btn"
                     onClick={() => handleOpenSubmissions(q)}
                     title="View Submissions & Performance"
@@ -1887,6 +1897,7 @@ export default function AdminQuizzes() {
           ))
         )}
       </div>
+      {hostLiveQuiz && <LiveQuizHostModal quiz={hostLiveQuiz} onClose={() => setHostLiveQuiz(null)} />}
     </div>
   );
 }

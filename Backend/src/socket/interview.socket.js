@@ -16,6 +16,7 @@ import { createInterviewSessionModel } from '../models/interview.model.js';
 import { checkInterviewLock, recordInterviewStart } from '../utils/rateLimitChecker.js';
 import { query } from '../config/db.js';
 import { registerCodeSocketHandlers } from './code.socket.js';
+import { registerQuizSocketHandlers } from './quiz.socket.js';
 
 const activeSessions = new Map();
 // Map<userId, Set<Socket>> to track live socket connections for immediate revocation enforcement
@@ -268,6 +269,7 @@ export function initInterviewSocket(httpServer) {
 
   const interviews = io.of('/interviews');
   const codeNs = io.of('/code');
+  const quizNs = io.of('/quiz');
 
   const socketAuthMiddleware = async (socket, next) => {
     try {
@@ -318,7 +320,9 @@ export function initInterviewSocket(httpServer) {
 
   interviews.use(socketAuthMiddleware);
   codeNs.use(socketAuthMiddleware);
+  quizNs.use(socketAuthMiddleware);
   registerCodeSocketHandlers(codeNs);
+  registerQuizSocketHandlers(quizNs);
 
   interviews.on('connection', (socket) => {
     const { userId, collegeId } = socket.data.user;

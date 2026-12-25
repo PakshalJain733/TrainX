@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { createPortal } from "react-dom";
-import { Plus, Trash2, GraduationCap, Sparkles, ListPlus, CheckCircle2, X, Eye, HelpCircle, BookOpen, RefreshCw, Users, Trophy, BarChart2, FileCheck2, ChevronLeft, Zap, ChevronDown, Check, UploadCloud, FileSpreadsheet, FileText, Copy, Download, FileCheck, Search, Filter, Layers, Award } from "lucide-react";
+import { Plus, Trash2, GraduationCap, Sparkles, ListPlus, CheckCircle2, X, Eye, HelpCircle, BookOpen, RefreshCw, Users, Trophy, BarChart2, FileCheck2, ChevronLeft, Zap, ChevronDown, Check, UploadCloud, FileSpreadsheet, FileText, Copy, Download, FileCheck, Search, Filter, Layers, Award, Radio } from "lucide-react";
 import * as XLSX from "xlsx";
 import { addSharedQuiz, getSharedQuizzes, EVENTS } from "../../../utils/sharedStore";
 import { formatLocalDateTime } from "../../../utils/dateTime";
+import LiveQuizHostModal from "../../../components/quiz/LiveQuizHostModal";
 import "../Styles/MN_Quizzes.css";
 import "../../Admin/Styles/AD_Quizzes.css";
 
@@ -320,6 +321,7 @@ export default function MentorQuizzes() {
   const [mode, setMode] = useState("ai");
   const [viewResultsFor, setViewResultsFor] = useState(null);
   const [viewQuestionsFor, setViewQuestionsFor] = useState(null);
+  const [hostLiveQuiz, setHostLiveQuiz] = useState(null);
 
   // Search & Filters
   const [quizSearch, setQuizSearch] = useState("");
@@ -957,6 +959,7 @@ export default function MentorQuizzes() {
 
       {/* Questions Viewer */}
       {viewQuestionsFor && <QuestionsModal quiz={viewQuestionsFor} onClose={() => setViewQuestionsFor(null)} />}
+      {hostLiveQuiz && <LiveQuizHostModal quiz={hostLiveQuiz} onClose={() => setHostLiveQuiz(null)} />}
 
       {/* Executive KPI Metrics Grid */}
       <div className="mq-kpi-grid">
@@ -1177,6 +1180,15 @@ export default function MentorQuizzes() {
                   </td>
                   <td>
                     <div className="mq-action-group">
+                      <button
+                        type="button"
+                        onClick={() => setHostLiveQuiz(q)}
+                        title="Host Live Game Session"
+                        className="mq-btn-action"
+                        style={{ background: "#eef2ff", borderColor: "#a5b4fc", color: "#4338ca" }}
+                      >
+                        <Radio size={13} /> Host Live
+                      </button>
                       <button 
                         type="button"
                         onClick={() => setViewQuestionsFor(q)} 

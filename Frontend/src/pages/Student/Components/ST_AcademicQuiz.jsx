@@ -1,11 +1,14 @@
 import React, { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
-import { GraduationCap, Clock, CalendarDays, CheckCircle2, PlayCircle, AlertCircle, Timer, Trophy, Target, ArrowLeft, ArrowRight, ChevronLeft, Send, RotateCcw, X, CheckCheck, Circle, Flag, Lock, Maximize2, Minimize2 } from "lucide-react";
+import { GraduationCap, Clock, CalendarDays, CheckCircle2, PlayCircle, AlertCircle, Timer, Trophy, Target, ArrowLeft, ArrowRight, ChevronLeft, Send, RotateCcw, X, CheckCheck, Circle, Flag, Lock, Maximize2, Minimize2, Volume2, VolumeX, Zap, Flame, Layers, Sparkles, Radio } from "lucide-react";
 import { Badge } from "../../../components/ui/Badge";
 import { Button } from "../../../components/ui/Button";
 import { Card, CardContent } from "../../../components/ui/Card";
 import "../Styles/ST_AcademicQuiz.css";
 import { getSharedQuizzes, EVENTS } from "../../../utils/sharedStore";
+import { isQuizSoundMuted, setQuizSoundMuted, playQuizSound, computeWaygroundStats } from "../../../utils/quizGamification";
+import QuizFlashcardsModal from "./QuizFlashcardsModal";
+import LiveQuizJoinModal from "../../../components/quiz/LiveQuizJoinModal";
 
 import { getApiBaseUrl, getAuthToken } from "../../../utils/api.js";
 import { formatLocalDate } from "../../../utils/dateTime";
@@ -380,21 +383,80 @@ function QuizPlatform({ quiz = {}, mode, onExit }) {
   const questions = adminQs || builtinQs || defaultQuizQuestions;
 
   const isReview = mode === "review";
-  const savedAnswers = isReview ? (quiz.savedAnswers || []) : [];
+  const savedAnswers = (() => {
+    if (!isReview) return [];
+    if (Array.isArray(quiz.savedAnswers) && quiz.savedAnswers.length > 0) return quiz.savedAnswers;
+    try {
+      const raw = localStorage.getItem(`live_quiz_answers_${quiz.id}`);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  })();
 
   const [answers, setAnswers] = useState(isReview ? savedAnswers : Array(questions.length).fill(null));
   const [reviewMarks, setReviewMarks] = useState(Array(questions.length).fill(false));
 
   // Sync answers and reviewMarks length whenever questions list is loaded asynchronously
   useEffect(() => {
+    if (isReview) return;
     if (questions && questions.length > 0) {
       setAnswers(Array(questions.length).fill(null));
       setReviewMarks(Array(questions.length).fill(false));
     }
-  }, [questions.length]);
+  }, [questions.length, isReview]);
 
   const [current, setCurrent] = useState(0);
   const [submitted, setSubmitted] = useState(isReview);
+  const [soundMuted, setSoundMuted] = useState(() => isQuizSoundMuted());
+  const [hiddenOptionsByQ, setHiddenOptionsByQ] = useState({});
+  const [usedFiftyFifty, setUsedFiftyFifty] = useState(false);
+  const [usedDoublePoints, setUsedDoublePoints] = useState(false);
+  const [doublePointsQuestions, setDoublePointsQuestions] = useState(() => new Set());
+  const [showFlashcards, setShowFlashcards] = useState(false);
+  const [powerupToast, setPowerupToast] = useState("");
+  const questionStartRef = useRef(Date.now());
+  const answerTimesRef = useRef({});
+
+  useEffect(() => {
+    questionStartRef.current = Date.now();
+  }, [current]);
+
+  const toggleSound = () => {
+    const next = !soundMuted;
+    setSoundMuted(next);
+    setQuizSoundMuted(next);
+  };
+
+  const triggerPowerupToast = (msg) => {
+    setPowerupToast(msg);
+    setTimeout(() => setPowerupToast(""), 2600);
+  };
+
+  const handleUseFiftyFifty = () => {
+    if (submitted || isReview || usedFiftyFifty || !q || !Array.isArray(q.options)) return;
+    const wrongIndices = q.options.map((_, idx) => idx).filter((idx) => idx !== q.correct);
+    if (wrongIndices.length <= 1) return;
+    const shuffled = [...wrongIndices].sort(() => Math.random() - 0.5);
+    const toHide = shuffled.slice(0, Math.min(2, wrongIndices.length - 1));
+    setHiddenOptionsByQ((prev) => ({ ...prev, [current]: toHide }));
+    setUsedFiftyFifty(true);
+    playQuizSound("powerup");
+    triggerPowerupToast("50-50 activated! 2 wrong options eliminated.");
+  };
+
+  const handleUseDoublePoints = () => {
+    if (submitted || isReview || usedDoublePoints) return;
+    setDoublePointsQuestions((prev) => {
+      const next = new Set(prev);
+      next.add(current);
+      return next;
+    });
+    setUsedDoublePoints(true);
+    playQuizSound("powerup");
+    triggerPowerupToast("2x Double Points activated for this question!");
+  };
 
   const [isFullscreen, setIsFullscreen] = useState(() => Boolean(document.fullscreenElement));
   const [isProctorActive, setIsProctorActive] = useState(() => Boolean(document.fullscreenElement));
@@ -720,6 +782,12 @@ function QuizPlatform({ quiz = {}, mode, onExit }) {
 
   function handleSelect(optIdx) {
     if (submitted) return;
+    const hiddenForCurrent = hiddenOptionsByQ[current] || [];
+    if (hiddenForCurrent.includes(optIdx)) return;
+    const elapsedSec = Math.max(1, Math.round((Date.now() - questionStartRef.current) / 1000));
+    answerTimesRef.current[current] = (answerTimesRef.current[current] || 0) + elapsedSec;
+    questionStartRef.current = Date.now();
+    playQuizSound("select");
     setAnswers((a) => {
       const copy = [...a];
       copy[current] = optIdx;
@@ -735,6 +803,7 @@ function QuizPlatform({ quiz = {}, mode, onExit }) {
     if (submitted && !isAuto) return;
     setSubmitted(true);
     setWasSubmitted(true);
+    playQuizSound("complete");
     proctorArmedRef.current = false;
     setIsProctorActive(false);
 
@@ -918,6 +987,17 @@ function QuizPlatform({ quiz = {}, mode, onExit }) {
             <button
               type="button"
               className="cp-fs-toggle-btn"
+              onClick={toggleSound}
+              title={soundMuted ? "Unmute quiz sound effects" : "Mute quiz sound effects"}
+            >
+              {soundMuted ? <VolumeX size={15} /> : <Volume2 size={15} />}
+            </button>
+          )}
+
+          {!isReview && (
+            <button
+              type="button"
+              className="cp-fs-toggle-btn"
               onClick={handleToggleFullscreenClick}
               title={isFullscreen ? (!submitted ? "Locked Full-Screen (Exiting Triggers Warning)" : "Exit Full Screen") : "Full Screen"}
             >
@@ -931,15 +1011,40 @@ function QuizPlatform({ quiz = {}, mode, onExit }) {
             </div>
           )}
           {isReview && (
-            <div className="qp-review-pill">
-              <CheckCheck size={15} /> Review Mode
-            </div>
+            <>
+              <div className="qp-score-pill" style={{ background: "#eef2ff", color: "#312e81", border: "1px solid #c7d2fe" }}>
+                <Trophy size={14} color="#4f46e5" /> {quiz.score || `Score: ${score}/${questions.length}`}
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowFlashcards(true)}
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "6px",
+                  padding: "6px 12px",
+                  borderRadius: "999px",
+                  border: "none",
+                  background: "#4f46e5",
+                  color: "#ffffff",
+                  fontSize: "12px",
+                  fontWeight: 700,
+                  cursor: "pointer",
+                }}
+              >
+                <Layers size={13} /> Flashcards
+              </button>
+              <div className="qp-review-pill">
+                <CheckCheck size={15} /> Review Mode
+              </div>
+            </>
           )}
         </div>
       </div>
 
-      <div className="qp-body">
-        {/* Left panel: question nav */}
+      <div className="qp-body" style={isReview ? { display: "block" } : undefined}>
+        {/* Left panel: question nav (hidden in Review Mode for clean full-width layout) */}
+        {!isReview && (
         <aside className="qp-sidebar">
           <div className="qp-sidebar-title">Questions</div>
           <div className="qp-nav-grid">
@@ -982,9 +1087,27 @@ function QuizPlatform({ quiz = {}, mode, onExit }) {
 
           {/* Submit button removed from here, moved to nav row */}
         </aside>
+        )}
 
         {/* Main: question card */}
-        <main className="qp-main">
+        <main
+          className="qp-main"
+          style={
+            isReview
+              ? {
+                  maxWidth: "820px",
+                  margin: "0 auto",
+                  width: "100%",
+                  minHeight: "calc(100vh - 72px)",
+                  padding: "24px 24px 28px",
+                  display: "flex",
+                  flexDirection: "column",
+                  justifyContent: "space-between",
+                  gap: "20px",
+                }
+              : undefined
+          }
+        >
           {/* Result banner after submit */}
           {submitted && !isReview && (
             <div className={`qp-result-banner ${score / questions.length >= 0.6 ? "pass" : "fail"}`}>
@@ -994,25 +1117,156 @@ function QuizPlatform({ quiz = {}, mode, onExit }) {
               </div>
             </div>
           )}
-          {isReview && (
-            <div className="qp-result-banner pass">
-              <CheckCheck size={20} />
-              <div>
-                <strong>Reviewing your answers</strong> — Correct answers and explanations are highlighted below.
-              </div>
-            </div>
-          )}
 
-          {/* Question card (Google Forms style) */}
-          <div className="qp-form-card">
+          {/* Question card */}
+          <div className="qp-form-card" style={isReview ? { borderRadius: "16px", border: "1px solid #e2e8f0", boxShadow: "0 10px 30px -12px rgba(15, 23, 42, 0.12)", overflow: "hidden", minHeight: "540px", display: "flex", flexDirection: "column" } : undefined}>
             {/* Card top accent bar */}
-            <div className="qp-form-card-accent" />
+            {!isReview && <div className="qp-form-card-accent" />}
 
-            <div className="qp-form-card-body">
+            <div className="qp-form-card-body" style={isReview ? { flex: 1, display: "flex", flexDirection: "column", justifyContent: "space-between", padding: "32px 36px" } : undefined}>
+              {/* Wayground-style Gamified Stats Banner (shown after submit only — Review shows score & Flashcards in header) */}
+              {submitted && !isReview && (() => {
+                const hasRecordedAnswers = Array.isArray(answers) && answers.some((a) => a !== null && a !== undefined);
+                const wgStats = computeWaygroundStats({
+                  questions,
+                  answers,
+                  answerTimesSec: answerTimesRef.current,
+                  doublePointsSet: doublePointsQuestions,
+                  totalDurationSec: quiz.durationSecs,
+                });
+                return (
+                  <div style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    flexWrap: "wrap",
+                    gap: "10px",
+                    padding: "12px 14px",
+                    marginBottom: "14px",
+                    borderRadius: "12px",
+                    background: "linear-gradient(135deg, #eef2ff 0%, #f8fafc 100%)",
+                    border: "1px solid #c7d2fe",
+                  }}>
+                    <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "10px" }}>
+                      {hasRecordedAnswers ? (
+                        <>
+                          <span style={{ display: "inline-flex", alignItems: "center", gap: "5px", padding: "4px 10px", borderRadius: "999px", fontSize: "12px", fontWeight: 800, color: wgStats.badge.color, background: wgStats.badge.bg, border: `1px solid ${wgStats.badge.border}` }}>
+                            <Trophy size={13} /> {wgStats.badge.label}
+                          </span>
+                          <span style={{ display: "inline-flex", alignItems: "center", gap: "4px", fontSize: "12.5px", fontWeight: 700, color: "#312e81" }}>
+                            <Sparkles size={13} /> {wgStats.totalPoints.toLocaleString()} pts
+                          </span>
+                          <span style={{ display: "inline-flex", alignItems: "center", gap: "4px", fontSize: "12.5px", fontWeight: 700, color: "#15803d" }}>
+                            <Target size={13} /> {wgStats.accuracy}% accuracy
+                          </span>
+                          <span style={{ display: "inline-flex", alignItems: "center", gap: "4px", fontSize: "12.5px", fontWeight: 700, color: "#c2410c" }}>
+                            <Flame size={13} /> Best Streak: {wgStats.bestStreak}
+                          </span>
+                        </>
+                      ) : (
+                        <span style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "12.5px", fontWeight: 700, color: "#312e81" }}>
+                          <Trophy size={14} color="#4f46e5" /> {quiz.score || "Answer Key & Review"}
+                        </span>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowFlashcards(true)}
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: "6px",
+                        padding: "6px 12px",
+                        borderRadius: "8px",
+                        border: "1px solid #4f46e5",
+                        background: "#4f46e5",
+                        color: "#ffffff",
+                        fontSize: "12px",
+                        fontWeight: 700,
+                        cursor: "pointer",
+                      }}
+                    >
+                      <Layers size={13} /> Flashcards Mode
+                    </button>
+                  </div>
+                );
+              })()}
+
+              {/* Wayground-style Power-Ups Bar (during active quiz) */}
+              {!submitted && !isReview && (
+                <div style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  flexWrap: "wrap",
+                  gap: "8px",
+                  marginBottom: "12px",
+                  padding: "8px 12px",
+                  borderRadius: "10px",
+                  background: "#f8fafc",
+                  border: "1px solid #e2e8f0",
+                }}>
+                  <div style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "11.5px", fontWeight: 800, color: "#475569", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+                    <Zap size={13} color="#4f46e5" /> Power-Ups
+                  </div>
+                  <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                    <button
+                      type="button"
+                      disabled={usedFiftyFifty}
+                      onClick={handleUseFiftyFifty}
+                      style={{
+                        padding: "5px 10px",
+                        borderRadius: "8px",
+                        border: usedFiftyFifty ? "1px solid #e2e8f0" : "1px solid #a5b4fc",
+                        background: usedFiftyFifty ? "#f1f5f9" : "#eef2ff",
+                        color: usedFiftyFifty ? "#94a3b8" : "#4338ca",
+                        fontSize: "12px",
+                        fontWeight: 700,
+                        cursor: usedFiftyFifty ? "not-allowed" : "pointer",
+                      }}
+                    >
+                      50-50 {usedFiftyFifty ? "(Used)" : ""}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={usedDoublePoints}
+                      onClick={handleUseDoublePoints}
+                      style={{
+                        padding: "5px 10px",
+                        borderRadius: "8px",
+                        border: usedDoublePoints ? "1px solid #e2e8f0" : "1px solid #fcd34d",
+                        background: doublePointsQuestions.has(current) ? "#fef3c7" : usedDoublePoints ? "#f1f5f9" : "#fffbeb",
+                        color: usedDoublePoints && !doublePointsQuestions.has(current) ? "#94a3b8" : "#b45309",
+                        fontSize: "12px",
+                        fontWeight: 700,
+                        cursor: usedDoublePoints ? "not-allowed" : "pointer",
+                      }}
+                    >
+                      {doublePointsQuestions.has(current) ? "2x Active!" : usedDoublePoints ? "2x (Used)" : "2x Points"}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {powerupToast && (
+                <div style={{
+                  marginBottom: "10px",
+                  padding: "8px 12px",
+                  borderRadius: "8px",
+                  background: "#eef2ff",
+                  border: "1px solid #a5b4fc",
+                  color: "#312e81",
+                  fontSize: "12.5px",
+                  fontWeight: 700,
+                }}>
+                  ⚡ {powerupToast}
+                </div>
+              )}
+
               <div className="qp-question-meta">
                 <div>
                   <span className="qp-question-num">Question {current + 1} of {questions.length}</span>
-                  <span className="qp-question-pts">1 pt</span>
+                  {!isReview && <span className="qp-question-pts">1 pt</span>}
                 </div>
                 {!submitted && !isReview && (
                   <button 
@@ -1032,31 +1286,54 @@ function QuizPlatform({ quiz = {}, mode, onExit }) {
 
               <div className="qp-options-list">
                 {q.options.map((opt, i) => {
+                  const isHiddenByFifty = !submitted && !isReview && (hiddenOptionsByQ[current] || []).includes(i);
                   let cls = "qp-option";
                   if (submitted || isReview) {
                     if (i === q.correct) cls += " qp-option--correct";
                     else if (i === userAnswer && userAnswer !== q.correct) cls += " qp-option--wrong";
                     else cls += " qp-option--disabled";
+                  } else if (isHiddenByFifty) {
+                    cls += " qp-option--disabled";
                   } else {
                     if (userAnswer === i) cls += " qp-option--selected";
                   }
 
                   return (
-                    <label key={i} className={cls} onClick={() => handleSelect(i)}>
-                      <span className="qp-option-radio">
-                        {(submitted || isReview) ? (
-                          i === q.correct ? (
-                            <CheckCircle2 size={18} className="qp-radio-correct" />
-                          ) : i === userAnswer && userAnswer !== q.correct ? (
-                            <X size={18} className="qp-radio-wrong" />
+                    <label
+                      key={i}
+                      className={cls}
+                      onClick={() => handleSelect(i)}
+                      style={{
+                        ...(isHiddenByFifty ? { opacity: 0.35, textDecoration: "line-through", pointerEvents: "none" } : {}),
+                        ...(isReview || submitted ? { justifyContent: "space-between", padding: "14px 16px", borderRadius: "12px" } : {}),
+                      }}
+                    >
+                      <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+                        <span className="qp-option-radio">
+                          {(submitted || isReview) ? (
+                            i === q.correct ? (
+                              <CheckCircle2 size={18} className="qp-radio-correct" />
+                            ) : i === userAnswer && userAnswer !== q.correct ? (
+                              <X size={18} className="qp-radio-wrong" />
+                            ) : (
+                              <Circle size={18} className="qp-radio-neutral" />
+                            )
                           ) : (
-                            <Circle size={18} className="qp-radio-neutral" />
-                          )
-                        ) : (
-                          <span className={`qp-radio-circle ${userAnswer === i ? "qp-radio-circle--on" : ""}`} />
-                        )}
-                      </span>
-                      <span className="qp-option-text">{opt}</span>
+                            <span className={`qp-radio-circle ${userAnswer === i ? "qp-radio-circle--on" : ""}`} />
+                          )}
+                        </span>
+                        <span className="qp-option-text">{opt}</span>
+                      </div>
+                      {(submitted || isReview) && i === q.correct && (
+                        <span style={{ fontSize: "11px", fontWeight: 700, color: "#15803d", background: "#dcfce7", padding: "3px 9px", borderRadius: "999px", whiteSpace: "nowrap" }}>
+                          {i === userAnswer ? "Your Answer ✓" : "Correct Answer"}
+                        </span>
+                      )}
+                      {(submitted || isReview) && i === userAnswer && userAnswer !== q.correct && (
+                        <span style={{ fontSize: "11px", fontWeight: 700, color: "#b91c1c", background: "#fee2e2", padding: "3px 9px", borderRadius: "999px", whiteSpace: "nowrap" }}>
+                          Your Answer ✗
+                        </span>
+                      )}
                     </label>
                   );
                 })}
@@ -1122,6 +1399,15 @@ function QuizPlatform({ quiz = {}, mode, onExit }) {
         <div className="cp-clipboard-toast">
           <span>{clipboardWarning}</span>
         </div>
+      )}
+
+      {/* ── Wayground Flashcards Modal ── */}
+      {showFlashcards && (
+        <QuizFlashcardsModal
+          title={quiz.title}
+          questions={questions}
+          onClose={() => setShowFlashcards(false)}
+        />
       )}
 
       {/* ── Proctored Full-Screen Gate Overlay ── */}
@@ -1253,7 +1539,8 @@ const practiceQuizzes = [];
 export default function AcademicQuiz() {
   const [activeTab, setActiveTab] = useState("All");
   const [activeQuiz, setActiveQuiz] = useState(null);
-  const [quizMode, setQuizMode] = useState(null); // "take" | "review"
+  const [quizMode, setQuizMode] = useState(null);
+  const [showJoinLiveModal, setShowJoinLiveModal] = useState(false); // "take" | "review"
   const [allQuizzes, setAllQuizzes] = useState([]);
 
   // Fetch admin-created DB quizzes when page mounts
@@ -1315,6 +1602,7 @@ export default function AcademicQuiz() {
           Attempt your scheduled faculty assessments, evaluate core technical concepts, and review past test scores.
         </p>
       </div>
+      {showJoinLiveModal && <LiveQuizJoinModal onClose={() => setShowJoinLiveModal(false)} />}
 
       <div className="quiz-filters">
         <button className={`quiz-filter-btn ${activeTab === "All" ? "active" : ""}`} onClick={() => setActiveTab("All")}>
@@ -1394,9 +1682,9 @@ export default function AcademicQuiz() {
                   {quiz.status === "Upcoming" ? (
                     <Button
                       className="w-full quiz-start-btn"
-                      onClick={() => { setActiveQuiz(quiz); setQuizMode("take"); }}
+                      onClick={() => setShowJoinLiveModal(true)}
                     >
-                      <PlayCircle size={16} /> Start Quiz
+                      <Radio size={16} /> Join Live Quiz
                     </Button>
                   ) : (
                     <Button
