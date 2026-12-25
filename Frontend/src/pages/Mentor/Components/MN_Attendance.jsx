@@ -20,6 +20,8 @@ export default function Attendance() {
   const [roster, setRoster] = useState([]);
   const [saving, setSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
+  const [reasonError, setReasonError] = useState('');
+  const [missingReasonIds, setMissingReasonIds] = useState(() => new Set());
 
   // Student Leave Requests State
   const [leaveModalOpen, setLeaveModalOpen] = useState(false);
@@ -111,22 +113,55 @@ export default function Attendance() {
         }
         return {
           ...st,
-          marked: initialMark
+          marked: initialMark,
+          reason: initialMark === 'Absent' ? (st.reason || '') : ''
         };
       }));
+      setReasonError('');
+      setMissingReasonIds(new Set());
     } else {
       setRoster([]);
+      setReasonError('');
+      setMissingReasonIds(new Set());
     }
   }, [selectedBatchId, batches, isAdminMarked]);
 
   const handleMarkAll = (status) => {
     if (isAdminMarked) return;
-    setRoster(prev => prev.map(st => ({ ...st, marked: status })));
+    setRoster(prev => prev.map(st => ({
+      ...st,
+      marked: status,
+      reason: status === 'Absent' ? (st.reason || '') : ''
+    })));
+    setReasonError('');
+    setMissingReasonIds(new Set());
   };
 
   const handleToggleStudent = (id, status) => {
     if (isAdminMarked) return;
-    setRoster(prev => prev.map(st => st.id === id ? { ...st, marked: status } : st));
+    setRoster(prev => prev.map(st => st.id === id ? { ...st, marked: status, reason: status === 'Absent' ? (st.reason || '') : '' } : st));
+    if (status === 'Present') {
+      setMissingReasonIds(prev => {
+        if (!prev.has(id)) return prev;
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
+    }
+  };
+
+  const handleReasonChange = (id, value) => {
+    if (isAdminMarked) return;
+    setRoster(prev => prev.map(st => st.id === id ? { ...st, reason: value } : st));
+    if (String(value || '').trim()) {
+      setMissingReasonIds(prev => {
+        if (!prev.has(id)) return prev;
+        const next = new Set(prev);
+        next.delete(id);
+        if (next.size === 0) setReasonError('');
+        return next;
+      });
+    }
   };
 
   const handleSave = async () => {
@@ -134,6 +169,14 @@ export default function Attendance() {
       alert("Attendance for this date was already marked by Admin. Mentors cannot modify it.");
       return;
     }
+    const missing = roster.filter(r => r.marked === 'Absent' && !String(r.reason || '').trim());
+    if (missing.length > 0) {
+      setMissingReasonIds(new Set(missing.map(r => r.id)));
+      setReasonError(`Please enter an absence reason for all absent students (${missing.length} missing).`);
+      return;
+    }
+    setReasonError('');
+    setMissingReasonIds(new Set());
     setSaving(true);
     setSaveSuccess(false);
     try {
@@ -144,7 +187,11 @@ export default function Attendance() {
           batchId: numericBatchId,
           session: sessionName,
           date: sessionDate,
-          attendance: roster.map(r => ({ studentId: r.id || r.userId, status: r.marked }))
+          attendance: roster.map(r => ({
+            studentId: r.id || r.userId,
+            status: r.marked,
+            reason: r.marked === 'Absent' ? String(r.reason || '').trim() : ''
+          }))
         })
       });
       if (res && res.success) {
@@ -537,81 +584,123 @@ export default function Attendance() {
                 <p>No allocated students found for you in this batch.</p>
               </div>
             ) : (
-              <div style={{ overflowX: 'auto' }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
-                  <thead style={{ backgroundColor: '#f8fafc', fontSize: '12px', textTransform: 'uppercase', color: '#64748b' }}>
-                    <tr>
-                      <th style={{ padding: '12px 24px', fontWeight: 600 }}>Roll / PRN</th>
-                      <th style={{ padding: '12px 24px', fontWeight: 600 }}>Student Name</th>
-                      <th style={{ padding: '12px 24px', fontWeight: 600, textAlign: 'right' }}>Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {roster.map((st) => (
-                      <tr key={st.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                        <td style={{ padding: '12px 24px', fontSize: '14px', color: '#64748b' }}>{st.roll || 'N/A'}</td>
-                        <td style={{ padding: '12px 24px', fontSize: '14px', fontWeight: 500, color: '#0f172a' }}>{st.name}</td>
-                        <td style={{ padding: '12px 24px', textAlign: 'right' }}>
-                          {isAdminMarked ? (
-                            <span 
-                              style={{ 
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: '4px',
-                                padding: '5px 12px',
-                                borderRadius: '9999px',
-                                fontSize: '12px',
-                                fontWeight: 700,
-                                backgroundColor: st.marked === 'Present' ? '#dcfce7' : '#fee2e2',
-                                color: st.marked === 'Present' ? '#15803d' : '#b91c1c'
-                              }}
-                            >
-                              {st.marked}
-                            </span>
-                          ) : (
-                            <div style={{ display: 'inline-flex', backgroundColor: '#f1f5f9', borderRadius: '6px', padding: '4px' }}>
-                              <button 
-                                type="button"
-                                onClick={() => handleToggleStudent(st.id, 'Present')}
-                                style={{ 
-                                  padding: '6px 12px', 
-                                  fontSize: '13px', 
-                                  fontWeight: 500, 
-                                  borderRadius: '4px',
-                                  border: 'none',
-                                  cursor: 'pointer',
-                                  transition: 'all 0.2s',
-                                  backgroundColor: st.marked === 'Present' ? '#10b981' : 'transparent',
-                                  color: st.marked === 'Present' ? 'white' : '#64748b'
-                                }}
-                              >
-                                Present
-                              </button>
-                              <button 
-                                type="button"
-                                onClick={() => handleToggleStudent(st.id, 'Absent')}
-                                style={{ 
-                                  padding: '6px 12px', 
-                                  fontSize: '13px', 
-                                  fontWeight: 500, 
-                                  borderRadius: '4px',
-                                  border: 'none',
-                                  cursor: 'pointer',
-                                  transition: 'all 0.2s',
-                                  backgroundColor: st.marked === 'Absent' ? '#ef4444' : 'transparent',
-                                  color: st.marked === 'Absent' ? 'white' : '#64748b'
-                                }}
-                              >
-                                Absent
-                              </button>
-                            </div>
-                          )}
-                        </td>
+              <>
+                {reasonError && (
+                  <div style={{ margin: '14px 24px 0', padding: '10px 14px', borderRadius: '8px', backgroundColor: '#fef2f2', border: '1px solid #fecaca', color: '#b91c1c', fontSize: '13px', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <AlertTriangle size={15} />
+                    <span>{reasonError}</span>
+                  </div>
+                )}
+                <div style={{ overflowX: 'auto' }}>
+                  <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
+                    <thead style={{ backgroundColor: '#f8fafc', fontSize: '12px', textTransform: 'uppercase', color: '#64748b' }}>
+                      <tr>
+                        <th style={{ padding: '12px 24px', fontWeight: 600 }}>Roll / PRN</th>
+                        <th style={{ padding: '12px 24px', fontWeight: 600 }}>Student Name</th>
+                        <th style={{ padding: '12px 24px', fontWeight: 600 }}>Absence Reason</th>
+                        <th style={{ padding: '12px 24px', fontWeight: 600, textAlign: 'right' }}>Status</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody>
+                      {roster.map((st) => {
+                        const isMissingReason = st.marked === 'Absent' && missingReasonIds.has(st.id);
+                        return (
+                        <tr key={st.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                          <td style={{ padding: '12px 24px', fontSize: '14px', color: '#64748b' }}>{st.roll || 'N/A'}</td>
+                          <td style={{ padding: '12px 24px', fontSize: '14px', fontWeight: 500, color: '#0f172a' }}>{st.name}</td>
+                          <td style={{ padding: '12px 24px', minWidth: '240px' }}>
+                            {st.marked === 'Absent' ? (
+                              isAdminMarked ? (
+                                <span style={{ fontSize: '13px', color: st.reason ? '#334155' : '#94a3b8' }}>
+                                  {st.reason || '—'}
+                                </span>
+                              ) : (
+                                <input
+                                  type="text"
+                                  maxLength={255}
+                                  required
+                                  placeholder="Enter absence reason (required)..."
+                                  value={st.reason || ''}
+                                  onChange={(e) => handleReasonChange(st.id, e.target.value)}
+                                  style={{
+                                    width: '100%',
+                                    padding: '7px 11px',
+                                    fontSize: '13px',
+                                    borderRadius: '6px',
+                                    border: isMissingReason ? '1.5px solid #ef4444' : '1px solid #cbd5e1',
+                                    backgroundColor: isMissingReason ? '#fef2f2' : '#ffffff',
+                                    color: '#0f172a',
+                                    outline: 'none'
+                                  }}
+                                />
+                              )
+                            ) : (
+                              <span style={{ fontSize: '13px', color: '#94a3b8' }}>—</span>
+                            )}
+                          </td>
+                          <td style={{ padding: '12px 24px', textAlign: 'right' }}>
+                            {isAdminMarked ? (
+                              <span 
+                                style={{ 
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '4px',
+                                  padding: '5px 12px',
+                                  borderRadius: '9999px',
+                                  fontSize: '12px',
+                                  fontWeight: 700,
+                                  backgroundColor: st.marked === 'Present' ? '#dcfce7' : '#fee2e2',
+                                  color: st.marked === 'Present' ? '#15803d' : '#b91c1c'
+                                }}
+                              >
+                                {st.marked}
+                              </span>
+                            ) : (
+                              <div style={{ display: 'inline-flex', backgroundColor: '#f1f5f9', borderRadius: '6px', padding: '4px' }}>
+                                <button 
+                                  type="button"
+                                  onClick={() => handleToggleStudent(st.id, 'Present')}
+                                  style={{ 
+                                    padding: '6px 12px', 
+                                    fontSize: '13px', 
+                                    fontWeight: 500, 
+                                    borderRadius: '4px',
+                                    border: 'none',
+                                    cursor: 'pointer',
+                                    transition: 'all 0.2s',
+                                    backgroundColor: st.marked === 'Present' ? '#10b981' : 'transparent',
+                                    color: st.marked === 'Present' ? 'white' : '#64748b'
+                                  }}
+                                >
+                                  Present
+                                </button>
+                                <button 
+                                  type="button"
+                                  onClick={() => handleToggleStudent(st.id, 'Absent')}
+                                  style={{ 
+                                    padding: '6px 12px', 
+                                    fontSize: '13px', 
+                                    fontWeight: 500, 
+                                    borderRadius: '4px',
+                                    border: 'none',
+                                    cursor: 'pointer',
+                                    transition: 'all 0.2s',
+                                    backgroundColor: st.marked === 'Absent' ? '#ef4444' : 'transparent',
+                                    color: st.marked === 'Absent' ? 'white' : '#64748b'
+                                  }}
+                                >
+                                  Absent
+                                </button>
+                              </div>
+                            )}
+                          </td>
+                        </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
             
             {roster.length > 0 && (
