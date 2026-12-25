@@ -16,6 +16,7 @@ import {
   getMentorProfile,
   getMentorAttendanceBatches,
   saveMentorAttendance,
+  saveMentorAbsentReasons,
   getLiveSessions,
   createLiveSession,
   deleteLiveSession,
@@ -90,6 +91,7 @@ router.delete('/assignments/:id', mentorOnly, deleteMentorAssignment);
 
 router.get('/attendance/batches', mentorOnly, getMentorAttendanceBatches);
 router.post('/attendance/save', mentorOnly, saveMentorAttendance);
+router.post('/attendance/reasons', mentorOnly, saveMentorAbsentReasons);
 
 // Live sessions are owned by the mentor who created them; assigned students can read.
 const liveSessionsAccess = authorizeRoles(ROLES.MENTOR, ROLES.SUPER_ADMIN, ROLES.STUDENT);

@@ -1667,12 +1667,11 @@ export const getMentorAttendanceBatches = async (req, res, next) => {
             const raw = rec?.status;
             const stat = raw ? (raw.toLowerCase() === 'present' ? 'Present' : 'Absent') : null;
             const rawRemarks = String(rec?.remarks || '').trim();
-            const reason =
-              stat === 'Absent' &&
-              rawRemarks &&
-              rawRemarks !== 'Mentor Manual Attendance'
-                ? rawRemarks
-                : '';
+            const isDefaultRemark =
+              !rawRemarks ||
+              rawRemarks === 'Mentor Manual Attendance' ||
+              rawRemarks === 'Admin Roster Save';
+            const reason = stat === 'Absent' && !isDefaultRemark ? rawRemarks : '';
             return {
               id: toInt(s.user_id),
               userId: toInt(s.user_id),
@@ -1833,6 +1832,73 @@ export const saveMentorAttendance = async (req, res, next) => {
       connection = null;
     }
     return sendError(res, error.message || 'Failed to save attendance', 500);
+  }
+};
+
+// ---------------------------------------------------------------------------
+// POST /api/v1/mentor/attendance/reasons
+// Updates ONLY the absence reason (remarks) for absent students, even when
+// attendance status was finalized by Admin. Never alters status or marked_by.
+// ---------------------------------------------------------------------------
+export const saveMentorAbsentReasons = async (req, res, next) => {
+  try {
+    const mentorId = requireMentor(req, res);
+    if (!mentorId) return;
+
+    const { date, reasons } = req.body || {};
+    const batchId = parseBatchId(req.body?.batchId);
+    if (!batchId) {
+      return sendError(res, 'batchId is required', 400);
+    }
+    if (!Array.isArray(reasons) || reasons.length === 0) {
+      return sendError(res, 'reasons array is required', 400);
+    }
+
+    const sessionDate = date || getISTDateString();
+    const students = await loadMentorStudents(mentorId);
+    const assignedIds = new Set(
+      students.filter((s) => s.batch_id != null && toInt(s.batch_id) === batchId).map((s) => Number(s.user_id))
+    );
+
+    const entries = reasons
+      .map((entry) => ({
+        userId: parseUserId(entry?.studentId ?? entry?.userId ?? entry?.id),
+        reason: String(entry?.reason ?? entry?.remarks ?? '').trim().slice(0, 255),
+      }))
+      .filter((e) => e.userId && assignedIds.has(e.userId));
+
+    if (entries.length === 0) {
+      return sendError(res, 'No valid assigned students provided', 400);
+    }
+
+    const missing = entries.filter((e) => !e.reason);
+    if (missing.length > 0) {
+      return sendError(
+        res,
+        `Please enter an absence reason for all absent students (${missing.length} missing).`,
+        400
+      );
+    }
+
+    let updated = 0;
+    for (const entry of entries) {
+      const result = await query(
+        `UPDATE attendance
+            SET remarks = ?, updated_at = CURRENT_TIMESTAMP
+          WHERE batch_id = ? AND user_id = ? AND DATE(session_date) = DATE(?) AND LOWER(status) = 'absent'`,
+        [entry.reason, batchId, entry.userId, sessionDate]
+      );
+      if (result && result.affectedRows > 0) updated += result.affectedRows;
+    }
+
+    return sendSuccess(res, 'Absence reasons saved successfully', {
+      updated,
+      batchId,
+      date: sessionDate,
+    });
+  } catch (error) {
+    console.error('[saveMentorAbsentReasons error]', error);
+    next(error);
   }
 };
 

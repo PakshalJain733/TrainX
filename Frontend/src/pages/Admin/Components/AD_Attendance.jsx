@@ -934,7 +934,8 @@ export default function AdminAttendance() {
                             const absentReason =
                               s.status === "Absent" &&
                               s.remarks &&
-                              s.remarks !== "Mentor Manual Attendance"
+                              s.remarks !== "Mentor Manual Attendance" &&
+                              s.remarks !== "Admin Roster Save"
                                 ? s.remarks
                                 : "";
                             return (

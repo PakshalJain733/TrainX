@@ -151,7 +151,6 @@ export default function Attendance() {
   };
 
   const handleReasonChange = (id, value) => {
-    if (isAdminMarked) return;
     setRoster(prev => prev.map(st => st.id === id ? { ...st, reason: value } : st));
     if (String(value || '').trim()) {
       setMissingReasonIds(prev => {
@@ -161,6 +160,46 @@ export default function Attendance() {
         if (next.size === 0) setReasonError('');
         return next;
       });
+    }
+  };
+
+  const handleSaveReasonsOnly = async () => {
+    const absentStudents = roster.filter(r => r.marked === 'Absent');
+    if (absentStudents.length === 0) return;
+    const missing = absentStudents.filter(r => !String(r.reason || '').trim());
+    if (missing.length > 0) {
+      setMissingReasonIds(new Set(missing.map(r => r.id)));
+      setReasonError(`Please enter an absence reason for all absent students (${missing.length} missing).`);
+      return;
+    }
+    setReasonError('');
+    setMissingReasonIds(new Set());
+    setSaving(true);
+    setSaveSuccess(false);
+    try {
+      const numericBatchId = activeBatch?.batchId || selectedBatchId;
+      const res = await apiFetch("/mentor/attendance/reasons", {
+        method: "POST",
+        body: JSON.stringify({
+          batchId: numericBatchId,
+          date: sessionDate,
+          reasons: absentStudents.map(r => ({
+            studentId: r.id || r.userId,
+            reason: String(r.reason || '').trim()
+          }))
+        })
+      });
+      if (res && res.success) {
+        setSaveSuccess(true);
+        setTimeout(() => setSaveSuccess(false), 4000);
+        loadBatchesForDate(sessionDate);
+      } else {
+        alert(res?.message || "Failed to save absence reasons");
+      }
+    } catch (err) {
+      alert("Failed to save absence reasons: " + (err.message || "Network error"));
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -610,30 +649,24 @@ export default function Attendance() {
                           <td style={{ padding: '12px 24px', fontSize: '14px', fontWeight: 500, color: '#0f172a' }}>{st.name}</td>
                           <td style={{ padding: '12px 24px', minWidth: '240px' }}>
                             {st.marked === 'Absent' ? (
-                              isAdminMarked ? (
-                                <span style={{ fontSize: '13px', color: st.reason ? '#334155' : '#94a3b8' }}>
-                                  {st.reason || '—'}
-                                </span>
-                              ) : (
-                                <input
-                                  type="text"
-                                  maxLength={255}
-                                  required
-                                  placeholder="Enter absence reason (required)..."
-                                  value={st.reason || ''}
-                                  onChange={(e) => handleReasonChange(st.id, e.target.value)}
-                                  style={{
-                                    width: '100%',
-                                    padding: '7px 11px',
-                                    fontSize: '13px',
-                                    borderRadius: '6px',
-                                    border: isMissingReason ? '1.5px solid #ef4444' : '1px solid #cbd5e1',
-                                    backgroundColor: isMissingReason ? '#fef2f2' : '#ffffff',
-                                    color: '#0f172a',
-                                    outline: 'none'
-                                  }}
-                                />
-                              )
+                              <input
+                                type="text"
+                                maxLength={255}
+                                required
+                                placeholder="Enter absence reason (required)..."
+                                value={st.reason || ''}
+                                onChange={(e) => handleReasonChange(st.id, e.target.value)}
+                                style={{
+                                  width: '100%',
+                                  padding: '7px 11px',
+                                  fontSize: '13px',
+                                  borderRadius: '6px',
+                                  border: isMissingReason ? '1.5px solid #ef4444' : '1px solid #cbd5e1',
+                                  backgroundColor: isMissingReason ? '#fef2f2' : '#ffffff',
+                                  color: '#0f172a',
+                                  outline: 'none'
+                                }}
+                              />
                             ) : (
                               <span style={{ fontSize: '13px', color: '#94a3b8' }}>—</span>
                             )}
@@ -707,14 +740,21 @@ export default function Attendance() {
               <div style={{ padding: '20px 24px', borderTop: '1px solid #f1f5f9', display: 'flex', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#f8fafc' }}>
                 {isAdminMarked ? (
                   <span style={{ fontSize: '13px', color: '#15803d', display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 600 }}>
-                    <Lock size={15} color="#16a34a" /> Attendance locked by Admin for this date
+                    <Lock size={15} color="#16a34a" /> Status locked by Admin — you can still add absence reasons
                   </span>
                 ) : (
                   <span style={{ fontSize: '13px', color: '#64748b' }}>
                     Click Save to record attendance for your allocated students
                   </span>
                 )}
-                {!isAdminMarked && (
+                {isAdminMarked ? (
+                  absentCount > 0 && (
+                    <Button onClick={handleSaveReasonsOnly} disabled={saving} style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      {saving ? <RefreshCw size={16} style={{ animation: 'spin 1s linear infinite' }} /> : <Save size={16} />}
+                      {saving ? 'Saving...' : 'Save Absence Reasons'}
+                    </Button>
+                  )
+                ) : (
                   <Button onClick={handleSave} disabled={saving} style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                     {saving ? <RefreshCw size={16} style={{ animation: 'spin 1s linear infinite' }} /> : <Save size={16} />}
                     {saving ? 'Saving...' : 'Save Attendance'}
