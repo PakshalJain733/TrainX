@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
+import { useSearchParams } from 'react-router-dom';
 import { CalendarCheck, Users, Save, CheckCircle2, AlertTriangle, RefreshCw, ShieldCheck, Lock, Info, FileText, Check, X, Clock, Calendar, Paperclip, ExternalLink } from "lucide-react";
 import { apiFetch } from '../../../utils/api';
 import { getLocalTodayISO } from '../../../utils/dateTime';
@@ -10,12 +11,23 @@ import CustomSelect from '../../../components/ui/CustomSelect';
 import "../Styles/MN_Attendance.css";
 
 export default function Attendance() {
+  const [searchParams] = useSearchParams();
   const [batches, setBatches] = useState([]);
   const [loading, setLoading] = useState(true);
   
   const [selectedBatchId, setSelectedBatchId] = useState('');
   const [sessionName, setSessionName] = useState('Daily Training Session');
-  const [sessionDate, setSessionDate] = useState(getLocalTodayISO());
+  const [sessionDate, setSessionDate] = useState(() => {
+    const paramDate = searchParams.get('date');
+    return paramDate && /^\d{4}-\d{2}-\d{2}$/.test(paramDate) ? paramDate : getLocalTodayISO();
+  });
+
+  useEffect(() => {
+    const paramDate = searchParams.get('date');
+    if (paramDate && /^\d{4}-\d{2}-\d{2}$/.test(paramDate)) {
+      setSessionDate(paramDate);
+    }
+  }, [searchParams]);
   
   const [roster, setRoster] = useState([]);
   const [saving, setSaving] = useState(false);

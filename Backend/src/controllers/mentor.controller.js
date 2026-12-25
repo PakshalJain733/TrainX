@@ -1628,6 +1628,17 @@ export const getMentorAttendanceBatches = async (req, res, next) => {
 
     const availability = await tableAvailabilityMap(['attendance', 'batches']);
 
+    if (batchIds.length === 0 && availability.batches && students.length > 0) {
+      const mentorRow = (await query(`SELECT college_id FROM users WHERE id = ? LIMIT 1`, [mentorId]).catch(() => []))[0];
+      const collegeBatches = await query(
+        `SELECT b.id FROM batches b WHERE (? IS NULL OR b.college_id = ?) AND (b.status IS NULL OR LOWER(b.status) != 'inactive') ORDER BY b.id ASC LIMIT 1`,
+        [mentorRow?.college_id || null, mentorRow?.college_id || null]
+      ).catch(() => []);
+      if (collegeBatches && collegeBatches[0]?.id) {
+        batchIds.push(toInt(collegeBatches[0].id));
+      }
+    }
+
     const batchRows =
       batchIds.length > 0 && availability.batches
         ? await query(
@@ -1641,7 +1652,7 @@ export const getMentorAttendanceBatches = async (req, res, next) => {
     if (availability.attendance && students.length > 0) {
       const userIds = students.map((s) => Number(s.user_id));
       const markedRows = await query(
-        `SELECT user_id, batch_id, status, remarks FROM attendance WHERE user_id IN (${inPlaceholders(userIds)}) AND session_date = ?`,
+        `SELECT user_id, batch_id, status, remarks FROM attendance WHERE user_id IN (${inPlaceholders(userIds)}) AND DATE(session_date) = DATE(?)`,
         [...userIds, sessionDate]
       );
       markedByStudent = new Map(
@@ -1654,33 +1665,42 @@ export const getMentorAttendanceBatches = async (req, res, next) => {
 
     const batches = await Promise.all(batchIds.map(async (batchId) => {
       const adminMarked = await isBatchAttendanceMarkedByAdmin(batchId, sessionDate);
+      const seenUserIds = new Set();
+      const batchStudents = [];
+      students
+        .filter((s) => s.batch_id == null || toInt(s.batch_id) === batchId)
+        .forEach((s) => {
+          const uid = toInt(s.user_id);
+          if (!uid || seenUserIds.has(uid)) return;
+          seenUserIds.add(uid);
+          const rec = markedByStudent.get(`${uid}_${batchId}`);
+          const raw = rec?.status;
+          const stat = raw
+            ? (raw.toLowerCase() === 'present' || raw.toLowerCase() === 'late' ? 'Present' : 'Absent')
+            : (adminMarked ? 'Absent' : null);
+          const rawRemarks = String(rec?.remarks || '').trim();
+          const isDefaultRemark =
+            !rawRemarks ||
+            rawRemarks === 'Mentor Manual Attendance' ||
+            rawRemarks === 'Admin Roster Save';
+          const reason = stat === 'Absent' && !isDefaultRemark ? rawRemarks : '';
+          batchStudents.push({
+            id: uid,
+            userId: uid,
+            name: s.name,
+            roll: s.roll_number || '',
+            status: stat,
+            reason,
+          });
+        });
+
       return {
         id: `b-${batchId}`,
         batchId,
         name: batchNameById.get(batchId) || `Batch ${batchId}`,
         adminMarked: Boolean(adminMarked),
         adminMarkedReason: adminMarked ? "Attendance marked by Admin (via QR / Admin session)" : null,
-        students: students
-          .filter((s) => s.batch_id != null && toInt(s.batch_id) === batchId)
-          .map((s) => {
-            const rec = markedByStudent.get(`${toInt(s.user_id)}_${batchId}`);
-            const raw = rec?.status;
-            const stat = raw ? (raw.toLowerCase() === 'present' ? 'Present' : 'Absent') : null;
-            const rawRemarks = String(rec?.remarks || '').trim();
-            const isDefaultRemark =
-              !rawRemarks ||
-              rawRemarks === 'Mentor Manual Attendance' ||
-              rawRemarks === 'Admin Roster Save';
-            const reason = stat === 'Absent' && !isDefaultRemark ? rawRemarks : '';
-            return {
-              id: toInt(s.user_id),
-              userId: toInt(s.user_id),
-              name: s.name,
-              roll: s.roll_number || '',
-              status: stat,
-              reason,
-            };
-          }),
+        students: batchStudents,
       };
     }));
 
@@ -1722,7 +1742,7 @@ export const saveMentorAttendance = async (req, res, next) => {
 
     const students = await loadMentorStudents(mentorId);
     const assignedIds = new Set(
-      students.filter((s) => s.batch_id != null && toInt(s.batch_id) === batchId).map((s) => Number(s.user_id))
+      students.filter((s) => s.batch_id == null || toInt(s.batch_id) === batchId).map((s) => Number(s.user_id))
     );
 
     if (assignedIds.size === 0) {
@@ -1857,7 +1877,7 @@ export const saveMentorAbsentReasons = async (req, res, next) => {
     const sessionDate = date || getISTDateString();
     const students = await loadMentorStudents(mentorId);
     const assignedIds = new Set(
-      students.filter((s) => s.batch_id != null && toInt(s.batch_id) === batchId).map((s) => Number(s.user_id))
+      students.filter((s) => s.batch_id == null || toInt(s.batch_id) === batchId).map((s) => Number(s.user_id))
     );
 
     const entries = reasons
@@ -1888,7 +1908,22 @@ export const saveMentorAbsentReasons = async (req, res, next) => {
           WHERE batch_id = ? AND user_id = ? AND DATE(session_date) = DATE(?) AND LOWER(status) = 'absent'`,
         [entry.reason, batchId, entry.userId, sessionDate]
       );
-      if (result && result.affectedRows > 0) updated += result.affectedRows;
+      if (result && result.affectedRows > 0) {
+        updated += result.affectedRows;
+      } else {
+        const existing = await query(
+          `SELECT id FROM attendance WHERE batch_id = ? AND user_id = ? AND DATE(session_date) = DATE(?) LIMIT 1`,
+          [batchId, entry.userId, sessionDate]
+        ).catch(() => []);
+        if (!existing || existing.length === 0) {
+          await query(
+            `INSERT INTO attendance (user_id, batch_id, college_id, session_date, status, remarks, marked_by)
+             VALUES (?, ?, (SELECT college_id FROM batches WHERE id = ? LIMIT 1), ?, 'absent', ?, ?)`,
+            [entry.userId, batchId, batchId, sessionDate, entry.reason, mentorId]
+          ).catch(() => {});
+          updated += 1;
+        }
+      }
     }
 
     return sendSuccess(res, 'Absence reasons saved successfully', {
