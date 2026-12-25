@@ -93,6 +93,7 @@ export default function AD_Reports() {
   // Mentor Report Broadcast modal
   const [broadcastModalOpen, setBroadcastModalOpen] = useState(false);
   const [broadcastTab, setBroadcastTab] = useState("send"); // send | history
+  const [broadcastDate, setBroadcastDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [broadcastMentorIds, setBroadcastMentorIds] = useState([]);
   const [broadcastAttendance, setBroadcastAttendance] = useState(true);
   const [broadcastTask, setBroadcastTask] = useState(false);
@@ -101,6 +102,32 @@ export default function AD_Reports() {
   const [broadcastFeedback, setBroadcastFeedback] = useState({ type: "", message: "" });
   const [broadcastHistory, setBroadcastHistory] = useState([]);
   const [loadingBroadcastHistory, setLoadingBroadcastHistory] = useState(false);
+  const [broadcastPreviewMap, setBroadcastPreviewMap] = useState({});
+  const [loadingBroadcastPreview, setLoadingBroadcastPreview] = useState(false);
+
+  const loadBroadcastPreview = useCallback(async (dateVal) => {
+    setLoadingBroadcastPreview(true);
+    try {
+      const qs = dateVal ? `?date=${encodeURIComponent(dateVal)}` : "";
+      const res = await apiFetch(`/admin/reports/mentors/broadcast-preview${qs}`);
+      const list = Array.isArray(res?.data?.mentors) ? res.data.mentors : [];
+      const map = {};
+      list.forEach((m) => {
+        map[Number(m.mentorId)] = m;
+      });
+      setBroadcastPreviewMap(map);
+    } catch (_) {
+      setBroadcastPreviewMap({});
+    } finally {
+      setLoadingBroadcastPreview(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (broadcastModalOpen && broadcastTab === "send") {
+      loadBroadcastPreview(broadcastDate);
+    }
+  }, [broadcastModalOpen, broadcastTab, broadcastDate, loadBroadcastPreview]);
 
   const loadBroadcastHistory = async () => {
     setLoadingBroadcastHistory(true);
@@ -121,6 +148,8 @@ export default function AD_Reports() {
     } else {
       setBroadcastMentorIds(mentors.map((m) => Number(m.id)));
     }
+    const todayIso = new Date().toISOString().slice(0, 10);
+    setBroadcastDate(todayIso);
     setBroadcastTab("send");
     setBroadcastAttendance(true);
     setBroadcastTask(false);
@@ -155,6 +184,7 @@ export default function AD_Reports() {
           mentorIds: broadcastMentorIds,
           reportType,
           note: broadcastNote,
+          date: broadcastDate,
         }),
       });
       if (res?.error) throw new Error(res.error);
@@ -1529,6 +1559,30 @@ export default function AD_Reports() {
                       </div>
                     )}
 
+                    {/* Calendar Date Picker */}
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px", flexWrap: "wrap", background: "#f8fafc", padding: "10px 14px", borderRadius: "10px", border: "1px solid #e2e8f0" }}>
+                      <div>
+                        <div style={{ fontSize: "12px", fontWeight: 700, color: "#334155", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+                          Select Date
+                        </div>
+                        <div style={{ fontSize: "11.5px", color: "#64748b", marginTop: "2px" }}>
+                          Fetches absent students &amp; pending tasks for this date
+                        </div>
+                      </div>
+                      <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                        <input
+                          type="date"
+                          className="ad-filter-input"
+                          value={broadcastDate}
+                          onChange={(e) => setBroadcastDate(e.target.value)}
+                          style={{ width: "170px", background: "#ffffff" }}
+                        />
+                        {loadingBroadcastPreview && (
+                          <Loader2 size={16} className="ad-rep-spin" style={{ color: "#2563eb" }} />
+                        )}
+                      </div>
+                    </div>
+
                     {/* Report Part Selection (Checkboxes) */}
                     <div>
                       <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "#334155", marginBottom: "8px", textTransform: "uppercase", letterSpacing: "0.04em" }}>
@@ -1620,6 +1674,7 @@ export default function AD_Reports() {
                       (reportData?.mentors || []).map((m) => {
                         const mId = Number(m.id);
                         const checked = broadcastMentorIds.includes(mId);
+                        const p = broadcastPreviewMap[mId];
                         return (
                           <label
                             key={mId}
@@ -1627,7 +1682,7 @@ export default function AD_Reports() {
                               display: "flex",
                               alignItems: "center",
                               gap: "10px",
-                              padding: "7px 10px",
+                              padding: "8px 10px",
                               borderRadius: "8px",
                               background: checked ? "#eff6ff" : "#ffffff",
                               border: `1px solid ${checked ? "#bfdbfe" : "#e2e8f0"}`,
@@ -1644,9 +1699,59 @@ export default function AD_Reports() {
                                 )
                               }
                             />
-                            <div style={{ flex: 1 }}>
-                              <div style={{ fontWeight: 600, color: "#0f172a" }}>{m.name}</div>
-                              {m.email && <div style={{ fontSize: "11.5px", color: "#64748b" }}>{m.email}</div>}
+                            <div style={{ flex: 1, minWidth: 0 }}>
+                              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", flexWrap: "wrap" }}>
+                                <div>
+                                  <span style={{ fontWeight: 600, color: "#0f172a" }}>{m.name}</span>
+                                  {m.email && <span style={{ fontSize: "11.5px", color: "#64748b", marginLeft: "8px" }}>{m.email}</span>}
+                                </div>
+                                {p && (
+                                  <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+                                    {broadcastAttendance && (
+                                      p.hasAttendanceSession ? (
+                                        <span
+                                          style={{
+                                            fontSize: "11px",
+                                            fontWeight: 700,
+                                            padding: "2px 8px",
+                                            borderRadius: "999px",
+                                            background: p.absentCount > 0 ? "#fee2e2" : "#dcfce7",
+                                            color: p.absentCount > 0 ? "#b91c1c" : "#15803d",
+                                          }}
+                                        >
+                                          {p.absentCount > 0 ? `Absent: ${p.absentCount}/${p.menteesCount}` : `All Present (${p.presentCount}/${p.menteesCount})`}
+                                        </span>
+                                      ) : (
+                                        <span style={{ fontSize: "11px", fontWeight: 600, padding: "2px 8px", borderRadius: "999px", background: "#f1f5f9", color: "#64748b" }}>
+                                          No session on {broadcastDate}
+                                        </span>
+                                      )
+                                    )}
+                                    {broadcastTask && (
+                                      <span
+                                        style={{
+                                          fontSize: "11px",
+                                          fontWeight: 700,
+                                          padding: "2px 8px",
+                                          borderRadius: "999px",
+                                          background: p.pendingTasksCount > 0 ? "#fef3c7" : "#dcfce7",
+                                          color: p.pendingTasksCount > 0 ? "#b45309" : "#15803d",
+                                        }}
+                                      >
+                                        {p.tasksCount > 0
+                                          ? `${p.tasksCount} Task(s) • ${p.pendingTasksCount} Pending`
+                                          : `0 Tasks on ${broadcastDate}`}
+                                      </span>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                              {p && broadcastAttendance && p.hasAttendanceSession && p.absentStudents?.length > 0 && (
+                                <div style={{ fontSize: "11px", color: "#b91c1c", marginTop: "3px" }}>
+                                  Absent: {p.absentStudents.slice(0, 5).map((s) => s.name).join(", ")}
+                                  {p.absentStudents.length > 5 ? ` +${p.absentStudents.length - 5} more` : ""}
+                                </div>
+                              )}
                             </div>
                           </label>
                         );
