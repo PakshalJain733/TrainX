@@ -155,7 +155,12 @@ export const evaluateCodeInSandbox = async ({ submittedCode: code, language, tes
 
     const actual = normalizeOutput(runResult.stdout);
     const expected = normalizeOutput(tc.expected_output);
-    const casePassed = actual === expected;
+    const isJsonOutput = (expected.startsWith('[') && expected.endsWith(']')) || (expected.startsWith('{') && expected.endsWith('}'));
+    const casePassed = runResult.exitCode === 0 && (
+      isJsonOutput
+        ? actual === expected
+        : matchesInteractiveExpected(runResult.stdout, tc.expected_output, 'flexible')
+    );
     if (casePassed) passed += 1;
 
     const base = {

@@ -82,14 +82,8 @@ function stripJavaCommentsAndStrings(src) {
   );
 }
 
-export function javaClassName(sourceCode) {
+export function javaMainClassName(sourceCode) {
   const cleaned = stripJavaCommentsAndStrings(sourceCode);
-  const pubMatch = cleaned.match(/\bpublic\s+(?:final\s+|abstract\s+)?class\s+([A-Za-z_$][A-Za-z0-9_$]*)/);
-  if (pubMatch) return pubMatch[1];
-
-  // Track top-level classes and prefer the one containing the main() method
-  // so multi-class files like `class Animal {} class Dog extends Animal {} class Main { public static void main(...) }`
-  // execute the class with main() instead of the first class in the file.
   const MAIN_RE = /\b(?:public\s+static|static\s+public)\s+void\s+main\s*\(/g;
   const CLASS_RE = /\bclass\s+([A-Za-z_$][A-Za-z0-9_$]*)/g;
 
@@ -141,6 +135,14 @@ export function javaClassName(sourceCode) {
   }
 
   return firstClass || 'Main';
+}
+
+export function javaClassName(sourceCode) {
+  const cleaned = stripJavaCommentsAndStrings(sourceCode);
+  // javac requires the .java filename to match any top-level public class
+  const pubMatch = cleaned.match(/\bpublic\s+(?:final\s+|abstract\s+)?class\s+([A-Za-z_$][A-Za-z0-9_$]*)/);
+  if (pubMatch) return pubMatch[1];
+  return javaMainClassName(sourceCode);
 }
 
 let dockerBinary = null;
@@ -598,8 +600,9 @@ const runLocalSandbox = async ({ langKey, code, userCode = null, stdin = '', exe
     }
 
     if (langKey === 'java') {
-      const className = javaClassName(code);
-      const filename = `${className}.java`;
+      const fileClassName = javaClassName(code);
+      const mainClassName = javaMainClassName(code);
+      const filename = `${fileClassName}.java`;
       await fs.writeFile(path.join(hostDir, filename), code, 'utf8');
 
       const javac = spawnSync('javac', ['-encoding', 'UTF-8', filename], { cwd: hostDir, encoding: 'utf8', timeout: 10000 });
@@ -615,7 +618,7 @@ const runLocalSandbox = async ({ langKey, code, userCode = null, stdin = '', exe
         };
       }
 
-      return await executeLocalProcess('java', ['-Xss16m', '-Xmx128m', className], hostDir, stdin, execTimeout, startedAt);
+      return await executeLocalProcess('java', ['-Xss16m', '-Xmx128m', mainClassName], hostDir, stdin, execTimeout, startedAt);
     }
 
     if (langKey === 'c' || langKey === 'cpp') {
@@ -790,7 +793,7 @@ case "\${LANGUAGE:-}" in
     for f in *.java; do [ -f "$f" ] && JSRC="$f" && break; done
     [ -z "$JSRC" ] && { echo "No .java source file found" > compile_error.txt; exit 99; }
     javac -encoding UTF-8 -J-Xss64m -J-Djava.io.tmpdir=/workspace "$JSRC" 2> compile_error.txt || exit 99
-    CLASS="\${JSRC%.java}"
+    CLASS="\${JAVA_MAIN_CLASS:-\${JSRC%.java}}"
     printf '%s\\n' '__TRAINX_EXEC_STARTED__' >&2
     exec java -Dfile.encoding=UTF-8 -Xss64m -Xmx192m -Djava.io.tmpdir=/workspace "$CLASS"
     ;;
@@ -906,6 +909,7 @@ export const startInteractiveSession = async ({
       '--read-only',
       '--entrypoint', '/bin/sh',
       '-e', `LANGUAGE=${langKey}`,
+      ...(langKey === 'java' ? ['-e', `JAVA_MAIN_CLASS=${javaMainClassName(code)}`] : []),
       '-v', `${hostDir.split(path.sep).join('/')}:/workspace`,
       '-w', '/workspace',
       COMPILER_IMAGE,
@@ -930,7 +934,7 @@ export const startInteractiveSession = async ({
     } else if (langKey === 'node') {
       child = spawn('node', [filename], { cwd: hostDir, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
     } else if (langKey === 'java') {
-      const className = filename.replace(/\.java$/, '');
+      const mainClassName = javaMainClassName(code);
       const comp = await new Promise((res) => {
         execFile('javac', ['-encoding', 'UTF-8', filename], { cwd: hostDir, timeout: 15000 }, (err, _so, se) => {
           res({ err, se });
@@ -941,7 +945,7 @@ export const startInteractiveSession = async ({
         await cleanup();
         return { writeStdin: () => {}, endStdin: () => {}, kill: () => {} };
       }
-      child = spawn('java', ['-Dfile.encoding=UTF-8', className], { cwd: hostDir, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+      child = spawn('java', ['-Dfile.encoding=UTF-8', mainClassName], { cwd: hostDir, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
     } else {
       const compiler = langKey === 'c' ? 'gcc' : 'g++';
       const outBin = isWindows ? 'main.exe' : './main';
