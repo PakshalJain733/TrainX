@@ -53,6 +53,110 @@ export function getDisallowedJavaScannerError({ language, code, testCases = [] }
   return usesJavaScanner(code) ? JAVA_SCANNER_DISALLOWED_MSG : null;
 }
 
+function stripJavaCodeNoise(code) {
+  return String(code || '')
+    .replace(/\/\*[\s\S]*?\*\//g, ' ')
+    .replace(/\/\/.*$/gm, ' ')
+    .replace(/"(?:\\.|[^"\\])*"/g, '""')
+    .replace(/'(?:\\.|[^'\\])*'/g, "''");
+}
+
+/**
+ * Universal anti-hardcoding & requirement verification for Java tasks.
+ * Automatically reads the task title, topic, and description and enforces
+ * explicitly requested OOP/language features (classes, methods, inheritance,
+ * interfaces, abstraction, exception handling, loops, and Random).
+ */
+export function getMissingCodeRequirementError({ language, code, title = '', description = '', topic = '' }) {
+  if (getCanonicalLanguage(language) !== 'java') return null;
+  const rawPrompt = `${title}\n${topic}\n${description}`;
+  const promptText = rawPrompt.toLowerCase();
+  if (!promptText.trim()) return null;
+
+  const stripped = stripJavaCodeNoise(code);
+
+  // 1. Inheritance checks
+  const isMultilevel = /\bmultilevel\s+inheritance\b/.test(promptText);
+  const asksInheritance =
+    isMultilevel ||
+    /\binheritance\b|\binherits\b|\bextends\b|\bsubclass\b|\bchild\s+class\b|\bparent\s+class\b/.test(promptText);
+  if (asksInheritance) {
+    const extendsMatches = stripped.match(/\bextends\b/g) || [];
+    if (isMultilevel && extendsMatches.length < 2) {
+      return "Requirement not met: This multilevel inheritance task requires at least 2 'extends' relationships (e.g., class Father extends Grandfather and class Son extends Father). Hardcoded output is not allowed.";
+    }
+    if (extendsMatches.length < 1) {
+      return "Requirement not met: This inheritance task requires using the 'extends' keyword to inherit from a parent class. Hardcoded output is not allowed.";
+    }
+  }
+
+  // 2. Interface / implements check
+  if (/\b(?:create\s+an?\s+interface|implements\s+an?\s+interface|use\s+the\s+implements\s+keyword)\b/.test(promptText)) {
+    if (!/\binterface\b/.test(stripped) || !/\bimplements\b/.test(stripped)) {
+      return "Requirement not met: This task requires defining an 'interface' and using 'implements'. Hardcoded output is not allowed.";
+    }
+  }
+
+  // 3. Abstract class check
+  if (/\babstract\s+class\b|\babstract\s+method\b/.test(promptText)) {
+    if (!/\babstract\b/.test(stripped)) {
+      return "Requirement not met: This task requires using the 'abstract' keyword as described. Hardcoded output is not allowed.";
+    }
+  }
+
+  // 4. Exception handling check
+  if (/\bexception\s+handling\b|\btry\s*[-/]\s*catch\b|\btry\s+and\s+catch\b/.test(promptText)) {
+    if (!/\btry\b/.test(stripped) || !/\bcatch\b/.test(stripped)) {
+      return "Requirement not met: This task requires exception handling using 'try' and 'catch'. Hardcoded output is not allowed.";
+    }
+  }
+
+  // 5. Random numbers check
+  if (/\brandom\s+numbers?\b|\bjava\.util\.random\b|\brandom\s+class\b/.test(promptText)) {
+    if (!/\bRandom\b/.test(stripped) && !/\bMath\s*\.\s*random\s*\(/.test(stripped)) {
+      return "Requirement not met: This task requires generating random numbers using Random or Math.random(). Hardcoded numbers are not allowed.";
+    }
+  }
+
+  // 6. Explicit loop check (only when prompt clearly asks for a loop)
+  if (/\b(?:using\s+a\s+loop|use\s+a\s+(?:for|while|do-while)\s+loop|using\s+(?:a\s+)?(?:for|while)\s+loop)\b/.test(promptText)) {
+    if (!/\b(?:for|while|do)\s*[\s(]/.test(stripped)) {
+      return "Requirement not met: This task requires using a loop (for / while / do-while). Hardcoded output is not allowed.";
+    }
+  }
+
+  // 7. Explicitly named classes (e.g. "Create a class `Grandfather`" or "class Animal")
+  const STOP_CLASSES = new Set(['A', 'An', 'The', 'Parent', 'Child', 'Base', 'Sub', 'Super', 'Derived', 'Main', 'That', 'Which', 'With', 'And', 'Or', 'To', 'In', 'Of', 'For', 'Each', 'Is', 'It']);
+  const classReqRe = /\b(?:[Cc]reate|[Dd]efine|[Aa]dd|[Ww]rite)\s+(?:(?:a|an)\s+)?[Cc]lass\s+[`'"]?([A-Z][A-Za-z0-9_]*)[`'"]?/g;
+  const requiredClasses = new Set();
+  let cm;
+  while ((cm = classReqRe.exec(rawPrompt)) !== null) {
+    if (!STOP_CLASSES.has(cm[1])) requiredClasses.add(cm[1]);
+  }
+  for (const cls of requiredClasses) {
+    const clsDefRe = new RegExp(`\\bclass\\s+${cls}\\b`);
+    if (!clsDefRe.test(stripped)) {
+      return `Requirement not met: Your code must define the class '${cls}' as requested. Hardcoded output is not allowed.`;
+    }
+  }
+
+  // 8. Explicitly named methods (e.g. "method eat()" or "method `displayGrandfather()`")
+  const methodReqRe = /\b(?:method|function)\s+[`'"]?([a-z][A-Za-z0-9_]*)\s*\(\)/g;
+  const requiredMethods = new Set();
+  let mm;
+  while ((mm = methodReqRe.exec(rawPrompt)) !== null) {
+    if (mm[1] !== 'main') requiredMethods.add(mm[1]);
+  }
+  for (const meth of requiredMethods) {
+    const methDefRe = new RegExp(`\\b${meth}\\s*\\(`);
+    if (!methDefRe.test(stripped)) {
+      return `Requirement not met: Your code must define and call the method '${meth}()' as requested. Hardcoded output is not allowed.`;
+    }
+  }
+
+  return null;
+}
+
 /**
  * Safe Evaluation Sandbox Layer:
  * Untrusted code is NEVER executed inside the Node.js process. Every test case
@@ -656,6 +760,18 @@ export const submitCodeAndSaveService = async ({ student_id, problem_id, code, l
   const scannerErr = getDisallowedJavaScannerError({ language, code, testCases });
   if (scannerErr) {
     const err = new Error(scannerErr);
+    err.statusCode = 400;
+    throw err;
+  }
+  const reqErr = getMissingCodeRequirementError({
+    language,
+    code,
+    title: batchTaskRecord?.title || problem?.title || '',
+    description: batchTaskRecord?.description || problem?.description || '',
+    topic: batchTaskRecord?.topic || problem?.topic || '',
+  });
+  if (reqErr) {
+    const err = new Error(reqErr);
     err.statusCode = 400;
     throw err;
   }

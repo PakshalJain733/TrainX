@@ -1,7 +1,7 @@
 import { sendSuccess, sendError } from '../utils/response.js';
 import { runCodeInSandbox, isLanguageSupported, getCanonicalLanguage, normalizeOutput } from '../services/code.executor.service.js';
 import { matchesInteractiveExpected } from '../socket/code.socket.js';
-import { submitCodeAndSaveService, getStudentSubmissionsService, evaluateCodeInSandbox, getDisallowedJavaScannerError, usesJavaScanner, JAVA_SCANNER_DISALLOWED_MSG } from '../services/codingSubmission.service.js';
+import { submitCodeAndSaveService, getStudentSubmissionsService, evaluateCodeInSandbox, getDisallowedJavaScannerError, getMissingCodeRequirementError, usesJavaScanner, JAVA_SCANNER_DISALLOWED_MSG } from '../services/codingSubmission.service.js';
 import { query } from '../config/db.js';
 import { generateAllStarterTemplates, normalizeSignature, SUPPORTED_TYPES } from '../services/leetcodeSignature.service.js';
 import { runLeetCodeCasesInSandbox, compareLeetCodeValues } from '../services/leetcodeDriver.service.js';
@@ -32,7 +32,7 @@ export const runCodeController = async (req, res, next) => {
 
     if (!isNaN(numericProblemId) && isPractice) {
       try {
-        const pRows = await query('SELECT language, reference_solution, reference_language, execution_mode, function_signature, any_order, float_tolerance, time_limit_ms, memory_limit_mb FROM practice_problems WHERE id = ? LIMIT 1', [numericProblemId]);
+        const pRows = await query('SELECT title, description, language, reference_solution, reference_language, execution_mode, function_signature, any_order, float_tolerance, time_limit_ms, memory_limit_mb FROM practice_problems WHERE id = ? LIMIT 1', [numericProblemId]);
         if (pRows && pRows.length > 0) {
           dbMeta = pRows[0];
           if (pRows[0].language) {
@@ -52,19 +52,19 @@ export const runCodeController = async (req, res, next) => {
       } catch (err) {
         console.warn('[runCodeController] practice problem lookup warning:', err.message);
       }
-    } else if (!skipReference && !isNaN(cleanTaskId) && cleanTaskId > 0) {
+    } else if (!isNaN(cleanTaskId) && cleanTaskId > 0) {
       try {
         if (isBatchTask) {
-          const btRows = await query('SELECT language, reference_solution, reference_language, execution_mode, function_signature, any_order, float_tolerance, time_limit_ms, memory_limit_mb FROM batch_tasks WHERE id = ? LIMIT 1', [cleanTaskId]);
+          const btRows = await query('SELECT title, description, language, reference_solution, reference_language, execution_mode, function_signature, any_order, float_tolerance, time_limit_ms, memory_limit_mb FROM batch_tasks WHERE id = ? LIMIT 1', [cleanTaskId]);
           if (btRows && btRows.length > 0) {
             dbMeta = btRows[0];
-            if (btRows[0].reference_solution && String(btRows[0].reference_solution).trim()) {
+            if (!skipReference && btRows[0].reference_solution && String(btRows[0].reference_solution).trim()) {
               refSolution = btRows[0].reference_solution;
               refLanguage = btRows[0].reference_language || btRows[0].language || language;
             }
           }
         }
-        if (!refSolution && !isNaN(numericProblemId)) {
+        if (!skipReference && !refSolution && !isNaN(numericProblemId)) {
           const cpRows = await query('SELECT reference_solution, reference_language, execution_mode, function_signature, any_order, float_tolerance, time_limit_ms, memory_limit_mb FROM coding_problems WHERE id = ? LIMIT 1', [numericProblemId]);
           if (cpRows && cpRows.length > 0) {
             if (!dbMeta) dbMeta = cpRows[0];
@@ -172,6 +172,25 @@ export const runCodeController = async (req, res, next) => {
         return sendSuccess(res, 'Code executed successfully', {
           stdout: '',
           stderr: JAVA_SCANNER_DISALLOWED_MSG,
+          exitCode: 1,
+          compilationError: true,
+          timedOut: false,
+          executionTime: 0,
+        });
+      }
+    }
+
+    if (dbMeta && getCanonicalLanguage(language) === 'java') {
+      const reqErr = getMissingCodeRequirementError({
+        language,
+        code,
+        title: dbMeta.title || '',
+        description: dbMeta.description || '',
+      });
+      if (reqErr) {
+        return sendSuccess(res, 'Code executed successfully', {
+          stdout: '',
+          stderr: reqErr,
           exitCode: 1,
           compilationError: true,
           timedOut: false,
