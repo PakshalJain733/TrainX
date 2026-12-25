@@ -42,6 +42,7 @@ import {
   getAttendanceReports,
   getCompleteStudentReport,
   getMentorReports,
+  getMentorBroadcastPreview,
   broadcastMentorReport,
   getMentorBroadcastHistory,
 } from '../controllers/adminReports.controller.js';
@@ -130,6 +131,7 @@ router.get('/reports/tasks', getTaskReports);
 router.get('/reports/quizzes', getQuizReports);
 router.get('/reports/attendance', getAttendanceReports);
 router.get('/reports/mentors', getMentorReports);
+router.get('/reports/mentors/broadcast-preview', getMentorBroadcastPreview);
 router.post('/reports/mentors/broadcast', broadcastMentorReport);
 router.get('/reports/mentors/broadcast-history', getMentorBroadcastHistory);
 router.get('/reports/student/:studentId', getCompleteStudentReport);
