@@ -57,25 +57,51 @@ export function matchesInteractiveExpected(stdoutText, expectedOutput, matchingM
     if (compareLines(actLines, expLines)) return true;
 
     // Special flexible matcher for "Random Numbers:" tasks (e.g. Java Random class):
-    // accept any valid sequence of N integers in [1, 100] regardless of seed.
-    const isRandomNumbersOutput = (lines) => {
-      if (lines.length < 2) return false;
-      if (!/^random\s+numbers\s*:?\s*$/i.test(lines[0].trim())) return false;
-      const body = lines.slice(1).filter((l) => l.trim() !== '');
-      return body.length > 0 && body.every((l) => {
-        const t = l.trim();
-        if (!/^-?\d+$/.test(t)) return false;
-        const n = parseInt(t, 10);
-        return n >= 1 && n <= 100;
-      });
+    // Accept any valid sequence of N integers in [1, 100] regardless of seed,
+    // header wording, or whether printed one-per-line vs space-separated.
+    // STRICTLY rejects header-only output (0 numbers), wrong count, non-integers,
+    // or out-of-range values (< 1 or > 100).
+    const RANDOM_HEADER_RE = /^(?:here\s+are\s+|generated\s+|the\s+)?(?:\d+\s+|five\s+)?random\s+numbers?(?:\s+(?:are|generated|between\s+1\s+and\s+100))?\s*:?\s*/i;
+    const RANDOM_HEADER_LINE_RE = /^(?:here\s+are\s+|generated\s+|the\s+)?(?:\d+\s+|five\s+)?random\s+numbers?(?:\s+(?:are|generated|between\s+1\s+and\s+100))?\s*:?\s*$/i;
+
+    const extractRandomNumbers = (lines) => {
+      if (!lines || lines.length === 0) return null;
+      const tokens = [];
+      let foundHeader = false;
+      for (let i = 0; i < lines.length; i++) {
+        let trimmed = lines[i].trim();
+        if (!trimmed) continue;
+        if (i === 0 && RANDOM_HEADER_LINE_RE.test(trimmed)) {
+          foundHeader = true;
+          continue;
+        }
+        if (i === 0 && RANDOM_HEADER_RE.test(trimmed)) {
+          foundHeader = true;
+          trimmed = trimmed.replace(RANDOM_HEADER_RE, '').trim();
+          if (!trimmed) continue;
+        }
+        const parts = trimmed.split(/[\s,]+/).filter(Boolean);
+        for (const p of parts) {
+          if (!/^-?\d+$/.test(p)) return null;
+          const n = parseInt(p, 10);
+          if (n < 1 || n > 100) return null;
+          tokens.push(n);
+        }
+      }
+      if (tokens.length === 0) return null;
+      return { foundHeader, tokens };
     };
 
     const actBodyLines = stripEmptyEdgeLines(stripLeadingPrompts(actLines));
     const expBodyLines = stripEmptyEdgeLines(stripLeadingPrompts(expLines));
-    if (isRandomNumbersOutput(expBodyLines) && isRandomNumbersOutput(actBodyLines)) {
-      const expNums = expBodyLines.slice(1).filter((l) => l.trim() !== '');
-      const actNums = actBodyLines.slice(1).filter((l) => l.trim() !== '');
-      if (actNums.length === expNums.length) return true;
+    const expParsedRandom = extractRandomNumbers(expBodyLines);
+    if (expParsedRandom && expParsedRandom.foundHeader) {
+      const actParsedRandom = extractRandomNumbers(actBodyLines);
+      if (actParsedRandom && actParsedRandom.tokens.length === expParsedRandom.tokens.length) {
+        return true;
+      }
+      // Do not fall through to accept header-only or wrong-count random outputs
+      return false;
     }
 
     // In flexible mode, treat leading input prompt lines (e.g. "Enter 8 elements:")
