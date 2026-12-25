@@ -42,6 +42,8 @@ import {
   getAttendanceReports,
   getCompleteStudentReport,
   getMentorReports,
+  broadcastMentorReport,
+  getMentorBroadcastHistory,
 } from '../controllers/adminReports.controller.js';
 import {
   getAdminLiveSessions,
@@ -128,6 +130,8 @@ router.get('/reports/tasks', getTaskReports);
 router.get('/reports/quizzes', getQuizReports);
 router.get('/reports/attendance', getAttendanceReports);
 router.get('/reports/mentors', getMentorReports);
+router.post('/reports/mentors/broadcast', broadcastMentorReport);
+router.get('/reports/mentors/broadcast-history', getMentorBroadcastHistory);
 router.get('/reports/student/:studentId', getCompleteStudentReport);
 
 // Online Sessions & Google Calendar / Meet Integration

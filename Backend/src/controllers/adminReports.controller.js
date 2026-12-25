@@ -1,5 +1,7 @@
 import { query } from '../config/db.js';
 import { sendSuccess, sendError } from '../utils/response.js';
+import { createNotification } from '../services/notification.service.js';
+import { getISTDateString } from '../utils/dateTime.js';
 
 const toInt = (val, fallback = null) => {
   const n = parseInt(String(val ?? '').replace(/[^0-9-]/g, ''), 10);
@@ -1589,6 +1591,284 @@ export const getMentorReports = async (req, res, next) => {
       rows: rankedMentors.slice(offset, offset + limit),
       pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
     });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * POST /api/v1/admin/reports/mentors/broadcast
+ * Broadcast Attendance and/or Task report summary to selected mentor(s).
+ */
+export const broadcastMentorReport = async (req, res, next) => {
+  try {
+    const { collegeId } = resolveCollegeContext(req);
+    const { mentorIds = [], reportType = 'both', note = '' } = req.body || {};
+
+    const cleanType = ['attendance', 'task', 'both'].includes(String(reportType).toLowerCase())
+      ? String(reportType).toLowerCase()
+      : 'both';
+
+    const selectedIds = Array.isArray(mentorIds)
+      ? mentorIds.map((id) => Number(id)).filter((id) => Number.isFinite(id) && id > 0)
+      : [];
+
+    if (selectedIds.length === 0) {
+      return sendError(res, 'Please select at least one mentor to broadcast.', 400);
+    }
+
+    const todayStr = getISTDateString();
+
+    const [
+      mentorsRaw,
+      msaRows,
+      maRows,
+      studentColRows,
+      enrichedStudents,
+      todayTasksRows,
+      todaySubsRows,
+      todayAttRows,
+      studentBatchRows,
+    ] = await Promise.all([
+      query(
+        `SELECT id, name, email
+           FROM users
+          WHERE LOWER(COALESCE(role, '')) LIKE '%mentor%'
+            AND COALESCE(is_approved, 1) = 1
+            AND COALESCE(is_active, 1) = 1
+            ${collegeId ? 'AND college_id = ?' : ''}`,
+        collegeId ? [collegeId] : []
+      ).catch(() => []),
+      query(`SELECT mentor_id, student_id FROM mentor_student_assignments`).catch(() => []),
+      query(`SELECT mentor_id, mentor_email, mentor_name, student_id FROM mentor_assignments`).catch(() => []),
+      query(
+        `SELECT u.id AS student_id, COALESCE(s.mentor_id, u.mentor_id) AS mentor_id
+           FROM users u
+           LEFT JOIN students s ON s.user_id = u.id
+          WHERE LOWER(COALESCE(u.role, '')) = 'student'
+            AND COALESCE(s.mentor_id, u.mentor_id) IS NOT NULL`
+      ).catch(() => []),
+      fetchEnrichedStudents({ collegeId }),
+      query(
+        `SELECT bt.id, bt.batch_id, bt.title
+           FROM batch_tasks bt
+           JOIN batches b ON bt.batch_id = b.id
+          WHERE ${collegeId ? 'b.college_id = ?' : '1=1'}
+            AND DATE(COALESCE(bt.task_date, bt.created_at)) = ?`,
+        [...(collegeId ? [collegeId] : []), todayStr]
+      ).catch(() => []),
+      query(
+        `SELECT DISTINCT ts.user_id, ts.task_id
+           FROM task_submissions ts
+           JOIN batch_tasks bt ON ts.task_id = bt.id
+          WHERE DATE(COALESCE(bt.task_date, bt.created_at)) = ?
+            AND LOWER(COALESCE(ts.status, '')) IN ('passed', 'completed', 'accepted')`,
+        [todayStr]
+      ).catch(() => []),
+      query(
+        `SELECT att.user_id, LOWER(COALESCE(att.status, '')) AS status
+           FROM attendance att
+          WHERE DATE(att.session_date) = ?
+            ${collegeId ? 'AND att.college_id = ?' : ''}`,
+        [todayStr, ...(collegeId ? [collegeId] : [])]
+      ).catch(() => []),
+      query(
+        `SELECT user_id, batch_id FROM students WHERE batch_id IS NOT NULL
+         UNION
+         SELECT user_id, batch_id FROM student_batches`
+      ).catch(() => []),
+    ]);
+
+    const studentBatchesMap = new Map();
+    (studentBatchRows || []).forEach((r) => {
+      const uid = Number(r.user_id);
+      const bid = Number(r.batch_id);
+      if (!uid || !bid) return;
+      if (!studentBatchesMap.has(uid)) studentBatchesMap.set(uid, new Set());
+      studentBatchesMap.get(uid).add(bid);
+    });
+
+    const todayCompletedPairSet = new Set(
+      (todaySubsRows || []).map((r) => `${Number(r.user_id)}_${Number(r.task_id)}`)
+    );
+    const todayAttByStudent = new Map();
+    (todayAttRows || []).forEach((r) => {
+      const uid = Number(r.user_id);
+      if (!uid) return;
+      const isPres = r.status === 'present' || r.status === 'late';
+      if (!todayAttByStudent.has(uid) || isPres) {
+        todayAttByStudent.set(uid, isPres ? 'present' : 'absent');
+      }
+    });
+
+    const mentorById = new Map();
+    const mentorByEmail = new Map();
+    const mentorByName = new Map();
+    (mentorsRaw || []).forEach((m) => {
+      const mObj = { id: Number(m.id), name: m.name || `Mentor #${m.id}`, email: m.email || '' };
+      mentorById.set(mObj.id, mObj);
+      if (mObj.email) mentorByEmail.set(mObj.email.toLowerCase().trim(), mObj);
+      if (mObj.name) mentorByName.set(mObj.name.toLowerCase().trim(), mObj);
+    });
+
+    const mentorMenteesMap = new Map();
+    const linkStudent = (studentId, mentorObj) => {
+      if (!mentorObj || !mentorObj.id) return;
+      const mId = Number(mentorObj.id);
+      if (!mentorMenteesMap.has(mId)) mentorMenteesMap.set(mId, new Set());
+      mentorMenteesMap.get(mId).add(Number(studentId));
+    };
+
+    (msaRows || []).forEach((r) => linkStudent(r.student_id, mentorById.get(Number(r.mentor_id))));
+    (studentColRows || []).forEach((r) => linkStudent(r.student_id, mentorById.get(Number(r.mentor_id))));
+    (maRows || []).forEach((r) => {
+      let m = r.mentor_id ? mentorById.get(Number(r.mentor_id)) : null;
+      if (!m && r.mentor_email) m = mentorByEmail.get(String(r.mentor_email).toLowerCase().trim()) || null;
+      if (!m && r.mentor_name) m = mentorByName.get(String(r.mentor_name).toLowerCase().trim()) || null;
+      if (m) linkStudent(r.student_id, m);
+    });
+
+    const studentMap = new Map(enrichedStudents.map((s) => [Number(s.userId), s]));
+    const senderId = req.user?.userId || req.user?.id || 1;
+    const senderName = req.user?.name || req.user?.username || 'Admin';
+    const senderRole = req.user?.role || 'Admin';
+
+    let sentCount = 0;
+    for (const mId of selectedIds) {
+      const mentor = mentorById.get(mId);
+      if (!mentor) continue;
+
+      const menteeIds = Array.from(mentorMenteesMap.get(mId) || []);
+      const mentees = menteeIds.map((sid) => studentMap.get(sid)).filter(Boolean);
+
+      // Daily Attendance (today's session if present, else overall avg fallback)
+      const todayPresentCount = menteeIds.filter((sid) => todayAttByStudent.get(sid) === 'present').length;
+      const hasTodayAtt = menteeIds.some((sid) => todayAttByStudent.has(sid));
+      const todayAttPct = mentees.length > 0 ? Math.round((todayPresentCount / mentees.length) * 100) : 0;
+
+      const attMentees = mentees.filter((s) => s.totalAttendanceSessions > 0);
+      const avgAttPct =
+        attMentees.length > 0
+          ? Math.round(attMentees.reduce((sum, s) => sum + s.attendancePct, 0) / attMentees.length)
+          : 0;
+      const lowAttCount = attMentees.filter((s) => s.attendancePct < 75).length;
+
+      // Daily Tasks (only tasks added today for the batches of these mentees)
+      const todayMentorTaskIds = new Set();
+      let todayTotalExpected = 0;
+      let todayCompletedCount = 0;
+      mentees.forEach((s) => {
+        const uid = Number(s.userId);
+        const batchSet = studentBatchesMap.get(uid) || new Set(s.batchId ? [Number(s.batchId)] : []);
+        (todayTasksRows || []).forEach((t) => {
+          if (batchSet.has(Number(t.batch_id))) {
+            todayMentorTaskIds.add(Number(t.id));
+            todayTotalExpected += 1;
+            if (todayCompletedPairSet.has(`${uid}_${Number(t.id)}`)) {
+              todayCompletedCount += 1;
+            }
+          }
+        });
+      });
+      const todayTasksCount = todayMentorTaskIds.size;
+      const todayTaskPct = todayTotalExpected > 0 ? round1((todayCompletedCount / todayTotalExpected) * 100) : 0;
+
+      const parts = [];
+      if (cleanType === 'attendance' || cleanType === 'both') {
+        if (hasTodayAtt) {
+          parts.push(
+            `Daily Attendance (${todayStr}): Mentees: ${mentees.length} | Present: ${todayPresentCount}/${mentees.length} (${todayAttPct}%) | Absent: ${Math.max(0, mentees.length - todayPresentCount)}`
+          );
+        } else {
+          parts.push(
+            `Daily Attendance (${todayStr}): No session recorded today | Mentees: ${mentees.length} | Overall Avg: ${avgAttPct}%${
+              lowAttCount > 0 ? ` (${lowAttCount} below 75%)` : ''
+            }`
+          );
+        }
+      }
+      if (cleanType === 'task' || cleanType === 'both') {
+        parts.push(
+          `Daily Task Report (${todayStr}): Today's Tasks: ${todayTasksCount} | Completed: ${todayCompletedCount}/${todayTotalExpected} (${todayTaskPct}%)`
+        );
+      }
+
+      const reasonPrompt =
+        cleanType === 'attendance'
+          ? 'Action Required: Please specify your reasons for attendance.'
+          : cleanType === 'task'
+          ? 'Action Required: Please specify your reasons for tasks.'
+          : 'Action Required: Please specify your reasons for attendance and tasks.';
+      parts.push(reasonPrompt);
+
+      if (note && String(note).trim()) {
+        parts.push(`Admin Note: ${String(note).trim()}`);
+      }
+
+      const titleLabel =
+        cleanType === 'attendance'
+          ? `Daily Attendance Report (${todayStr})`
+          : cleanType === 'task'
+          ? `Daily Task Report (${todayStr})`
+          : `Daily Attendance & Task Report (${todayStr})`;
+
+      await createNotification({
+        user_id: mentor.id,
+        college_id: collegeId || 1,
+        title: titleLabel,
+        message: parts.join('\n'),
+        type: 'alert',
+        category: 'report',
+        priority: 'Important Update',
+        target: `Mentor: ${mentor.name}`,
+        created_by: senderId,
+        actor_user_id: senderId,
+        created_by_name: senderName,
+        sender_role: senderRole,
+        action_url: '/mentor/batches',
+        action_label: 'View Batches',
+      });
+      sentCount += 1;
+    }
+
+    return sendSuccess(res, `Report broadcasted to ${sentCount} mentor(s) successfully.`, {
+      sentCount,
+      reportType: cleanType,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * GET /api/v1/admin/reports/mentors/broadcast-history
+ * Fetch history of mentor report broadcasts for the caller's college.
+ */
+export const getMentorBroadcastHistory = async (req, res, next) => {
+  try {
+    const { collegeId } = resolveCollegeContext(req);
+    const rows = await query(
+      `SELECT id, user_id AS mentorId, title, message, target, created_by_name AS sentBy, created_at AS createdAt
+         FROM notifications
+        WHERE category = 'report'
+          AND target LIKE 'Mentor:%'
+          ${collegeId ? 'AND college_id = ?' : ''}
+        ORDER BY created_at DESC, id DESC
+        LIMIT 50`,
+      collegeId ? [collegeId] : []
+    ).catch(() => []);
+
+    const formatted = (rows || []).map((r) => ({
+      id: r.id,
+      mentorId: r.mentorId,
+      mentorName: String(r.target || '').replace(/^Mentor:\s*/i, '') || 'Mentor',
+      title: r.title,
+      message: r.message,
+      sentBy: r.sentBy || 'Admin',
+      createdAt: r.createdAt,
+    }));
+
+    return sendSuccess(res, 'Mentor broadcast history retrieved', formatted);
   } catch (error) {
     next(error);
   }
