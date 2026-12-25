@@ -1844,26 +1844,25 @@ export const broadcastMentorReport = async (req, res, next) => {
       const parts = [];
       if (cleanType === 'attendance' || cleanType === 'both') {
         if (mData.hasAttendanceSession) {
-          const absentNamesPreview = mData.absentStudents
-            .slice(0, 8)
-            .map((s) => `${s.name} (${s.rollNumber})`)
-            .join(', ');
+          const absentLines = mData.absentStudents
+            .slice(0, 10)
+            .map((s) => `• ${String(s.name || '').replace(/\s+/g, ' ').trim()} (${String(s.rollNumber || '').trim()})`);
           const extraAbsent =
-            mData.absentStudents.length > 8 ? ` +${mData.absentStudents.length - 8} more` : '';
+            mData.absentStudents.length > 10 ? `\n• +${mData.absentStudents.length - 10} more` : '';
           parts.push(
-            `Attendance (${dateStr}): Mentees: ${mData.menteesCount} | Present: ${mData.presentCount}/${mData.menteesCount} (${mData.attendancePct}%) | Absent: ${mData.absentCount}${
-              absentNamesPreview ? `\nAbsent Students: ${absentNamesPreview}${extraAbsent}` : ''
+            `Attendance (${dateStr})\nMentees: ${mData.menteesCount}  •  Present: ${mData.presentCount}/${mData.menteesCount} (${mData.attendancePct}%)  •  Absent: ${mData.absentCount}${
+              absentLines.length > 0 ? `\nAbsent Students:\n${absentLines.join('\n')}${extraAbsent}` : ''
             }`
           );
         } else {
           parts.push(
-            `Attendance (${dateStr}): No session recorded on this date | Mentees: ${mData.menteesCount} | Overall Avg: ${mData.overallAvgAttPct}%`
+            `Attendance (${dateStr})\nNo session recorded on this date  •  Mentees: ${mData.menteesCount}  •  Overall Avg: ${mData.overallAvgAttPct}%`
           );
         }
       }
       if (cleanType === 'task' || cleanType === 'both') {
         parts.push(
-          `Task Report (${dateStr}): Tasks Added: ${mData.tasksCount} | Completed: ${mData.completedTasksCount}/${mData.totalExpectedTasks} | Pending: ${mData.pendingTasksCount} (${mData.taskCompletionPct}%)`
+          `Task Report (${dateStr})\nTasks Added: ${mData.tasksCount}  •  Completed: ${mData.completedTasksCount}/${mData.totalExpectedTasks}  •  Pending: ${mData.pendingTasksCount} (${mData.taskCompletionPct}%)`
         );
       }
 
@@ -1890,7 +1889,7 @@ export const broadcastMentorReport = async (req, res, next) => {
         user_id: mData.mentorId,
         college_id: collegeId || 1,
         title: titleLabel,
-        message: parts.join('\n'),
+        message: parts.join('\n\n'),
         type: 'alert',
         category: 'report',
         priority: 'Important Update',
@@ -1944,6 +1943,34 @@ export const getMentorBroadcastHistory = async (req, res, next) => {
     }));
 
     return sendSuccess(res, 'Mentor broadcast history retrieved', formatted);
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * DELETE /api/v1/admin/reports/mentors/broadcast-history/:id
+ * Delete a mentor report broadcast notification (scoped to college).
+ */
+export const deleteMentorBroadcastHistory = async (req, res, next) => {
+  try {
+    const { collegeId } = resolveCollegeContext(req);
+    const id = toInt(req.params.id);
+    if (!id) return sendError(res, 'Invalid broadcast ID', 400);
+
+    const result = await query(
+      `DELETE FROM notifications
+        WHERE id = ?
+          AND category = 'report'
+          AND target LIKE 'Mentor:%'
+          ${collegeId ? 'AND college_id = ?' : ''}`,
+      collegeId ? [id, collegeId] : [id]
+    );
+
+    if (!result || result.affectedRows === 0) {
+      return sendError(res, 'Broadcast record not found', 404);
+    }
+    return sendSuccess(res, 'Broadcast history deleted successfully', { id });
   } catch (error) {
     next(error);
   }

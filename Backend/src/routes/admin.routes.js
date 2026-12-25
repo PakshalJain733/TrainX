@@ -45,6 +45,7 @@ import {
   getMentorBroadcastPreview,
   broadcastMentorReport,
   getMentorBroadcastHistory,
+  deleteMentorBroadcastHistory,
 } from '../controllers/adminReports.controller.js';
 import {
   getAdminLiveSessions,
@@ -134,6 +135,7 @@ router.get('/reports/mentors', getMentorReports);
 router.get('/reports/mentors/broadcast-preview', getMentorBroadcastPreview);
 router.post('/reports/mentors/broadcast', broadcastMentorReport);
 router.get('/reports/mentors/broadcast-history', getMentorBroadcastHistory);
+router.delete('/reports/mentors/broadcast-history/:id', deleteMentorBroadcastHistory);
 router.get('/reports/student/:studentId', getCompleteStudentReport);
 
 // Online Sessions & Google Calendar / Meet Integration

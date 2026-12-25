@@ -17,7 +17,8 @@ import {
   AlertCircle,
   Loader2,
     UserCheck,
-  Send
+  Send,
+  Trash2
 } from "lucide-react";
 import { apiFetch } from "../../../utils/api";
 import CustomSelect from "../../../components/ui/CustomSelect";
@@ -102,6 +103,21 @@ export default function AD_Reports() {
   const [broadcastFeedback, setBroadcastFeedback] = useState({ type: "", message: "" });
   const [broadcastHistory, setBroadcastHistory] = useState([]);
   const [loadingBroadcastHistory, setLoadingBroadcastHistory] = useState(false);
+  const [deletingBroadcastId, setDeletingBroadcastId] = useState(null);
+
+  const handleDeleteBroadcastHistory = async (id) => {
+    if (!id) return;
+    setDeletingBroadcastId(id);
+    try {
+      const res = await apiFetch(`/admin/reports/mentors/broadcast-history/${id}`, { method: "DELETE" });
+      if (res?.error) throw new Error(res.error);
+      setBroadcastHistory((prev) => prev.filter((item) => item.id !== id));
+    } catch (err) {
+      alert(err?.message || "Failed to delete broadcast history.");
+    } finally {
+      setDeletingBroadcastId(null);
+    }
+  };
   const [broadcastPreviewMap, setBroadcastPreviewMap] = useState({});
   const [loadingBroadcastPreview, setLoadingBroadcastPreview] = useState(false);
 
@@ -1509,35 +1525,122 @@ export default function AD_Reports() {
                       No mentor report broadcasts sent yet.
                     </div>
                   ) : (
-                    broadcastHistory.map((h) => (
-                      <div
-                        key={h.id}
-                        style={{
-                          background: "#ffffff",
-                          border: "1px solid #e2e8f0",
-                          borderRadius: "10px",
-                          padding: "12px 14px",
-                          display: "flex",
-                          flexDirection: "column",
-                          gap: "6px",
-                        }}
-                      >
-                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-                          <span style={{ fontWeight: 700, fontSize: "13px", color: "#0f172a" }}>
-                            {h.mentorName} — {h.title}
-                          </span>
-                          <span style={{ fontSize: "11.5px", color: "#64748b" }}>
-                            {h.createdAt ? new Date(h.createdAt).toLocaleString() : ""}
-                          </span>
+                    broadcastHistory.map((h) => {
+                      const rawLines = String(h.message || "")
+                        .split("\n")
+                        .map((l) => l.replace(/\s+/g, " ").trim())
+                        .filter(Boolean);
+
+                      return (
+                        <div
+                          key={h.id}
+                          style={{
+                            background: "#ffffff",
+                            border: "1px solid #e2e8f0",
+                            borderRadius: "12px",
+                            padding: "14px 16px",
+                            display: "flex",
+                            flexDirection: "column",
+                            gap: "10px",
+                            boxShadow: "0 1px 2px rgba(15, 23, 42, 0.04)",
+                          }}
+                        >
+                          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", flexWrap: "wrap", borderBottom: "1px solid #f1f5f9", paddingBottom: "8px" }}>
+                            <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                              <span style={{ background: "#eff6ff", color: "#1d4ed8", fontWeight: 700, fontSize: "12px", padding: "3px 10px", borderRadius: "999px" }}>
+                                {h.mentorName}
+                              </span>
+                              <span style={{ fontWeight: 700, fontSize: "13.5px", color: "#0f172a" }}>
+                                {h.title}
+                              </span>
+                            </div>
+                            <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                              <span style={{ fontSize: "11.5px", color: "#64748b", fontWeight: 500 }}>
+                                {h.createdAt ? new Date(h.createdAt).toLocaleString() : ""}
+                              </span>
+                              <button
+                                type="button"
+                                disabled={deletingBroadcastId === h.id}
+                                onClick={() => handleDeleteBroadcastHistory(h.id)}
+                                title="Delete broadcast"
+                                style={{
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  gap: "4px",
+                                  padding: "4px 9px",
+                                  borderRadius: "7px",
+                                  border: "1px solid #fecaca",
+                                  background: "#fef2f2",
+                                  color: "#dc2626",
+                                  fontSize: "11.5px",
+                                  fontWeight: 600,
+                                  cursor: deletingBroadcastId === h.id ? "not-allowed" : "pointer",
+                                }}
+                              >
+                                <Trash2 size={12} />
+                                <span>{deletingBroadcastId === h.id ? "Deleting..." : "Delete"}</span>
+                              </button>
+                            </div>
+                          </div>
+
+                          <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+                            {rawLines.map((line, idx) => {
+                              const lower = line.toLowerCase();
+                              if (lower.startsWith("absent students:")) {
+                                const listStr = line.replace(/^absent students:\s*/i, "");
+                                const items = listStr ? listStr.split(",").map((s) => s.trim()).filter(Boolean) : [];
+                                return (
+                                  <div key={idx} style={{ background: "#fef2f2", border: "1px solid #fecaca", borderRadius: "8px", padding: "8px 10px" }}>
+                                    <div style={{ fontSize: "11px", fontWeight: 700, color: "#b91c1c", textTransform: "uppercase", letterSpacing: "0.04em", marginBottom: items.length > 0 ? "5px" : 0 }}>
+                                      Absent Students
+                                    </div>
+                                    {items.length > 0 && (
+                                      <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
+                                        {items.map((studentTxt, sIdx) => (
+                                          <span key={sIdx} style={{ background: "#ffffff", border: "1px solid #fca5a5", color: "#991b1b", fontSize: "11.5px", fontWeight: 600, padding: "2px 8px", borderRadius: "6px" }}>
+                                            {studentTxt}
+                                          </span>
+                                        ))}
+                                      </div>
+                                    )}
+                                  </div>
+                                );
+                              }
+                              if (line.startsWith("•")) {
+                                return (
+                                  <div key={idx} style={{ fontSize: "12px", color: "#991b1b", fontWeight: 600, paddingLeft: "10px" }}>
+                                    {line}
+                                  </div>
+                                );
+                              }
+                              if (lower.startsWith("action required:")) {
+                                return (
+                                  <div key={idx} style={{ background: "#fffbeb", border: "1px solid #fde68a", color: "#92400e", borderRadius: "8px", padding: "7px 10px", fontSize: "12px", fontWeight: 600 }}>
+                                    {line}
+                                  </div>
+                                );
+                              }
+                              if (lower.startsWith("admin note:")) {
+                                return (
+                                  <div key={idx} style={{ background: "#f8fafc", border: "1px solid #e2e8f0", color: "#334155", borderRadius: "8px", padding: "7px 10px", fontSize: "12px" }}>
+                                    {line}
+                                  </div>
+                                );
+                              }
+                              return (
+                                <div key={idx} style={{ fontSize: "12.5px", color: "#1e293b", fontWeight: 500, lineHeight: 1.45 }}>
+                                  {line}
+                                </div>
+                              );
+                            })}
+                          </div>
+
+                          <div style={{ fontSize: "11.5px", color: "#64748b", borderTop: "1px solid #f1f5f9", paddingTop: "6px" }}>
+                            Sent by: <strong style={{ color: "#334155" }}>{h.sentBy}</strong>
+                          </div>
                         </div>
-                        <pre style={{ margin: 0, whiteSpace: "pre-wrap", fontFamily: "inherit", fontSize: "12.5px", color: "#334155", lineHeight: 1.45 }}>
-                          {h.message}
-                        </pre>
-                        <div style={{ fontSize: "11px", color: "#64748b" }}>
-                          Sent by: <strong>{h.sentBy}</strong>
-                        </div>
-                      </div>
-                    ))
+                      );
+                    })
                   )}
                 </div>
               ) : (
