@@ -75,12 +75,72 @@ const SOURCE_FILENAMES = {
   go: 'main.go',
 };
 
+function stripJavaCommentsAndStrings(src) {
+  return String(src || '').replace(
+    /\/\*[\s\S]*?\*\/|\/\/[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g,
+    (m) => (m.startsWith('/') ? m.replace(/[^\n]/g, ' ') : m[0] + ' '.repeat(Math.max(0, m.length - 2)) + (m.length > 1 ? m[m.length - 1] : ''))
+  );
+}
+
 export function javaClassName(sourceCode) {
-  const src = String(sourceCode || '');
-  const pubMatch = src.match(/public\s+class\s+([A-Za-z_$][A-Za-z0-9_$]*)/);
+  const cleaned = stripJavaCommentsAndStrings(sourceCode);
+  const pubMatch = cleaned.match(/\bpublic\s+(?:final\s+|abstract\s+)?class\s+([A-Za-z_$][A-Za-z0-9_$]*)/);
   if (pubMatch) return pubMatch[1];
-  const anyMatch = src.match(/\bclass\s+([A-Za-z_$][A-Za-z0-9_$]*)/);
-  return anyMatch ? anyMatch[1] : 'Main';
+
+  // Track top-level classes and prefer the one containing the main() method
+  // so multi-class files like `class Animal {} class Dog extends Animal {} class Main { public static void main(...) }`
+  // execute the class with main() instead of the first class in the file.
+  const MAIN_RE = /\b(?:public\s+static|static\s+public)\s+void\s+main\s*\(/g;
+  const CLASS_RE = /\bclass\s+([A-Za-z_$][A-Za-z0-9_$]*)/g;
+
+  const mainPositions = [];
+  let mm;
+  while ((mm = MAIN_RE.exec(cleaned)) !== null) {
+    mainPositions.push(mm.index);
+  }
+
+  let depth = 0;
+  let pendingClass = null;
+  let currentClass = null;
+  let firstClass = null;
+  let mainIdx = 0;
+  const classMatches = [];
+  let cm;
+  while ((cm = CLASS_RE.exec(cleaned)) !== null) {
+    classMatches.push({ name: cm[1], index: cm.index });
+  }
+  let classIdx = 0;
+
+  for (let i = 0; i < cleaned.length; i++) {
+    if (depth === 0 && classIdx < classMatches.length && classMatches[classIdx].index === i) {
+      pendingClass = classMatches[classIdx].name;
+      if (!firstClass) firstClass = pendingClass;
+      classIdx++;
+    } else if (classIdx < classMatches.length && classMatches[classIdx].index <= i) {
+      classIdx++;
+    }
+
+    if (mainIdx < mainPositions.length && mainPositions[mainIdx] === i) {
+      if (currentClass && depth >= 1) return currentClass;
+      mainIdx++;
+    }
+
+    const ch = cleaned[i];
+    if (ch === '{') {
+      if (depth === 0 && pendingClass) {
+        currentClass = pendingClass;
+        pendingClass = null;
+      }
+      depth++;
+    } else if (ch === '}') {
+      depth = Math.max(0, depth - 1);
+      if (depth === 0) {
+        currentClass = null;
+      }
+    }
+  }
+
+  return firstClass || 'Main';
 }
 
 let dockerBinary = null;
