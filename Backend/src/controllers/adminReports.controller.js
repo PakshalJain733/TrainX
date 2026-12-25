@@ -1868,10 +1868,10 @@ export const broadcastMentorReport = async (req, res, next) => {
 
       const reasonPrompt =
         cleanType === 'attendance'
-          ? 'Action Required: Please specify your reasons for attendance.'
+          ? 'Admin Note: Please Specify Proper reason for your mentees Absence'
           : cleanType === 'task'
-          ? 'Action Required: Please specify your reasons for tasks.'
-          : 'Action Required: Please specify your reasons for attendance and tasks.';
+          ? 'Admin Note: Please Specify Proper reason for your mentees Pending Tasks'
+          : 'Admin Note: Please Specify Proper reason for your mentees Absence & Pending Tasks';
       parts.push(reasonPrompt);
 
       if (note && String(note).trim()) {
