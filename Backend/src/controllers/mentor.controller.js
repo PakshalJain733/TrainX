@@ -2770,7 +2770,8 @@ export const getMentorBatchDetails = async (req, res, next) => {
         batchTasks = (await query(
           `SELECT bt.id, bt.batch_id, bt.title, bt.topic, bt.difficulty, bt.points, bt.deadline, bt.task_date, bt.description,
                   COALESCE(bt.language, 'Java') AS language, bt.created_at, bt.test_cases,
-                  bt.examples_list, bt.constraints_list, bt.hints
+                  bt.examples_list, bt.constraints_list, bt.hints,
+                  bt.reference_solution, bt.reference_language
              FROM batch_tasks bt
             WHERE bt.batch_id = ?
             ORDER BY bt.id DESC`,
@@ -2909,10 +2910,12 @@ export const getMentorBatchDetails = async (req, res, next) => {
       };
     });
 
-    // 6. Enrich batch tasks with submissions count
+    // 6. Enrich batch tasks with submissions count (counting distinct students including failed submissions)
     const tasksWithStats = batchTasks.map((t) => {
       const tId = Number(t.id);
       const subsForTask = taskSubmissionsList.filter((s) => Number(s.task_id) === tId);
+      const submittedStudentIds = new Set(subsForTask.map((s) => Number(s.user_id)).filter(Boolean));
+      const submittedCount = submittedStudentIds.size;
       const passedCount = subsForTask.filter((s) => {
         const l = String(s.status || '').toLowerCase();
         return l === 'passed' || l === 'completed' || l === 'accepted';
@@ -2920,9 +2923,10 @@ export const getMentorBatchDetails = async (req, res, next) => {
       return {
         ...t,
         totalSubmissions: subsForTask.length,
+        submittedStudentsCount: submittedCount,
         passedSubmissions: passedCount,
         totalAllocatedStudents: uniqueStudents.length,
-        pendingStudentsCount: Math.max(0, uniqueStudents.length - passedCount),
+        pendingStudentsCount: Math.max(0, uniqueStudents.length - submittedCount),
       };
     });
 

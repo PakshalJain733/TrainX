@@ -109,6 +109,8 @@ export default function Batches() {
   // Code inspection modal state
   const [viewingCodeSubmission, setViewingCodeSubmission] = useState(null);
   const [viewingTaskQuestion, setViewingTaskQuestion] = useState(null);
+  const [viewingTaskSolution, setViewingTaskSolution] = useState(null);
+  const [solutionCopied, setSolutionCopied] = useState(false);
   const [codeCopied, setCodeCopied] = useState(false);
   const [isCodeFullScreen, setIsCodeFullScreen] = useState(false);
   const [reviewFeedbackText, setReviewFeedbackText] = useState("");
@@ -897,8 +899,9 @@ export default function Batches() {
                   <div className="mentor-tasks-grid">
                     {batchDetails.tasks.map((task) => {
                       const totalStudents = batchDetails?.students?.length || 1;
-                      const passedCount = task.passedSubmissions || 0;
-                      const pct = totalStudents > 0 ? Math.round((passedCount / totalStudents) * 100) : 0;
+                      const completedCount = task.submittedStudentsCount ?? task.totalSubmissions ?? task.passedSubmissions ?? 0;
+                      const pct = totalStudents > 0 ? Math.min(100, Math.round((completedCount / totalStudents) * 100)) : 0;
+                      const hasRefSolution = Boolean(task.reference_solution && String(task.reference_solution).trim());
                       return (
                         <div key={task.id} className="mentor-task-card">
                           <div className="mentor-task-card-top">
@@ -931,7 +934,7 @@ export default function Batches() {
                             <div className="mentor-task-progress-labels">
                               <span>Allocated Submissions:</span>
                               <strong>
-                                {passedCount} / {totalStudents} completed ({pct}%)
+                                {completedCount} / {totalStudents} completed ({pct}%)
                               </strong>
                             </div>
                             <div className="mentor-progress-track">
@@ -942,7 +945,7 @@ export default function Batches() {
                             </div>
                           </div>
 
-                          <div className="mentor-task-card-footer" style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                          <div className="mentor-task-card-footer" style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
                             <button
                               type="button"
                               onClick={() => setViewingTaskQuestion(task)}
@@ -971,13 +974,50 @@ export default function Batches() {
                             <button
                               type="button"
                               onClick={() => {
+                                setSolutionCopied(false);
+                                setViewingTaskSolution(task);
+                              }}
+                              style={{
+                                display: "inline-flex",
+                                alignItems: "center",
+                                justifyContent: "center",
+                                gap: "6px",
+                                padding: "8px 12px",
+                                borderRadius: "10px",
+                                border: hasRefSolution ? "1px solid #bbf7d0" : "1px solid #cbd5e1",
+                                background: hasRefSolution ? "#f0fdf4" : "#f8fafc",
+                                color: hasRefSolution ? "#15803d" : "#64748b",
+                                fontSize: "12.5px",
+                                fontWeight: 700,
+                                cursor: "pointer",
+                                whiteSpace: "nowrap",
+                                transition: "all 0.15s ease"
+                              }}
+                              title={hasRefSolution ? "View admin reference solution" : "No reference solution added yet"}
+                              onMouseEnter={(e) => {
+                                e.currentTarget.style.background = hasRefSolution ? "#dcfce7" : "#eef2ff";
+                                e.currentTarget.style.borderColor = hasRefSolution ? "#86efac" : "#a5b4fc";
+                                e.currentTarget.style.color = hasRefSolution ? "#166534" : "#4f46e5";
+                              }}
+                              onMouseLeave={(e) => {
+                                e.currentTarget.style.background = hasRefSolution ? "#f0fdf4" : "#f8fafc";
+                                e.currentTarget.style.borderColor = hasRefSolution ? "#bbf7d0" : "#cbd5e1";
+                                e.currentTarget.style.color = hasRefSolution ? "#15803d" : "#64748b";
+                              }}
+                            >
+                              <Code2 size={13} />
+                              <span>View Solution</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
                                 setDetailTab("submissions");
                                 setSearchTerm(task.title);
                               }}
                               className="mentor-task-view-sub-btn"
-                              style={{ flex: 1 }}
+                              style={{ flex: 1, minWidth: "150px" }}
                             >
-                              <span>Inspect Submissions ({task.totalSubmissions || 0})</span>
+                              <span>Inspect Submissions</span>
                               <ArrowRight size={13} />
                             </button>
                           </div>
@@ -1514,6 +1554,197 @@ export default function Batches() {
                 <button
                   type="button"
                   onClick={() => setViewingTaskQuestion(null)}
+                  style={{
+                    padding: "8px 18px",
+                    background: "#e2e8f0",
+                    color: "#334155",
+                    border: "none",
+                    borderRadius: "8px",
+                    fontSize: "12.5px",
+                    fontWeight: 700,
+                    cursor: "pointer"
+                  }}
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        );
+      })()}
+
+      {/* ─────────────────────────────────────────────────────────────
+          MODAL: VIEW REFERENCE SOLUTION
+      ───────────────────────────────────────────────────────────── */}
+      {viewingTaskSolution && (() => {
+        const refCode = String(viewingTaskSolution.reference_solution || "").trim();
+        const refLang = String(viewingTaskSolution.reference_language || viewingTaskSolution.language || "Java").toUpperCase();
+
+        const handleCopySolution = async () => {
+          if (!refCode) return;
+          try {
+            await navigator.clipboard.writeText(refCode);
+            setSolutionCopied(true);
+            setTimeout(() => setSolutionCopied(false), 2000);
+          } catch (_) {}
+        };
+
+        return createPortal(
+          <div
+            style={{
+              position: "fixed",
+              inset: 0,
+              backgroundColor: "rgba(15, 23, 42, 0.65)",
+              backdropFilter: "blur(8px)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              zIndex: 100000,
+              padding: "16px"
+            }}
+            onClick={() => setViewingTaskSolution(null)}
+          >
+            <div
+              style={{
+                background: "#ffffff",
+                borderRadius: "16px",
+                width: "min(820px, calc(100vw - 32px))",
+                maxHeight: "90vh",
+                display: "flex",
+                flexDirection: "column",
+                boxShadow: "0 25px 50px -12px rgba(15, 23, 42, 0.25)",
+                overflow: "hidden",
+                border: "1px solid #cbd5e1"
+              }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Header */}
+              <div style={{
+                padding: "16px 24px",
+                borderBottom: "1px solid #e2e8f0",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: "12px",
+                background: "#f8fafc"
+              }}>
+                <div style={{ display: "flex", alignItems: "center", gap: "10px", minWidth: 0 }}>
+                  <div style={{
+                    width: "36px",
+                    height: "36px",
+                    borderRadius: "10px",
+                    background: "#dcfce7",
+                    color: "#15803d",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    flexShrink: 0
+                  }}>
+                    <Code2 size={18} />
+                  </div>
+                  <div style={{ minWidth: 0 }}>
+                    <h3 style={{ margin: 0, fontSize: "16px", fontWeight: 700, color: "#0f172a" }}>
+                      {viewingTaskSolution.title || "Task"} — Reference Solution
+                    </h3>
+                    <p style={{ margin: "2px 0 0", fontSize: "12px", color: "#64748b" }}>
+                      {viewingTaskSolution.topic || "General Assignment"} • {refLang}
+                    </p>
+                  </div>
+                </div>
+                <div style={{ display: "flex", alignItems: "center", gap: "8px", flexShrink: 0 }}>
+                  {refCode && (
+                    <button
+                      type="button"
+                      onClick={handleCopySolution}
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: "6px",
+                        padding: "6px 12px",
+                        borderRadius: "8px",
+                        border: "1px solid #cbd5e1",
+                        background: solutionCopied ? "#dcfce7" : "#ffffff",
+                        color: solutionCopied ? "#15803d" : "#334155",
+                        fontSize: "12px",
+                        fontWeight: 700,
+                        cursor: "pointer"
+                      }}
+                    >
+                      {solutionCopied ? <Check size={13} /> : <Copy size={13} />}
+                      <span>{solutionCopied ? "Copied" : "Copy"}</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setViewingTaskSolution(null)}
+                    style={{
+                      width: "32px",
+                      height: "32px",
+                      borderRadius: "8px",
+                      border: "1px solid #e2e8f0",
+                      background: "#ffffff",
+                      color: "#475569",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      cursor: "pointer"
+                    }}
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
+              </div>
+
+              {/* Body */}
+              <div style={{ padding: "20px 24px", overflowY: "auto", flex: 1, background: "#f8fafc" }}>
+                {refCode ? (
+                  <pre style={{
+                    margin: 0,
+                    padding: "16px",
+                    borderRadius: "12px",
+                    background: "#0f172a",
+                    color: "#e2e8f0",
+                    fontSize: "13px",
+                    lineHeight: 1.6,
+                    fontFamily: "Consolas, 'Fira Code', monospace",
+                    overflowX: "auto",
+                    whiteSpace: "pre"
+                  }}>
+                    <code>{refCode}</code>
+                  </pre>
+                ) : (
+                  <div style={{
+                    padding: "36px 20px",
+                    textAlign: "center",
+                    background: "#ffffff",
+                    borderRadius: "12px",
+                    border: "1px dashed #cbd5e1",
+                    color: "#64748b"
+                  }}>
+                    <Code2 size={28} style={{ margin: "0 auto 10px", opacity: 0.5 }} />
+                    <p style={{ margin: 0, fontSize: "14px", fontWeight: 600, color: "#334155" }}>
+                      No reference solution added yet
+                    </p>
+                    <p style={{ margin: "4px 0 0", fontSize: "12.5px" }}>
+                      Once the admin adds a Reference Solution to this task, it will appear here automatically.
+                    </p>
+                  </div>
+                )}
+              </div>
+
+              {/* Footer */}
+              <div style={{
+                padding: "12px 24px",
+                borderTop: "1px solid #e2e8f0",
+                background: "#ffffff",
+                display: "flex",
+                justifyContent: "flex-end",
+                flexShrink: 0
+              }}>
+                <button
+                  type="button"
+                  onClick={() => setViewingTaskSolution(null)}
                   style={{
                     padding: "8px 18px",
                     background: "#e2e8f0",
