@@ -869,27 +869,16 @@ export default function AdminAttendance() {
                       <span style={{ fontSize: "12px", color: "#64748b", fontWeight: "600" }}>
                         Session Date: {selectedHistoryDetail.date}
                       </span>
-                      <select
-                        value={historyDeptFilter}
-                        onChange={(e) => setHistoryDeptFilter(e.target.value)}
-                        title="Filter Attendance & Export by Department"
-                        style={{
-                          padding: "6px 10px",
-                          borderRadius: "6px",
-                          border: "1px solid #cbd5e1",
-                          fontSize: "12px",
-                          fontWeight: "600",
-                          color: "#0f172a",
-                          background: "#ffffff",
-                          cursor: "pointer",
-                          outline: "none",
-                        }}
-                      >
-                        <option value="ALL">All Departments</option>
-                        {historyDeptOptions.map((dept) => (
-                          <option key={dept} value={dept}>{dept}</option>
-                        ))}
-                      </select>
+                      <div style={{ minWidth: "165px" }}>
+                        <AdminAttSelect
+                          value={historyDeptFilter}
+                          onChange={(val) => setHistoryDeptFilter(val)}
+                          options={[
+                            { value: "ALL", label: "All Departments" },
+                            ...historyDeptOptions.map((dept) => ({ value: dept, label: dept })),
+                          ]}
+                        />
+                      </div>
                       <button
                         onClick={() => {
                           const matchedBatch = batches.find(
@@ -1476,27 +1465,16 @@ export default function AdminAttendance() {
           </div>
 
           <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
-            <select
-              value={rosterDeptFilter}
-              onChange={(e) => setRosterDeptFilter(e.target.value)}
-              title="Filter Roster by Department"
-              style={{
-                padding: "7px 10px",
-                borderRadius: "8px",
-                border: "1px solid #cbd5e1",
-                fontSize: "12.5px",
-                fontWeight: "600",
-                color: "#0f172a",
-                background: "#ffffff",
-                outline: "none",
-                cursor: "pointer",
-              }}
-            >
-              <option value="ALL">All Departments</option>
-              {liveDeptOptions.map((dept) => (
-                <option key={dept} value={dept}>{dept}</option>
-              ))}
-            </select>
+            <div style={{ minWidth: "175px" }}>
+              <AdminAttSelect
+                value={rosterDeptFilter}
+                onChange={(val) => setRosterDeptFilter(val)}
+                options={[
+                  { value: "ALL", label: "All Departments" },
+                  ...liveDeptOptions.map((dept) => ({ value: dept, label: dept })),
+                ]}
+              />
+            </div>
             <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
               <Search size={14} style={{ position: "absolute", left: "10px", color: "#64748b", pointerEvents: "none" }} />
               <input

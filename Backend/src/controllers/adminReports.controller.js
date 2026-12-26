@@ -762,11 +762,28 @@ export const getTaskReports = async (req, res, next) => {
       ]
     );
 
+    const isDeadlineOverdue = (deadline) => {
+      if (!deadline || typeof deadline !== 'string') return false;
+      const clean = deadline.replace(/^Due\s+/i, '').trim();
+      if (!clean || clean.toLowerCase() === 'no deadline' || clean.toLowerCase() === 'none') return false;
+      if (/^\d{4}-\d{2}-\d{2}$/.test(clean)) {
+        const [y, m, d] = clean.split('-').map(Number);
+        return new Date(y, m - 1, d, 23, 59, 59, 999).getTime() < Date.now();
+      }
+      const dmyMatch = clean.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+      if (dmyMatch) {
+        return new Date(Number(dmyMatch[3]), Number(dmyMatch[2]) - 1, Number(dmyMatch[1]), 23, 59, 59, 999).getTime() < Date.now();
+      }
+      const parsed = new Date(clean);
+      return !isNaN(parsed.getTime()) && parsed.getTime() < Date.now();
+    };
+
     const mapped = (studentRows || [])
       .map((r) => {
         const submitted = Boolean(r.submittedAt);
+        const overdue = !submitted && isDeadlineOverdue(r.dueDate);
         const normStatus = !submitted
-          ? 'Pending'
+          ? (overdue ? 'Overdue' : 'Pending')
           : ['passed', 'completed', 'accepted'].includes(String(r.rawStatus || '').toLowerCase())
           ? 'Completed'
           : String(r.rawStatus || 'Submitted');
@@ -795,6 +812,7 @@ export const getTaskReports = async (req, res, next) => {
         totalRecords: total,
         completedCount: mapped.filter((m) => m.status === 'Completed').length,
         pendingCount: mapped.filter((m) => m.status === 'Pending').length,
+        overdueCount: mapped.filter((m) => m.status === 'Overdue').length,
       },
       rows: mapped.slice(offset, offset + limit),
       pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },

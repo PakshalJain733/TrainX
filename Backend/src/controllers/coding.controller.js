@@ -253,7 +253,7 @@ export const runCodeController = async (req, res, next) => {
  */
 export const submitCodeController = async (req, res, next) => {
   try {
-    const { problem_id, language, code, source, task_id, function_name, functionName } = req.body || {};
+    const { problem_id, language, code, source, task_id, function_name, functionName, time_spent_seconds } = req.body || {};
 
     if (!problem_id) {
       return sendError(res, 'problem_id is required', 400);
@@ -280,6 +280,7 @@ export const submitCodeController = async (req, res, next) => {
       source,
       task_id,
       function_name: function_name || functionName,
+      time_spent_seconds,
     });
 
     return sendSuccess(res, 'Submission evaluated and saved successfully', result, 201);

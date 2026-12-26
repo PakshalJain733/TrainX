@@ -1060,17 +1060,36 @@ export default function AD_Reports() {
               )}
 
               {activeTab === "tasks" && (
-                <div className="ad-filter-field">
-                  <label className="ad-filter-label">Task</label>
-                  <CustomSelect
-                    value={filters.taskId}
-                    onChange={(v) => { setFilters({ ...filters, taskId: v }); setPage(1); }}
-                    options={[
-                      { value: "all", label: "All Tasks" },
-                      ...filterOptions.tasks.map((t) => ({ value: String(t.id), label: t.title })),
-                    ]}
-                  />
-                </div>
+                <>
+                  <div className="ad-filter-field">
+                    <label className="ad-filter-label">Task</label>
+                    <CustomSelect
+                      value={filters.taskId}
+                      onChange={(v) => { setFilters({ ...filters, taskId: v }); setPage(1); }}
+                      options={[
+                        { value: "all", label: "All Tasks" },
+                        ...filterOptions.tasks.map((t) => ({ value: String(t.id), label: t.title })),
+                      ]}
+                    />
+                  </div>
+                  {taskMode === "student" && (
+                    <div className="ad-filter-field">
+                      <label className="ad-filter-label">Task Status</label>
+                      <CustomSelect
+                        value={filters.status}
+                        onChange={(v) => { setFilters({ ...filters, status: v }); setPage(1); }}
+                        options={[
+                          { value: "all", label: "All Statuses" },
+                          { value: "completed", label: "Completed" },
+                          { value: "pending", label: "Pending" },
+                          { value: "overdue", label: "Overdue" },
+                          { value: "partial", label: "Partial" },
+                          { value: "failed", label: "Failed" },
+                        ]}
+                      />
+                    </div>
+                  )}
+                </>
               )}
 
               {activeTab === "quizzes" && (
@@ -1188,7 +1207,7 @@ export default function AD_Reports() {
                           const cls =
                             low.startsWith("completed") || low.startsWith("submitted") || low.startsWith("passed")
                               ? "ad-status-pill--ok"
-                              : low.startsWith("failed")
+                              : low.startsWith("failed") || low.startsWith("overdue")
                               ? "ad-status-pill--bad"
                               : "ad-status-pill--warn";
                           return (
