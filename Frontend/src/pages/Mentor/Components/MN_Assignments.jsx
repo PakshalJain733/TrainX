@@ -83,30 +83,23 @@ export default function Assignments() {
 
   const loadAssignments = () => {
     setLoading(true);
-    apiFetch("/batches/1/tasks")
-      .then((res) => {
-        if (res && res.data && Array.isArray(res.data)) {
-          setAssignments(res.data);
-        } else if (res && Array.isArray(res)) {
-          setAssignments(res);
-        } else {
-          setAssignments([]);
-        }
-      })
+    loadData()
+      .then(applyData)
       .catch(() => setAssignments([]))
       .finally(() => setLoading(false));
   };
 
-  useEffect(() => {
-    loadAssignments();
-  }, []);
-
   const handlePublish = async (e) => {
     e.preventDefault();
     if (!formData.title) return;
+    const targetBatchId = form.batchId || (batches.length > 0 ? getBatchId(batches[0]) : null);
+    if (!targetBatchId) {
+      setError("No assigned batch available to publish this assignment.");
+      return;
+    }
 
     try {
-      await apiFetch("/batches/1/tasks", {
+      await apiFetch(`/batches/${targetBatchId}/tasks`, {
         method: "POST",
         body: JSON.stringify(formData),
       });

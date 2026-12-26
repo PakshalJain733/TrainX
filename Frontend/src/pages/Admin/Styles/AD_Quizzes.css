@@ -897,6 +897,38 @@
   flex-wrap: wrap;
 }
 
+@media (max-width: 640px) {
+  .quiz-card-body {
+    flex-wrap: wrap !important;
+    align-items: flex-start !important;
+    gap: 12px !important;
+    padding: 14px !important;
+  }
+
+  .quiz-info {
+    flex: 1 1 calc(100% - 60px) !important;
+    min-width: 0 !important;
+  }
+
+  .quiz-meta {
+    flex-wrap: wrap !important;
+    gap: 6px !important;
+    max-width: 100% !important;
+  }
+
+  .quiz-meta > * {
+    max-width: 100% !important;
+    flex-shrink: 1 !important;
+  }
+
+  .quiz-right {
+    width: 100% !important;
+    justify-content: flex-start !important;
+    padding-top: 8px !important;
+    border-top: 1px solid #f1f5f9 !important;
+  }
+}
+
 .quiz-view-btn {
   display: inline-flex;
   align-items: center;

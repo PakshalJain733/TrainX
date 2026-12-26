@@ -911,6 +911,25 @@ input[type="datetime-local"].form-input-admin {
   box-shadow: 0 6px 16px rgba(79, 70, 229, 0.35) !important;
 }
 
+@media (max-width: 640px) {
+  .ui-section-action {
+    flex-wrap: wrap !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    gap: 8px !important;
+  }
+
+  .admin-btn-add,
+  .admin-btn-ai-generate {
+    flex: 1 1 auto !important;
+    justify-content: center !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+    padding: 8px 14px !important;
+    white-space: nowrap !important;
+  }
+}
+
 /* ── Search & Filter Toolbar ── */
 .admin-users-toolbar {
   display: flex !important;

@@ -332,12 +332,16 @@
   font-size: 12px;
   color: #64748b;
   font-weight: 500;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .notif-item-actions-group {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-shrink: 0;
+  flex-wrap: wrap;
 }
 
 .notif-inline-action-btn {

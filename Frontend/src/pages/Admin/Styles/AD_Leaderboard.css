@@ -515,3 +515,17 @@
   margin: 0 auto !important;
   line-height: 1.6 !important;
 }
+
+@media (max-width: 640px) {
+  body .admin-lb-tabs {
+    flex-wrap: wrap !important;
+    overflow-x: visible !important;
+  }
+
+  .admin-lb-tab-btn {
+    flex: 1 1 auto;
+    justify-content: center;
+    padding: 8px 12px;
+    font-size: 12.5px;
+  }
+}

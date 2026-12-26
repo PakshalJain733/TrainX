@@ -570,7 +570,8 @@
   }
   .trainings-search-wrap {
     width: 100%;
-    min-width: 100%;
+    min-width: 0;
+    flex: none;
   }
   .trainings-filters {
     width: 100%;
