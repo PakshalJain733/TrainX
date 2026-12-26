@@ -202,14 +202,18 @@ const fetchEnrichedStudents = async ({
            (SELECT COUNT(DISTINCT ts.task_id)
               FROM task_submissions ts
              WHERE ts.user_id = u.id
-               AND LOWER(COALESCE(ts.status, '')) IN ('passed', 'completed', 'accepted')
+               AND ts.task_id IN (
+                 SELECT bt3.id FROM batch_tasks bt3
+                  WHERE bt3.batch_id = s.batch_id
+                     OR bt3.batch_id IN (SELECT sb4.batch_id FROM student_batches sb4 WHERE sb4.user_id = u.id)
+               )
                ${dateCondTs}) AS completedTasks,
            (SELECT COUNT(DISTINCT aa.assessment_id)
               FROM assessment_attempts aa
-             WHERE aa.user_id = u.id AND aa.status = 'completed' ${dateCondAa}) AS quizzesAttempted,
+             WHERE aa.user_id = u.id AND LOWER(COALESCE(aa.status, '')) IN ('completed', 'finished', 'passed') ${dateCondAa}) AS quizzesAttempted,
            (SELECT ROUND(AVG(aa.percentage), 1)
               FROM assessment_attempts aa
-             WHERE aa.user_id = u.id AND aa.status = 'completed' ${dateCondAa}) AS avgQuizPct,
+             WHERE aa.user_id = u.id AND LOWER(COALESCE(aa.status, '')) IN ('completed', 'finished', 'passed') ${dateCondAa}) AS avgQuizPct,
            (SELECT COUNT(*)
               FROM attendance at2
              WHERE at2.user_id = u.id ${dateCondAt}) AS totalAttendanceSessions,
@@ -220,11 +224,19 @@ const fetchEnrichedStudents = async ({
               FROM practice_problems pp
              WHERE pp.college_id = COALESCE(s.college_id, u.college_id)
                AND (pp.batch_id IS NULL OR pp.batch_id = s.batch_id OR pp.batch_id IN (SELECT sb3.batch_id FROM student_batches sb3 WHERE sb3.user_id = u.id))) AS assignedCoding,
-           (SELECT COUNT(DISTINCT pps.problem_id)
-              FROM practice_problem_submissions pps
-             WHERE pps.user_id = u.id
-               AND LOWER(COALESCE(pps.status, '')) IN ('solved', 'passed', 'completed', 'accepted')
-               ${dateCondPps}) AS solvedCoding,
+           (SELECT COUNT(DISTINCT combined_solved.pid)
+              FROM (
+                SELECT pps.problem_id AS pid
+                  FROM practice_problem_submissions pps
+                 WHERE pps.user_id = u.id
+                   AND LOWER(COALESCE(pps.status, '')) IN ('solved', 'passed', 'completed', 'accepted')
+                   ${dateCondPps}
+                UNION
+                SELECT cs.problem_id AS pid
+                  FROM coding_submissions cs
+                 WHERE (cs.student_id = u.id OR cs.student_id = s.id)
+                   AND LOWER(COALESCE(cs.status, '')) IN ('solved', 'passed', 'completed', 'accepted')
+              ) combined_solved) AS solvedCoding,
            (SELECT COUNT(*)
               FROM roadmap_items ri
               JOIN roadmaps r ON ri.roadmap_id = r.id
