@@ -32,6 +32,7 @@ export default function Attendance() {
   const [roster, setRoster] = useState([]);
   const [saving, setSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
+  const savedTimerRef = useRef(null);
   const [reasonError, setReasonError] = useState('');
   const [missingReasonIds, setMissingReasonIds] = useState(() => new Set());
 
@@ -202,9 +203,13 @@ export default function Attendance() {
         })
       });
       if (res && res.success) {
+        await loadBatchesForDate(sessionDate);
+        if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
         setSaveSuccess(true);
-        setTimeout(() => setSaveSuccess(false), 4000);
-        loadBatchesForDate(sessionDate);
+        savedTimerRef.current = setTimeout(() => {
+          setSaveSuccess(false);
+          savedTimerRef.current = null;
+        }, 3500);
       } else {
         alert(res?.message || "Failed to save absence reasons");
       }
@@ -246,9 +251,13 @@ export default function Attendance() {
         })
       });
       if (res && res.success) {
+        await loadBatchesForDate(sessionDate);
+        if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
         setSaveSuccess(true);
-        setTimeout(() => setSaveSuccess(false), 4000);
-        loadBatchesForDate(sessionDate);
+        savedTimerRef.current = setTimeout(() => {
+          setSaveSuccess(false);
+          savedTimerRef.current = null;
+        }, 3500);
       } else {
         alert(res?.message || "Failed to save attendance");
       }
@@ -749,27 +758,27 @@ export default function Attendance() {
             )}
             
             {roster.length > 0 && (
-              <div style={{ padding: '20px 24px', borderTop: '1px solid #f1f5f9', display: 'flex', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#f8fafc' }}>
+              <div className="mn-att-save-footer" style={{ padding: '16px 20px', borderTop: '1px solid #f1f5f9', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', backgroundColor: '#f8fafc' }}>
                 {isAdminMarked ? (
-                  <span style={{ fontSize: '13px', color: '#15803d', display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 600 }}>
+                  <span style={{ fontSize: '13px', color: '#15803d', display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 600, flex: '1 1 220px' }}>
                     <Lock size={15} color="#16a34a" /> Status locked by Admin — you can still add absence reasons
                   </span>
                 ) : (
-                  <span style={{ fontSize: '13px', color: '#64748b' }}>
+                  <span style={{ fontSize: '13px', color: '#64748b', flex: '1 1 220px' }}>
                     Click Save to record attendance for your allocated students
                   </span>
                 )}
                 {isAdminMarked ? (
                   absentCount > 0 && (
-                    <Button onClick={handleSaveReasonsOnly} disabled={saving} style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      {saving ? <RefreshCw size={16} style={{ animation: 'spin 1s linear infinite' }} /> : <Save size={16} />}
-                      {saving ? 'Saving...' : 'Save Absence Reasons'}
+                    <Button onClick={handleSaveReasonsOnly} disabled={saving} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '8px', minHeight: '42px', flex: '0 1 auto', background: saveSuccess ? '#16a34a' : undefined }}>
+                      {saving ? <RefreshCw size={16} style={{ animation: 'spin 1s linear infinite' }} /> : saveSuccess ? <CheckCircle2 size={16} /> : <Save size={16} />}
+                      {saving ? 'Saving...' : saveSuccess ? 'Saved!' : 'Save Absence Reasons'}
                     </Button>
                   )
                 ) : (
-                  <Button onClick={handleSave} disabled={saving} style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    {saving ? <RefreshCw size={16} style={{ animation: 'spin 1s linear infinite' }} /> : <Save size={16} />}
-                    {saving ? 'Saving...' : 'Save Attendance'}
+                  <Button onClick={handleSave} disabled={saving} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '8px', minHeight: '42px', flex: '0 1 auto', background: saveSuccess ? '#16a34a' : undefined }}>
+                    {saving ? <RefreshCw size={16} style={{ animation: 'spin 1s linear infinite' }} /> : saveSuccess ? <CheckCircle2 size={16} /> : <Save size={16} />}
+                    {saving ? 'Saving...' : saveSuccess ? 'Attendance Saved!' : 'Save Attendance'}
                   </Button>
                 )}
               </div>

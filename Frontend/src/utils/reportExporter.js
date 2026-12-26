@@ -23,7 +23,8 @@ const thinBorder = {
 };
 
 async function addTpoBanner(workbook, worksheet, totalCols, collegeName) {
-  const lastCol = colLetter(Math.max(5, totalCols));
+  const effectiveCols = Math.max(5, totalCols);
+  const lastCol = colLetter(effectiveCols);
   try {
     const response = await fetch(tpoHeaderBanner);
     const arrayBuffer = await response.arrayBuffer();
@@ -32,41 +33,41 @@ async function addTpoBanner(workbook, worksheet, totalCols, collegeName) {
     worksheet.mergeCells(`A1:${lastCol}4`);
     for (let r = 1; r <= 4; r += 1) worksheet.getRow(r).height = 20;
     worksheet.getCell("A1").fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFFFFFF" } };
-    const bannerSpan = Math.min(totalCols, 6);
-    const bannerStartCol = Math.max(0, (totalCols - bannerSpan) / 2);
     worksheet.addImage(imageId, {
-      tl: { col: bannerStartCol, row: 0 },
-      br: { col: bannerStartCol + bannerSpan, row: 4 },
+      tl: { col: 0, row: 0 },
+      br: { col: effectiveCols, row: 4 },
       editAs: "oneCell",
     });
   } catch {
     worksheet.mergeCells(`A1:${lastCol}2`);
     const c = worksheet.getCell("A1");
-    c.value = collegeName || "TrainX Training & Placement Department";
-    c.font = { bold: true, size: 13, color: { argb: "FF0F172A" } };
-    c.alignment = { horizontal: "center", vertical: "middle" };
+    c.value = collegeName || "VASANTDADA PATIL PRATISHTHAN'S COLLEGE OF ENGINEERING & VISUAL ARTS\nTRAINING AND PLACEMENT DEPARTMENT | AN AUTONOMOUS INSTITUTE";
+    c.font = { bold: true, size: 12, color: { argb: "FF0F172A" } };
+    c.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
     worksheet.getRow(1).height = 24;
-    worksheet.getRow(2).height = 20;
+    worksheet.getRow(2).height = 22;
   }
 }
 
 function addFormattedTableSheet(workbook, { sheetName, title, subtitle, collegeName, columns, rows }) {
   const worksheet = workbook.addWorksheet(sheetName.slice(0, 31).replace(/[:\\/?*\[\]]/g, "_") || "Report", {
+    views: [{ state: "frozen", ySplit: 9 }],
     pageSetup: {
       paperSize: 9,
       orientation: columns.length > 5 ? "landscape" : "portrait",
       fitToPage: true,
       fitToWidth: 1,
       fitToHeight: 0,
+      margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 },
     },
   });
 
   const totalCols = Math.max(columns.length, 5);
   const lastCol = colLetter(totalCols);
 
-  worksheet.columns = columns.map((c) => ({ width: c.width || Math.min(Math.max(c.label.length + 6, 15), 34) }));
+  worksheet.columns = columns.map((c) => ({ width: c.width || Math.min(Math.max(c.label.length + 6, 16), 34) }));
 
-  // Row 5: Title
+  // Row 5: Title (matches Previous Attendance Sheet)
   worksheet.mergeCells(`A5:${lastCol}5`);
   const titleCell = worksheet.getCell("A5");
   titleCell.value = title;
@@ -74,31 +75,81 @@ function addFormattedTableSheet(workbook, { sheetName, title, subtitle, collegeN
   titleCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF1F5F9" } };
   titleCell.alignment = { horizontal: "center", vertical: "middle" };
   titleCell.border = thinBorder;
-  worksheet.getRow(5).height = 26;
+  worksheet.getRow(5).height = 28;
 
-  // Row 6: Subtitle + Generation Date
-  const split = Math.max(2, totalCols - 2);
-  worksheet.mergeCells(`A6:${colLetter(split)}6`);
-  const subCell = worksheet.getCell("A6");
-  subCell.value = subtitle || collegeName || "TrainX Report";
-  subCell.font = { bold: true, size: 10.5, color: { argb: "FF334155" } };
-  subCell.alignment = { horizontal: "left", vertical: "middle", indent: 1 };
-  subCell.border = thinBorder;
+  // Row 6: 4-cell Summary Bar (Institution | Records | Report Type | Date)
+  const seg1End = Math.max(2, Math.floor(totalCols * 0.4));
+  const seg2Col = seg1End + 1;
+  const seg3Col = Math.min(totalCols - 1, seg2Col + 1);
+  const seg4Start = Math.min(totalCols, seg3Col + 1);
 
-  worksheet.mergeCells(`${colLetter(split + 1)}6:${lastCol}6`);
-  const dateCell = worksheet.getCell(`${colLetter(split + 1)}6`);
-  dateCell.value = `Generated: ${getLocalTodayISO()}`;
-  dateCell.font = { bold: true, size: 10.5, color: { argb: "FF334155" } };
-  dateCell.alignment = { horizontal: "right", vertical: "middle", indent: 1 };
-  dateCell.border = thinBorder;
-  worksheet.getRow(6).height = 22;
+  worksheet.mergeCells(`A6:${colLetter(seg1End)}6`);
+  const instCell = worksheet.getCell("A6");
+  instCell.value = subtitle || collegeName || "TrainX Institution";
+  instCell.font = { bold: true, size: 10.5, color: { argb: "FF334155" } };
+  instCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF8FAFC" } };
+  instCell.alignment = { horizontal: "center", vertical: "middle" };
+  instCell.border = thinBorder;
 
-  // Row 7: Header Row
-  const headerRow = worksheet.getRow(7);
+  if (seg2Col < seg3Col) {
+    worksheet.mergeCells(`${colLetter(seg2Col)}6:${colLetter(seg3Col - 1)}6`);
+  }
+  const countCell = worksheet.getCell(`${colLetter(seg2Col)}6`);
+  countCell.value = `Total Records: ${rows.length}`;
+  countCell.font = { bold: true, size: 10.5, color: { argb: "FF15803D" } };
+  countCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF0FDF4" } };
+  countCell.alignment = { horizontal: "center", vertical: "middle" };
+  countCell.border = thinBorder;
+
+  if (seg3Col < seg4Start - 1) {
+    worksheet.mergeCells(`${colLetter(seg3Col)}6:${colLetter(seg4Start - 1)}6`);
+  }
+  if (seg3Col < totalCols) {
+    const sheetTypeCell = worksheet.getCell(`${colLetter(seg3Col)}6`);
+    sheetTypeCell.value = `Section: ${sheetName}`;
+    sheetTypeCell.font = { bold: true, size: 10.5, color: { argb: "FF334155" } };
+    sheetTypeCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF8FAFC" } };
+    sheetTypeCell.alignment = { horizontal: "center", vertical: "middle" };
+    sheetTypeCell.border = thinBorder;
+  }
+
+  if (seg4Start <= totalCols) {
+    if (seg4Start < totalCols) {
+      worksheet.mergeCells(`${colLetter(seg4Start)}6:${lastCol}6`);
+    }
+    const dateCell = worksheet.getCell(`${colLetter(seg4Start)}6`);
+    dateCell.value = `Date: ${getLocalTodayISO()}`;
+    dateCell.font = { bold: true, size: 10.5, color: { argb: "FF1E3A8A" } };
+    dateCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFEFF6FF" } };
+    dateCell.alignment = { horizontal: "center", vertical: "middle" };
+    dateCell.border = thinBorder;
+  }
+  worksheet.getRow(6).height = 24;
+
+  // Row 7: Left (Sheet Label) | Right (Generated Date)
+  const row7Split = Math.max(2, Math.floor(totalCols * 0.6));
+  worksheet.mergeCells(`A7:${colLetter(row7Split)}7`);
+  const sheetLabelCell = worksheet.getCell("A7");
+  sheetLabelCell.value = title || "Report Sheet";
+  sheetLabelCell.font = { bold: true, size: 11, color: { argb: "FF0F172A" } };
+  sheetLabelCell.alignment = { horizontal: "left", vertical: "middle", indent: 1 };
+
+  worksheet.mergeCells(`${colLetter(row7Split + 1)}7:${lastCol}7`);
+  const dateRightCell = worksheet.getCell(`${colLetter(row7Split + 1)}7`);
+  dateRightCell.value = `Date: ${getLocalTodayISO()}`;
+  dateRightCell.font = { bold: true, size: 11, color: { argb: "FF0F172A" } };
+  dateRightCell.alignment = { horizontal: "right", vertical: "middle", indent: 1 };
+  worksheet.getRow(7).height = 22;
+
+  // Row 8: Blank spacer row
+  worksheet.getRow(8).height = 18;
+
+  // Row 9: Table Header Row
+  const headerRow = worksheet.getRow(9);
   headerRow.values = columns.map((c) => c.label);
-  headerRow.height = 25;
+  headerRow.height = 24;
   headerRow.eachCell((cell) => {
-    cell.font = { bold: true, size: 10.5, color: { argb: "FFFFFFFF" } };
+    cell.font = { bold: true, size: 11, color: { argb: "FFFFFFFF" } };
     cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1E3A8A" } };
     cell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
     cell.border = {
@@ -108,22 +159,32 @@ function addFormattedTableSheet(workbook, { sheetName, title, subtitle, collegeN
       right: { style: "thin", color: { argb: "FF1E3A8A" } },
     };
   });
+  worksheet.autoFilter = { from: "A9", to: `${colLetter(columns.length)}9` };
 
-  // Rows 8+: Data
-  rows.forEach((r) => {
+  // Rows 10+: Data
+  rows.forEach((r, rowIdx) => {
     const vals = columns.map((c) => {
       const v = typeof c.accessor === "function" ? c.accessor(r) : r[c.key];
       return v !== undefined && v !== null ? v : "—";
     });
     const row = worksheet.addRow(vals);
-    row.height = 21;
+    let maxLines = 1;
+    vals.forEach((v, idx) => {
+      const colW = Math.max(12, (worksheet.columns[idx]?.width || 16) - 2);
+      const lines = Math.ceil(String(v).length / colW);
+      if (lines > maxLines) maxLines = lines;
+    });
+    row.height = Math.min(Math.max(20, maxLines * 15 + 6), 90);
+    const rowBg = rowIdx % 2 === 1 ? "FFF8FAFC" : "FFFFFFFF";
     row.eachCell({ includeEmpty: true }, (cell, colNumber) => {
       const colDef = columns[colNumber - 1];
-      cell.font = { size: 10, color: { argb: "FF1E293B" } };
+      cell.font = { size: 10.5, color: { argb: "FF0F172A" } };
+      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: rowBg } };
       cell.border = thinBorder;
       cell.alignment = {
         horizontal: colDef?.align || "center",
         vertical: "middle",
+        wrapText: true,
         indent: colDef?.align === "left" ? 1 : 0,
       };
     });
@@ -241,23 +302,20 @@ export async function exportReportToPdf({ fileName, title, subtitle, collegeName
   doc.line(marginX, cursorY, pageWidth - marginX, cursorY);
   cursorY += 6;
 
-  // 2. Title + Meta bar
+  // 2. Title + Meta bar (separate lines so title and metadata never collide)
   doc.setFont("helvetica", "bold");
   doc.setFontSize(14);
   doc.setTextColor(30, 58, 138);
   doc.text(String(title || "TrainX Overall Report"), marginX, cursorY);
+  cursorY += 5.5;
 
   doc.setFont("helvetica", "normal");
   doc.setFontSize(9.5);
   doc.setTextColor(71, 85, 105);
+  doc.text(String(subtitle || collegeName || "TrainX Training & Placement Department"), marginX, cursorY);
   doc.text(`Generated: ${getLocalTodayISO()}   |   Total Records: ${rows.length}`, pageWidth - marginX, cursorY, {
     align: "right",
   });
-  cursorY += 5;
-
-  doc.setFontSize(10);
-  doc.setTextColor(71, 85, 105);
-  doc.text(String(subtitle || collegeName || "TrainX Training & Placement Department"), marginX, cursorY);
   cursorY += 6;
 
   // 3. KPI Summary Strip

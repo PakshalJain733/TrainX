@@ -12,6 +12,8 @@ export default function CoordinatorProfilePage() {
   const fileInputRef = useRef(null);
   const [deptOptions, setDeptOptions] = useState([]);
   const [saved, setSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const savedTimerRef = useRef(null);
   const [isEditing, setIsEditing] = useState(false);
   const [avatarUrl, setAvatarUrl] = useState(null);
   const [showChangePassModal, setShowChangePassModal] = useState(false);
@@ -79,9 +81,10 @@ export default function CoordinatorProfilePage() {
           setDeptOptions(opts);
         }
       })
-      .catch(() => {});
+      .catch(() => { });
   }, []);
-
+
+
 
   const handleAvatarChange = (e) => {
     const file = e.target.files?.[0];
@@ -93,6 +96,9 @@ export default function CoordinatorProfilePage() {
 
   const handleSave = async (e) => {
     e.preventDefault();
+    if (saving) return;
+    setSaving(true);
+    if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
     const matchedDept = deptOptions.find(d => d.value === form.department || d.code === form.department || d.name === form.department);
     try {
       await apiFetch("/admin/profile", {
@@ -107,7 +113,7 @@ export default function CoordinatorProfilePage() {
       });
 
       let localUser = {};
-      try { localUser = JSON.parse(sessionStorage.getItem("user") || localStorage.getItem("user") || "{}"); } catch {}
+      try { localUser = JSON.parse(sessionStorage.getItem("user") || localStorage.getItem("user") || "{}"); } catch { }
       const updatedUser = {
         ...localUser,
         name: form.name,
@@ -125,9 +131,14 @@ export default function CoordinatorProfilePage() {
 
       setSaved(true);
       setIsEditing(false);
-      setTimeout(() => setSaved(false), 3000);
+      savedTimerRef.current = setTimeout(() => {
+        setSaved(false);
+        savedTimerRef.current = null;
+      }, 3500);
     } catch (err) {
       console.error("Failed to save coordinator profile:", err);
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -282,8 +293,9 @@ export default function CoordinatorProfilePage() {
                       <button
                         type="submit"
                         className="profile-save-btn"
+                        disabled={saving}
                       >
-                        <Save size={15} /> Save Profile
+                        <Save size={15} /> {saving ? "Saving..." : "Save Profile"}
                       </button>
                     </>
                   )}
@@ -417,7 +429,7 @@ export default function CoordinatorProfilePage() {
         isOpen={showChangePassModal}
         onClose={() => setShowChangePassModal(false)}
       />
-      
+
     </div>
   );
 }

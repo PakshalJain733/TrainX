@@ -1,10 +1,12 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { Bell, Save, CheckCircle2, Settings as SettingsIcon } from "lucide-react";
 import { apiFetch } from "../../../utils/api";
 import "../Styles/ST_Settings.css";
 
 export default function Settings() {
   const [saved, setSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const savedTimerRef = useRef(null);
   const [form, setForm] = useState({
     notifMilestones: true,
     notifWeeklyReport: true,
@@ -29,6 +31,9 @@ export default function Settings() {
 
   const handleSave = async (e) => {
     e.preventDefault();
+    if (saving) return;
+    setSaving(true);
+    if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
 
     // Save exclusively to MySQL DB — no sessionStorage
     try {
@@ -40,12 +45,16 @@ export default function Settings() {
           notif_interview: form.notifInterview,
         }),
       });
+      setSaved(true);
+      savedTimerRef.current = setTimeout(() => {
+        setSaved(false);
+        savedTimerRef.current = null;
+      }, 3500);
     } catch (err) {
       console.error("[Settings] Save error:", err);
+    } finally {
+      setSaving(false);
     }
-
-    setSaved(true);
-    setTimeout(() => setSaved(false), 3000);
   };
 
   return (
@@ -127,8 +136,8 @@ export default function Settings() {
           </div>
 
           <div className="profile-actions-bar">
-            <button type="submit" className="profile-save-btn">
-              <Save size={16} /> Save Preferences
+            <button type="submit" className="profile-save-btn" disabled={saving}>
+              <Save size={16} /> {saving ? "Saving..." : saved ? "Preferences Saved!" : "Save Preferences"}
             </button>
           </div>
         </form>

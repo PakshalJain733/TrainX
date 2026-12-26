@@ -419,6 +419,9 @@
   border-top: 1px solid #e2e8f0;
   display: flex;
   justify-content: flex-end;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
 }
 
 .att-save-btn {
@@ -432,6 +435,25 @@
   cursor: pointer;
   transition: all 0.2s ease;
   box-shadow: 0 2px 6px rgba(37, 99, 235, 0.25);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  max-width: 100%;
+}
+
+@media (max-width: 640px) {
+  .att-save-row {
+    padding: 14px 16px;
+    justify-content: stretch;
+  }
+
+  .att-save-btn {
+    width: 100%;
+    padding: 12px 18px;
+    min-height: 44px;
+    font-size: 14px;
+  }
 }
 
 .att-save-btn:hover:not(:disabled) {
@@ -443,6 +465,11 @@
 .att-save-btn:disabled {
   opacity: 0.6;
   cursor: not-allowed;
+}
+
+.att-save-btn--saved {
+  background: linear-gradient(135deg, #16a34a 0%, #15803d 100%) !important;
+  box-shadow: 0 2px 8px rgba(22, 163, 74, 0.3) !important;
 }
 
 .admin-table-empty-cell {

@@ -66,6 +66,8 @@ export default function AdminAttendance() {
   const [rosterDeptFilter, setRosterDeptFilter] = useState("ALL");
   const [rosterSearch, setRosterSearch] = useState("");
   const [saved, setSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const savedTimerRef = useRef(null);
   const [lastScannedName, setLastScannedName] = useState("");
 
   // History state
@@ -390,7 +392,6 @@ export default function AdminAttendance() {
         return merged;
       });
     }
-    setSaved(false);
   }, [batches, selectedBatchCode, sessionDate]);
 
   // Update student roster & live attendance records from API when batch or date changes
@@ -634,7 +635,13 @@ export default function AdminAttendance() {
   });
 
   const handleSave = async () => {
+    if (saving) return;
     isDirtyRef.current = false;
+    setSaving(true);
+    if (savedTimerRef.current) {
+      clearTimeout(savedTimerRef.current);
+      savedTimerRef.current = null;
+    }
     try {
       const payloadAttendance = {};
       students.forEach(s => {
@@ -655,14 +662,19 @@ export default function AdminAttendance() {
       if (res && res.success) {
         isDirtyRef.current = false;
         manualOverridesRef.current = {};
-        setSaved(true);
-        setTimeout(() => setSaved(false), 4000);
 
         // 1. Immediately refresh the roster from DB so changed attendance is directly rendered
         await fetchStudentsAndAttendance(false);
 
         // 2. Refresh history records list
         await loadHistoryRecords();
+
+        // 3. Show saved confirmation for a full 3.5 seconds after refresh completes
+        setSaved(true);
+        savedTimerRef.current = setTimeout(() => {
+          setSaved(false);
+          savedTimerRef.current = null;
+        }, 3500);
 
         // 3. If History modal detail is currently open for this session, refresh its roster dynamically
         if (selectedHistoryDetail) {
@@ -705,6 +717,8 @@ export default function AdminAttendance() {
     } catch (e) {
       console.error("Save attendance error:", e);
       alert("Error saving attendance to database: " + (e.message || "Unknown error"));
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -970,7 +984,7 @@ export default function AdminAttendance() {
                                   </span>
                                 )}
                               </td>
-                              <td style={{ fontSize: "12.5px", color: absentReason ? "#334155" : "#94a3b8", maxWidth: "240px", wordBreak: "break-word" }}>
+                              <td style={{ fontSize: "12.5px", color: absentReason ? "#334155" : "#94a3b8", minWidth: "180px", maxWidth: "280px", whiteSpace: "normal", overflowWrap: "anywhere", wordBreak: "break-word", lineHeight: "1.45" }}>
                                 {absentReason || "—"}
                               </td>
                             </tr>
@@ -1649,8 +1663,16 @@ export default function AdminAttendance() {
           </div>
           {!Boolean(sessionDate && sessionDate < getLocalTodayISO() && !hasSessionRecordsForDate && !allowMarkPastEmptyDate) && (
             <div className="att-save-row">
-              <button className="att-save-btn" onClick={handleSave} disabled={students.length === 0}>
-                {saved ? "✓ Attendance Saved & Logged!" : "Save Batch Attendance"}
+              <button
+                className={`att-save-btn${saved ? " att-save-btn--saved" : ""}`}
+                onClick={handleSave}
+                disabled={students.length === 0 || saving}
+              >
+                {saving
+                  ? "Saving Attendance..."
+                  : saved
+                  ? "✓ Attendance Saved & Logged!"
+                  : "Save Batch Attendance"}
               </button>
             </div>
           )}

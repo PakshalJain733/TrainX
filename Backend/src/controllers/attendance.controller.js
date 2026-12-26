@@ -534,6 +534,25 @@ export const markSelfAttendanceByCode = async (req, res, next) => {
       }
     }
 
+    // Verify the student is already enrolled in this batch before marking attendance
+    if (!targetBatchId) {
+      return sendError(res, 'Batch not found for this QR session.', 404);
+    }
+    const enrollment = await query(
+      `SELECT 1 FROM student_batches WHERE user_id = ? AND batch_id = ?
+       UNION
+       SELECT 1 FROM students WHERE user_id = ? AND batch_id = ?
+       LIMIT 1`,
+      [userId, targetBatchId, userId, targetBatchId]
+    );
+    if (!enrollment || enrollment.length === 0) {
+      return sendError(
+        res,
+        `You are not enrolled in "${targetBatchName}". Please join the batch using its batch code first.`,
+        403
+      );
+    }
+
     const studentRealName = req.user?.name || 'Student User';
 
     try {
@@ -555,18 +574,12 @@ export const markSelfAttendanceByCode = async (req, res, next) => {
 
     appCache.invalidate('raw_perf_');
 
-    // Offload non-critical enrollment sync, detailed scan logging, and summary recalculation
+    // Offload non-critical detailed scan logging and summary recalculation
     // so high-concurrency classroom scans return immediately without holding DB connections.
     const scanIp = req.ip || req.headers['x-forwarded-for'] || null;
     const scanAgent = req.headers['user-agent'] || null;
     setImmediate(() => {
       Promise.allSettled([
-        targetBatchId && userId
-          ? query(`INSERT IGNORE INTO student_batches (user_id, batch_id) VALUES (?, ?)`, [userId, targetBatchId])
-          : Promise.resolve(),
-        targetBatchId && userId
-          ? query(`UPDATE students SET batch_id = ? WHERE user_id = ? AND (batch_id IS NULL OR batch_id = 0)`, [targetBatchId, userId])
-          : Promise.resolve(),
         logAttendanceScan({
           userId,
           batchId: targetBatchId,
