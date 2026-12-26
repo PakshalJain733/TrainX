@@ -362,7 +362,7 @@ export default function AdminAttendance() {
         }
 
         attendanceMap[s.id] = isPresentInDb;
-        if (record && (record.is_scanned || (record.remarks && String(record.remarks).includes('QR')))) {
+        if (isPresentInDb && record && (record.is_scanned || (record.remarks && String(record.remarks).includes('QR')))) {
           scannedMap[s.id] = true;
         }
       });
@@ -579,6 +579,9 @@ export default function AdminAttendance() {
     setAttendance((prev) => {
       const nextVal = !prev[id];
       manualOverridesRef.current[id] = nextVal;
+      if (!nextVal) {
+        setQrScannedMap((qPrev) => ({ ...qPrev, [id]: false }));
+      }
       return { ...prev, [id]: nextVal };
     });
     setSaved(false);
@@ -592,11 +595,14 @@ export default function AdminAttendance() {
       manualOverridesRef.current[s.id] = val;
     });
     setAttendance(all);
+    if (!val) {
+      setQrScannedMap({});
+    }
     setSaved(false);
   };
 
   const presentCount = students.filter(s => attendance[s.id]).length;
-  const qrScannedCount = students.filter(s => qrScannedMap[s.id]).length;
+  const qrScannedCount = students.filter(s => attendance[s.id] && qrScannedMap[s.id]).length;
   const totalCount = students.length;
   const ratePct = totalCount ? Math.round((presentCount / totalCount) * 100) : 0;
   const currentBatchObj = batches.find(b => b.code === selectedBatchCode) || batches[0];
@@ -1635,7 +1641,7 @@ export default function AdminAttendance() {
                         </span>
                       </td>
                       <td>
-                        {qrScannedMap[s.id] ? (
+                        {attendance[s.id] && qrScannedMap[s.id] ? (
                           <span className="att-vmode-badge att-vmode-qr">
                             <QrCode size={13} /> Scanned via QR
                           </span>

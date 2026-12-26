@@ -240,7 +240,7 @@ export const getAllStudentsAttendance = async (req, res, next) => {
 
           st.today_status = dayStat || (isScanned ? 'present' : null);
           st.todayStatus = st.today_status;
-          st.is_scanned = Boolean(isScanned);
+          st.is_scanned = Boolean(isScanned) && String(st.today_status || '').toLowerCase() !== 'absent';
           st.isScanned = st.is_scanned;
           st.id = uId;
           st.userId = uId;
@@ -395,6 +395,7 @@ export const markSelfAttendanceByCode = async (req, res, next) => {
                status = VALUES(status), 
                marked_by = VALUES(marked_by), 
                remarks = CASE 
+                 WHEN VALUES(status) = 'absent' THEN VALUES(remarks)
                  WHEN attendance.remarks LIKE '%QR%' OR attendance.remarks LIKE '%Scan%' THEN attendance.remarks 
                  ELSE VALUES(remarks) 
                END`,
