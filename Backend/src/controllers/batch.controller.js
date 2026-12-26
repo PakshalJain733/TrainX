@@ -1227,6 +1227,20 @@ export const getTaskById = async (req, res, next) => {
       return sendError(res, 'Task not found', 404);
     }
 
+    const isDeadlineExpired = (deadline) => {
+      if (!deadline || typeof deadline !== 'string') return false;
+      const clean = deadline.replace(/^Due\s+/i, '').trim();
+      if (!clean || clean.toLowerCase() === 'no deadline' || clean.toLowerCase() === 'none') return false;
+      const d = new Date(clean);
+      if (!isNaN(d.getTime())) {
+        if (/^\d{4}-\d{2}-\d{2}$/.test(clean)) {
+          d.setHours(23, 59, 59, 999);
+        }
+        return d.getTime() < Date.now();
+      }
+      return false;
+    };
+
     const targetTask = dbTasks[0];
 
     // Authorization: Students must be enrolled in this task's batch
@@ -1311,20 +1325,6 @@ export const getTaskById = async (req, res, next) => {
         retakePermission = retakeRows[0];
       }
     }
-
-    const isDeadlineExpired = (deadline) => {
-      if (!deadline || typeof deadline !== 'string') return false;
-      const clean = deadline.replace(/^Due\s+/i, '').trim();
-      if (!clean || clean.toLowerCase() === 'no deadline' || clean.toLowerCase() === 'none') return false;
-      const d = new Date(clean);
-      if (!isNaN(d.getTime())) {
-        if (/^\d{4}-\d{2}-\d{2}$/.test(clean)) {
-          d.setHours(23, 59, 59, 999);
-        }
-        return d.getTime() < Date.now();
-      }
-      return false;
-    };
 
     const isExpired = isDeadlineExpired(targetTask.deadline) && !alreadySubmitted;
     const parsed = parseTaskRecord(targetTask, isStudent);

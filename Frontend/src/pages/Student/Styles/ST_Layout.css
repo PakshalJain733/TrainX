@@ -1425,6 +1425,14 @@ body {
   flex: 1;
 }
 
+@media (max-width: 768px) {
+  .student-card-body--coding {
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    -webkit-overflow-scrolling: touch !important;
+  }
+}
+
 /* Hide scrollbars on student-card-body */
 .student-card-body {
   scrollbar-width: none !important;

@@ -381,9 +381,10 @@ export default function PreTaskSystemCheckModal({
                 key={key}
                 style={{
                   display: "flex",
+                  flexWrap: "wrap",
                   alignItems: "center",
                   justifyContent: "space-between",
-                  gap: "12px",
+                  gap: "10px 12px",
                   padding: "12px 14px",
                   borderRadius: "12px",
                   border: `1px solid ${borderColor}`,
@@ -391,7 +392,7 @@ export default function PreTaskSystemCheckModal({
                   transition: "all 0.2s ease",
                 }}
               >
-                <div style={{ display: "flex", alignItems: "center", gap: "12px", minWidth: 0 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: "12px", minWidth: "180px", flex: "1 1 180px" }}>
                   <div
                     style={{
                       width: "34px",
@@ -417,7 +418,7 @@ export default function PreTaskSystemCheckModal({
                     </div>
                   </div>
                 </div>
-                <div style={{ flexShrink: 0, display: "flex", alignItems: "center", gap: "8px" }}>
+                <div style={{ flexShrink: 0, display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "flex-end", gap: "8px", marginLeft: "auto" }}>
                   {key === "screen" && status === "fail" && (
                     <button
                       type="button"

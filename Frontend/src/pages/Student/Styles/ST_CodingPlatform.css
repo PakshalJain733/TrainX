@@ -37,7 +37,9 @@
   bottom: 0;
   z-index: 99999;
   height: 100vh;
-  width: 100vw;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
   border-radius: 0;
 }
 
@@ -1274,19 +1276,26 @@
   }
 
   .coding-platform-container.is-fullscreen {
+    width: 100% !important;
+    max-width: 100% !important;
     height: 100dvh !important;
+    box-sizing: border-box !important;
     overflow-y: auto !important;
+    overflow-x: hidden !important;
     -webkit-overflow-scrolling: touch !important;
   }
 
   .cp-header {
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
     height: auto !important;
-    min-height: 52px;
+    min-height: 48px;
     flex-shrink: 0 !important;
-    padding: 10px 12px;
+    padding: 8px 10px;
     gap: 8px;
     flex-wrap: wrap;
-    overflow: visible;
+    overflow: hidden;
   }
 
   .cp-header-left {
@@ -1294,6 +1303,12 @@
     justify-content: space-between;
     min-width: 0;
     gap: 6px;
+  }
+
+  .cp-back-btn {
+    padding: 6px 8px;
+    font-size: 12px;
+    flex-shrink: 0;
   }
 
   .cp-task-title-group {
@@ -1305,14 +1320,22 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 14px;
+    font-size: 13.5px;
   }
 
   .cp-header-right {
     width: 100%;
-    justify-content: flex-start;
+    display: flex;
     flex-wrap: wrap;
-    gap: 8px;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .cp-header-right > :first-child {
+    flex: 1 1 100%;
+    max-width: 100%;
     min-width: 0;
   }
 
@@ -1321,23 +1344,35 @@
   }
 
   .cp-proctor-live-badge {
-    max-width: 100%;
-    white-space: normal;
+    order: 10;
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 4px 8px;
+    font-size: 11px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
     line-height: 1.25;
   }
 
-  .cp-user-menu-wrap {
-    margin-left: auto;
+  .cp-fs-toggle-btn {
+    order: 11;
+    width: 34px;
+    height: 34px;
     flex-shrink: 0;
   }
 
-  .cp-fs-toggle-btn {
+  .cp-user-menu-wrap {
+    order: 12;
+    margin-left: 0;
     flex-shrink: 0;
   }
 
   .cp-mobile-tab-bar {
     display: flex;
     flex-shrink: 0 !important;
+    padding: 6px 10px;
+    gap: 8px;
     position: relative;
     z-index: 40;
   }
@@ -1345,12 +1380,19 @@
   .cp-lang-select {
     padding: 5px 8px;
     font-size: 12px;
-    max-width: 140px;
+    max-width: 100%;
+    width: 100%;
   }
 
   .cp-run-btn, .cp-submit-btn {
-    padding: 6px 10px;
+    flex: 1 1 calc(50% - 4px);
+    min-width: 0;
+    justify-content: center;
+    padding: 7px 10px;
     font-size: 12px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .cp-workspace {
