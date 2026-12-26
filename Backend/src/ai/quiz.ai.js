@@ -141,9 +141,9 @@ The "questions" array MUST have length ${numQuestions} with elements indexed 0 t
 
 RULES:
 1. Generate clear, realistic, non-repetitive technical questions covering core concepts, syntax, best practices, and edge cases${cleanDesc ? ' relevant to the specified focus topics' : ''}.
-2. Provide exactly 4 distinct, plausible options (a, b, c, d) per question. Do NOT make options nearly identical.
-3. Choose exactly ONE correct answer ('a', 'b', 'c', or 'd').
-4. Provide a concise "explanation" (15-25 words) explaining factually why the correct option is right.
+2. Provide exactly 4 distinct, plausible options (a, b, c, d) per question. Do NOT make options nearly identical, and do NOT use positional options like "All of the above", "None of the above", or "Both A and B".
+3. Choose exactly ONE correct answer ('a', 'b', 'c', or 'd') and vary the correct option letter across questions rather than always using 'a'.
+4. Provide a concise "explanation" (15-25 words) explaining factually why the correct answer is right without referencing option letters (such as "Option A").
 5. Output ONLY a valid JSON object matching this exact structure with all ${numQuestions} questions:
 {
   "questions": [
@@ -155,8 +155,8 @@ RULES:
         "c": "Option C text",
         "d": "Option D text"
       },
-      "correct": "a",
-      "explanation": "Factually verified reason why Option A is correct."
+      "correct": "b",
+      "explanation": "Factually verified reason why this answer is correct."
     }
   ]
 }`;
@@ -180,9 +180,8 @@ RULES:
         ? String(q.correct).toLowerCase().trim()
         : 'a';
       const text = q.text || ('Q' + (idx + 1) + ': Question on ' + topic);
-      const note = q.explanation || `Factually verified. Option ${correct.toUpperCase()} is correct.`;
 
-      return {
+      const rawQuestion = {
         id: Date.now() + idx,
         text,
         question_text: text,
@@ -201,8 +200,14 @@ RULES:
         verified: true,
         confidence: 'high',
         correctOptionVerified: correct,
-        verificationNote: note,
+        verificationNote: q.explanation || '',
       };
+
+      const shuffled = shuffleQuestionOptions(rawQuestion);
+      if (!shuffled.verificationNote) {
+        shuffled.verificationNote = `Factually verified. Option ${shuffled.correct.toUpperCase()} is correct.`;
+      }
+      return shuffled;
     });
 
     // CRITICAL: Guarantee the exact count requested by the user is ALWAYS met!
@@ -223,6 +228,58 @@ RULES:
   console.log(`[AI] Using fallback generator to supply exactly ${numQuestions} questions for "${topic}"`);
   return buildFallbackQuestions(topic, numQuestions, cleanDesc, 0);
 };
+
+export function shuffleQuestionOptions(question) {
+  const keys = ['a', 'b', 'c', 'd'];
+  const opts = question.options || {
+    a: question.option_a,
+    b: question.option_b,
+    c: question.option_c,
+    d: question.option_d,
+  };
+  const currentCorrect = ['a', 'b', 'c', 'd'].includes(String(question.correct || question.correct_option || '').toLowerCase().trim())
+    ? String(question.correct || question.correct_option).toLowerCase().trim()
+    : 'a';
+
+  const entries = keys.map((k) => ({
+    text: opts[k] || '',
+    isCorrect: k === currentCorrect,
+  }));
+
+  // Skip shuffling if an option uses positional wording like "All of the above" or "Both A and B"
+  const hasPositionalOption = entries.some((e) =>
+    /\b(all|none)\s+of\s+the\s+above\b|\bboth\s+[a-d]\s+and\s+[a-d]\b/i.test(e.text)
+  );
+  if (hasPositionalOption) {
+    return question;
+  }
+
+  for (let i = entries.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [entries[i], entries[j]] = [entries[j], entries[i]];
+  }
+
+  const shuffledOptions = {};
+  let newCorrect = 'a';
+  keys.forEach((k, idx) => {
+    shuffledOptions[k] = entries[idx].text;
+    if (entries[idx].isCorrect) {
+      newCorrect = k;
+    }
+  });
+
+  return {
+    ...question,
+    options: shuffledOptions,
+    option_a: shuffledOptions.a,
+    option_b: shuffledOptions.b,
+    option_c: shuffledOptions.c,
+    option_d: shuffledOptions.d,
+    correct: newCorrect,
+    correct_option: newCorrect,
+    correctOptionVerified: newCorrect,
+  };
+}
 
 export function buildFallbackQuestions(topic, count, description = '', offset = 0) {
   const templates = [
@@ -398,7 +455,7 @@ export function buildFallbackQuestions(topic, count, description = '', offset = 
     const t = templates[templateIndex];
     const cycle = Math.floor((idx + offset) / templates.length);
     const text = cycle > 0 ? `[Part ${cycle + 1}] ${t.q}` : t.q;
-    return {
+    return shuffleQuestionOptions({
       id: Date.now() + idx + offset,
       text,
       question_text: text,
@@ -413,7 +470,7 @@ export function buildFallbackQuestions(topic, count, description = '', offset = 
       confidence: 'high',
       correctOptionVerified: t.correct,
       verificationNote: t.exp,
-    };
+    });
   });
 }
 

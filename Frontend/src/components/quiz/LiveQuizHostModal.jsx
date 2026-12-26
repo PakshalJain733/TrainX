@@ -289,7 +289,12 @@ export default function LiveQuizHostModal({ quiz, onClose }) {
           </button>
           <button
             type="button"
-            onClick={onClose}
+            onClick={() => {
+              if (phase === "active" && joinCode) {
+                socketRef.current?.emit("quiz:host:end", { joinCode });
+              }
+              onClose();
+            }}
             style={{ width: "38px", height: "38px", borderRadius: "10px", background: "rgba(239,68,68,0.2)", border: "1px solid rgba(248,113,113,0.4)", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}
           >
             <X size={18} />

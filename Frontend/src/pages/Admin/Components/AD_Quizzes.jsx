@@ -86,6 +86,7 @@ function mapAssessment(a) {
     questionsCount: a.total_questions || normalizedQs.length || 0,
     type,
     category: a.category || type,
+    quiz_mode: String(a.quiz_mode || "").toLowerCase() === "gamified" ? "gamified" : "normal",
     status: a.status === "published" ? "Active" : a.status === "draft" ? "Draft" : (a.status || "Active"),
     submissions: subCount,
     questionsList: normalizedQs,
@@ -100,6 +101,7 @@ export default function AdminQuizzes() {
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
   const [mode, setMode] = useState("ai"); // 'ai' or 'manual'
+  const [quizExperience, setQuizExperience] = useState("normal"); // 'normal' | 'gamified'
 
   // Quiz Form Fields
   const [title, setTitle] = useState("");
@@ -407,6 +409,7 @@ export default function AdminQuizzes() {
         batch_id: batchId,
         batch_name: batch,
         category: quizType === "AI Generated" ? "AI Generated" : (quizType === "Bulk Upload" ? "Bulk Upload" : "Technical Quiz"),
+        quiz_mode: quizExperience,
         description: description && description.trim() ? description.trim() : `${quizType} quiz for ${batch}`,
         status: "published",
         is_published: true,
@@ -780,6 +783,63 @@ export default function AdminQuizzes() {
                   <div className="mode-text">
                     <span className="mode-title">Excel Bulk Upload</span>
                     <span className="mode-sub">Upload .xlsx layout file to create quiz</span>
+                  </div>
+                </button>
+              </div>
+
+              {/* Quiz Delivery Mode: Normal vs Gamified */}
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", marginBottom: "18px" }}>
+                <button
+                  type="button"
+                  onClick={() => setQuizExperience("normal")}
+                  style={{
+                    display: "flex",
+                    alignItems: "flex-start",
+                    gap: "12px",
+                    padding: "14px 16px",
+                    borderRadius: "12px",
+                    textAlign: "left",
+                    cursor: "pointer",
+                    border: quizExperience === "normal" ? "2px solid #2563eb" : "1px solid #e2e8f0",
+                    background: quizExperience === "normal" ? "#eff6ff" : "#ffffff",
+                    transition: "all 0.15s ease",
+                  }}
+                >
+                  <FileCheck size={18} style={{ color: quizExperience === "normal" ? "#2563eb" : "#64748b", marginTop: "2px", flexShrink: 0 }} />
+                  <div>
+                    <div style={{ fontSize: "13.5px", fontWeight: 700, color: quizExperience === "normal" ? "#1e40af" : "#0f172a" }}>
+                      Normal Quiz
+                    </div>
+                    <div style={{ fontSize: "12px", color: "#64748b", marginTop: "2px" }}>
+                      Standard proctored assessment with timer & auto-grading
+                    </div>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setQuizExperience("gamified")}
+                  style={{
+                    display: "flex",
+                    alignItems: "flex-start",
+                    gap: "12px",
+                    padding: "14px 16px",
+                    borderRadius: "12px",
+                    textAlign: "left",
+                    cursor: "pointer",
+                    border: quizExperience === "gamified" ? "2px solid #7c3aed" : "1px solid #e2e8f0",
+                    background: quizExperience === "gamified" ? "#f5f3ff" : "#ffffff",
+                    transition: "all 0.15s ease",
+                  }}
+                >
+                  <Radio size={18} style={{ color: quizExperience === "gamified" ? "#7c3aed" : "#64748b", marginTop: "2px", flexShrink: 0 }} />
+                  <div>
+                    <div style={{ fontSize: "13.5px", fontWeight: 700, color: quizExperience === "gamified" ? "#5b21b6" : "#0f172a" }}>
+                      Gamified (Live Arena)
+                    </div>
+                    <div style={{ fontSize: "12px", color: "#64748b", marginTop: "2px" }}>
+                      Live multiplayer game with join code, power-ups & leaderboard
+                    </div>
                   </div>
                 </button>
               </div>
@@ -1865,6 +1925,9 @@ export default function AdminQuizzes() {
                   </div>
                 </div>
                 <div className="quiz-right">
+                  <Badge variant={q.quiz_mode === "gamified" ? "purple" : "neutral"}>
+                    {q.quiz_mode === "gamified" ? "Gamified" : "Normal"}
+                  </Badge>
                   <Badge variant={statusVariant(q.status)}>{q.status}</Badge>
                   <button
                     className="quiz-view-btn"
@@ -1897,7 +1960,15 @@ export default function AdminQuizzes() {
           ))
         )}
       </div>
-      {hostLiveQuiz && <LiveQuizHostModal quiz={hostLiveQuiz} onClose={() => setHostLiveQuiz(null)} />}
+      {hostLiveQuiz && (
+        <LiveQuizHostModal
+          quiz={hostLiveQuiz}
+          onClose={() => {
+            setHostLiveQuiz(null);
+            fetchQuizzes();
+          }}
+        />
+      )}
     </div>
   );
 }

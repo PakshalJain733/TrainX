@@ -11,8 +11,20 @@ let mockAssessments = [];
 let mockAssessmentResults = {};
 let mockQuestionsByAssessment = {};
 
+let quizModeColumnReady = false;
+async function ensureQuizModeColumn() {
+  if (quizModeColumnReady) return;
+  try {
+    await query(`ALTER TABLE assessments ADD COLUMN quiz_mode VARCHAR(20) NOT NULL DEFAULT 'normal'`);
+  } catch (_) {
+    // Column already exists or table will be initialized separately
+  }
+  quizModeColumnReady = true;
+}
+
 export const getAssessments = async (req, res, next) => {
   try {
+    await ensureQuizModeColumn();
     const { batch } = req.query;
     let result = [];
     try {
@@ -79,6 +91,7 @@ export const getAssessments = async (req, res, next) => {
           const subCount = submissionCounts[idKey] !== undefined ? submissionCounts[idKey] : (submissionCounts[r.id] || 0);
           return {
             ...r,
+            quiz_mode: String(r.quiz_mode || '').toLowerCase() === 'gamified' ? 'gamified' : 'normal',
             category: r.category || (r.description?.includes('AI Generated') ? 'AI Generated' : r.description?.includes('Bulk Upload') ? 'Bulk Upload' : 'Manual'),
             batch_name: r.batch_name || r.batch || "All Batches",
             total_questions: combinedQs.length || r.total_questions || 5,
@@ -193,7 +206,9 @@ export const getAssessmentById = async (req, res, next) => {
 
 export const createAssessment = async (req, res, next) => {
   try {
-    const { title, batch_id, batch_name, category, description, status, is_published, total_marks, pass_marks, duration_minutes, questions } = req.body;
+    await ensureQuizModeColumn();
+    const { title, batch_id, batch_name, category, description, status, is_published, total_marks, pass_marks, duration_minutes, questions, quiz_mode } = req.body;
+    const normalizedQuizMode = String(quiz_mode || '').toLowerCase().trim() === 'gamified' ? 'gamified' : 'normal';
     if (!title) {
       return sendError(res, 'Quiz Title is required', 400);
     }
@@ -207,9 +222,9 @@ export const createAssessment = async (req, res, next) => {
       const resolvedTotalMarks = total_marks || (Array.isArray(questions) && questions.length > 0 ? questions.length : 10);
       const resolvedPassMarks = pass_marks || Math.max(1, Math.ceil(resolvedTotalMarks * 0.6));
       const result = await query(
-        `INSERT INTO assessments (title, description, category, college_id, batch_id, created_by, duration_minutes, total_marks, pass_marks, status)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [title, description || '', category || 'Manual', collegeId, batch_id || null, userId, duration_minutes || 30, resolvedTotalMarks, resolvedPassMarks, status || 'published']
+        `INSERT INTO assessments (title, description, category, quiz_mode, college_id, batch_id, created_by, duration_minutes, total_marks, pass_marks, status)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [title, description || '', category || 'Manual', normalizedQuizMode, collegeId, batch_id || null, userId, duration_minutes || 30, resolvedTotalMarks, resolvedPassMarks, status || 'published']
       );
       if (result && result.insertId) insertId = result.insertId;
 
@@ -268,6 +283,7 @@ export const createAssessment = async (req, res, next) => {
       batch_id: batch_id || null,
       batch_name: batch_name || 'All Batches',
       category: category || 'Technical Quiz',
+      quiz_mode: normalizedQuizMode,
       description: description || '',
       status: status || 'published',
       is_published: true,

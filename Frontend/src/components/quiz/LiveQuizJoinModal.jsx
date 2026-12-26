@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { getApiBaseUrl, getAuthToken } from "../../utils/api.js";
 import { isQuizSoundMuted, setQuizSoundMuted, playQuizSound } from "../../utils/quizGamification";
+import { EVENTS } from "../../utils/sharedStore";
 
 const getSocketOrigin = () => {
   const apiBase = getApiBaseUrl();
@@ -72,6 +73,8 @@ export default function LiveQuizJoinModal({ onClose }) {
   const timeoutSentRef = useRef(-1);
   const lastTickRef = useRef(null);
   const answersMapRef = useRef({});
+  const quizIdRef = useRef(null);
+  const myUserIdRef = useRef(user?.userId ?? user?.id ?? null);
 
   useEffect(() => {
     const onFs = () => setIsFullscreen(Boolean(document.fullscreenElement));
@@ -160,10 +163,25 @@ export default function LiveQuizJoinModal({ onClose }) {
       setPhase("result");
     });
     sock.on("quiz:leaderboard:update", ({ leaderboard: list = [] }) => setLeaderboard(list));
-    sock.on("quiz:ended", ({ leaderboard: list = [] }) => {
+    sock.on("quiz:ended", ({ leaderboard: list = [], quizId: endedQuizId, totalQuestions }) => {
       setLeaderboard(list);
       playQuizSound("complete");
       setPhase("ended");
+
+      const resolvedQuizId = endedQuizId ?? quizIdRef.current;
+      if (resolvedQuizId != null) {
+        try {
+          localStorage.setItem(`quiz_completed_${resolvedQuizId}`, "true");
+          const meEntry = list.find((p) => String(p.userId) === String(myUserIdRef.current));
+          const totalQ = Number(totalQuestions) || (meEntry ? (Number(meEntry.correctCount || 0) + Number(meEntry.wrongCount || 0)) : 0);
+          if (meEntry && totalQ > 0) {
+            localStorage.setItem(`quiz_score_${resolvedQuizId}`, `Score: ${meEntry.correctCount || 0}/${totalQ}`);
+          }
+        } catch (_) {}
+      }
+      window.dispatchEvent(new Event("quizCompletedUpdated"));
+      window.dispatchEvent(new Event(EVENTS.QUIZ_UPDATED));
+      window.dispatchEvent(new Event("portal_quiz_updated"));
     });
     sock.on("quiz:error", ({ message }) => setError(message || "Live quiz error"));
     socketRef.current = sock;
@@ -189,14 +207,20 @@ export default function LiveQuizJoinModal({ onClose }) {
           return;
         }
         setJoinCode(res.joinCode);
-        if (res.quizId != null) setQuizId(res.quizId);
+        if (res.quizId != null) {
+          setQuizId(res.quizId);
+          quizIdRef.current = res.quizId;
+        }
         setQuizTitle(res.quizTitle);
         answersMapRef.current = {};
         setLeaderboard(res.leaderboard || []);
         setParticipantsCount((res.leaderboard || []).length);
         setScore(res.me?.score || 0);
         setStreak(res.me?.streak || 0);
-        if (res.me?.userId != null) setMyUserId(res.me.userId);
+        if (res.me?.userId != null) {
+          setMyUserId(res.me.userId);
+          myUserIdRef.current = res.me.userId;
+        }
         playQuizSound("join");
         // Enter full-screen automatically like Wayground
         (containerRef.current || document.documentElement).requestFullscreen?.().catch(() => {});

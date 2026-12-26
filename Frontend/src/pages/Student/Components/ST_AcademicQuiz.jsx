@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
-import { GraduationCap, Clock, CalendarDays, CheckCircle2, PlayCircle, AlertCircle, Timer, Trophy, Target, ArrowLeft, ArrowRight, ChevronLeft, Send, RotateCcw, X, CheckCheck, Circle, Flag, Lock, Maximize2, Minimize2, Volume2, VolumeX, Zap, Flame, Layers, Sparkles, Radio } from "lucide-react";
+import { GraduationCap, Clock, CalendarDays, CheckCircle2, Play, PlayCircle, AlertCircle, Timer, Trophy, Target, ArrowLeft, ArrowRight, ChevronLeft, Send, RotateCcw, X, CheckCheck, Circle, Flag, Lock, Maximize2, Minimize2, Volume2, VolumeX, Zap, Flame, Layers, Sparkles, Radio } from "lucide-react";
 import { Badge } from "../../../components/ui/Badge";
 import { Button } from "../../../components/ui/Button";
 import { Card, CardContent } from "../../../components/ui/Card";
@@ -137,6 +137,7 @@ async function fetchApiQuizzes() {
       return {
         id: q.id,
         title: q.title,
+        quiz_mode: String(q.quiz_mode || "").toLowerCase() === "gamified" ? "gamified" : "normal",
         subject: q.category === "AI Generated" ? "AI Generated" : q.category || "Custom Quiz",
         topic: q.batch_name || "General",
         date: q.created_at ? formatLocalDate(q.created_at, "Today", { year: "numeric", month: "long", day: "numeric" }) : "Today",
@@ -177,6 +178,7 @@ async function fetchApiQuizzes() {
         return {
           id: s.id,
           title: s.title,
+          quiz_mode: String(s.data?.quiz_mode || "").toLowerCase() === "gamified" ? "gamified" : "normal",
           subject: s.data?.subject || s.subject || "Custom Quiz",
           topic: s.batch_name || s.data?.batch || "General",
           date: "Today",
@@ -1642,9 +1644,14 @@ export default function AcademicQuiz() {
             <Card key={quiz.id} className={`quiz-card ${quiz.status === "Upcoming" ? "quiz-card-highlight" : ""}`}>
               <CardContent className="quiz-card-content">
                 <div className="quiz-card-header">
-                  <Badge variant={quiz.status === "Completed" ? "success" : "primary"}>
-                    {quiz.status}
-                  </Badge>
+                  <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+                    <Badge variant={quiz.status === "Completed" ? "success" : "primary"}>
+                      {quiz.status}
+                    </Badge>
+                    <Badge variant={quiz.quiz_mode === "gamified" ? "purple" : "neutral"}>
+                      {quiz.quiz_mode === "gamified" ? "Gamified" : "Normal"}
+                    </Badge>
+                  </div>
                   {quiz.status === "Completed" && (
                     <div className="quiz-score-badge">
                       <Trophy size={15} color="#854d0e" />
@@ -1680,12 +1687,21 @@ export default function AcademicQuiz() {
 
                 <div className="quiz-card-footer">
                   {quiz.status === "Upcoming" ? (
-                    <Button
-                      className="w-full quiz-start-btn"
-                      onClick={() => setShowJoinLiveModal(true)}
-                    >
-                      <Radio size={16} /> Join Live Quiz
-                    </Button>
+                    quiz.quiz_mode === "gamified" ? (
+                      <Button
+                        className="w-full quiz-start-btn"
+                        onClick={() => setShowJoinLiveModal(true)}
+                      >
+                        <Radio size={16} /> Join Live Quiz
+                      </Button>
+                    ) : (
+                      <Button
+                        className="w-full quiz-start-btn"
+                        onClick={() => { setActiveQuiz(quiz); setQuizMode("take"); }}
+                      >
+                        <Play size={16} /> Start Quiz
+                      </Button>
+                    )
                   ) : (
                     <Button
                       variant="outline"

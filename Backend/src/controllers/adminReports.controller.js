@@ -1135,7 +1135,17 @@ export const getAttendanceReports = async (req, res, next) => {
                 COALESCE(b.name, 'Unassigned') AS batchName,
                 COUNT(DISTINCT CASE WHEN att.id IS NOT NULL THEN DATE(att.session_date) END) AS totalSessions,
                 COUNT(DISTINCT CASE WHEN LOWER(att.status) IN ('present', 'late') THEN DATE(att.session_date) END) AS presentCount,
-                COUNT(DISTINCT CASE WHEN LOWER(att.status) = 'absent' THEN DATE(att.session_date) END) AS absentCount
+                COUNT(DISTINCT CASE WHEN LOWER(att.status) = 'absent' THEN DATE(att.session_date) END) AS absentCount,
+                GROUP_CONCAT(
+                  DISTINCT CASE
+                    WHEN LOWER(att.status) = 'absent'
+                     AND NULLIF(TRIM(att.remarks), '') IS NOT NULL
+                     AND TRIM(att.remarks) NOT IN ('Mentor Manual Attendance', 'Admin Roster Save')
+                    THEN CONCAT(DATE_FORMAT(att.session_date, '%Y-%m-%d'), ': ', TRIM(att.remarks))
+                  END
+                  ORDER BY att.session_date DESC
+                  SEPARATOR ' | '
+                ) AS absenceReasons
            FROM users u
            LEFT JOIN students s ON s.user_id = u.id
            LEFT JOIN departments d ON s.department_id = d.id
@@ -1180,11 +1190,18 @@ export const getAttendanceReports = async (req, res, next) => {
           totalSessions: tot,
           presentCount: pres,
           absentCount: abs,
+          reasons: r.absenceReasons || '—',
           attendancePct: pct,
           status: tot === 0 ? 'No Sessions' : pct >= 75 ? 'Regular' : 'Low Attendance',
         };
       })
-      .filter((r) => !status || status === 'all' || r.status.toLowerCase() === status.toLowerCase());
+      .filter((r) => {
+        if (!status || status === 'all') return true;
+        const st = String(status).trim().toLowerCase();
+        if (st === 'present') return r.presentCount > 0;
+        if (st === 'absent') return r.absentCount > 0;
+        return r.status.toLowerCase() === st;
+      });
 
     const total = formatted.length;
     return sendSuccess(res, 'Attendance report generated', {

@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { query } from '../config/db.js';
+import { appCache } from '../utils/simpleCache.js';
 
 const HOST_ROLES = new Set([
   'admin',
@@ -534,6 +535,14 @@ export function registerQuizSocketHandlers(quizNs) {
       quizNs.to(`quiz:${joinCode}:host`).emit('quiz:distribution:update', getQuestionDistribution(session));
       quizNs.to(`quiz:${joinCode}`).emit('quiz:leaderboard:update', { leaderboard });
     });
+    // If host disconnects mid-quiz while active, finalize and persist submissions
+    socket.on('disconnect', () => {
+      for (const session of activeSessions.values()) {
+        if (session.hostSocketId === socket.id && session.status === 'active') {
+          endSession(quizNs, session);
+        }
+      }
+    });
   });
 }
 
@@ -552,15 +561,15 @@ async function endSession(quizNs, session) {
     const totalMarks = totalQuestions * 10;
     for (const p of session.participants.values()) {
       const correctCount = Number(p.correctCount) || 0;
-      const attempted = Object.keys(p.answers || {}).length;
       const marksObtained = correctCount * 10; // leaderboard divides by 10 => 1 XP per correct answer
       const percentage = Math.round((correctCount / totalQuestions) * 100);
+      const scoreText = `Score: ${correctCount}/${totalQuestions}`;
       try {
         await query(
           `INSERT INTO assessment_attempts
-           (assessment_id, user_id, score, marks_obtained, total_marks, percentage, correct_count, correct_answers, attempted_questions, total_questions, status, started_at, completed_at, submitted_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'completed', NOW(), NOW(), NOW())`,
-          [targetAssessmentId, p.userId, marksObtained, marksObtained, totalMarks, percentage, correctCount, correctCount, attempted, totalQuestions]
+           (assessment_id, user_id, score, marks_obtained, total_marks, percentage, correct_count, correct_answers, total_questions, status, started_at, completed_at, submitted_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'completed', NOW(), NOW(), NOW())`,
+          [targetAssessmentId, p.userId, marksObtained, marksObtained, totalMarks, percentage, correctCount, correctCount, totalQuestions]
         );
       } catch (_) {
         try {
@@ -574,14 +583,35 @@ async function endSession(quizNs, session) {
           console.warn('[QuizSocket] assessment_attempts persist warning:', err2.message);
         }
       }
+
+      try {
+        const existingComp = await query(
+          `SELECT id FROM student_quiz_completions WHERE user_id = ? AND quiz_id = ? LIMIT 1`,
+          [p.userId, String(targetAssessmentId)]
+        ).catch(() => []);
+        if (existingComp && existingComp.length > 0) {
+          await query(
+            `UPDATE student_quiz_completions SET score_text = ?, completed_at = NOW() WHERE id = ?`,
+            [scoreText, existingComp[0].id]
+          ).catch(() => {});
+        } else {
+          await query(
+            `INSERT INTO student_quiz_completions (user_id, quiz_id, quiz_title, score_text, completed_at) VALUES (?, ?, ?, ?, NOW())`,
+            [p.userId, String(targetAssessmentId), String(session.quizTitle || 'Live Quiz').slice(0, 250), scoreText]
+          ).catch(() => {});
+        }
+      } catch (_) {}
     }
+    appCache.invalidate('raw_perf_');
   }
 
   const leaderboard = getLeaderboard(session);
   const questionStats = buildQuestionStats(session);
   quizNs.to(`quiz:${session.joinCode}`).emit('quiz:ended', {
     joinCode: session.joinCode,
+    quizId: session.quizId,
     quizTitle: session.quizTitle,
+    totalQuestions,
     leaderboard,
     questionStats,
   });

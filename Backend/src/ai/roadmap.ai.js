@@ -686,9 +686,35 @@ Output ONLY valid JSON matching this exact structure without markdown backticks:
   });
 
   if (parsed && Array.isArray(parsed.questions) && parsed.questions.length >= 5) {
+    const shuffledQuestions = parsed.questions.slice(0, 5).map((q) => {
+      if (!Array.isArray(q.options) || q.options.length < 2) return q;
+      const correctIdx = Number.isInteger(q.correctAnswerIndex) ? q.correctAnswerIndex : 0;
+      const entries = q.options.map((text, idx) => ({
+        text,
+        isCorrect: idx === correctIdx,
+      }));
+
+      const hasPositionalOption = entries.some((e) =>
+        /\b(all|none)\s+of\s+the\s+above\b|\bboth\s+[a-d]\s+and\s+[a-d]\b/i.test(String(e.text || ''))
+      );
+      if (hasPositionalOption) return q;
+
+      for (let i = entries.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [entries[i], entries[j]] = [entries[j], entries[i]];
+      }
+
+      const newCorrectIdx = entries.findIndex((e) => e.isCorrect);
+      return {
+        ...q,
+        options: entries.map((e) => e.text),
+        correctAnswerIndex: newCorrectIdx >= 0 ? newCorrectIdx : 0,
+      };
+    });
+
     return {
       topic: cleanTopic,
-      questions: parsed.questions.slice(0, 5)
+      questions: shuffledQuestions,
     };
   }
 

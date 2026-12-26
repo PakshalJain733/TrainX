@@ -38,6 +38,7 @@ const INITIAL_FILTERS = {
   mentorId: "all",
   taskId: "all",
   quizId: "all",
+  status: "all",
   search: "",
   startDate: "",
   endDate: "",
@@ -242,6 +243,7 @@ export default function AD_Reports() {
       if (filters.mentorId !== "all") qs.set("mentorId", filters.mentorId);
       if (filters.taskId !== "all") qs.set("taskId", filters.taskId);
       if (filters.quizId !== "all") qs.set("quizId", filters.quizId);
+      if (filters.status !== "all") qs.set("status", filters.status);
       if (filters.search.trim()) qs.set("search", filters.search.trim());
       if (filters.startDate) qs.set("startDate", filters.startDate);
       if (filters.endDate) qs.set("endDate", filters.endDate);
@@ -583,18 +585,26 @@ export default function AD_Reports() {
       ];
     }
 
-    return [
+    const attCols = [
       { key: "rollNumber", label: "College ID" },
       { key: "studentName", label: "Student Name", align: "left" },
       { key: "department", label: "Dept" },
       { key: "batchName", label: "Batch" },
       { key: "totalSessions", label: "Total Sessions" },
-      { key: "presentCount", label: "Present" },
-      { key: "absentCount", label: "Absent" },
-      { key: "attendancePct", label: "Attendance %", accessor: (r) => `${r.attendancePct}%` },
-      { key: "status", label: "Status" },
     ];
-  }, [activeTab, overallGroupBy, taskMode, quizMode, attMode, mentorMode, reportData?.tasks]);
+    if (filters.status !== "absent") {
+      attCols.push({ key: "presentCount", label: "Present" });
+    }
+    if (filters.status !== "present") {
+      attCols.push({ key: "absentCount", label: "Absent" });
+      attCols.push({ key: "reasons", label: "Reasons", align: "left" });
+    }
+    attCols.push(
+      { key: "attendancePct", label: "Attendance %", accessor: (r) => `${r.attendancePct}%` },
+      { key: "status", label: "Status" }
+    );
+    return attCols;
+  }, [activeTab, overallGroupBy, taskMode, quizMode, attMode, mentorMode, filters.status, reportData?.tasks]);
 
   const sortedRows = useMemo(() => {
     const raw = reportData?.rows || [];
@@ -1033,6 +1043,21 @@ export default function AD_Reports() {
                   }
                 />
               </div>
+
+              {activeTab === "attendance" && (attMode === "overall" || attMode === "student") && (
+                <div className="ad-filter-field">
+                  <label className="ad-filter-label">Attendance Status</label>
+                  <CustomSelect
+                    value={filters.status}
+                    onChange={(v) => { setFilters({ ...filters, status: v }); setPage(1); }}
+                    options={[
+                      { value: "all", label: "All (Present & Absent)" },
+                      { value: "present", label: "Present" },
+                      { value: "absent", label: "Absent" },
+                    ]}
+                  />
+                </div>
+              )}
 
               {activeTab === "tasks" && (
                 <div className="ad-filter-field">
