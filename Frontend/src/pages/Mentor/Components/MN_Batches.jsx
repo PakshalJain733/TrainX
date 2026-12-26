@@ -1048,37 +1048,29 @@ export default function Batches() {
           </div>
 
           {safeBatches.length > 0 && (
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px", marginBottom: "16px", flexWrap: "wrap" }}>
-              <div style={{ position: "relative", minWidth: "260px", maxWidth: "380px", flex: 1 }}>
-                <Search size={16} style={{ position: "absolute", left: "12px", top: "50%", transform: "translateY(-50%)", color: "#94a3b8" }} />
+            <div className="mentor-batches-toolbar">
+              <div className="mentor-batches-search-box">
+                <Search size={16} className="mentor-batches-search-icon" />
                 <input
                   type="text"
+                  className="mentor-batches-search-input"
                   placeholder="Search assigned batches by name or code..."
                   value={batchSearchTerm}
                   onChange={(e) => setBatchSearchTerm(e.target.value)}
-                  style={{
-                    width: "100%",
-                    padding: "9px 36px 9px 36px",
-                    borderRadius: "10px",
-                    border: "1px solid #e2e8f0",
-                    background: "#ffffff",
-                    fontSize: "13px",
-                    color: "#1e293b",
-                    outline: "none"
-                  }}
                 />
                 {batchSearchTerm && (
                   <button
                     type="button"
+                    className="mentor-batches-search-clear"
                     onClick={() => setBatchSearchTerm("")}
-                    style={{ position: "absolute", right: "10px", top: "50%", transform: "translateY(-50%)", background: "none", border: "none", cursor: "pointer", color: "#94a3b8" }}
+                    aria-label="Clear search"
                   >
                     <X size={14} />
                   </button>
                 )}
               </div>
 
-              <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+              <div className="mentor-batches-status-tabs">
                 {[
                   { id: "all", label: `All (${safeBatches.length})` },
                   { id: "active", label: `Active (${safeBatches.filter(b => (b.status || "").toLowerCase() !== "inactive").length})` },
@@ -1088,18 +1080,7 @@ export default function Batches() {
                     key={tab.id}
                     type="button"
                     onClick={() => setBatchStatusTab(tab.id)}
-                    style={{
-                      padding: "6px 14px",
-                      borderRadius: "8px",
-                      fontSize: "12.5px",
-                      fontWeight: 650,
-                      border: "1px solid",
-                      cursor: "pointer",
-                      transition: "all 0.15s ease",
-                      background: batchStatusTab === tab.id ? "#eef2ff" : "#ffffff",
-                      color: batchStatusTab === tab.id ? "#4f46e5" : "#64748b",
-                      borderColor: batchStatusTab === tab.id ? "#c7d2fe" : "#e2e8f0"
-                    }}
+                    className={`mentor-batches-status-tab ${batchStatusTab === tab.id ? "is-active" : ""}`}
                   >
                     {tab.label}
                   </button>

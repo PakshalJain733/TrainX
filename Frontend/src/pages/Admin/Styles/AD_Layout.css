@@ -714,6 +714,12 @@ body {
   box-sizing: border-box;
 }
 
+@media (max-width: 1024px) {
+  .admin-header {
+    z-index: var(--z-sticky-header, 900) !important;
+  }
+}
+
 /* Collapsed Header Brand */
 .admin-header__collapsed-brand {
   display: flex;

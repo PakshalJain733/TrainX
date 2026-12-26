@@ -759,12 +759,21 @@
   }
 
   .coord-perf-tabs-nav {
-    overflow-x: auto;
-    flex-wrap: nowrap !important;
-    padding-bottom: 6px;
+    display: flex;
+    flex-wrap: wrap !important;
+    gap: 6px;
+    padding-bottom: 4px;
     margin-bottom: 8px;
-    -webkit-overflow-scrolling: touch;
     width: 100%;
+    box-sizing: border-box;
+  }
+
+  .coord-perf-tab-btn {
+    flex: 1 1 auto;
+    justify-content: center;
+    white-space: nowrap;
+    padding: 8px 12px;
+    font-size: 12.5px;
   }
 
   .coord-perf-filter-card {
@@ -1022,13 +1031,14 @@
 
 .coord-perf-header-flex-row {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 10px;
 }
 
 .coord-perf-header-line-icon {
   color: #2563eb;
   flex-shrink: 0;
+  margin-top: 3px;
 }
 
 .coord-perf-feedback-card {

@@ -1672,3 +1672,24 @@
   from { opacity: 0; }
   to { opacity: 1; }
 }
+
+.cp-io-row {
+  display: grid;
+  grid-template-columns: 130px minmax(0, 1fr);
+  align-items: start;
+  padding: 8px 12px;
+  gap: 12px;
+  min-width: 0;
+}
+
+.cp-io-row--border {
+  border-bottom: 1px solid #f1f5f9;
+}
+
+@media (max-width: 480px) {
+  .cp-io-row {
+    grid-template-columns: 1fr;
+    gap: 4px;
+    padding: 8px 10px;
+  }
+}

@@ -660,6 +660,12 @@ body {
   box-sizing: border-box;
 }
 
+@media (max-width: 1024px) {
+  .student-header {
+    z-index: var(--z-sticky-header, 900) !important;
+  }
+}
+
 /* Left Section: Sidebar Toggle */
 .student-header__left {
   display: flex;

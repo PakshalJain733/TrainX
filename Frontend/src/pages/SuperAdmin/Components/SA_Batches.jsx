@@ -399,7 +399,7 @@ export default function Batches() {
           <table className="batches-table">
             <thead>
               <tr className="batches-thead-row">
-                <th className="batches-th">Batch Batch</th>
+                <th className="batches-th">Batch Name</th>
                 <th className="batches-th">Institution & Stream</th>
                 <th className="batches-th">Assigned Lead Mentor</th>
                 <th className="batches-th">Enrolled Students</th>

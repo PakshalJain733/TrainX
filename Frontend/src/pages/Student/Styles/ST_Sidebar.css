@@ -411,7 +411,9 @@
     height: 100vh !important;
     height: 100dvh !important;
     z-index: 1100 !important;
-    width: 260px !important;
+    width: var(--mobile-drawer-width, min(84vw, 286px)) !important;
+    min-width: 0 !important;
+    max-width: 100vw !important;
     transform: translateX(-100%) !important;
     box-shadow: 4px 0 24px rgba(0, 0, 0, 0.15) !important;
     transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1) !important;
@@ -430,11 +432,19 @@
   .faculty-sidebar.sidebar--collapsed,
   .hod-sidebar.sidebar--collapsed,
   .admin-sidebar.sidebar--collapsed {
-    width: 260px !important;
+    width: var(--mobile-drawer-width, min(84vw, 286px)) !important;
+    min-width: 0 !important;
+    max-width: 100vw !important;
   }
 
   .sidebar--collapsed .sidebar-label,
-  .sidebar--collapsed .sidebar-label-student,
+  .sidebar--collapsed .sidebar-label-student {
+    display: block !important;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .sidebar--collapsed .sidebar-group-label,
   .sidebar--collapsed .fac-sidebar__section-label,
   .sidebar--collapsed .sidebar-brand-text {

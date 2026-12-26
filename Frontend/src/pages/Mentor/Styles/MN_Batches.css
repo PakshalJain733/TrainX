@@ -1422,9 +1422,111 @@
 }
 
 
+.mentor-batches-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+
+.mentor-batches-search-box {
+  position: relative;
+  min-width: 240px;
+  max-width: 380px;
+  flex: 1 1 260px;
+}
+
+.mentor-batches-search-icon {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #94a3b8;
+  pointer-events: none;
+}
+
+.mentor-batches-search-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 9px 36px 9px 36px;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  font-size: 13px;
+  color: #1e293b;
+  outline: none;
+}
+
+.mentor-batches-search-input:focus {
+  border-color: #6366f1;
+}
+
+.mentor-batches-search-clear {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: #94a3b8;
+  padding: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mentor-batches-status-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.mentor-batches-status-tab {
+  padding: 6px 14px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 650;
+  border: 1px solid #e2e8f0;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  background: #ffffff;
+  color: #64748b;
+  white-space: nowrap;
+}
+
+.mentor-batches-status-tab.is-active {
+  background: #eef2ff;
+  color: #4f46e5;
+  border-color: #c7d2fe;
+}
+
 @media (max-width: 768px) {
   .mentor-search-wrapper {
     min-width: 0;
     width: 100%;
+  }
+
+  .mentor-batches-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .mentor-batches-search-box {
+    flex: 1 1 auto;
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+  }
+
+  .mentor-batches-status-tabs {
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    flex-wrap: nowrap;
+    padding-bottom: 2px;
   }
 }

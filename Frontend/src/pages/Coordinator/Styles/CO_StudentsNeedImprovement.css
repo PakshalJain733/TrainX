@@ -28,12 +28,41 @@
   gap: 16px;
 }
 
+.coord-sni-kpi-grid .coord-perf-kpi-card {
+  height: auto;
+  min-height: 0;
+  overflow: visible;
+  align-items: flex-start;
+}
+
+.coord-sni-kpi-grid .coord-perf-kpi-info {
+  min-width: 0;
+  flex: 1;
+}
+
 .coord-sni-kpi-label-row {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 6px 8px;
   margin-bottom: 4px;
+}
+
+.coord-sni-sub-indigo-val {
+  white-space: normal;
+  word-break: break-word;
+  line-height: 1.25;
+}
+
+@media (max-width: 640px) {
+  .coord-sni-kpi-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .coord-sni-kpi-grid .coord-perf-kpi-card {
+    padding: 14px 16px;
+  }
 }
 
 .coord-sni-kpi-label {

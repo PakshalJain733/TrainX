@@ -198,7 +198,16 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  overflow: hidden;
+  box-sizing: border-box;
   transition: all 0.2s ease;
+}
+
+.approve-stat-card > div:first-child {
+  min-width: 0;
+  flex: 1;
 }
 
 .approve-stat-card:hover {
@@ -214,6 +223,18 @@
   text-transform: uppercase;
   letter-spacing: 0.05em;
   margin-bottom: 6px;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 640px) {
+  .approve-stats-grid {
+    grid-template-columns: 1fr !important;
+    gap: 12px;
+  }
+
+  .approve-stat-card {
+    padding: 16px 18px;
+  }
 }
 
 .approve-stat-val {

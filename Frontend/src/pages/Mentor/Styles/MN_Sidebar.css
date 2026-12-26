@@ -422,7 +422,10 @@
   }
 
   .sidebar--collapsed .sidebar-label,
-  .sidebar--collapsed .sidebar-label-mentor,
+  .sidebar--collapsed .sidebar-label-mentor {
+    display: block !important;
+  }
+
   .sidebar--collapsed .sidebar-group-label,
   .sidebar--collapsed .fac-sidebar__section-label,
   .sidebar--collapsed .sidebar-brand-text {

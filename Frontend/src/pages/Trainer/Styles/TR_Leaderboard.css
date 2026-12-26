@@ -58,14 +58,98 @@
   border-color: #0055ba !important;
 }
 
+.trainer-lb-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  background: #ffffff;
+  padding: 12px 18px;
+  border-radius: 12px;
+  border: 1px solid #e2e8f0;
+  box-sizing: border-box;
+}
+
+.trainer-lb-toolbar-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #475569;
+  min-width: 0;
+}
+
+.trainer-lb-search-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #f8fafc;
+  padding: 7px 12px;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  min-width: 240px;
+  flex: 0 1 280px;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.trainer-lb-search-box input {
+  border: none;
+  background: transparent;
+  outline: none;
+  font-size: 13px;
+  width: 100%;
+  min-width: 0;
+  color: #0f172a;
+}
+
+.trainer-lb-student-cell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.trainer-lb-avatar {
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  min-height: 32px;
+  border-radius: 50%;
+  background: #e0e7ff;
+  color: #3730a3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 12px;
+  flex-shrink: 0;
+}
+
+.trainer-lb-avatar--first {
+  background: #fef3c7;
+  color: #b45309;
+}
+
+.trainer-lb-student-meta {
+  min-width: 0;
+}
+
 @media (max-width: 640px) {
   .trainer-batch-selector-box {
     width: 100%;
     justify-content: space-between;
+    box-sizing: border-box;
   }
   .trainer-batch-selector-dropdown {
     flex: 1;
+    min-width: 0;
     max-width: none;
+  }
+  .trainer-lb-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 12px 14px;
+    gap: 10px;
   }
   .trainer-lb-filter-group {
     width: 100%;
@@ -74,6 +158,7 @@
   }
   .trainer-lb-search-box {
     width: 100% !important;
+    flex: 1 1 100% !important;
     min-width: 0 !important;
     max-width: 100% !important;
     box-sizing: border-box !important;
@@ -180,10 +265,12 @@
 
 .trainer-lb-table-wrapper {
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .trainer-lb-table {
   width: 100%;
+  min-width: 560px;
   border-collapse: collapse;
   font-size: 13px;
 }

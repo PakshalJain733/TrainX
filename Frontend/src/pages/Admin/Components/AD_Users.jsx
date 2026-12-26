@@ -3017,6 +3017,7 @@ export default function AdminUsers() {
                     top: `${statusMenuPos.top}px`,
                     right: `${statusMenuPos.right}px`,
                     minWidth: "230px",
+                    maxWidth: "calc(100vw - 24px)",
                     maxHeight: "380px",
                     overflowY: "auto",
                     background: "#ffffff",

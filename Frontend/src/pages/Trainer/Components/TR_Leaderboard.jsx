@@ -102,19 +102,18 @@ export function TrainerLeaderboard() {
 
       {/* Search Bar for this batch */}
       {leaderboard.length > 0 && (
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: "#ffffff", padding: "12px 18px", borderRadius: "12px", border: "1px solid #e2e8f0" }}>
-          <span style={{ fontSize: "13px", fontWeight: "600", color: "#475569" }}>
+        <div className="trainer-lb-toolbar">
+          <span className="trainer-lb-toolbar-label">
             Showing rankings for: <strong>{selectedBatch?.name || "Selected Batch"}</strong> ({filteredLeaderboard.length} students)
           </span>
 
-          <div className="trainer-lb-search-box" style={{ display: "flex", alignItems: "center", gap: "8px", background: "#f8fafc", padding: "6px 12px", borderRadius: "8px", border: "1px solid #cbd5e1", minWidth: 0, maxWidth: "100%", boxSizing: "border-box" }}>
+          <div className="trainer-lb-search-box">
             <Search size={14} style={{ color: "#64748b", flexShrink: 0 }} />
             <input
               type="text"
               placeholder="Search by student name or roll..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              style={{ border: "none", background: "transparent", outline: "none", fontSize: "13px", width: "100%", minWidth: 0 }}
             />
           </div>
         </div>
@@ -171,22 +170,13 @@ export function TrainerLeaderboard() {
                       </td>
 
                       <td className="trainer-lb-td trainer-lb-td--student">
-                        <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                          <div style={{
-                            width: "32px",
-                            height: "32px",
-                            borderRadius: "50%",
-                            background: rankNum === 1 ? "#fef3c7" : "#e0e7ff",
-                            color: rankNum === 1 ? "#b45309" : "#3730a3",
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "center",
-                            fontWeight: "700",
-                            fontSize: "12px"
-                          }}>
+                        <div className="trainer-lb-student-cell">
+                          <div
+                            className={`trainer-lb-avatar ${rankNum === 1 ? "trainer-lb-avatar--first" : ""}`}
+                          >
                             {getInitials(studentName)}
                           </div>
-                          <div>
+                          <div className="trainer-lb-student-meta">
                             <div style={{ fontWeight: "600", color: "#0f172a" }}>{studentName}</div>
                             {lb.roll_number && (
                               <div style={{ fontSize: "11px", color: "#64748b" }}>Roll: {lb.roll_number}</div>

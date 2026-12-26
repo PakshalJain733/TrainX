@@ -3108,69 +3108,42 @@ export default function CodingPlatform() {
                         return (
                       <div style={{ display: 'flex', flexDirection: 'column' }}>
                         {activeCase.input ? (
-                          <div style={{
-                            display: 'grid',
-                            gridTemplateColumns: '130px 1fr',
-                            alignItems: 'start',
-                            padding: '8px 12px',
-                            borderBottom: '1px solid #f1f5f9',
-                            gap: '12px',
-                          }}>
+                          <div className="cp-io-row cp-io-row--border">
                             <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: '#64748b', paddingTop: '2px' }}>
                               Input
                             </span>
-                            <pre style={{ margin: 0, fontFamily: "'Fira Code', monospace", fontSize: '12.5px', lineHeight: 1.4, color: '#0f172a', whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
+                            <pre style={{ margin: 0, fontFamily: "'Fira Code', monospace", fontSize: '12.5px', lineHeight: 1.4, color: '#0f172a', whiteSpace: 'pre-wrap', wordBreak: 'break-word', minWidth: 0 }}>
                               {activeCase.input}
                             </pre>
                           </div>
                         ) : null}
 
-                        <div style={{
-                          display: 'grid',
-                          gridTemplateColumns: '130px 1fr',
-                          alignItems: 'start',
-                          padding: '8px 12px',
-                          borderBottom: (activeCase.expected !== null || runResult.sampleOutput) ? '1px solid #f1f5f9' : 'none',
-                          gap: '12px',
-                        }}>
+                        <div className={`cp-io-row ${(activeCase.expected !== null || runResult.sampleOutput) ? 'cp-io-row--border' : ''}`}>
                           <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: activeMatched === false && !runResult.sampleOutput ? '#b91c1c' : activeMatched === true ? '#15803d' : '#64748b', paddingTop: '2px' }}>
                             Your Output
                           </span>
-                          <pre style={{ margin: 0, fontFamily: "'Fira Code', monospace", fontSize: '12.5px', lineHeight: 1.4, fontWeight: 600, color: activeMatched === false && !runResult.sampleOutput ? '#dc2626' : activeMatched === true ? '#059669' : '#0f172a', whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
+                          <pre style={{ margin: 0, fontFamily: "'Fira Code', monospace", fontSize: '12.5px', lineHeight: 1.4, fontWeight: 600, color: activeMatched === false && !runResult.sampleOutput ? '#dc2626' : activeMatched === true ? '#059669' : '#0f172a', whiteSpace: 'pre-wrap', wordBreak: 'break-word', minWidth: 0 }}>
                             {activeCase.output}
                           </pre>
                         </div>
 
                         {runResult.sampleOutput && (
-                          <div style={{
-                            display: 'grid',
-                            gridTemplateColumns: '130px 1fr',
-                            alignItems: 'start',
-                            padding: '8px 12px',
-                            borderBottom: activeCase.expected !== null ? '1px solid #f1f5f9' : 'none',
-                            gap: '12px',
-                          }}>
+                          <div className={`cp-io-row ${activeCase.expected !== null ? 'cp-io-row--border' : ''}`}>
                             <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: activeMatched === false ? '#b91c1c' : '#15803d', paddingTop: '2px' }}>
                               Sample Output
                             </span>
-                            <pre style={{ margin: 0, fontFamily: "'Fira Code', monospace", fontSize: '12.5px', lineHeight: 1.4, fontWeight: 600, color: activeMatched === false ? '#dc2626' : '#059669', whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
+                            <pre style={{ margin: 0, fontFamily: "'Fira Code', monospace", fontSize: '12.5px', lineHeight: 1.4, fontWeight: 600, color: activeMatched === false ? '#dc2626' : '#059669', whiteSpace: 'pre-wrap', wordBreak: 'break-word', minWidth: 0 }}>
                               {runResult.sampleOutput}
                             </pre>
                           </div>
                         )}
 
                         {activeCase.expected !== null && (
-                          <div style={{
-                            display: 'grid',
-                            gridTemplateColumns: '130px 1fr',
-                            alignItems: 'start',
-                            padding: '8px 12px',
-                            gap: '12px',
-                          }}>
+                          <div className="cp-io-row">
                             <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: '#64748b', paddingTop: '2px' }}>
                               Expected Output
                             </span>
-                            <pre style={{ margin: 0, fontFamily: "'Fira Code', monospace", fontSize: '12.5px', lineHeight: 1.4, fontWeight: 600, color: '#0f172a', whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
+                            <pre style={{ margin: 0, fontFamily: "'Fira Code', monospace", fontSize: '12.5px', lineHeight: 1.4, fontWeight: 600, color: '#0f172a', whiteSpace: 'pre-wrap', wordBreak: 'break-word', minWidth: 0 }}>
                               {activeCase.expected}
                             </pre>
                           </div>

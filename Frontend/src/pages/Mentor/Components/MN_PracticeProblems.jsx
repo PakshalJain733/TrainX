@@ -898,7 +898,7 @@ export default function MentorPracticeProblems() {
 
           {/* History Search & Filter Toolbar */}
           <div className="mentor-users-toolbar-MN" style={{ flexWrap: "wrap", gap: "12px" }}>
-            <div className="mentor-users-search-wrap-MN" style={{ flex: 1, minWidth: "260px" }}>
+            <div className="mentor-users-search-wrap-MN" style={{ flex: "1 1 220px", minWidth: 0 }}>
               <Search size={16} className="mentor-users-search-icon-MN" />
               <input
                 type="text"
