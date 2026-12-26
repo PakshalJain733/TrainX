@@ -1006,6 +1006,29 @@ const normalizeTaskDayKey = (task) => {
   return '9999-12-31';
 };
 
+const isDeadlineExpired = (deadline) => {
+  if (!deadline || typeof deadline !== 'string') return false;
+  const clean = deadline.replace(/^Due\s+/i, '').trim();
+  if (!clean || clean.toLowerCase() === 'no deadline' || clean.toLowerCase() === 'none') return false;
+
+  if (/^\d{4}-\d{2}-\d{2}$/.test(clean)) {
+    const [y, m, d] = clean.split('-').map(Number);
+    return new Date(y, m - 1, d, 23, 59, 59, 999).getTime() < Date.now();
+  }
+  const dmyMatch = clean.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+  if (dmyMatch) {
+    const day = Number(dmyMatch[1]);
+    const month = Number(dmyMatch[2]);
+    const year = Number(dmyMatch[3]);
+    return new Date(year, month - 1, day, 23, 59, 59, 999).getTime() < Date.now();
+  }
+  const d = new Date(clean);
+  if (!isNaN(d.getTime())) {
+    return d.getTime() < Date.now();
+  }
+  return false;
+};
+
 export const getBatchTasks = async (req, res, next) => {
   try {
     await ensureTables();
@@ -1110,20 +1133,6 @@ export const getBatchTasks = async (req, res, next) => {
       }
     }
 
-    const isDeadlineExpired = (deadline) => {
-      if (!deadline || typeof deadline !== 'string') return false;
-      const clean = deadline.replace(/^Due\s+/i, '').trim();
-      if (!clean || clean.toLowerCase() === 'no deadline' || clean.toLowerCase() === 'none') return false;
-      const d = new Date(clean);
-      if (!isNaN(d.getTime())) {
-        if (/^\d{4}-\d{2}-\d{2}$/.test(clean)) {
-          d.setHours(23, 59, 59, 999);
-        }
-        return d.getTime() < Date.now();
-      }
-      return false;
-    };
-
     const formatted = combinedTasks.map(t => {
       const parsed = parseTaskRecord(t, isStudent);
       const sub = studentSubmissions.get(Number(t.id));
@@ -1170,7 +1179,7 @@ export const getBatchTasks = async (req, res, next) => {
       let unlockedUpToDay = dayKeys[dayKeys.length - 1];
       for (const dayKey of dayKeys) {
         const dayTasks = formatted.filter((t) => normalizeTaskDayKey(t) === dayKey);
-        const allDayDone = dayTasks.every((t) => t.status === 'Completed' || t.alreadySubmitted);
+        const allDayDone = dayTasks.every((t) => t.status === 'Completed' || t.alreadySubmitted || t.isExpired || t.status === 'Expired');
         if (!allDayDone) {
           unlockedUpToDay = dayKey;
           break;
@@ -1237,8 +1246,9 @@ export const getTaskById = async (req, res, next) => {
       }
 
       // Enforce day-by-day sequential unlocking for students (only among published tasks)
+      // Overdue/expired previous-day tasks do not block subsequent days
       const allBatchDayTasks = await query(
-        `SELECT id, task_date, scheduled_at, created_at FROM batch_tasks WHERE batch_id = ? ORDER BY id ASC`,
+        `SELECT id, task_date, scheduled_at, created_at, deadline FROM batch_tasks WHERE batch_id = ? ORDER BY id ASC`,
         [targetTask.batch_id]
       );
       const batchDayTasks = (allBatchDayTasks || []).filter((t) => isTaskPublished(t));
@@ -1252,7 +1262,7 @@ export const getTaskById = async (req, res, next) => {
         let unlockedUpToDay = dayKeys[dayKeys.length - 1];
         for (const dayKey of dayKeys) {
           const tasksOnDay = batchDayTasks.filter((t) => normalizeTaskDayKey(t) === dayKey);
-          const allDayDone = tasksOnDay.every((t) => submittedTaskIds.has(Number(t.id)));
+          const allDayDone = tasksOnDay.every((t) => submittedTaskIds.has(Number(t.id)) || isDeadlineExpired(t.deadline));
           if (!allDayDone) {
             unlockedUpToDay = dayKey;
             break;
