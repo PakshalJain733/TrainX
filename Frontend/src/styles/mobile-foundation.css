@@ -1630,3 +1630,96 @@ body {
   }
 }
 
+/* =========================================================================
+   Portal-wide Mobile Content Safety Net (<= 640px)
+   Prevents right-edge clipping in flex cards, rows, headers, and metadata
+   across all 6 dashboards (Student, Trainer, Mentor, Coordinator, Admin,
+   Super Admin) without altering desktop or tablet layouts.
+   ========================================================================= */
+@media (max-width: 640px) {
+  /* Allow flex cards, row containers, and headers to shrink inside viewport */
+  body [class*="-item-row"],
+  body [class*="-item-left"],
+  body [class*="-item-right"],
+  body [class*="-title-col"],
+  body [class*="-info-col"],
+  body [class*="-card-header"],
+  body [class*="-card-body"],
+  body [class*="-meta-sub"],
+  body [class*="-meta-line"],
+  body [class*="-header-left"],
+  body [class*="-header-right"],
+  body [class*="-header-actions"],
+  body [class*="-actions-row"],
+  body [class*="-actions-group"] {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+
+  /* Prevent long unbroken emails, URLs, IDs, or descriptions from clipping */
+  body [class*="-item-title"],
+  body [class*="-item-due"],
+  body [class*="-item-meta"],
+  body [class*="-card-desc"],
+  body [class*="-subtitle"],
+  body [class*="-meta-line"] {
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+
+  /* Prevent sticky/wrapped mobile headers from shrinking & overlapping tabs */
+  body [class*="-header"] {
+    flex-shrink: 0;
+  }
+
+  /* Smooth touch horizontal scrolling on any dense data table or scroll list */
+  body [class*="-table-wrap"],
+  body [class*="-table-wrapper"],
+  body [class*="-table-responsive"],
+  body [class*="-table-container"],
+  body [class*="-table-scroll"],
+  body [class*="-scroll-wrap"],
+  body [class*="-scroll-container"],
+  body .table-responsive,
+  body .ui-table-wrap {
+    max-width: 100% !important;
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch !important;
+    scrollbar-width: thin;
+  }
+
+  /* Subtle, clean scrollbars on horizontally scrollable tab strips */
+  body .batch-detail-tabs,
+  body .admin-status-tabs,
+  body .ad-reports-tabs,
+  body .coord-perf-tabs-nav,
+  body .leaderboard-tabs-row,
+  body .roadmap-step-tabs-row,
+  body .admin-leave-filter-tabs,
+  body .submissions-filter-tabs,
+  body [class*="-filter-tabs"],
+  body [class*="-view-tabs"] {
+    scrollbar-width: none;
+  }
+
+  body .batch-detail-tabs::-webkit-scrollbar,
+  body .admin-status-tabs::-webkit-scrollbar,
+  body .ad-reports-tabs::-webkit-scrollbar,
+  body .coord-perf-tabs-nav::-webkit-scrollbar,
+  body .leaderboard-tabs-row::-webkit-scrollbar,
+  body .roadmap-step-tabs-row::-webkit-scrollbar,
+  body .admin-leave-filter-tabs::-webkit-scrollbar,
+  body .submissions-filter-tabs::-webkit-scrollbar,
+  body [class*="-filter-tabs"]::-webkit-scrollbar,
+  body [class*="-view-tabs"]::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* Never squish circular avatars or standalone SVG icons inside flex rows */
+  body [class*="avatar"],
+  body .ui-avatar {
+    flex-shrink: 0;
+  }
+}
+

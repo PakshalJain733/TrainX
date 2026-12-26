@@ -1260,10 +1260,23 @@
 }
 
 @media (max-width: 768px) {
+  .student-page-inner--coding {
+    height: auto !important;
+    min-height: 100%;
+    overflow: visible !important;
+  }
+
   .coding-platform-container {
-    height: 100dvh;
-    min-height: 100vh;
-    overflow-x: hidden;
+    height: auto !important;
+    min-height: 100dvh;
+    overflow-y: visible !important;
+    overflow-x: hidden !important;
+  }
+
+  .coding-platform-container.is-fullscreen {
+    height: 100dvh !important;
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch !important;
   }
 
   .cp-header {
@@ -1344,7 +1357,8 @@
     flex: 1 1 auto;
     min-height: 0;
     flex-direction: column;
-    height: auto;
+    height: auto !important;
+    overflow: visible !important;
   }
 
   .cp-problem-pane,
@@ -1352,7 +1366,9 @@
     width: 100% !important;
     min-width: 0 !important;
     max-width: 100% !important;
-    flex: 1;
+    height: auto !important;
+    overflow: visible !important;
+    flex: none !important;
   }
 
   .cp-pane-mobile-hidden {
@@ -1361,14 +1377,19 @@
 
   .cp-pane-mobile-active {
     display: flex !important;
+    flex-direction: column !important;
   }
 
   .cp-problem-content {
     padding: 16px;
   }
 
-  .cp-editor-area {
-    padding: 12px 8px;
+  .cp-editor-area,
+  .cp-editor-area--monaco {
+    padding: 8px 4px;
+    flex: none !important;
+    height: 340px !important;
+    min-height: 280px !important;
   }
 
   .cp-textarea {
@@ -1376,7 +1397,18 @@
   }
 
   .cp-console {
-    height: 160px;
+    height: auto !important;
+    min-height: 220px !important;
+    max-height: none !important;
+    flex-shrink: 0 !important;
+    overflow: visible !important;
+  }
+
+  .cp-console-output {
+    min-height: 160px !important;
+    max-height: 360px !important;
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch !important;
   }
 }
 
