@@ -19,6 +19,7 @@ import {
 import { getRoadmapData, generateRoadmap } from '../controllers/roadmap.controller.js';
 import { getMyBatches } from '../controllers/batch.controller.js';
 import { authenticateToken } from '../middleware/auth.middleware.js';
+import { upload } from '../utils/s3Upload.js';
 
 const router = Router();
 
@@ -44,7 +45,7 @@ router.get('/practice-problems/:id', getStudentPracticeProblemById);
 router.get('/materials', getStudentMaterials);
 router.get('/attendance', getStudentAttendance);
 
-router.post('/attendance/leave', applyStudentLeave);
+router.post('/attendance/leave', upload.single('attachmentFile'), applyStudentLeave);
 router.get('/notifications', getStudentNotifications);
 router.get('/performance', getStudentPerformance);
 router.get('/training-enrollment', getStudentTrainingEnrollment);

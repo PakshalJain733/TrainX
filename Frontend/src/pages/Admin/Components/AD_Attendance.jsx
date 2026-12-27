@@ -6,7 +6,7 @@ import ExcelJS from "exceljs";
 import { exportRosterToExcel } from "../../../utils/attendanceSheetExporter";
 import { CheckCircle2, XCircle, QrCode, RefreshCw, Copy, Check, Calendar, CalendarCheck, Users, ShieldCheck, Download, Clock, Info, Sparkles, X, History, Eye, FileText, ArrowLeft, Zap, FileSpreadsheet, ChevronDown, Search, Trash2 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "../../../components/ui/Card";
-import { apiFetch } from "../../../utils/api";
+import { apiFetch, getApiBaseUrl } from "../../../utils/api";
 import { getLocalTodayISO } from "../../../utils/dateTime";
 import "../Styles/AD_Attendance.css";
 
@@ -1179,9 +1179,20 @@ export default function AdminAttendance() {
                                   {leave.reason || "No reason specified"}
                                 </span>
                                 {leave.attachment && (
-                                  <span style={{ fontSize: "11px", color: "#2563eb", fontWeight: "600", display: "inline-flex", alignItems: "center", gap: "3px", marginTop: "2px" }}>
-                                    📎 {leave.attachment}
-                                  </span>
+                                  /^(\/uploads\/|https?:\/\/)/i.test(leave.attachment) ? (
+                                    <a
+                                      href={leave.attachment.startsWith("http") ? leave.attachment : `${getApiBaseUrl().replace(/\/api(?:\/v\d+)?\/?$/i, "")}${leave.attachment}`}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      style={{ fontSize: "11px", color: "#2563eb", fontWeight: "600", display: "inline-flex", alignItems: "center", gap: "3px", marginTop: "2px", textDecoration: "underline" }}
+                                    >
+                                      📎 View Proof
+                                    </a>
+                                  ) : (
+                                    <span style={{ fontSize: "11px", color: "#2563eb", fontWeight: "600", display: "inline-flex", alignItems: "center", gap: "3px", marginTop: "2px" }}>
+                                      📎 {leave.attachment}
+                                    </span>
+                                  )
                                 )}
                               </div>
                             </td>

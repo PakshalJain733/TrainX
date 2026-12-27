@@ -2,6 +2,7 @@
 import { query } from '../config/db.js';
 import { getISTDateString, formatISTDateTime } from '../utils/dateTime.js';
 import { appCache } from '../utils/simpleCache.js';
+import { createNotification } from '../services/notification.service.js';
 import {
   findOrCreateAttendanceSession,
   logAttendanceScan,
@@ -672,7 +673,7 @@ export const getLeaveRequests = async (req, res, next) => {
       requestType: r.category || r.title || 'General Leave',
       category: r.category || r.title || 'General Leave',
       reason: r.reason || '',
-      attachment: r.remarks && (r.remarks.includes('.') || r.remarks.length < 100) ? r.remarks : null,
+      attachment: r.attachment || (r.remarks && (r.remarks.includes('.') || r.remarks.length < 100) ? r.remarks : null),
       startDate: r.start_date ? getISTDateString(r.start_date) : (r.created_at ? getISTDateString(r.created_at) : getISTDateString()),
       endDate: r.end_date ? getISTDateString(r.end_date) : (r.start_date ? getISTDateString(r.start_date) : getISTDateString()),
       date: r.start_date ? getISTDateString(r.start_date) : (r.created_at ? getISTDateString(r.created_at) : getISTDateString()),
@@ -763,27 +764,83 @@ export const updateLeaveRequestStatus = async (req, res, next) => {
         [actionStatus, remarks || null, id]
       );
 
-      // If approved, automatically excuse student attendance for the requested dates
-      if (actionStatus === 'Approved' || actionStatus === 'Approved by Mentor') {
-        const leaveRows = await query(`SELECT user_id, start_date, end_date, category FROM leave_requests WHERE id = ?`, [id]);
-        if (leaveRows && leaveRows.length > 0) {
-          const leaveRow = leaveRows[0];
-          const uId = leaveRow.user_id;
-          const sDate = leaveRow.start_date;
-          const eDate = leaveRow.end_date || sDate;
-          if (sDate) {
-            await query(
-              `UPDATE attendance 
-               SET status = 'excused', remarks = ? 
-               WHERE user_id = ? AND session_date >= DATE(?) AND session_date <= DATE(?)`,
-              [`Excused: ${leaveRow.category || 'Leave'}`, uId, sDate, eDate]
+      const leaveRows = await query(
+        `SELECT user_id, college_id, start_date, end_date, category FROM leave_requests WHERE id = ? LIMIT 1`,
+        [id]
+      );
+
+      if (leaveRows && leaveRows.length > 0) {
+        const leaveRow = leaveRows[0];
+        const uId = leaveRow.user_id;
+        const sDate = leaveRow.start_date;
+        const eDate = leaveRow.end_date || sDate;
+        const leaveCollegeId = leaveRow.college_id || req.user?.college_id || req.user?.collegeId || 1;
+        const approverId = req.user?.userId || req.user?.id || null;
+        const approverName = req.user?.name || 'Reviewer';
+
+        // If approved, excuse existing AND advance/future dates in attendance
+        if ((actionStatus === 'Approved' || actionStatus === 'Approved by Mentor') && sDate) {
+          const excusedRemark = `Excused: ${leaveRow.category || 'Leave'}`;
+          let batchId = null;
+          try {
+            const stRows = await query(
+              `SELECT COALESCE(s.batch_id, (SELECT sb.batch_id FROM student_batches sb WHERE sb.user_id = ? ORDER BY sb.id DESC LIMIT 1)) AS batch_id
+               FROM students s WHERE s.user_id = ? LIMIT 1`,
+              [uId, uId]
             );
-            await getStudentAttendanceSummaryService(uId);
+            batchId = stRows?.[0]?.batch_id || null;
+          } catch (_) {}
+
+          const startObj = new Date(sDate);
+          const endObj = new Date(eDate);
+          if (!isNaN(startObj.getTime()) && !isNaN(endObj.getTime())) {
+            const cursor = new Date(startObj.getFullYear(), startObj.getMonth(), startObj.getDate());
+            const endDay = new Date(endObj.getFullYear(), endObj.getMonth(), endObj.getDate());
+            let guard = 0;
+            while (cursor <= endDay && guard < 60) {
+              const dateStr = `${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, '0')}-${String(cursor.getDate()).padStart(2, '0')}`;
+              await query(
+                `INSERT INTO attendance (college_id, batch_id, user_id, session_date, status, marked_by, remarks)
+                 VALUES (?, ?, ?, ?, 'excused', ?, ?)
+                 ON DUPLICATE KEY UPDATE
+                   status = 'excused',
+                   marked_by = VALUES(marked_by),
+                   remarks = VALUES(remarks)`,
+                [leaveCollegeId, batchId, uId, dateStr, approverId, excusedRemark]
+              ).catch(() => {});
+              cursor.setDate(cursor.getDate() + 1);
+              guard += 1;
+            }
           }
+          await getStudentAttendanceSummaryService(uId).catch(() => {});
+          appCache.invalidate('raw_perf_');
         }
+
+        // Notify student of approval/rejection
+        const isApprovedAction = actionStatus.toLowerCase().includes('approved');
+        const dateRangeLabel = sDate
+          ? `${getISTDateString(sDate)}${eDate && getISTDateString(eDate) !== getISTDateString(sDate) ? ` to ${getISTDateString(eDate)}` : ''}`
+          : '';
+        await createNotification({
+          user_id: uId,
+          college_id: leaveCollegeId,
+          title: `Leave Request ${isApprovedAction ? 'Approved' : 'Rejected'}`,
+          message: `Your ${leaveRow.category || 'Leave'} request${dateRangeLabel ? ` (${dateRangeLabel})` : ''} was ${actionStatus.toLowerCase()} by ${approverName}.${remarks ? ` Note: ${remarks}` : ''}`,
+          type: isApprovedAction ? 'success' : 'alert',
+          category: 'Leave Status',
+          priority: 'Normal',
+          target: 'Student',
+          created_by: approverId,
+          created_by_name: approverName,
+          sender_role: req.user?.role || 'Admin',
+          action_url: '/student/attendance',
+          action_label: 'View Attendance',
+          action_color: isApprovedAction ? 'success' : 'danger',
+        }).catch(() => {});
       }
     } catch (e) {
-      console.warn('[DB updateLeaveRequestStatus fallback]', e.message);
+      console.error('[DB updateLeaveRequestStatus error]', e.message);
+      return sendError(res, 'Failed to update leave request status.', 500);
     }
     return sendSuccess(res, 'Leave request status updated in database', { id, status: actionStatus });
   } catch (error) {

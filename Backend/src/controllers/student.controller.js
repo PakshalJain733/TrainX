@@ -17,6 +17,7 @@ import { filterContentByMentorAssignment } from '../utils/mentorStudentHelper.js
 import { calculateStudentProgressAnalytics } from '../services/progressAnalytics.service.js';
 import { formatISTDate, getISTDateString, PORTAL_TIMEZONE } from '../utils/dateTime.js';
 import { isTaskPublished } from '../utils/taskSchedule.js';
+import { uploadFileToStorage } from '../utils/s3Upload.js';
 
 export const isDeadlineExpired = (deadline) => {
   if (!deadline) return false;
@@ -1008,6 +1009,14 @@ export const applyStudentLeave = async (req, res, next) => {
         assignedMentorId = mentorRows[0].id;
       }
 
+      let storedAttachment = attachment || null;
+      if (req.file) {
+        const uploadedUrl = await uploadFileToStorage(req.file);
+        if (uploadedUrl) {
+          storedAttachment = uploadedUrl;
+        }
+      }
+
       const result = await query(
         `INSERT INTO leave_requests (user_id, college_id, title, category, status, days, start_date, end_date, reason, remarks, attachment)
          VALUES (?, ?, ?, ?, 'Pending', ?, ?, ?, ?, ?, ?)`,
@@ -1020,8 +1029,8 @@ export const applyStudentLeave = async (req, res, next) => {
           startDate,
           endDate || startDate,
           reason || 'Personal Leave',
-          attachment || null,
-          attachment || null,
+          req.file?.originalname || attachment || null,
+          storedAttachment,
         ]
       );
       if (result && result.insertId) insertId = result.insertId;
@@ -1062,7 +1071,8 @@ export const applyStudentLeave = async (req, res, next) => {
         console.warn('[applyStudentLeave notify error]', notifErr.message);
       }
     } catch (e) {
-      console.warn('[applyStudentLeave DB error]', e.message);
+      console.error('[applyStudentLeave DB error]', e.message);
+      return sendError(res, 'Failed to submit leave request to database. Please try again.', 500);
     }
 
     const newLeave = {
