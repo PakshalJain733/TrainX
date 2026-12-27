@@ -296,8 +296,30 @@ export default function CodingPlatform() {
     typeof window !== "undefined" &&
     (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1");
 
+  // Per-student admin exemptions (copy-paste & proctoring overrides)
+  const [allowCopyPaste, setAllowCopyPaste] = useState(false);
+  const [disableProctoring, setDisableProctoring] = useState(false);
+
   // Both Batch Coursework and Practice Problems are monitored under examination proctoring
-  const isProctoredSession = !isLocalhost && Boolean(isBatchCoursework || isPracticeProblem || isPracticeArena);
+  // unless an admin has explicitly waived proctoring for this student & task.
+  const isProctoredSession = !isLocalhost && !disableProctoring && Boolean(isBatchCoursework || isPracticeProblem || isPracticeArena);
+
+  // Fetch student's active copy-paste / proctoring exemptions for this task/problem
+  useEffect(() => {
+    const cleanId = parseInt(String(taskId || '').replace(/[^0-9]/g, ''), 10);
+    if (!cleanId) return;
+    const tType = isBatchCoursework ? 'task' : 'practice';
+    let cancelled = false;
+    apiFetch(`/retakes/exemptions/my?target_type=${tType}&target_id=${cleanId}`)
+      .then((res) => {
+        if (cancelled) return;
+        const d = res?.data || res || {};
+        setAllowCopyPaste(Boolean(d.allowCopyPaste));
+        setDisableProctoring(Boolean(d.disableProctoring));
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [taskId, isBatchCoursework]);
 
   // Helper to determine if current session was launched via browser page reload (F5 / Ctrl+R)
   const isPageReload = () => {
@@ -664,8 +686,9 @@ export default function CodingPlatform() {
       }
 
       if (
-        (isMod && (key === "v" || code === "KeyV" || key === "c" || code === "KeyC" || key === "x" || code === "KeyX")) ||
-        (e.shiftKey && (key === "insert" || code === "Insert"))
+        !allowCopyPaste &&
+        ((isMod && (key === "v" || code === "KeyV" || key === "c" || code === "KeyC" || key === "x" || code === "KeyX")) ||
+        (e.shiftKey && (key === "insert" || code === "Insert")))
       ) {
         e.preventDefault();
         e.stopPropagation();
@@ -687,11 +710,11 @@ export default function CodingPlatform() {
       window.removeEventListener("blur", handleWindowBlur);
       window.removeEventListener("keydown", handleKeyDown, true);
     };
-  }, [isProctoredSession, hasSubmitted, isProctorActive, isFullscreen, isBatchCoursework]);
+  }, [isProctoredSession, hasSubmitted, isProctorActive, isFullscreen, isBatchCoursework, allowCopyPaste]);
 
-  // Global clipboard and drag/drop blockers (strict compiler anti-cheat; disabled on localhost for local testing)
+  // Global clipboard and drag/drop blockers (disabled on localhost or when admin grants copy-paste)
   useEffect(() => {
-    if (isLocalhost) return;
+    if (isLocalhost || allowCopyPaste) return;
 
     const blockClipboard = (e) => {
       e.preventDefault();
@@ -724,7 +747,7 @@ export default function CodingPlatform() {
       document.removeEventListener("dragstart", blockDragDrop, true);
       document.removeEventListener("drop", blockDragDrop, true);
     };
-  }, [isLocalhost]);
+  }, [isLocalhost, allowCopyPaste]);
 
   const getInitials = (name) => {
     if (!name || typeof name !== "string") return "ST";
@@ -2241,12 +2264,26 @@ export default function CodingPlatform() {
               )}
             </button>
 
-            {isProctoredSession && (
+            {isProctoredSession ? (
               <div className="cp-proctor-live-badge" title="This task is actively proctored. Exiting full-screen or switching tabs will immediately end your task.">
                 <span className="cp-proctor-live-pulse" />
                 <span>{isBatchCoursework ? "Proctored Task (Anti-Cheat Active)" : "Proctored Practice (Anti-Cheat Active)"}</span>
               </div>
-            )}
+            ) : (allowCopyPaste || disableProctoring) && !isLocalhost ? (
+              <div
+                className="cp-proctor-live-badge"
+                style={{ background: "#ecfdf5", borderColor: "#6ee7b7", color: "#047857" }}
+                title="An administrator has granted special task permissions for your account."
+              >
+                <span>
+                  {disableProctoring && allowCopyPaste
+                    ? "Admin Exception: Proctoring Off & Copy-Paste On"
+                    : disableProctoring
+                    ? "Admin Exception: Proctoring Off"
+                    : "Admin Exception: Copy-Paste Allowed"}
+                </span>
+              </div>
+            ) : null}
 
             <div className="cp-header-divider" />
 
@@ -3113,69 +3150,42 @@ export default function CodingPlatform() {
                         return (
                       <div style={{ display: 'flex', flexDirection: 'column' }}>
                         {activeCase.input ? (
-                          <div style={{
-                            display: 'grid',
-                            gridTemplateColumns: '130px 1fr',
-                            alignItems: 'start',
-                            padding: '8px 12px',
-                            borderBottom: '1px solid #f1f5f9',
-                            gap: '12px',
-                          }}>
+                          <div className="cp-io-row cp-io-row--border">
                             <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: '#64748b', paddingTop: '2px' }}>
                               Input
                             </span>
-                            <pre style={{ margin: 0, fontFamily: "'Fira Code', monospace", fontSize: '12.5px', lineHeight: 1.4, color: '#0f172a', whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
+                            <pre style={{ margin: 0, fontFamily: "'Fira Code', monospace", fontSize: '12.5px', lineHeight: 1.4, color: '#0f172a', whiteSpace: 'pre-wrap', wordBreak: 'break-word', minWidth: 0 }}>
                               {activeCase.input}
                             </pre>
                           </div>
                         ) : null}
 
-                        <div style={{
-                          display: 'grid',
-                          gridTemplateColumns: '130px 1fr',
-                          alignItems: 'start',
-                          padding: '8px 12px',
-                          borderBottom: (activeCase.expected !== null || runResult.sampleOutput) ? '1px solid #f1f5f9' : 'none',
-                          gap: '12px',
-                        }}>
+                        <div className={`cp-io-row ${(activeCase.expected !== null || runResult.sampleOutput) ? 'cp-io-row--border' : ''}`}>
                           <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: activeMatched === false && !runResult.sampleOutput ? '#b91c1c' : activeMatched === true ? '#15803d' : '#64748b', paddingTop: '2px' }}>
                             Your Output
                           </span>
-                          <pre style={{ margin: 0, fontFamily: "'Fira Code', monospace", fontSize: '12.5px', lineHeight: 1.4, fontWeight: 600, color: activeMatched === false && !runResult.sampleOutput ? '#dc2626' : activeMatched === true ? '#059669' : '#0f172a', whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
+                          <pre style={{ margin: 0, fontFamily: "'Fira Code', monospace", fontSize: '12.5px', lineHeight: 1.4, fontWeight: 600, color: activeMatched === false && !runResult.sampleOutput ? '#dc2626' : activeMatched === true ? '#059669' : '#0f172a', whiteSpace: 'pre-wrap', wordBreak: 'break-word', minWidth: 0 }}>
                             {activeCase.output}
                           </pre>
                         </div>
 
                         {runResult.sampleOutput && (
-                          <div style={{
-                            display: 'grid',
-                            gridTemplateColumns: '130px 1fr',
-                            alignItems: 'start',
-                            padding: '8px 12px',
-                            borderBottom: activeCase.expected !== null ? '1px solid #f1f5f9' : 'none',
-                            gap: '12px',
-                          }}>
+                          <div className={`cp-io-row ${activeCase.expected !== null ? 'cp-io-row--border' : ''}`}>
                             <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: activeMatched === false ? '#b91c1c' : '#15803d', paddingTop: '2px' }}>
                               Sample Output
                             </span>
-                            <pre style={{ margin: 0, fontFamily: "'Fira Code', monospace", fontSize: '12.5px', lineHeight: 1.4, fontWeight: 600, color: activeMatched === false ? '#dc2626' : '#059669', whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
+                            <pre style={{ margin: 0, fontFamily: "'Fira Code', monospace", fontSize: '12.5px', lineHeight: 1.4, fontWeight: 600, color: activeMatched === false ? '#dc2626' : '#059669', whiteSpace: 'pre-wrap', wordBreak: 'break-word', minWidth: 0 }}>
                               {runResult.sampleOutput}
                             </pre>
                           </div>
                         )}
 
                         {activeCase.expected !== null && (
-                          <div style={{
-                            display: 'grid',
-                            gridTemplateColumns: '130px 1fr',
-                            alignItems: 'start',
-                            padding: '8px 12px',
-                            gap: '12px',
-                          }}>
+                          <div className="cp-io-row">
                             <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: '#64748b', paddingTop: '2px' }}>
                               Expected Output
                             </span>
-                            <pre style={{ margin: 0, fontFamily: "'Fira Code', monospace", fontSize: '12.5px', lineHeight: 1.4, fontWeight: 600, color: '#0f172a', whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
+                            <pre style={{ margin: 0, fontFamily: "'Fira Code', monospace", fontSize: '12.5px', lineHeight: 1.4, fontWeight: 600, color: '#0f172a', whiteSpace: 'pre-wrap', wordBreak: 'break-word', minWidth: 0 }}>
                               {activeCase.expected}
                             </pre>
                           </div>

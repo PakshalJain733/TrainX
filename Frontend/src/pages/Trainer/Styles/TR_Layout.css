@@ -765,6 +765,12 @@
 }
 
 /* ── Mobile / Responsive Rules ── */
+@media (max-width: 1024px) {
+  .trainer-header {
+    z-index: var(--z-sticky-header, 900) !important;
+  }
+}
+
 @media (max-width: 768px) {
   .trainer-content {
     padding: 0 !important;
@@ -776,6 +782,7 @@
     border: none !important;
     box-shadow: none !important;
     min-height: 100vh !important;
+    min-height: 100dvh !important;
   }
 
   .trainer-header {
@@ -785,14 +792,26 @@
 
   .trainer-header__name,
   .trainer-header__role,
-  .trainer-header__caret {
-    display: none;
+  .trainer-header__caret,
+  .trainer-header__user-info {
+    display: none !important;
   }
 
   .trainer-header__user {
-    padding: 4px;
-    border: none;
-    background: transparent;
+    width: 40px !important;
+    height: 40px !important;
+    padding: 0 !important;
+    gap: 0 !important;
+    justify-content: center !important;
+    border: none !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+
+  .trainer-header__user:hover {
+    background: #f1f5f9 !important;
+    box-shadow: none !important;
+    transform: none !important;
   }
 
   .trainer-card-body {

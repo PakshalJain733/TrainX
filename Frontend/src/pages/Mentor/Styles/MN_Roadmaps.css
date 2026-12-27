@@ -187,12 +187,15 @@
   background: #ffffff;
   border: 1px solid #e2e8f0;
   border-radius: 12px;
-  overflow: hidden;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
   box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
 }
 
 .mentor-roadmap-table {
   width: 100%;
+  min-width: 640px;
   border-collapse: collapse;
   text-align: left;
 }
@@ -306,6 +309,71 @@
 }
 
 
+.mentor-roadmaps-controls {
+  background: #ffffff;
+  padding: 16px 20px;
+  border-radius: 16px;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.mentor-roadmaps-search-box {
+  position: relative;
+  flex: 1 1 280px;
+  min-width: 240px;
+  max-width: 440px;
+}
+
+.mentor-roadmaps-search-icon {
+  position: absolute;
+  left: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #64748b;
+  pointer-events: none;
+}
+
+.mentor-roadmaps-search-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 14px 10px 38px;
+  border-radius: 10px;
+  border: 1px solid #cbd5e1;
+  font-size: 0.875rem;
+  outline: none;
+  background: #f8fafc;
+  color: #0f172a;
+  transition: all 0.15s ease;
+}
+
+.mentor-roadmaps-search-input:focus {
+  background: #ffffff;
+  border-color: #6366f1;
+}
+
+.mentor-roadmaps-filter-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.mentor-roadmaps-filter-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #64748b;
+  white-space: nowrap;
+}
+
+.mentor-roadmaps-filter-select {
+  min-width: 200px;
+}
+
 @media (max-width: 768px) {
   .mentor-roadmaps-grid {
     grid-template-columns: 1fr;
@@ -314,5 +382,31 @@
 
   .mentor-roadmap-card {
     padding: 16px;
+  }
+
+  .mentor-roadmaps-controls {
+    padding: 14px;
+    gap: 12px;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .mentor-roadmaps-search-box {
+    flex: 1 1 auto;
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+  }
+
+  .mentor-roadmaps-filter-group {
+    width: 100%;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+
+  .mentor-roadmaps-filter-select {
+    width: 100%;
+    min-width: 0;
   }
 }

@@ -338,16 +338,6 @@ function normalizeAdminQuestion(q, idx) {
   };
 }
 
-const defaultQuizQuestions = [
-  {
-    id: "default-1",
-    question: "What is the primary purpose of Object-Oriented Programming (OOP)?",
-    options: ["Data encapsulation and modularity", "Compiling code faster", "Direct hardware manipulation", "Replacing all databases"],
-    correct: 0,
-    explanation: "OOP organizes code into reusable objects with data encapsulation and modularity."
-  }
-];
-
 function QuizPlatform({ quiz = {}, mode, onExit }) {
   const [loadedQuestions, setLoadedQuestions] = useState(null);
   const [fetchingQs, setFetchingQs] = useState(false);
@@ -379,10 +369,10 @@ function QuizPlatform({ quiz = {}, mode, onExit }) {
     }
   }, [quiz.id, quiz.source, quiz.questionsList]);
 
-  // Normalize questions from admin DB, practice preset, or fallback
+  // Normalize questions strictly from real DB / quiz data (no hardcoded fake questions)
   const adminQs = loadedQuestions || (quiz.questionsList?.length ? quiz.questionsList.map(normalizeAdminQuestion) : null);
   const builtinQs = (quiz.questions?.length ? quiz.questions.map(normalizeAdminQuestion) : null);
-  const questions = adminQs || builtinQs || defaultQuizQuestions;
+  const questions = adminQs || builtinQs || [];
 
   const isReview = mode === "review";
   const savedAnswers = (() => {
@@ -933,6 +923,33 @@ function QuizPlatform({ quiz = {}, mode, onExit }) {
       return answers[idx] !== null ? "completed" : "unattempted";
     }
     return isAnswerCorrect(answers[idx], questions[idx]) ? "correct" : "wrong";
+  }
+
+  if (!questions || questions.length === 0) {
+    return createPortal(
+      <div className="qp-overlay" style={{ display: "flex", alignItems: "center", justifyContent: "center", padding: "24px" }}>
+        <div style={{ background: "#fff", borderRadius: "16px", padding: "32px 36px", maxWidth: "440px", textAlign: "center", boxShadow: "0 20px 50px rgba(15,23,42,0.18)", border: "1px solid #e2e8f0" }}>
+          <AlertCircle size={32} color="#64748b" style={{ margin: "0 auto 12px" }} />
+          <h3 style={{ margin: "0 0 8px", fontSize: "18px", fontWeight: 700, color: "#0f172a" }}>
+            {fetchingQs ? "Loading questions..." : "No questions found"}
+          </h3>
+          <p style={{ margin: "0 0 20px", fontSize: "13.5px", color: "#64748b" }}>
+            {fetchingQs
+              ? "Fetching this quiz's real questions from the server."
+              : "This quiz has no questions available yet. Please check back later or contact your mentor."}
+          </p>
+          <button
+            type="button"
+            className="qp-back-btn"
+            onClick={() => onExit(false, null)}
+            style={{ margin: "0 auto" }}
+          >
+            <ChevronLeft size={16} /> Back to Quizzes
+          </button>
+        </div>
+      </div>,
+      document.body
+    );
   }
 
   return createPortal(

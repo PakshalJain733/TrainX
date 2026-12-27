@@ -74,14 +74,17 @@
 
 .admin-status-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   background: #f1f5f9;
   padding: 4px;
   border-radius: 10px;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .admin-status-tab {
-  padding: 7px 16px;
+  padding: 7px 14px;
   border-radius: 8px;
   font-size: 12px;
   font-weight: 600;
@@ -90,6 +93,7 @@
   color: #64748b;
   cursor: pointer;
   transition: all 0.15s ease;
+  white-space: nowrap;
 }
 
 .admin-status-tab.active {
@@ -516,7 +520,14 @@
 
   .admin-status-tabs {
     width: 100%;
-    overflow-x: auto;
+    flex-wrap: wrap;
+    overflow-x: visible;
+  }
+
+  .admin-status-tab {
+    flex: 1 1 auto;
+    text-align: center;
+    padding: 7px 10px;
   }
 }
 

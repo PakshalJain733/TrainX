@@ -2913,10 +2913,22 @@ export const getMentorBatchDetails = async (req, res, next) => {
 
     // 4. Fetch all code submissions of these allocated students
     const studentUserIds = uniqueStudents.map((s) => Number(s.user_id)).filter(Boolean);
+    const studentTableIds = uniqueStudents.map((s) => Number(s.id || s.student_id)).filter(Boolean);
+    const allCodingLookupIds = [...new Set([...studentUserIds, ...studentTableIds])];
+    const batchTaskIds = batchTasks.map((t) => Number(t.id)).filter(Boolean);
     let taskSubmissionsList = [];
 
     if (studentUserIds.length > 0) {
       try {
+        const batchOrTaskWhere =
+          batchTaskIds.length > 0
+            ? `(ts.batch_id = ? OR ts.task_id IN (${inPlaceholders(batchTaskIds)}))`
+            : `ts.batch_id = ?`;
+        const batchOrTaskParams =
+          batchTaskIds.length > 0
+            ? [numericBatchId, ...batchTaskIds, ...studentUserIds]
+            : [numericBatchId, ...studentUserIds];
+
         const subRows = await query(
           `SELECT ts.id, ts.task_id, ts.user_id, ts.batch_id, 
                   COALESCE(ts.code_submission, ts.submitted_code) AS code_submission, 
@@ -2938,20 +2950,20 @@ export const getMentorBatchDetails = async (req, res, next) => {
              JOIN users u ON ts.user_id = u.id
              LEFT JOIN students s ON s.user_id = u.id
              LEFT JOIN batch_tasks bt ON ts.task_id = bt.id
-            WHERE ts.batch_id = ?
+            WHERE ${batchOrTaskWhere}
               AND ts.user_id IN (${inPlaceholders(studentUserIds)})
             ORDER BY ts.submitted_at DESC`,
-          [numericBatchId, ...studentUserIds]
+          batchOrTaskParams
         );
         taskSubmissionsList = subRows || [];
       } catch (e) {
         console.warn('[getMentorBatchDetails task_submissions query error]', e.message);
       }
 
-      // Merge coding_submissions for these students
+      // Merge coding_submissions for these students (matches either users.id or students.id)
       try {
         const codingRows = await query(
-          `SELECT cs.id, cs.problem_id AS task_id, cs.student_id AS user_id,
+          `SELECT cs.id, cs.problem_id AS task_id, COALESCE(s.user_id, cs.student_id) AS user_id,
                   cs.submitted_code AS code_submission,
                   cs.status,
                   COALESCE(cs.marks, cs.score, 0) AS marks_obtained,
@@ -2968,12 +2980,12 @@ export const getMentorBatchDetails = async (req, res, next) => {
                   s.roll_number,
                   s.department
              FROM coding_submissions cs
-             JOIN users u ON cs.student_id = u.id
-             LEFT JOIN students s ON s.user_id = u.id
+             LEFT JOIN students s ON (s.user_id = cs.student_id OR s.id = cs.student_id)
+             JOIN users u ON u.id = COALESCE(s.user_id, cs.student_id)
              LEFT JOIN coding_problems cp ON cs.problem_id = cp.id
-            WHERE cs.student_id IN (${inPlaceholders(studentUserIds)})
+            WHERE cs.student_id IN (${inPlaceholders(allCodingLookupIds)})
             ORDER BY cs.submitted_at DESC`,
-          studentUserIds
+          allCodingLookupIds
         );
         if (Array.isArray(codingRows)) {
           const seenKey = new Set(taskSubmissionsList.map((s) => `${s.user_id}_${s.task_id}`));
@@ -2997,24 +3009,18 @@ export const getMentorBatchDetails = async (req, res, next) => {
       const sUserId = Number(student.user_id);
       const studentSubs = taskSubmissionsList.filter((sub) => Number(sub.user_id) === sUserId);
 
-      // Unique batch tasks completed (Submitted or Partially Submitted)
-      const completedTaskIds = new Set();
+      // Count every submitted unique batch task (including failed / 0-mark submissions)
+      // so completedTasksCount + pendingTasksCount always equals totalAssignedTasks.
       const attemptedTaskIds = new Set();
       studentSubs.forEach((sub) => {
-        const tId = Number(sub.task_id);
-        if (!batchTaskIdSet.has(tId)) return;
         const taskId = Number(sub.task_id);
+        if (!batchTaskIdSet.has(taskId)) return;
         if (!Number.isNaN(taskId) && taskId > 0) {
           attemptedTaskIds.add(taskId);
         }
-        const lower = String(sub.status || '').toLowerCase();
-        const score = Number(sub.marks_obtained ?? sub.score ?? 0);
-        if (lower === 'passed' || lower === 'completed' || lower === 'accepted' || score > 0) {
-          completedTaskIds.add(taskId);
-        }
       });
 
-      const completedCount = completedTaskIds.size;
+      const completedCount = attemptedTaskIds.size;
       const pendingTaskList = batchTasks
         .filter((t) => !attemptedTaskIds.has(Number(t.id)))
         .map((t) => ({ id: t.id, title: t.title, deadline: t.deadline }));

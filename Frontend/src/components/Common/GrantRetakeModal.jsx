@@ -53,6 +53,16 @@ export default function GrantRetakeModal({
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [revokingId, setRevokingId] = useState(null);
 
+  // Per-student Copy-Paste & Proctoring Exemptions state
+  const [exemptions, setExemptions] = useState([]);
+  const [loadingExemptions, setLoadingExemptions] = useState(false);
+  const [allowCopyPasteFlag, setAllowCopyPasteFlag] = useState(true);
+  const [disableProctoringFlag, setDisableProctoringFlag] = useState(false);
+  const [exemptionStudentIds, setExemptionStudentIds] = useState(new Set());
+  const [exemptionReason, setExemptionReason] = useState('');
+  const [savingExemption, setSavingExemption] = useState(false);
+  const [revokingExemptionId, setRevokingExemptionId] = useState(null);
+
   // Status feedback message
   const [feedback, setFeedback] = useState({ type: '', message: '' });
 
@@ -60,12 +70,79 @@ export default function GrantRetakeModal({
   useEffect(() => {
     if (isOpen && targetId) {
       setSelectedStudentIds(new Set());
+      setExemptionStudentIds(new Set());
       setReason('');
+      setExemptionReason('');
       setSearchTerm('');
       setFeedback({ type: '', message: '' });
       fetchRetakesHistory();
+      fetchExemptions();
     }
   }, [isOpen, targetId, targetType]);
+
+  const fetchExemptions = async () => {
+    setLoadingExemptions(true);
+    try {
+      const res = await apiFetch(`/retakes/exemptions?target_type=${targetType}&target_id=${targetId}`);
+      const list = Array.isArray(res?.data) ? res.data : (Array.isArray(res) ? res : []);
+      setExemptions(list);
+    } catch (err) {
+      console.error('Failed to load exemptions:', err);
+      setExemptions([]);
+    } finally {
+      setLoadingExemptions(false);
+    }
+  };
+
+  const handleGrantExemption = async () => {
+    if (exemptionStudentIds.size === 0) {
+      setFeedback({ type: 'error', message: 'Please select at least one student.' });
+      return;
+    }
+    if (!allowCopyPasteFlag && !disableProctoringFlag) {
+      setFeedback({ type: 'error', message: 'Select at least one permission to grant.' });
+      return;
+    }
+    setSavingExemption(true);
+    setFeedback({ type: '', message: '' });
+    try {
+      await apiFetch('/retakes/exemptions/grant', {
+        method: 'POST',
+        body: JSON.stringify({
+          target_type: targetType,
+          target_id: targetId,
+          student_ids: Array.from(exemptionStudentIds),
+          allow_copy_paste: allowCopyPasteFlag,
+          disable_proctoring: disableProctoringFlag,
+          reason: exemptionReason.trim() || 'Admin granted task permission',
+        }),
+      });
+      setFeedback({ type: 'success', message: `Permissions granted to ${exemptionStudentIds.size} student(s).` });
+      setExemptionStudentIds(new Set());
+      setExemptionReason('');
+      fetchExemptions();
+    } catch (err) {
+      setFeedback({ type: 'error', message: err?.message || 'Failed to grant permissions.' });
+    } finally {
+      setSavingExemption(false);
+    }
+  };
+
+  const handleRevokeExemption = async (id) => {
+    setRevokingExemptionId(id);
+    try {
+      await apiFetch('/retakes/exemptions/revoke', {
+        method: 'POST',
+        body: JSON.stringify({ id }),
+      });
+      setFeedback({ type: 'success', message: 'Permission revoked.' });
+      fetchExemptions();
+    } catch (err) {
+      setFeedback({ type: 'error', message: err?.message || 'Failed to revoke permission.' });
+    } finally {
+      setRevokingExemptionId(null);
+    }
+  };
 
   // Fetch eligible students from backend (debounced when searching)
   useEffect(() => {
@@ -435,6 +512,26 @@ export default function GrantRetakeModal({
           >
             <Clock size={16} /> Granted Retakes ({retakesHistory.length})
           </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('permissions')}
+            style={{
+              padding: '11px 18px',
+              background: 'none',
+              border: 'none',
+              borderBottom: activeTab === 'permissions' ? '2.5px solid #059669' : '2.5px solid transparent',
+              color: activeTab === 'permissions' ? '#059669' : '#64748b',
+              fontWeight: activeTab === 'permissions' ? 700 : 600,
+              fontSize: '13.5px',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px',
+              transition: 'all 0.15s ease',
+            }}
+          >
+            <CheckCircle2 size={16} /> Permissions ({exemptions.filter((x) => x.status === 'active').length})
+          </button>
         </div>
 
         {/* Feedback Alert */}
@@ -461,7 +558,7 @@ export default function GrantRetakeModal({
 
         {/* Modal Body */}
         <div style={{ padding: '22px 28px', overflowY: 'auto', flex: 1 }}>
-          {activeTab === 'grant' ? (
+          {activeTab === 'grant' && (
             <form onSubmit={handleGrantRetake} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
               {/* Notice */}
               <div
@@ -791,7 +888,8 @@ export default function GrantRetakeModal({
                 </button>
               </div>
             </form>
-          ) : (
+          )}
+          {activeTab === 'history' && (
             /* Tab 2: Granted Retakes History */
             <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
               <p style={{ margin: 0, fontSize: '13px', color: '#64748b' }}>
@@ -945,6 +1043,112 @@ export default function GrantRetakeModal({
                   </table>
                 </div>
               )}
+            </div>
+          )}
+
+          {activeTab === 'permissions' && (
+            <div style={{ padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+              <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '10px 14px', borderRadius: '10px', border: `1.5px solid ${allowCopyPasteFlag ? '#10b981' : '#cbd5e1'}`, background: allowCopyPasteFlag ? '#ecfdf5' : '#f8fafc', cursor: 'pointer', fontSize: '13px', fontWeight: 600, color: '#0f172a' }}>
+                  <input type="checkbox" checked={allowCopyPasteFlag} onChange={(e) => setAllowCopyPasteFlag(e.target.checked)} />
+                  Allow Copy-Paste
+                </label>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '10px 14px', borderRadius: '10px', border: `1.5px solid ${disableProctoringFlag ? '#f59e0b' : '#cbd5e1'}`, background: disableProctoringFlag ? '#fffbeb' : '#f8fafc', cursor: 'pointer', fontSize: '13px', fontWeight: 600, color: '#0f172a' }}>
+                  <input type="checkbox" checked={disableProctoringFlag} onChange={(e) => setDisableProctoringFlag(e.target.checked)} />
+                  Disable Proctoring (No Fullscreen / Tab Lock)
+                </label>
+              </div>
+
+              <input
+                type="text"
+                placeholder="Search students..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                style={{ width: '100%', padding: '9px 12px', borderRadius: '10px', border: '1px solid #cbd5e1', fontSize: '13px', boxSizing: 'border-box' }}
+              />
+
+              <div style={{ maxHeight: '190px', overflowY: 'auto', border: '1px solid #e2e8f0', borderRadius: '12px' }}>
+                {loadingStudents ? (
+                  <div style={{ padding: '16px', textAlign: 'center', color: '#64748b', fontSize: '13px' }}>Loading students...</div>
+                ) : students.length === 0 ? (
+                  <div style={{ padding: '16px', textAlign: 'center', color: '#64748b', fontSize: '13px' }}>No students found.</div>
+                ) : (
+                  students.map((s) => {
+                    const sid = s.student_id || s.user_id || s.id;
+                    const checked = exemptionStudentIds.has(sid);
+                    return (
+                      <label key={sid} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 14px', borderBottom: '1px solid #f1f5f9', cursor: 'pointer', background: checked ? '#ecfdf5' : '#ffffff' }}>
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => {
+                            setExemptionStudentIds((prev) => {
+                              const next = new Set(prev);
+                              if (next.has(sid)) next.delete(sid); else next.add(sid);
+                              return next;
+                            });
+                          }}
+                        />
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontSize: '13px', fontWeight: 600, color: '#0f172a' }}>{s.name || s.student_name || `Student #${sid}`}</div>
+                          <div style={{ fontSize: '11.5px', color: '#64748b' }}>{s.email || s.student_email || ''}</div>
+                        </div>
+                      </label>
+                    );
+                  })
+                )}
+              </div>
+
+              <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center' }}>
+                <input
+                  type="text"
+                  placeholder="Optional reason (e.g. Accessibility / Device issue)"
+                  value={exemptionReason}
+                  onChange={(e) => setExemptionReason(e.target.value)}
+                  style={{ flex: '1 1 200px', padding: '9px 12px', borderRadius: '10px', border: '1px solid #cbd5e1', fontSize: '13px' }}
+                />
+                <button
+                  type="button"
+                  disabled={savingExemption || exemptionStudentIds.size === 0}
+                  onClick={handleGrantExemption}
+                  style={{ padding: '9px 16px', borderRadius: '10px', border: 'none', background: '#059669', color: '#ffffff', fontWeight: 700, fontSize: '13px', cursor: savingExemption || exemptionStudentIds.size === 0 ? 'not-allowed' : 'pointer', opacity: savingExemption || exemptionStudentIds.size === 0 ? 0.6 : 1 }}
+                >
+                  {savingExemption ? 'Saving...' : `Grant to ${exemptionStudentIds.size} Student(s)`}
+                </button>
+              </div>
+
+              <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: '12px' }}>
+                <div style={{ fontSize: '12px', fontWeight: 700, color: '#475569', textTransform: 'uppercase', marginBottom: '8px' }}>Active & Past Permissions</div>
+                {loadingExemptions ? (
+                  <div style={{ fontSize: '12.5px', color: '#64748b' }}>Loading...</div>
+                ) : exemptions.length === 0 ? (
+                  <div style={{ fontSize: '12.5px', color: '#64748b' }}>No custom permissions granted yet.</div>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                    {exemptions.map((ex) => (
+                      <div key={ex.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', padding: '10px 12px', borderRadius: '10px', border: '1px solid #e2e8f0', background: ex.status === 'active' ? '#f8fafc' : '#ffffff', opacity: ex.status === 'active' ? 1 : 0.65 }}>
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontSize: '13px', fontWeight: 700, color: '#0f172a' }}>{ex.student_name || `Student #${ex.student_id}`}</div>
+                          <div style={{ fontSize: '11.5px', color: '#475569', marginTop: '2px' }}>
+                            {[ex.allow_copy_paste ? 'Copy-Paste Allowed' : null, ex.disable_proctoring ? 'Proctoring Off' : null].filter(Boolean).join(' • ') || 'None'}
+                            {ex.status !== 'active' ? ' (Revoked)' : ''}
+                          </div>
+                        </div>
+                        {ex.status === 'active' && (
+                          <button
+                            type="button"
+                            disabled={revokingExemptionId === ex.id}
+                            onClick={() => handleRevokeExemption(ex.id)}
+                            style={{ padding: '5px 12px', borderRadius: '6px', border: '1px solid #fecaca', background: '#fef2f2', color: '#dc2626', fontSize: '11.5px', fontWeight: 700, cursor: 'pointer', flexShrink: 0 }}
+                          >
+                            {revokingExemptionId === ex.id ? 'Revoking...' : 'Revoke'}
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
           )}
         </div>

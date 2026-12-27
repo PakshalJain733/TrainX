@@ -139,7 +139,7 @@ export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
               className="mentor-defaulter-search-input"
             />
           </div>
-          <div className="mentor-defaulter-filter-wrap" style={{ minWidth: "200px" }}>
+          <div className="mentor-defaulter-filter-wrap">
             <Filter size={16} color="#64748b" />
             <CustomSelect
               value={selectedRisk}
@@ -153,34 +153,34 @@ export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
           </div>
         </div>
 
-        <div className="mentor-table-responsive">
-          <table className="mentor-defaulter-table">
-            <thead>
-              <tr>
-                <th>Student Name</th>
-                <th>Roll No</th>
-                <th>Batch</th>
-                <th>Attendance</th>
-                <th>Missed Assignments</th>
-                <th>Last Test Score</th>
-                <th>Defaulter Reason</th>
-                <th>Risk Level</th>
-              </tr>
-            </thead>
-            <tbody>
-              {loading ? (
-                <tr><td colSpan={8} style={{ textAlign: "center", padding: "3rem 1rem" }}>Loading defaulters...</td></tr>
-              ) : filteredDefaulters.length === 0 ? (
+        {loading ? (
+          <div className="mentor-defaulter-state-box">
+            <p className="mentor-defaulter-state-text">Loading defaulters...</p>
+          </div>
+        ) : filteredDefaulters.length === 0 ? (
+          <div className="mentor-defaulter-state-box">
+            <UserX size={36} color="#94a3b8" style={{ marginBottom: "0.5rem" }} />
+            <p className="mentor-defaulter-state-text">
+              {defaulters.length === 0 ? "No records yet" : "No records match the current filters."}
+            </p>
+          </div>
+        ) : (
+          <div className="mentor-table-responsive">
+            <table className="mentor-defaulter-table">
+              <thead>
                 <tr>
-                  <td colSpan={8} style={{ textAlign: "center", padding: "3rem 1rem" }}>
-                    <UserX size={36} color="#94a3b8" style={{ marginBottom: "0.5rem" }} />
-                    <p style={{ color: "#64748b", fontSize: "0.95rem", margin: 0 }}>
-                      {defaulters.length === 0 ? "No records yet" : "No records match the current filters."}
-                    </p>
-                  </td>
+                  <th>Student Name</th>
+                  <th>Roll No</th>
+                  <th>Batch</th>
+                  <th>Attendance</th>
+                  <th>Missed Assignments</th>
+                  <th>Last Test Score</th>
+                  <th>Defaulter Reason</th>
+                  <th>Risk Level</th>
                 </tr>
-              ) : (
-                filteredDefaulters.map((student, index) => {
+              </thead>
+              <tbody>
+                {filteredDefaulters.map((student, index) => {
                   const name = textValue(firstValue(student, ["name", "student_name", "studentName"])) || "N/A";
                   const rollNo = textValue(firstValue(student, ["rollNo", "rollNumber", "roll_number"])) || "N/A";
                   const batch = textValue(firstValue(student, ["batch", "batchName", "batch_name"])) || "N/A";
@@ -209,11 +209,11 @@ export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
                       </td>
                     </tr>
                   );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
     </div>
   );

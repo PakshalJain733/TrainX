@@ -37,7 +37,9 @@
   bottom: 0;
   z-index: 99999;
   height: 100vh;
-  width: 100vw;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
   border-radius: 0;
 }
 
@@ -1260,47 +1262,145 @@
 }
 
 @media (max-width: 768px) {
+  .student-page-inner--coding {
+    height: auto !important;
+    min-height: 100%;
+    overflow: visible !important;
+  }
+
   .coding-platform-container {
-    height: 100vh;
+    height: auto !important;
+    min-height: 100dvh;
+    overflow-y: visible !important;
+    overflow-x: hidden !important;
+  }
+
+  .coding-platform-container.is-fullscreen {
+    width: 100% !important;
+    max-width: 100% !important;
+    height: 100dvh !important;
+    box-sizing: border-box !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    -webkit-overflow-scrolling: touch !important;
   }
 
   .cp-header {
-    height: auto;
-    padding: 8px 12px;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+    height: auto !important;
+    min-height: 48px;
+    flex-shrink: 0 !important;
+    padding: 8px 10px;
     gap: 8px;
     flex-wrap: wrap;
+    overflow: hidden;
   }
 
   .cp-header-left {
     width: 100%;
     justify-content: space-between;
+    min-width: 0;
+    gap: 6px;
+  }
+
+  .cp-back-btn {
+    padding: 6px 8px;
+    font-size: 12px;
+    flex-shrink: 0;
+  }
+
+  .cp-task-title-group {
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  .cp-task-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 13.5px;
   }
 
   .cp-header-right {
     width: 100%;
-    justify-content: space-between;
+    display: flex;
     flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
     gap: 6px;
+    min-width: 0;
+  }
+
+  .cp-header-right > :first-child {
+    flex: 1 1 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .cp-header-right .cp-header-divider {
+    display: none;
+  }
+
+  .cp-proctor-live-badge {
+    order: 10;
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 4px 8px;
+    font-size: 11px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    line-height: 1.25;
+  }
+
+  .cp-fs-toggle-btn {
+    order: 11;
+    width: 34px;
+    height: 34px;
+    flex-shrink: 0;
+  }
+
+  .cp-user-menu-wrap {
+    order: 12;
+    margin-left: 0;
+    flex-shrink: 0;
+  }
+
+  .cp-mobile-tab-bar {
+    display: flex;
+    flex-shrink: 0 !important;
+    padding: 6px 10px;
+    gap: 8px;
+    position: relative;
+    z-index: 40;
   }
 
   .cp-lang-select {
     padding: 5px 8px;
     font-size: 12px;
-    max-width: 110px;
+    max-width: 100%;
+    width: 100%;
   }
 
   .cp-run-btn, .cp-submit-btn {
-    padding: 6px 10px;
+    flex: 1 1 calc(50% - 4px);
+    min-width: 0;
+    justify-content: center;
+    padding: 7px 10px;
     font-size: 12px;
-  }
-
-  .cp-mobile-tab-bar {
-    display: flex;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .cp-workspace {
+    flex: 1 1 auto;
+    min-height: 0;
     flex-direction: column;
-    height: calc(100vh - 100px);
+    height: auto !important;
+    overflow: visible !important;
   }
 
   .cp-problem-pane,
@@ -1308,7 +1408,9 @@
     width: 100% !important;
     min-width: 0 !important;
     max-width: 100% !important;
-    flex: 1;
+    height: auto !important;
+    overflow: visible !important;
+    flex: none !important;
   }
 
   .cp-pane-mobile-hidden {
@@ -1317,14 +1419,19 @@
 
   .cp-pane-mobile-active {
     display: flex !important;
+    flex-direction: column !important;
   }
 
   .cp-problem-content {
     padding: 16px;
   }
 
-  .cp-editor-area {
-    padding: 12px 8px;
+  .cp-editor-area,
+  .cp-editor-area--monaco {
+    padding: 8px 4px;
+    flex: none !important;
+    height: 340px !important;
+    min-height: 280px !important;
   }
 
   .cp-textarea {
@@ -1332,7 +1439,18 @@
   }
 
   .cp-console {
-    height: 160px;
+    height: auto !important;
+    min-height: 220px !important;
+    max-height: none !important;
+    flex-shrink: 0 !important;
+    overflow: visible !important;
+  }
+
+  .cp-console-output {
+    min-height: 160px !important;
+    max-height: 360px !important;
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch !important;
   }
 }
 
@@ -1671,4 +1789,25 @@
 @keyframes cpFadeIn {
   from { opacity: 0; }
   to { opacity: 1; }
+}
+
+.cp-io-row {
+  display: grid;
+  grid-template-columns: 130px minmax(0, 1fr);
+  align-items: start;
+  padding: 8px 12px;
+  gap: 12px;
+  min-width: 0;
+}
+
+.cp-io-row--border {
+  border-bottom: 1px solid #f1f5f9;
+}
+
+@media (max-width: 480px) {
+  .cp-io-row {
+    grid-template-columns: 1fr;
+    gap: 4px;
+    padding: 8px 10px;
+  }
 }

@@ -3,6 +3,7 @@ import { executeDailyTrainingSync } from '../modules/integrations/careerGateway/
 import { getIntegrationStatus } from '../modules/integrations/careerGateway/controllers/careerGatewayMonitoring.controller.js';
 import { sendSuccess, sendError } from '../utils/response.js';
 import { query } from '../config/db.js';
+import { sendPushToAll } from '../services/webPush.service.js';
 import {
   getAllUsersModel,
   getPendingUsersModel,
@@ -1881,6 +1882,13 @@ export const createAdminBroadcast = async (req, res, next) => {
       created_by_name: senderName,
       sender_role: senderRole,
     });
+    // Trigger background Web Push notification (non-blocking)
+    sendPushToAll({
+      title: title.trim(),
+      body: message.trim().slice(0, 180),
+      url: '/student/notifications',
+      tag: `broadcast-${created?.id || Date.now()}`,
+    }).catch(() => {});
     return sendSuccess(res, 'Broadcast sent and saved in database successfully', created, 201);
   } catch (error) {
     next(error);

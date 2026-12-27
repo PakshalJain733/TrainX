@@ -309,9 +309,10 @@
 .help-cat-pills-row {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
-  overflow-x: auto;
   padding-bottom: 4px;
+  max-width: 100%;
 }
 
 .help-cat-pill {

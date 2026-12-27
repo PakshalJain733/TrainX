@@ -55,7 +55,9 @@
     height: 100vh !important;
     height: 100dvh !important;
     z-index: 1100 !important;
-    width: 260px !important;
+    width: var(--mobile-drawer-width, min(84vw, 286px)) !important;
+    min-width: 0 !important;
+    max-width: 100vw !important;
     transform: translateX(-100%) !important;
     box-shadow: 4px 0 24px rgba(0, 0, 0, 0.15) !important;
     transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1) !important;
@@ -66,7 +68,24 @@
   }
 
   .trainer-sidebar.sidebar--collapsed {
-    width: 260px !important;
+    width: var(--mobile-drawer-width, min(84vw, 286px)) !important;
+    min-width: 0 !important;
+    max-width: 100vw !important;
+  }
+
+  .trainer-sidebar.sidebar--collapsed .sidebar-label-trainer,
+  .trainer-sidebar.sidebar--collapsed .sidebar-label {
+    display: block !important;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .trainer-sidebar.sidebar--collapsed .sidebar-menu-btn-trainer {
+    justify-content: flex-start !important;
+    width: 100% !important;
+    padding: 0 16px !important;
+    gap: 12px !important;
   }
 }
 

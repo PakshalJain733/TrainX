@@ -536,3 +536,31 @@
     grid-template-columns: 1fr !important;
   }
 }
+
+/* Prevent email + role badge clipping inside Recent Registrations rows on narrow phones */
+.admin-overview-user-item-left {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.admin-overview-user-item-left > :first-child {
+  flex: 0 0 auto;
+}
+
+.admin-overview-user-item-left > div:not(:first-child) {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.admin-overview-user-item-left .overview-item-title,
+.admin-overview-user-item-left .overview-item-due {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 480px) {
+  .overview-item-row {
+    gap: 8px;
+  }
+}

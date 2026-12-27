@@ -58,16 +58,16 @@ export const getBackendOrigin = () => {
 //   localStorage   → Remember Me was ON  (persists across restarts)
 export function getAuthToken() {
   const directToken =
-    sessionStorage.getItem("token") ||
     localStorage.getItem("token") ||
-    sessionStorage.getItem("authToken") ||
+    sessionStorage.getItem("token") ||
     localStorage.getItem("authToken") ||
-    sessionStorage.getItem("auth_token") ||
-    localStorage.getItem("auth_token");
+    sessionStorage.getItem("authToken") ||
+    localStorage.getItem("auth_token") ||
+    sessionStorage.getItem("auth_token");
   if (directToken) return directToken;
 
   try {
-    const raw = sessionStorage.getItem("user") || localStorage.getItem("user");
+    const raw = localStorage.getItem("user") || sessionStorage.getItem("user");
     if (raw) {
       const u = JSON.parse(raw);
       return (
@@ -104,7 +104,7 @@ export async function apiFetch(endpoint, options = {}) {
     if (!token) {
       try {
         const uSession = JSON.parse(
-          sessionStorage.getItem("user") || localStorage.getItem("user") || "{}"
+          localStorage.getItem("user") || sessionStorage.getItem("user") || "{}"
         );
         token =
           uSession.token ||

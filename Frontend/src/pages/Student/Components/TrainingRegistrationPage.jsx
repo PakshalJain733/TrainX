@@ -337,7 +337,7 @@ export default function TrainingRegistrationPage() {
               )}
 
               {/* Student Details Grid */}
-              <div className="reg-form-grid mobile-pair-2">
+              <div className="reg-form-grid">
                 <div className="mobile-field-full">
                   <label className="reg-label" htmlFor="reg-full-name">
                     Full Name <span className="req">*</span>
@@ -382,7 +382,7 @@ export default function TrainingRegistrationPage() {
                     autoComplete="tel"
                     type="tel"
                     className="reg-input"
-                    placeholder="10-digit mobile number"
+                    placeholder="10-digit mobile"
                     value={formData.mobile}
                     onChange={(e) => setFormData({ ...formData, mobile: e.target.value })}
                     required

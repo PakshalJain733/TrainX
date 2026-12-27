@@ -94,8 +94,44 @@ function getAuthHeaders() {
   };
 }
 
+function sanitizeReactPreviewCode(rawCode) {
+  let code = String(rawCode || "");
+  let exportedComponent = null;
+
+  // Detect default exported component name before stripping export syntax
+  const exportDefaultFnMatch = code.match(/export\s+default\s+function\s+([A-Za-z_$][A-Za-z0-9_$]*)/);
+  const exportDefaultClassMatch = code.match(/export\s+default\s+class\s+([A-Za-z_$][A-Za-z0-9_$]*)/);
+  const exportDefaultIdentMatch = code.match(/export\s+default\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*;?/);
+
+  if (exportDefaultFnMatch) exportedComponent = exportDefaultFnMatch[1];
+  else if (exportDefaultClassMatch) exportedComponent = exportDefaultClassMatch[1];
+  else if (exportDefaultIdentMatch && !/^(function|class|const|let|var)$/.test(exportDefaultIdentMatch[1])) {
+    exportedComponent = exportDefaultIdentMatch[1];
+  }
+
+  // Strip ES module imports (Babel standalone cannot resolve module imports in srcDoc)
+  code = code.replace(/^\s*import\s+[\s\S]*?\s+from\s+['"][^'"]+['"]\s*;?\s*$/gm, "");
+  code = code.replace(/^\s*import\s+['"][^'"]+['"]\s*;?\s*$/gm, "");
+
+  // Strip ES module export keywords so declarations run in global script scope
+  code = code.replace(/export\s+default\s+(function|class)\s+/g, "$1 ");
+  code = code.replace(/^\s*export\s+default\s+[A-Za-z_$][A-Za-z0-9_$]*\s*;?\s*$/gm, "");
+  code = code.replace(/^\s*export\s+(?=(?:const|let|var|function|class)\b)/gm, "");
+
+  // Prevent closing the enclosing <script> tag prematurely
+  code = code.replace(/<\/script>/gi, "<\\/script>");
+
+  return { code, exportedComponent };
+}
+
 function getPreviewDocument(lang, code) {
   if (lang === "react") {
+    const defaultSnippet = `function App() { return <div style={{padding: 20, textAlign: 'center'}}><h2>Write your React Component</h2><p style={{color: '#94a3b8'}}>Create a function App() &#123; return &lt;h1&gt;Hello React&lt;/h1&gt;; &#125; in the editor to see it live!</p></div>; }`;
+    const { code: preparedCode, exportedComponent } = sanitizeReactPreviewCode(code || defaultSnippet);
+    const exportCheckLine = exportedComponent
+      ? `if (typeof ${exportedComponent} !== 'undefined') TargetComponent = ${exportedComponent};`
+      : "";
+
     return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -120,14 +156,15 @@ function getPreviewDocument(lang, code) {
   <div id="root"></div>
   <script type="text/babel">
     try {
-      const { useState, useEffect, useRef, useMemo, useCallback } = React;
-      ${code || `function App() { return <div style={{padding: 20, textAlign: 'center'}}><h2>Write your React Component</h2><p style={{color: '#94a3b8'}}>Create a function App() &#123; return &lt;h1&gt;Hello React&lt;/h1&gt;; &#125; in the editor to see it live!</p></div>; }`}
+      const { useState, useEffect, useRef, useMemo, useCallback, useReducer, useContext, createContext, Fragment } = React;
+      ${preparedCode}
 
       let TargetComponent = null;
-      if (typeof App !== 'undefined') TargetComponent = App;
-      else if (typeof Component !== 'undefined') TargetComponent = Component;
-      else if (typeof Main !== 'undefined') TargetComponent = Main;
-      else if (typeof Root !== 'undefined') TargetComponent = Root;
+      ${exportCheckLine}
+      if (!TargetComponent && typeof App !== 'undefined') TargetComponent = App;
+      else if (!TargetComponent && typeof Component !== 'undefined') TargetComponent = Component;
+      else if (!TargetComponent && typeof Main !== 'undefined') TargetComponent = Main;
+      else if (!TargetComponent && typeof Root !== 'undefined') TargetComponent = Root;
 
       if (TargetComponent) {
         const root = ReactDOM.createRoot(document.getElementById('root'));
@@ -279,34 +316,29 @@ function resolveLanguageForRole(roleStr = "", milestoneTitle = "", promptText = 
   const combined = `${milestoneTitle || ""} ${roleStr || ""} ${promptText || ""}`.toLowerCase();
 
   // React JSX priority
-  if (combined.includes("react") || combined.includes("jsx")) {
+  if (/\b(react|jsx)\b/.test(combined)) {
     return "react";
   }
 
-  // HTML & CSS Web UI priority
-  if (
-    combined.includes("html") ||
-    combined.includes("css") ||
-    combined.includes("web design") ||
-    combined.includes("web layout") ||
-    combined.includes("dom") ||
-    combined.includes("flexbox") ||
-    combined.includes("grid") ||
-    combined.includes("markup") ||
-    combined.includes("web page") ||
-    combined.includes("website") ||
-    (combined.includes("frontend") && !combined.includes("vue") && !combined.includes("angular"))
-  ) {
+  // Only route to HTML preview when the prompt/title is genuinely about writing HTML/CSS markup
+  // (avoid substring traps like "dom" matching "domain"/"random", or forcing JS/Python tasks to HTML).
+  const hasExplicitMarkupTask =
+    /\b(html5?|css3?|web design|web layout|flexbox|markup|web page|semantic html|style sheet)\b/.test(combined);
+  const hasExecutableLang =
+    /\b(javascript|js|node\.?js|typescript|python|java|c\+\+|cpp|golang|sql|database|query)\b/.test(combined);
+
+  if (hasExplicitMarkupTask && !hasExecutableLang) {
     return "html";
   }
 
-  if (combined.includes("typescript") || combined.includes("ts")) return "typescript";
-  if (combined.includes("python") || combined.includes("ai") || combined.includes("data")) return "python";
-  if (combined.includes("java") || combined.includes("spring")) return "java";
-  if (combined.includes("c++") || combined.includes("cpp")) return "cpp";
-  if (combined.includes("c language") || (combined.includes(" c ") && !combined.includes("c++"))) return "c";
-  if (combined.includes("go") || combined.includes("golang")) return "go";
-  if (combined.includes("sql") || combined.includes("database") || combined.includes("query")) return "sql";
+  if (/\b(typescript|ts)\b/.test(combined)) return "typescript";
+  if (/\b(python|py|machine learning|data science)\b/.test(combined)) return "python";
+  if (/\b(java|spring)\b/.test(combined) && !/\bjavascript\b/.test(combined)) return "java";
+  if (/\b(c\+\+|cpp)\b/.test(combined)) return "cpp";
+  if (/\bc language\b/.test(combined) || (/\bc\b/.test(combined) && !/\bc\+\+\b/.test(combined))) return "c";
+  if (/\b(golang)\b/.test(combined) || /\bgo\s+(?:programming|language|backend|api)\b/.test(combined)) return "go";
+  if (/\b(sql|database|sqlite|postgres|mysql|query)\b/.test(combined)) return "sql";
+  if (hasExplicitMarkupTask) return "html";
   return "node";
 }
 
@@ -1754,11 +1786,13 @@ export default function AIRoadmap() {
     }
 
     // Pedagogical HTML & UI Challenge Sanitization
-    const isHtml = problem.language === "html" || 
-                   String(problem.starterCode || "").includes("<!DOCTYPE html>") || 
-                   text.includes("html") || 
-                   text.includes("web design") || 
-                   text.includes("css3");
+    const rawLang = String(problem.language || "").trim().toLowerCase();
+    const starterStr = String(problem.starterCode || "").trim();
+    const hasHtmlDocStarter = /<!doctype\s+html/i.test(starterStr) || /^<html[\s>]/i.test(starterStr);
+    const isRunnableLang = ["node", "javascript", "js", "python", "java", "cpp", "c", "sql", "go", "react", "typescript"].includes(rawLang);
+    const isHtml =
+      rawLang === "html" ||
+      (!isRunnableLang && hasHtmlDocStarter);
 
     if (isHtml) {
       problem.language = "html";
@@ -1766,7 +1800,7 @@ export default function AIRoadmap() {
       if (sampleInputStr.startsWith("[") || sampleInputStr.startsWith("{")) {
         problem.sampleInput = "Direct HTML5 Markup (No stdin required)";
       }
-      if (problem.prompt && (problem.prompt.toLowerCase().includes("function") || problem.prompt.toLowerCase().includes("return")) && problem.prompt.includes("HTML")) {
+      if (problem.prompt && (problem.prompt.toLowerCase().includes("function") || problem.prompt.toLowerCase().includes("return")) && /\bhtml\b/i.test(problem.prompt)) {
         problem.prompt = "Write clean semantic HTML5 markup. Structure the document using standard semantic tags like <section>, <article>, <h2>, and <p>. View your layout live in the Live Web Preview tab.";
       }
     }

@@ -950,10 +950,13 @@ export function validateAndSanitizePracticeProblem(problem, context = {}) {
   problem.milestoneIndex = mIdx;
 
   // 6. Pedagogical HTML & UI Challenge Sanitization
-  const isHtmlTopic = problem.language === 'html' || 
-    String(problem.starterCode || '').includes('<!DOCTYPE html>') ||
-    String(problem.title || '').toLowerCase().includes('html') ||
-    String(context.topic || '').toLowerCase().includes('html');
+  const rawLang = String(problem.language || '').trim().toLowerCase();
+  const starterStr = String(problem.starterCode || '').trim();
+  const hasHtmlDocStarter = /<!doctype\s+html/i.test(starterStr) || /^<html[\s>]/i.test(starterStr);
+  const isRunnableLang = ['node', 'javascript', 'js', 'python', 'java', 'cpp', 'c', 'sql', 'go', 'react', 'typescript'].includes(rawLang);
+  const isHtmlTopic =
+    rawLang === 'html' ||
+    (!isRunnableLang && hasHtmlDocStarter);
 
   if (isHtmlTopic) {
     problem.language = 'html';
@@ -961,7 +964,7 @@ export function validateAndSanitizePracticeProblem(problem, context = {}) {
     if (sInput.startsWith('[') || sInput.startsWith('{')) {
       problem.sampleInput = "Direct HTML5 Markup (No stdin required)";
     }
-    if (problem.prompt && (problem.prompt.toLowerCase().includes('function') || problem.prompt.toLowerCase().includes('return')) && problem.prompt.includes('HTML')) {
+    if (problem.prompt && (problem.prompt.toLowerCase().includes('function') || problem.prompt.toLowerCase().includes('return')) && /\bhtml\b/i.test(problem.prompt)) {
       problem.prompt = `Write clean, semantic HTML5 markup for the requested structure. Use standard semantic elements (<section>, <article>, <h2>, <p>) to build the UI, and check your live output in the Live Web Preview tab.`;
     }
   }

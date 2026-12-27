@@ -5,6 +5,18 @@ import { generateJSON, describeProvider } from './aiClient.js';
  * Generates technical multiple-choice questions dynamically using the configured AI provider.
  */
 
+const normalizeOptionText = (val) =>
+  String(val ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, ' ');
+
+const hasAllDistinctOptions = (options = {}) => {
+  const vals = ['a', 'b', 'c', 'd'].map((k) => normalizeOptionText(options[k]));
+  if (vals.some((v) => !v)) return false;
+  return new Set(vals).size === 4;
+};
+
 /**
  * Auto-verify AI-generated quiz questions using Gemini.
  * Each question is checked for: factual correctness, unambiguous correct answer,
@@ -80,8 +92,8 @@ ${JSON.stringify(questionsPayload, null, 2)}`;
         const result = verificationResults.find(r => r.index === i);
         const options = q.options || { a: q.option_a, b: q.option_b, c: q.option_c, d: q.option_d };
 
-        // Validate basic option integrity
-        const hasValidOptions = options.a && options.b && options.a !== options.b;
+        // Validate all 4 options exist and are strictly distinct (case/whitespace-insensitive)
+        const hasValidOptions = hasAllDistinctOptions(options);
         if (!hasValidOptions) {
           return {
             ...q,
@@ -209,6 +221,15 @@ RULES:
       }
       return shuffled;
     });
+
+    // Automatically reject any AI-generated question with missing or duplicate options (a, b, c, d)
+    const beforeDupFilter = sanitizedQuestions.length;
+    sanitizedQuestions = sanitizedQuestions.filter((q) => hasAllDistinctOptions(q.options));
+    if (sanitizedQuestions.length < beforeDupFilter) {
+      console.warn(
+        `[AI] Filtered out ${beforeDupFilter - sanitizedQuestions.length} question(s) with duplicate/empty options for "${topic}".`
+      );
+    }
 
     // CRITICAL: Guarantee the exact count requested by the user is ALWAYS met!
     if (sanitizedQuestions.length < numQuestions) {

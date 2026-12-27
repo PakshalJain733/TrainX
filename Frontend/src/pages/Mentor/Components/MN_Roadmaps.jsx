@@ -58,44 +58,21 @@ export default function MentorRoadmaps() {
       </div>
 
       {/* Control Search & Filter Card */}
-      <div style={{
-        background: '#ffffff',
-        padding: '16px 20px',
-        borderRadius: '16px',
-        border: '1px solid #e2e8f0',
-        boxShadow: '0 1px 3px rgba(0,0,0,0.03)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: '16px',
-        flexWrap: 'wrap'
-      }}>
-        <div style={{ position: 'relative', flex: '1', minWidth: '280px', maxWidth: '440px' }}>
-          <Search size={16} style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', color: '#64748b' }} />
+      <div className="mentor-roadmaps-controls">
+        <div className="mentor-roadmaps-search-box">
+          <Search size={16} className="mentor-roadmaps-search-icon" />
           <input
             type="text"
+            className="mentor-roadmaps-search-input"
             placeholder="Search student name, roll number, or roadmap..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            style={{
-              width: '100%',
-              padding: '10px 14px 10px 38px',
-              borderRadius: '10px',
-              border: '1px solid #cbd5e1',
-              fontSize: '0.875rem',
-              outline: 'none',
-              background: '#f8fafc',
-              color: '#0f172a',
-              transition: 'all 0.15s ease'
-            }}
-            onFocus={(e) => { e.target.style.background = '#ffffff'; e.target.style.borderColor = '#6366f1'; }}
-            onBlur={(e) => { e.target.style.background = '#f8fafc'; e.target.style.borderColor = '#cbd5e1'; }}
           />
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-          <span style={{ fontSize: '0.78rem', fontWeight: 600, color: '#64748b' }}>Filter Batch:</span>
-          <div style={{ minWidth: '200px' }}>
+        <div className="mentor-roadmaps-filter-group">
+          <span className="mentor-roadmaps-filter-label">Filter Batch:</span>
+          <div className="mentor-roadmaps-filter-select">
             <CustomSelect
               value={selectedBatch}
               onChange={setSelectedBatch}

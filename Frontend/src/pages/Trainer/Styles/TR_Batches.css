@@ -795,7 +795,39 @@
 .trainer-tc-item-header-actions {
   display: flex;
   align-items: center;
-  gap: 14px;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+}
+
+.trainer-tc-marks-input {
+  width: 92px;
+  min-width: 86px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  border: 1px solid #cbd5e1;
+  font-size: 12.5px;
+  color: #0f172a;
+  background: #ffffff;
+  box-sizing: border-box;
+}
+
+.trainer-tc-marks-input:focus {
+  outline: none;
+  border-color: #0055ba;
+  box-shadow: 0 0 0 2px rgba(0, 85, 186, 0.12);
+}
+
+@media (max-width: 640px) {
+  .trainer-tc-item-header-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .trainer-tc-marks-input {
+    width: 100px;
+    min-height: 36px;
+    font-size: 13px;
+  }
 }
 
 .trainer-tc-hidden-toggle {

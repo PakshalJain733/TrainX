@@ -272,9 +272,13 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
-  padding: 0;
+  width: 24px !important;
+  height: 24px !important;
+  min-width: 24px !important;
+  min-height: 24px !important;
+  max-height: 24px !important;
+  flex-shrink: 0;
+  padding: 0 !important;
   background: #f8fafc;
   border: 1px solid #cbd5e1;
   border-radius: 6px;
@@ -1256,19 +1260,23 @@ textarea.form-input-admin {
   box-sizing: border-box;
 }
 
-@media (max-width: 480px) {
-  .batch-status-tabs-container {
+@media (max-width: 640px) {
+  body .batch-status-tabs-container {
     gap: 8px;
+    flex-wrap: wrap !important;
+    overflow-x: visible !important;
   }
 
-  .batch-status-tab-btn {
+  body .batch-status-tabs-container > .batch-status-tab-btn {
     padding: 8px 12px;
     font-size: 12.5px;
     flex: 1 1 auto;
     justify-content: center;
     white-space: nowrap;
   }
+}
 
+@media (max-width: 480px) {
   .batch-copy-code-btn,
   .batch-renew-code-btn,
   .batch-code-refresh-btn {
@@ -2040,6 +2048,91 @@ textarea.form-input-admin {
 
   .submissions-modal-footer {
     padding: 8px 14px !important;
+  }
+}
+
+/* ── Batch Detail Tabs & Roster Controls (TX-UX-001, TX-UX-009) ── */
+.batch-detail-tabs {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 10px;
+  padding: 14px 0;
+  border-bottom: 1px solid #e2e8f0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.batch-detail-tabs::-webkit-scrollbar {
+  height: 4px;
+}
+
+.batch-detail-tabs::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 999px;
+}
+
+.batch-detail-tab-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.batch-roster-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.batch-roster-search-wrap {
+  position: relative;
+  flex: 1 1 240px;
+  min-width: 0;
+  max-width: 360px;
+  box-sizing: border-box;
+}
+
+@media (max-width: 640px) {
+  .batch-detail-tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    overflow-x: visible;
+    padding: 12px 0;
+  }
+
+  .batch-detail-tab-btn {
+    width: 100%;
+    min-width: 0;
+    justify-content: center;
+    padding: 10px 8px !important;
+    font-size: 12px !important;
+    white-space: normal;
+    text-align: center;
+    line-height: 1.25;
+  }
+
+  .batch-roster-controls {
+    width: 100%;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .batch-roster-search-wrap {
+    flex: 1 1 auto;
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .batch-roster-controls select {
+    width: 100%;
   }
 }
 

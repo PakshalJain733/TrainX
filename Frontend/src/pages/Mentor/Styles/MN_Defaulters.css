@@ -98,6 +98,25 @@
   display: flex;
   align-items: center;
   gap: 0.5rem;
+  min-width: 200px;
+}
+
+.mentor-defaulter-state-box {
+  text-align: center;
+  padding: 3rem 1rem;
+  border-top: 1px solid #f1f5f9;
+}
+
+.mentor-defaulter-state-text {
+  color: #64748b;
+  font-size: 0.95rem;
+  margin: 0;
+}
+
+.mentor-table-responsive {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .mentor-defaulter-select {
@@ -114,6 +133,7 @@
 
 .mentor-defaulter-table {
   width: 100%;
+  min-width: 720px;
   border-collapse: separate;
   border-spacing: 0;
 }
@@ -181,6 +201,10 @@
 
 
 @media (max-width: 768px) {
+  .mentor-defaulter-card {
+    padding: 1rem;
+  }
+
   .mentor-defaulter-controls {
     flex-direction: column;
     align-items: stretch;
@@ -189,6 +213,16 @@
   .mentor-defaulter-search-wrap {
     max-width: 100%;
     flex: 1 1 auto;
+  }
+
+  .mentor-defaulter-filter-wrap {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .mentor-defaulter-filter-wrap > :last-child {
+    flex: 1;
+    min-width: 0;
   }
 
   .mentor-btn-danger {

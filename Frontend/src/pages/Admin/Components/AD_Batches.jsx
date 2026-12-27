@@ -1007,7 +1007,7 @@ export default function AdminBatches() {
         </div>
 
         {/* Full Screen Tabs Bar with Rounded Pill Buttons */}
-        <div className="batch-detail-tabs" style={{ padding: "14px 0", borderBottom: "1px solid #e2e8f0", gap: "12px", display: "flex", alignItems: "center" }}>
+        <div className="batch-detail-tabs">
           <button
             type="button"
             className={`batch-detail-tab-btn ${batchTab === "students" ? "active" : ""}`}
@@ -1081,14 +1081,14 @@ export default function AdminBatches() {
                     All active students currently enrolled in <strong style={{ color: "#334155" }}>{selectedBatch.name}</strong>
                   </p>
                 </div>
-                <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
-                  <div style={{ position: "relative", minWidth: "260px" }}>
+                <div className="batch-roster-controls">
+                  <div className="batch-roster-search-wrap">
                     <Search size={15} style={{ position: "absolute", left: "12px", top: "50%", transform: "translateY(-50%)", color: "#94a3b8", pointerEvents: "none" }} />
                     <input
                       type="text"
                       value={rosterSearchQuery}
                       onChange={(e) => setRosterSearchQuery(e.target.value)}
-                      placeholder="Search name, roll no, dept, email..."
+                      placeholder="Search students..."
                       style={{
                         width: "100%",
                         padding: "8px 32px 8px 36px",

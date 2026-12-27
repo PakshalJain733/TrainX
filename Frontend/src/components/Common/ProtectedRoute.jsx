@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { Navigate, useLocation } from "react-router-dom";
 import { getAuthToken } from "../../utils/api";
 import { roleFromAccessToken, getRoleFlags } from "../../utils/authRole";
@@ -6,34 +6,70 @@ import { roleFromAccessToken, getRoleFlags } from "../../utils/authRole";
 /**
  * Enterprise Production-Ready Protected Route Guard.
  * Enforces authenticated tokens and validates role-based access control (RBAC).
- * Unauthenticated requests are redirected to login with return path preserved.
- * Unauthorized requests are redirected to the user's primary assigned dashboard.
+ * Also reacts to cross-tab login/logout changes in localStorage so a tab can
+ * never display one role's UI while authenticated as another role.
  */
 export default function ProtectedRoute({ allowedRoles = [], children }) {
   const location = useLocation();
+  const [, setAuthTick] = useState(0);
 
-  const token = getAuthToken();
+  useEffect(() => {
+    const syncAndRecheck = () => {
+      try {
+        const lsToken = localStorage.getItem("token") || localStorage.getItem("authToken") || localStorage.getItem("auth_token");
+        const lsUser = localStorage.getItem("user");
+        if (lsToken) {
+          sessionStorage.setItem("token", lsToken);
+        }
+        if (lsUser) {
+          sessionStorage.setItem("user", lsUser);
+        }
+      } catch (_e) {
+        // Storage access handled gracefully
+      }
+      setAuthTick((t) => t + 1);
+    };
 
-  // Retrieve authenticated user object
+    const onStorage = (e) => {
+      if (!e.key || ["token", "authToken", "auth_token", "user", "role"].includes(e.key)) {
+        syncAndRecheck();
+      }
+    };
+
+    const onVisible = () => {
+      if (document.visibilityState === "visible") {
+        syncAndRecheck();
+      }
+    };
+
+    window.addEventListener("storage", onStorage);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.removeEventListener("storage", onStorage);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, []);
+
+  // Prefer active token from localStorage so cross-tab role switches stay consistent
+  const token =
+    localStorage.getItem("token") ||
+    localStorage.getItem("authToken") ||
+    localStorage.getItem("auth_token") ||
+    getAuthToken();
+
+  // Retrieve authenticated user object (prefer localStorage to stay aligned with the active token)
   let user = null;
   try {
-    const rawUser = sessionStorage.getItem("user") || localStorage.getItem("user");
+    const rawUser = localStorage.getItem("user") || sessionStorage.getItem("user");
     if (rawUser) user = JSON.parse(rawUser);
   } catch (_e) {
     user = null;
   }
 
-  // Populate role from access token if user object is partially incomplete
-  if (token && (!user || !user.role)) {
-    const jwtRole = roleFromAccessToken(token);
-    if (jwtRole) {
-      user = { ...(user || {}), role: jwtRole };
-      try {
-        sessionStorage.setItem("user", JSON.stringify(user));
-      } catch (_e) {
-        // Storage access handled gracefully
-      }
-    }
+  // Always trust the role encoded in the active JWT token when present
+  const jwtRole = token ? roleFromAccessToken(token) : null;
+  if (token && jwtRole) {
+    user = { ...(user || {}), role: jwtRole };
   }
 
   // If unauthenticated or token is missing, redirect to login
@@ -61,7 +97,7 @@ export default function ProtectedRoute({ allowedRoles = [], children }) {
   }
 
   if (!isAllowed) {
-    // If unauthorized, redirect to user's assigned dashboard
+    // Redirect immediately to the active user's real dashboard
     if (isSuperAdmin) return <Navigate to="/super-admin" replace />;
     if (isAdmin) return <Navigate to="/admin" replace />;
     if (isCoordinator) return <Navigate to="/coordinator" replace />;

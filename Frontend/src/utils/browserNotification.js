@@ -1,5 +1,60 @@
 import TrainXLogo from "../assets/TrainX.png";
 import { parsePortalDate } from "./dateTime";
+import { apiFetch, getAuthToken } from "./api";
+
+const urlBase64ToUint8Array = (base64String) => {
+  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+  const rawData = window.atob(base64);
+  const outputArray = new Uint8Array(rawData.length);
+  for (let i = 0; i < rawData.length; ++i) {
+    outputArray[i] = rawData.charCodeAt(i);
+  }
+  return outputArray;
+};
+
+/**
+ * Register the TrainX Service Worker and subscribe this device for
+ * background Web Push notifications (works even when the tab/browser is closed).
+ */
+export const subscribeToWebPush = async () => {
+  try {
+    if (
+      typeof window === "undefined" ||
+      !("serviceWorker" in navigator) ||
+      !("PushManager" in window) ||
+      !("Notification" in window) ||
+      Notification.permission !== "granted" ||
+      !getAuthToken()
+    ) {
+      return false;
+    }
+
+    const registration = await navigator.serviceWorker.register("/sw.js");
+    await navigator.serviceWorker.ready;
+
+    let subscription = await registration.pushManager.getSubscription();
+    if (!subscription) {
+      const keyRes = await apiFetch("/push/vapid-public-key");
+      const publicKey = keyRes?.data?.publicKey || keyRes?.publicKey;
+      if (!publicKey) return false;
+
+      subscription = await registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(publicKey),
+      });
+    }
+
+    await apiFetch("/push/subscribe", {
+      method: "POST",
+      body: JSON.stringify({ subscription: subscription.toJSON() }),
+    });
+    return true;
+  } catch (err) {
+    console.warn("[WebPush] Subscription skipped:", err?.message || err);
+    return false;
+  }
+};
 
 /**
  * Check if the browser supports Desktop Notifications API.
@@ -26,6 +81,7 @@ export const requestNotificationPermission = async () => {
   try {
     const permission = await Notification.requestPermission();
     if (permission === "granted") {
+      subscribeToWebPush().catch(() => {});
       sendBrowserNotification("TrainX Desktop Notifications Activated", {
         body: "You will now receive instant alerts on your laptop for all new announcements, broadcasts, and updates.",
         icon: TrainXLogo,

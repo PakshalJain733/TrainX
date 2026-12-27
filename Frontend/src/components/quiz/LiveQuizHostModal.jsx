@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { io } from "socket.io-client";
+import QuizQuestionText from "./QuizQuestionText";
 import {
   X,
   Radio,
@@ -467,39 +468,31 @@ export default function LiveQuizHostModal({ quiz, onClose }) {
               </span>
             </div>
 
-            <div style={{ padding: "28px 32px", borderRadius: "20px", background: "rgba(15,7,36,0.6)", border: "1px solid rgba(255,255,255,0.18)", textAlign: "center", fontSize: "clamp(20px, 2.6vw, 30px)", fontWeight: 900, lineHeight: 1.35 }}>
-              {currentQ.question}
+            <div style={{ padding: "24px 28px", borderRadius: "20px", background: "rgba(15,7,36,0.6)", border: "1px solid rgba(255,255,255,0.18)", textAlign: "center", fontSize: "clamp(20px, 2.6vw, 30px)", fontWeight: 900, lineHeight: 1.35 }}>
+              <QuizQuestionText text={currentQ.question} codeMaxHeight="220px" />
             </div>
 
-            <div className="wg-host-grid" style={{ flex: 1 }}>
-              {/* Live colored bar tiles */}
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "12px" }}>
+            <div className="wg-host-grid" style={{ flex: 1, alignItems: "stretch", minHeight: "300px" }}>
+              {/* Live colored bar tiles (percentages hidden during active question) */}
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gridAutoRows: "1fr", gap: "16px", height: "100%", minHeight: "300px" }}>
                 {currentQ.options.map((opt, idx) => {
                   const theme = TILE_THEMES[idx % TILE_THEMES.length];
-                  const cnt = distribution.counts?.[idx] || 0;
-                  const pct = distribution.answered > 0 ? Math.round((cnt / distribution.answered) * 100) : 0;
                   return (
                     <div
                       key={idx}
-                      style={{ position: "relative", padding: "18px", borderRadius: "16px", background: theme.bg, borderBottom: `5px solid ${theme.shadow}`, overflow: "hidden", minHeight: "100px", display: "flex", flexDirection: "column", justifyContent: "space-between", gap: "10px" }}
+                      style={{ position: "relative", padding: "24px 26px", borderRadius: "18px", background: theme.bg, borderBottom: `6px solid ${theme.shadow}`, overflow: "hidden", minHeight: "140px", height: "100%", boxSizing: "border-box", display: "flex", flexDirection: "row", alignItems: "center", justifyContent: "flex-start", gap: "16px" }}
                     >
-                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "8px", position: "relative", zIndex: 1 }}>
-                        <span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: "28px", height: "28px", borderRadius: "8px", background: "rgba(0,0,0,0.22)", fontWeight: 900, fontSize: "13px", flexShrink: 0 }}>
-                          {theme.label}
-                        </span>
-                        <span style={{ fontSize: "14px", fontWeight: 900 }}>{cnt} ({pct}%)</span>
-                      </div>
-                      <div style={{ fontSize: "15.5px", fontWeight: 800, position: "relative", zIndex: 1 }}>{opt}</div>
-                      <div style={{ height: "6px", borderRadius: "999px", background: "rgba(0,0,0,0.22)", overflow: "hidden" }}>
-                        <div style={{ width: `${pct}%`, height: "100%", background: "#ffffff", transition: "width 0.3s ease" }} />
-                      </div>
+                      <span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: "42px", height: "42px", borderRadius: "11px", background: "rgba(0,0,0,0.22)", fontWeight: 900, fontSize: "18px", flexShrink: 0, position: "relative", zIndex: 1 }}>
+                        {theme.label}
+                      </span>
+                      <div style={{ fontSize: "clamp(16px, 1.35vw, 19px)", fontWeight: 800, lineHeight: 1.4, position: "relative", zIndex: 1, minWidth: 0 }}>{opt}</div>
                     </div>
                   );
                 })}
               </div>
 
               {/* Live Top 5 Leaderboard */}
-              <div style={{ padding: "18px", borderRadius: "18px", background: "rgba(15,7,36,0.55)", border: "1px solid rgba(255,255,255,0.16)" }}>
+              <div style={{ padding: "20px", borderRadius: "18px", background: "rgba(15,7,36,0.55)", border: "1px solid rgba(255,255,255,0.16)", display: "flex", flexDirection: "column", height: "100%", boxSizing: "border-box" }}>
                 <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "14px", fontWeight: 900, marginBottom: "12px", color: "#fcd34d" }}>
                   <Trophy size={17} /> LIVE LEADERBOARD
                 </div>

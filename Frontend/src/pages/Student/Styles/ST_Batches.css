@@ -734,6 +734,64 @@
   flex-shrink: 0;
 }
 
+@media (max-width: 640px) {
+  .cw-unified-container,
+  .cw-unified-modules-stack,
+  .cw-module-items-stack {
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .cw-module-items-stack {
+    overflow-x: hidden;
+  }
+
+  .cw-item-row {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 10px !important;
+    padding: 12px !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+  }
+
+  .cw-item-left {
+    width: 100%;
+    min-width: 0;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .cw-item-title-col {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .cw-item-title {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .cw-item-meta-sub {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    gap: 2px 6px;
+  }
+
+  .cw-item-meta-sub > span {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .cw-item-right {
+    width: 100%;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    padding-top: 8px;
+    border-top: 1px solid #f1f5f9;
+  }
+}
+
 /* ── RIGHT PANE: Batch Leaderboard ── */
 .cw-leaderboard-card {
   background: #ffffff;
