@@ -2,12 +2,18 @@ import { createRequire } from 'node:module';
 import { query } from '../config/db.js';
 
 const require = createRequire(import.meta.url);
-const webpush = require('web-push');
+let webpush = null;
+try {
+  webpush = require('web-push');
+} catch (err) {
+  console.warn('[WebPush] Optional package "web-push" is not installed yet — background push disabled until you run `npm install` in Backend.');
+}
 
 let vapidConfigured = false;
 let tableEnsured = false;
 
 function initVapid() {
+  if (!webpush) return false;
   if (vapidConfigured) return true;
   const publicKey = (process.env.VAPID_PUBLIC_KEY || '').trim();
   const privateKey = (process.env.VAPID_PRIVATE_KEY || '').trim();
