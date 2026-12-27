@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { io } from "socket.io-client";
+import QuizQuestionText from "./QuizQuestionText";
 import {
   X,
   Radio,
@@ -467,8 +468,8 @@ export default function LiveQuizHostModal({ quiz, onClose }) {
               </span>
             </div>
 
-            <div style={{ padding: "28px 32px", borderRadius: "20px", background: "rgba(15,7,36,0.6)", border: "1px solid rgba(255,255,255,0.18)", textAlign: "center", fontSize: "clamp(20px, 2.6vw, 30px)", fontWeight: 900, lineHeight: 1.35 }}>
-              {currentQ.question}
+            <div style={{ padding: "24px 28px", borderRadius: "20px", background: "rgba(15,7,36,0.6)", border: "1px solid rgba(255,255,255,0.18)", textAlign: "center", fontSize: "clamp(20px, 2.6vw, 30px)", fontWeight: 900, lineHeight: 1.35 }}>
+              <QuizQuestionText text={currentQ.question} codeMaxHeight="220px" />
             </div>
 
             <div className="wg-host-grid" style={{ flex: 1, alignItems: "stretch", minHeight: "300px" }}>

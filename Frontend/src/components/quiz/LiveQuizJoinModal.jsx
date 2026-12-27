@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { io } from "socket.io-client";
+import QuizQuestionText from "./QuizQuestionText";
 import {
   X,
   Radio,
@@ -453,8 +454,8 @@ export default function LiveQuizJoinModal({ onClose }) {
               </span>
             </div>
 
-            <div style={{ padding: "32px 28px", borderRadius: "22px", background: "rgba(15,7,36,0.62)", border: "1px solid rgba(255,255,255,0.18)", textAlign: "center", fontSize: "clamp(20px, 2.7vw, 30px)", fontWeight: 900, lineHeight: 1.4, minHeight: "150px", display: "flex", alignItems: "center", justifyContent: "center" }}>
-              {question.question}
+            <div style={{ padding: "24px 22px", borderRadius: "22px", background: "rgba(15,7,36,0.62)", border: "1px solid rgba(255,255,255,0.18)", textAlign: "center", fontSize: "clamp(20px, 2.7vw, 30px)", fontWeight: 900, lineHeight: 1.4, minHeight: "150px", display: "flex", alignItems: "center", justifyContent: "center" }}>
+              <QuizQuestionText text={question.question} codeMaxHeight="240px" />
             </div>
 
             {/* 2x2 Iconic Wayground Color Tiles */}
