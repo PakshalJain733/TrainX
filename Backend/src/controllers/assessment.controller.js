@@ -79,6 +79,18 @@ export const getAssessments = async (req, res, next) => {
               }
             });
           }
+
+          var liveEndedSet = new Set();
+          const endedLiveRows = await query(
+            `SELECT DISTINCT quiz_id FROM live_quiz_sessions WHERE status = 'ended' AND quiz_id IS NOT NULL`
+          ).catch(() => []);
+          if (Array.isArray(endedLiveRows)) {
+            endedLiveRows.forEach((row) => {
+              if (row.quiz_id !== null && row.quiz_id !== undefined) {
+                liveEndedSet.add(String(row.quiz_id));
+              }
+            });
+          }
         } catch (subErr) {
           console.warn('[DB submission counts query]', subErr.message);
         }
@@ -89,6 +101,7 @@ export const getAssessments = async (req, res, next) => {
           const memoryQs = mockQuestionsByAssessment[r.id] || mockQuestionsByAssessment[idKey] || [];
           const combinedQs = qsForThis.length > 0 ? qsForThis : memoryQs;
           const subCount = submissionCounts[idKey] !== undefined ? submissionCounts[idKey] : (submissionCounts[r.id] || 0);
+          const isDone = subCount > 0 || (typeof liveEndedSet !== 'undefined' && liveEndedSet.has(idKey));
           return {
             ...r,
             quiz_mode: String(r.quiz_mode || '').toLowerCase() === 'gamified' ? 'gamified' : 'normal',
@@ -97,7 +110,9 @@ export const getAssessments = async (req, res, next) => {
             total_questions: combinedQs.length || r.total_questions || 5,
             questions: combinedQs,
             submission_count: subCount,
-            submissions: subCount
+            submissions: subCount,
+            live_completed: isDone,
+            is_completed: isDone
           };
         });
 

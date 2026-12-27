@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
-import { Plus, Trash2, GraduationCap, Sparkles, ListPlus, CheckCircle2, X, Eye, HelpCircle, BookOpen, RefreshCw, ChevronDown, Check, ShieldCheck, ShieldX, AlertTriangle, Send, UploadCloud, FileSpreadsheet, FileText, Copy, Download, FileCheck, Pencil, BarChart2, Users, Search, Clock, ArrowLeft, Radio } from "lucide-react";
+import { Plus, Trash2, GraduationCap, Sparkles, ListPlus, CheckCircle2, X, Eye, HelpCircle, BookOpen, RefreshCw, ChevronDown, Check, ShieldCheck, ShieldX, AlertTriangle, Send, UploadCloud, FileSpreadsheet, FileText, Copy, Download, FileCheck, Pencil, BarChart2, Users, Search, Clock, ArrowLeft, Radio, MoreVertical } from "lucide-react";
 import * as XLSX from "xlsx";
 import { Card, CardContent } from "../../../components/ui/Card";
 import { Badge } from "../../../components/ui/Badge";
@@ -87,7 +87,8 @@ function mapAssessment(a) {
     type,
     category: a.category || type,
     quiz_mode: String(a.quiz_mode || "").toLowerCase() === "gamified" ? "gamified" : "normal",
-    status: a.status === "published" ? "Active" : a.status === "draft" ? "Draft" : (a.status || "Active"),
+    isCompleted: Boolean(a.live_completed || a.is_completed || subCount > 0),
+    status: (a.live_completed || a.is_completed || subCount > 0) ? "Completed" : (a.status === "published" ? "Active" : a.status === "draft" ? "Draft" : (a.status || "Active")),
     submissions: subCount,
     questionsList: normalizedQs,
     description: a.description || "",
@@ -231,6 +232,22 @@ export default function AdminQuizzes() {
   // View Submissions / Results Modal State
   const [viewSubmissionsQuiz, setViewSubmissionsQuiz] = useState(null);
   const [hostLiveQuiz, setHostLiveQuiz] = useState(null);
+  const [actionMenu, setActionMenu] = useState(null);
+
+  useEffect(() => {
+    if (!actionMenu) return;
+    const closeMenu = (e) => {
+      if (e.target.closest?.("[data-ad-quiz-action-menu]")) return;
+      setActionMenu(null);
+    };
+    const closeOnScroll = () => setActionMenu(null);
+    document.addEventListener("mousedown", closeMenu);
+    window.addEventListener("scroll", closeOnScroll, true);
+    return () => {
+      document.removeEventListener("mousedown", closeMenu);
+      window.removeEventListener("scroll", closeOnScroll, true);
+    };
+  }, [actionMenu]);
   const [submissionsList, setSubmissionsList] = useState([]);
   const [loadingSubmissions, setLoadingSubmissions] = useState(false);
   const [submissionSearch, setSubmissionSearch] = useState("");
@@ -1924,35 +1941,31 @@ export default function AdminQuizzes() {
                     </button>
                   </div>
                 </div>
-                <div className="quiz-right">
+                <div className="quiz-right" data-ad-quiz-action-menu="true">
                   <Badge variant={q.quiz_mode === "gamified" ? "purple" : "neutral"}>
                     {q.quiz_mode === "gamified" ? "Gamified" : "Normal"}
                   </Badge>
                   <Badge variant={statusVariant(q.status)}>{q.status}</Badge>
                   <button
+                    type="button"
+                    aria-label="Quiz Actions"
+                    title="Quiz Actions"
                     className="quiz-view-btn"
-                    onClick={() => setHostLiveQuiz(q)}
-                    title="Host Live Game Session"
-                    style={{ background: "#eef2ff", borderColor: "#a5b4fc", color: "#4338ca" }}
+                    style={{ padding: "6px 8px" }}
+                    onClick={(e) => {
+                      if (actionMenu && String(actionMenu.quiz.id) === String(q.id)) {
+                        setActionMenu(null);
+                        return;
+                      }
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      setActionMenu({
+                        quiz: q,
+                        top: rect.bottom + 6,
+                        right: Math.max(12, window.innerWidth - rect.right),
+                      });
+                    }}
                   >
-                    <Radio size={14} /> Host Live
-                  </button>
-                  <button
-                    className="quiz-submissions-action-btn"
-                    onClick={() => handleOpenSubmissions(q)}
-                    title="View Submissions & Performance"
-                  >
-                    <BarChart2 size={14} /> Submissions
-                  </button>
-                  <button
-                    className="quiz-view-btn"
-                    onClick={() => handleViewQuestions(q)}
-                    title="View Questions"
-                  >
-                    <Eye size={15} /> Questions
-                  </button>
-                  <button className="quiz-delete-btn" onClick={() => handleDelete(q.id)} title="Delete Quiz">
-                    <Trash2 size={15} />
+                    <MoreVertical size={16} />
                   </button>
                 </div>
               </CardContent>
@@ -1960,6 +1973,139 @@ export default function AdminQuizzes() {
           ))
         )}
       </div>
+      {actionMenu && createPortal(
+        <div
+          data-ad-quiz-action-menu="true"
+          style={{
+            position: "fixed",
+            top: actionMenu.top,
+            right: actionMenu.right,
+            zIndex: 99999,
+            minWidth: "175px",
+            background: "#ffffff",
+            border: "1px solid #e2e8f0",
+            borderRadius: "10px",
+            boxShadow: "0 10px 25px rgba(15, 23, 42, 0.14)",
+            padding: "6px",
+            display: "flex",
+            flexDirection: "column",
+            gap: "2px",
+          }}
+        >
+          {!actionMenu.quiz.isCompleted && (
+            <button
+              type="button"
+              onClick={() => {
+                const target = actionMenu.quiz;
+                setActionMenu(null);
+                setHostLiveQuiz(target);
+              }}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: "8px",
+                width: "100%",
+                padding: "8px 10px",
+                border: "none",
+                borderRadius: "7px",
+                background: "transparent",
+                color: "#4338ca",
+                fontSize: "13px",
+                fontWeight: 600,
+                cursor: "pointer",
+                textAlign: "left",
+              }}
+              onMouseEnter={(e) => (e.currentTarget.style.background = "#eef2ff")}
+              onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
+            >
+              <Radio size={14} /> Host Live
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              const target = actionMenu.quiz;
+              setActionMenu(null);
+              handleOpenSubmissions(target);
+            }}
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: "8px",
+              width: "100%",
+              padding: "8px 10px",
+              border: "none",
+              borderRadius: "7px",
+              background: "transparent",
+              color: "#c2410c",
+              fontSize: "13px",
+              fontWeight: 600,
+              cursor: "pointer",
+              textAlign: "left",
+            }}
+            onMouseEnter={(e) => (e.currentTarget.style.background = "#fff7ed")}
+            onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
+          >
+            <BarChart2 size={14} /> Submissions
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const target = actionMenu.quiz;
+              setActionMenu(null);
+              handleViewQuestions(target);
+            }}
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: "8px",
+              width: "100%",
+              padding: "8px 10px",
+              border: "none",
+              borderRadius: "7px",
+              background: "transparent",
+              color: "#334155",
+              fontSize: "13px",
+              fontWeight: 600,
+              cursor: "pointer",
+              textAlign: "left",
+            }}
+            onMouseEnter={(e) => (e.currentTarget.style.background = "#f8fafc")}
+            onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
+          >
+            <Eye size={14} /> Questions
+          </button>
+          <div style={{ height: "1px", background: "#f1f5f9", margin: "4px 0" }} />
+          <button
+            type="button"
+            onClick={() => {
+              const targetId = actionMenu.quiz.id;
+              setActionMenu(null);
+              handleDelete(targetId);
+            }}
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: "8px",
+              width: "100%",
+              padding: "8px 10px",
+              border: "none",
+              borderRadius: "7px",
+              background: "transparent",
+              color: "#dc2626",
+              fontSize: "13px",
+              fontWeight: 600,
+              cursor: "pointer",
+              textAlign: "left",
+            }}
+            onMouseEnter={(e) => (e.currentTarget.style.background = "#fef2f2")}
+            onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
+          >
+            <Trash2 size={14} /> Delete
+          </button>
+        </div>,
+        document.body
+      )}
       {hostLiveQuiz && (
         <LiveQuizHostModal
           quiz={hostLiveQuiz}
