@@ -544,10 +544,10 @@
 }
 
 .admin-overview-user-item-left > :first-child {
-  flex-shrink: 0;
+  flex: 0 0 auto;
 }
 
-.admin-overview-user-item-left > div {
+.admin-overview-user-item-left > div:not(:first-child) {
   min-width: 0;
   flex: 1 1 auto;
 }
