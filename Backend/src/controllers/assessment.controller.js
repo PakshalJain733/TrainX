@@ -615,6 +615,9 @@ export const getAssessmentResults = async (req, res, next) => {
             score: marks,
             total_marks: total,
             percentage: pct,
+            correct_count: a.correct_count ?? a.correct_answers ?? null,
+            correct_answers: a.correct_answers ?? a.correct_count ?? null,
+            total_questions: a.total_questions ?? null,
             status: pct >= 50 || a.status === 'passed' ? 'passed' : 'failed',
             submitted_at: a.submitted_at || a.completed_at
           };

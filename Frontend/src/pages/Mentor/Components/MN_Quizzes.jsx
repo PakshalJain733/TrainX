@@ -240,7 +240,7 @@ function QuizResultsPanel({ quiz, onBack }) {
                       <span style={{ fontWeight: 800, color: passed ? '#059669' : '#dc2626', fontSize: '13px' }}>{pct}%</span>
                     </td>
                     <td style={{ padding: '12px 16px', color: '#475569', fontSize: '12.5px', fontWeight: 600 }}>
-                      {r.correct_count ?? '—'} / {quiz.questionsCount || '—'}
+                      {r.correct_count ?? r.correct_answers ?? '—'} / {r.total_questions || quiz.questionsCount || '—'}
                     </td>
                     <td style={{ padding: '12px 16px' }}>
                       <span style={{
@@ -1186,12 +1186,12 @@ export default function MentorQuizzes() {
           <table className="mq-table">
             <thead>
               <tr>
-                <th style={{ width: '34%' }}>Quiz Title</th>
-                <th style={{ width: '18%' }}>Batch</th>
+                <th style={{ width: '26%' }}>Quiz Title</th>
+                <th style={{ width: '13%' }}>Batch</th>
                 <th style={{ width: '12%' }}>Questions</th>
-                <th style={{ width: '14%' }}>Type</th>
+                <th style={{ width: '11%' }}>Type</th>
                 <th style={{ width: '10%' }}>Status</th>
-                <th style={{ width: '12%', textAlign: 'right' }}>Actions</th>
+                <th style={{ width: '28%', textAlign: 'right' }}>Actions</th>
               </tr>
             </thead>
             <tbody>

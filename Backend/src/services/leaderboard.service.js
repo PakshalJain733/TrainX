@@ -229,7 +229,15 @@ const executeStudentsRawPerformance = async (filters = {}) => {
           SELECT
             a.user_id,
             a.assessment_id,
-            FLOOR(MAX(COALESCE(a.marks_obtained, a.score, 0)) / 10) AS quiz_xp,
+            MAX(
+              CASE
+                WHEN COALESCE(a.correct_count, 0) > 0 THEN a.correct_count
+                WHEN COALESCE(a.correct_answers, 0) > 0 THEN a.correct_answers
+                WHEN COALESCE(a.total_marks, 0) > 0 AND COALESCE(a.total_questions, 0) > 0 AND a.total_marks >= a.total_questions * 5
+                  THEN FLOOR(COALESCE(a.marks_obtained, a.score, 0) / 10)
+                ELSE COALESCE(a.marks_obtained, a.score, 0)
+              END
+            ) AS quiz_xp,
             MAX(COALESCE(a.percentage, 0)) AS best_pct,
             MIN(CASE
               WHEN a.started_at IS NOT NULL AND COALESCE(a.submitted_at, a.completed_at) IS NOT NULL
