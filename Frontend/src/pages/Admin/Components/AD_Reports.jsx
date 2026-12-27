@@ -751,7 +751,28 @@ export default function AD_Reports() {
         mentors: mentorMode === "overall" ? "Mentor Overall & Ranks Report" : "Mentor's Mentees Report",
       };
       const title = tabTitles[activeTab];
-      const fileName = `TrainX_${activeTab}_${new Date().toISOString().slice(0, 10)}`;
+      const todayLocal = new Date().toLocaleDateString("en-CA");
+      const reportDateForFile =
+        filters.startDate && filters.endDate
+          ? filters.startDate === filters.endDate
+            ? filters.startDate
+            : `${filters.startDate}_to_${filters.endDate}`
+          : filters.startDate
+          ? `from_${filters.startDate}`
+          : filters.endDate
+          ? `until_${filters.endDate}`
+          : todayLocal;
+      const reportDateLabel =
+        filters.startDate && filters.endDate
+          ? filters.startDate === filters.endDate
+            ? filters.startDate
+            : `${filters.startDate} to ${filters.endDate}`
+          : filters.startDate
+          ? `From ${filters.startDate}`
+          : filters.endDate
+          ? `Until ${filters.endDate}`
+          : todayLocal;
+      const fileName = `TrainX_${activeTab}_${reportDateForFile}`;
 
       if (format === "xlsx") {
         await exportReportToExcel({
@@ -760,6 +781,7 @@ export default function AD_Reports() {
           title,
           subtitle: `Trainer: ${resolvedTrainerName}`,
           trainerName: resolvedTrainerName,
+          reportDate: reportDateLabel,
           collegeName,
           columns,
           rows: allRows,

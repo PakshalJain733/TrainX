@@ -49,7 +49,7 @@ async function addTpoBanner(workbook, worksheet, totalCols, collegeName) {
   }
 }
 
-function addFormattedTableSheet(workbook, { sheetName, title, subtitle, trainerName, collegeName, columns, rows }) {
+function addFormattedTableSheet(workbook, { sheetName, title, subtitle, trainerName, reportDate, collegeName, columns, rows }) {
   const hasSrNo = columns.some(
     (c) => String(c.key || "").toLowerCase() === "srno" || String(c.label || "").toLowerCase().replace(/\./g, "").trim() === "sr no"
   );
@@ -125,7 +125,7 @@ function addFormattedTableSheet(workbook, { sheetName, title, subtitle, trainerN
       worksheet.mergeCells(`${colLetter(seg4Start)}6:${lastCol}6`);
     }
     const dateCell = worksheet.getCell(`${colLetter(seg4Start)}6`);
-    dateCell.value = `Date: ${getLocalTodayISO()}`;
+    dateCell.value = `Date: ${reportDate || getLocalTodayISO()}`;
     dateCell.font = { bold: true, size: 10.5, color: { argb: "FF1E3A8A" } };
     dateCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFEFF6FF" } };
     dateCell.alignment = { horizontal: "center", vertical: "middle" };
@@ -143,7 +143,7 @@ function addFormattedTableSheet(workbook, { sheetName, title, subtitle, trainerN
 
   worksheet.mergeCells(`${colLetter(row7Split + 1)}7:${lastCol}7`);
   const dateRightCell = worksheet.getCell(`${colLetter(row7Split + 1)}7`);
-  dateRightCell.value = `Date: ${getLocalTodayISO()}`;
+  dateRightCell.value = `Date: ${reportDate || getLocalTodayISO()}`;
   dateRightCell.font = { bold: true, size: 11, color: { argb: "FF0F172A" } };
   dateRightCell.alignment = { horizontal: "right", vertical: "middle", indent: 1 };
   worksheet.getRow(7).height = 22;
@@ -200,12 +200,12 @@ function addFormattedTableSheet(workbook, { sheetName, title, subtitle, trainerN
   return worksheet;
 }
 
-export async function exportReportToExcel({ fileName, sheetName, title, subtitle, trainerName, collegeName, columns, rows }) {
+export async function exportReportToExcel({ fileName, sheetName, title, subtitle, trainerName, reportDate, collegeName, columns, rows }) {
   const workbook = new ExcelJS.Workbook();
   workbook.creator = "TrainX";
   workbook.created = new Date();
 
-  const ws = addFormattedTableSheet(workbook, { sheetName, title, subtitle, trainerName, collegeName, columns, rows });
+  const ws = addFormattedTableSheet(workbook, { sheetName, title, subtitle, trainerName, reportDate, collegeName, columns, rows });
   await addTpoBanner(workbook, ws, ws.columnCount || columns.length, collegeName);
 
   const buffer = await workbook.xlsx.writeBuffer();
