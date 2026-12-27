@@ -1011,7 +1011,7 @@ export const getAttendanceReports = async (req, res, next) => {
     const { isSuperAdmin, collegeId } = resolveCollegeContext(req);
     if (!isSuperAdmin && !collegeId) return sendError(res, 'College scope not found', 403);
 
-    const { mode = 'overall', departmentId, batchId, mentorId, search, startDate, endDate, status } = req.query;
+    const { mode = 'overall', mentorView = 'overall', departmentId, batchId, mentorId, search, startDate, endDate, status } = req.query;
     const access = await validateBatchAndDeptAccess(collegeId, batchId, departmentId);
     if (!access.ok) return sendError(res, access.error, access.status || 400);
 
@@ -1061,15 +1061,33 @@ export const getAttendanceReports = async (req, res, next) => {
         ).catch(() => []),
         query(
           `SELECT u.id AS userId,
+                  u.name AS studentName,
+                  COALESCE(s.roll_number, 'N/A') AS rollNumber,
+                  COALESCE(d.code, d.name, s.department, 'GEN') AS department,
                   s.batch_id AS batchId,
+                  COALESCE(b.name, 'Unassigned') AS batchName,
+                  COALESCE(NULLIF(TRIM(b.trainer), ''), NULLIF(TRIM(b.mentor), ''), '') AS trainerName,
                   COUNT(DISTINCT CASE WHEN att.id IS NOT NULL THEN DATE(att.session_date) END) AS totalSessions,
                   COUNT(DISTINCT CASE WHEN LOWER(att.status) IN ('present', 'late') THEN DATE(att.session_date) END) AS presentCount,
-                  COUNT(DISTINCT CASE WHEN LOWER(att.status) = 'absent' THEN DATE(att.session_date) END) AS absentCount
+                  COUNT(DISTINCT CASE WHEN LOWER(att.status) = 'absent' THEN DATE(att.session_date) END) AS absentCount,
+                  GROUP_CONCAT(
+                    DISTINCT CASE
+                      WHEN LOWER(att.status) = 'absent'
+                       AND NULLIF(TRIM(att.remarks), '') IS NOT NULL
+                       AND TRIM(att.remarks) NOT IN ('Mentor Manual Attendance', 'Admin Roster Save')
+                      THEN CONCAT(DATE_FORMAT(att.session_date, '%Y-%m-%d'), ': ', TRIM(att.remarks))
+                    END
+                    ORDER BY att.session_date DESC
+                    SEPARATOR ' | '
+                  ) AS absenceReasons
              FROM users u
              LEFT JOIN students s ON s.user_id = u.id
+             LEFT JOIN departments d ON s.department_id = d.id
+             LEFT JOIN batches b ON s.batch_id = b.id
              LEFT JOIN attendance att ON att.user_id = u.id ${attBatchFilter} ${attDateFilter}
             WHERE ${studentWhereSql}
-            GROUP BY u.id, s.batch_id`,
+            GROUP BY u.id, s.batch_id
+            ORDER BY department ASC, rollNumber ASC, u.name ASC`,
           [...attParams, ...studentParams]
         ).catch(() => []),
         query(
@@ -1157,6 +1175,70 @@ export const getAttendanceReports = async (req, res, next) => {
       });
 
       const searchTerm = search ? String(search).trim().toLowerCase() : '';
+
+      if (String(mentorView).toLowerCase() === 'student') {
+        const studentMentorRows = (studentAttRows || [])
+          .map((r) => {
+            const assigned = studentMentorsMap.get(Number(r.userId));
+            const mentorList = assigned ? Array.from(assigned.values()) : [];
+            const mentorName = mentorList.length > 0 ? mentorList.map((m) => m.name).join(', ') : 'Unassigned';
+            const mentorIds = mentorList.map((m) => Number(m.id));
+
+            const batchSessions = r.batchId ? batchSessionMap.get(Number(r.batchId)) || 0 : 0;
+            const tot = r.batchId
+              ? Math.max(Number(r.totalSessions || 0), batchSessions)
+              : Number(r.totalSessions || 0);
+            const pres = Number(r.presentCount || 0);
+            const abs = r.batchId ? Math.max(0, tot - pres) : Number(r.absentCount || 0);
+            const pct = tot > 0 ? Math.round((pres / tot) * 100) : 0;
+
+            return {
+              userId: r.userId,
+              rollNumber: r.rollNumber,
+              studentName: r.studentName,
+              mentorName,
+              mentorIds,
+              department: r.department,
+              batchName: r.batchName,
+              trainerName: r.trainerName || '',
+              totalSessions: tot,
+              presentCount: pres,
+              absentCount: abs,
+              reasons: r.absenceReasons || '—',
+              attendancePct: pct,
+              status: tot === 0 ? 'No Sessions' : pct >= 75 ? 'Regular' : 'Low Attendance',
+            };
+          })
+          .filter((r) => {
+            if (mentorId && mentorId !== 'all' && !r.mentorIds.includes(Number(mentorId))) return false;
+            if (status && status !== 'all') {
+              const st = String(status).trim().toLowerCase();
+              if (st === 'present' && r.presentCount <= 0) return false;
+              if (st === 'absent' && r.absentCount <= 0) return false;
+            }
+            if (!searchTerm) return true;
+            return (
+              String(r.studentName || '').toLowerCase().includes(searchTerm) ||
+              String(r.rollNumber || '').toLowerCase().includes(searchTerm) ||
+              String(r.mentorName || '').toLowerCase().includes(searchTerm) ||
+              String(r.batchName || '').toLowerCase().includes(searchTerm)
+            );
+          });
+
+        const total = studentMentorRows.length;
+        return sendSuccess(res, 'Mentor-wise student attendance report generated', {
+          mode,
+          mentorView: 'student',
+          summary: {
+            totalStudents: total,
+            avgAttendancePct:
+              total > 0 ? Math.round(studentMentorRows.reduce((a, b) => a + b.attendancePct, 0) / total) : 0,
+          },
+          rows: studentMentorRows.slice(offset, offset + limit),
+          pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
+        });
+      }
+
       const formattedMentorRows = Array.from(aggByMentor.values())
         .map((m) => {
           const denom = m.presentCount + m.absentCount;

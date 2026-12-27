@@ -51,6 +51,7 @@ export default function AD_Reports() {
   const [taskMode, setTaskMode] = useState("overall"); // overall | batch | student
   const [quizMode, setQuizMode] = useState("overall"); // overall | batch | student
   const [attMode, setAttMode] = useState("overall"); // overall | batch | mentor | student | datewise
+  const [attMentorView, setAttMentorView] = useState("overall"); // overall | student
   const [mentorMode, setMentorMode] = useState("overall"); // overall | mentees
 
   const [filters, setFilters] = useState(() => ({
@@ -254,11 +255,14 @@ export default function AD_Reports() {
       if (activeTab === "overall") qs.set("groupBy", overallGroupBy);
       if (activeTab === "tasks") qs.set("mode", taskMode);
       if (activeTab === "quizzes") qs.set("mode", quizMode);
-      if (activeTab === "attendance") qs.set("mode", attMode);
+      if (activeTab === "attendance") {
+        qs.set("mode", attMode);
+        if (attMode === "mentor") qs.set("mentorView", attMentorView);
+      }
       if (activeTab === "mentors") qs.set("mode", mentorMode);
       return qs.toString();
     },
-    [activeTab, overallGroupBy, taskMode, quizMode, attMode, mentorMode, filters, page]
+    [activeTab, overallGroupBy, taskMode, quizMode, attMode, attMentorView, mentorMode, filters, page]
   );
 
   const effectiveTaskBatch = useMemo(() => {
@@ -553,6 +557,28 @@ export default function AD_Reports() {
       ];
     }
     if (attMode === "mentor") {
+      if (attMentorView === "student") {
+        const mentorStudentCols = [
+          { key: "rollNumber", label: "College ID" },
+          { key: "studentName", label: "Student Name", align: "left" },
+          { key: "mentorName", label: "Mentor", align: "left" },
+          { key: "department", label: "Dept" },
+          { key: "batchName", label: "Batch" },
+          { key: "totalSessions", label: "Total Sessions" },
+        ];
+        if (filters.status !== "absent") {
+          mentorStudentCols.push({ key: "presentCount", label: "Present" });
+        }
+        if (filters.status !== "present") {
+          mentorStudentCols.push({ key: "absentCount", label: "Absent" });
+          mentorStudentCols.push({ key: "reasons", label: "Reasons", align: "left" });
+        }
+        mentorStudentCols.push(
+          { key: "attendancePct", label: "Attendance %", accessor: (r) => `${r.attendancePct}%` },
+          { key: "status", label: "Status" }
+        );
+        return mentorStudentCols;
+      }
       const mentorAttCols = [
         { key: "mentorName", label: "Mentor Name", align: "left" },
         { key: "totalMentees", label: "Mentees" },
@@ -619,7 +645,7 @@ export default function AD_Reports() {
       { key: "status", label: "Status" }
     );
     return attCols;
-  }, [activeTab, overallGroupBy, taskMode, quizMode, attMode, mentorMode, filters.status, reportData?.tasks]);
+  }, [activeTab, overallGroupBy, taskMode, quizMode, attMode, attMentorView, mentorMode, filters.status, reportData?.tasks]);
 
   const sortedRows = useMemo(() => {
     const raw = reportData?.rows || [];
@@ -975,7 +1001,7 @@ export default function AD_Reports() {
         const isQuizOverall = activeTab === "quizzes" && quizMode === "overall";
         const isAttDatewise = activeTab === "attendance" && attMode === "datewise";
         const isAttBatch = activeTab === "attendance" && attMode === "batch";
-        const isAttMentor = activeTab === "attendance" && attMode === "mentor";
+        const isAttMentor = activeTab === "attendance" && attMode === "mentor" && attMentorView === "overall";
         const isMentorOverall = activeTab === "mentors" && mentorMode === "overall";
         const isMentorMentees = activeTab === "mentors" && mentorMode === "mentees";
         const showAcademicYear =
@@ -1181,6 +1207,32 @@ export default function AD_Reports() {
                     />
                   </div>
                 </>
+              )}
+
+              {activeTab === "attendance" && attMode === "mentor" && (
+                <div className="ad-filter-field">
+                  <label className="ad-filter-label">View Type</label>
+                  <div style={{ display: "flex", alignItems: "center", gap: "16px", minHeight: "38px" }}>
+                    <label style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "13px", fontWeight: 600, color: "#1e293b", cursor: "pointer" }}>
+                      <input
+                        type="checkbox"
+                        checked={attMentorView === "overall"}
+                        onChange={() => { setAttMentorView("overall"); setPage(1); }}
+                        style={{ width: "15px", height: "15px", accentColor: "#2563eb", cursor: "pointer" }}
+                      />
+                      <span>Overall</span>
+                    </label>
+                    <label style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "13px", fontWeight: 600, color: "#1e293b", cursor: "pointer" }}>
+                      <input
+                        type="checkbox"
+                        checked={attMentorView === "student"}
+                        onChange={() => { setAttMentorView("student"); setPage(1); }}
+                        style={{ width: "15px", height: "15px", accentColor: "#2563eb", cursor: "pointer" }}
+                      />
+                      <span>Student Wise</span>
+                    </label>
+                  </div>
+                </div>
               )}
             </div>
           </div>
