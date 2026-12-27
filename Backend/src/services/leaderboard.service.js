@@ -227,27 +227,51 @@ const executeStudentsRawPerformance = async (filters = {}) => {
           SUM(best_q.quiz_secs) AS quiz_time_seconds
         FROM (
           SELECT
-            a.user_id,
-            a.assessment_id,
-            MAX(
+            user_id,
+            assessment_id,
+            MAX(quiz_xp) AS quiz_xp,
+            MAX(best_pct) AS best_pct,
+            MIN(quiz_secs) AS quiz_secs
+          FROM (
+            SELECT
+              a.user_id,
+              CAST(a.assessment_id AS CHAR) AS assessment_id,
               CASE
                 WHEN COALESCE(a.correct_count, 0) > 0 THEN a.correct_count
                 WHEN COALESCE(a.correct_answers, 0) > 0 THEN a.correct_answers
                 WHEN COALESCE(a.total_marks, 0) > 0 AND COALESCE(a.total_questions, 0) > 0 AND a.total_marks >= a.total_questions * 5
                   THEN FLOOR(COALESCE(a.marks_obtained, a.score, 0) / 10)
                 ELSE COALESCE(a.marks_obtained, a.score, 0)
-              END
-            ) AS quiz_xp,
-            MAX(COALESCE(a.percentage, 0)) AS best_pct,
-            MIN(CASE
-              WHEN a.started_at IS NOT NULL AND COALESCE(a.submitted_at, a.completed_at) IS NOT NULL
-                AND COALESCE(a.submitted_at, a.completed_at) >= a.started_at
-              THEN TIMESTAMPDIFF(SECOND, a.started_at, COALESCE(a.submitted_at, a.completed_at))
-              ELSE 0
-            END) AS quiz_secs
-          FROM assessment_attempts a
-          WHERE a.status IN ('completed', 'finished', 'passed')
-          GROUP BY a.user_id, a.assessment_id
+              END AS quiz_xp,
+              COALESCE(a.percentage, 0) AS best_pct,
+              CASE
+                WHEN a.started_at IS NOT NULL AND COALESCE(a.submitted_at, a.completed_at) IS NOT NULL
+                  AND COALESCE(a.submitted_at, a.completed_at) >= a.started_at
+                THEN TIMESTAMPDIFF(SECOND, a.started_at, COALESCE(a.submitted_at, a.completed_at))
+                ELSE 0
+              END AS quiz_secs
+            FROM assessment_attempts a
+            WHERE a.status IN ('completed', 'finished', 'passed')
+
+            UNION ALL
+
+            SELECT
+              c.user_id,
+              CAST(c.quiz_id AS CHAR) AS assessment_id,
+              CASE
+                WHEN c.score_text LIKE '%/%'
+                  THEN CAST(TRIM(SUBSTRING_INDEX(REPLACE(c.score_text, 'Score:', ''), '/', 1)) AS UNSIGNED)
+                ELSE 1
+              END AS quiz_xp,
+              CASE
+                WHEN c.score_text LIKE '%/%' AND CAST(TRIM(SUBSTRING_INDEX(c.score_text, '/', -1)) AS UNSIGNED) > 0
+                  THEN ROUND((CAST(TRIM(SUBSTRING_INDEX(REPLACE(c.score_text, 'Score:', ''), '/', 1)) AS UNSIGNED) / CAST(TRIM(SUBSTRING_INDEX(c.score_text, '/', -1)) AS UNSIGNED)) * 100)
+                ELSE 100
+              END AS best_pct,
+              0 AS quiz_secs
+            FROM student_quiz_completions c
+          ) combined_q
+          GROUP BY user_id, assessment_id
         ) best_q
         GROUP BY best_q.user_id
       ) quiz_stats ON quiz_stats.user_id = u.id
