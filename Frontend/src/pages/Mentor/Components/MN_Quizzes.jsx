@@ -335,8 +335,17 @@ export default function MentorQuizzes() {
       const data = await res.json();
       if (data.success && data.data) {
         const mapped = mapAssessment(data.data);
-        setQuizzes(prev => prev.map(item => String(item.id) === String(q.id) ? mapped : item));
-        setViewQuestionsFor(mapped);
+        const isCompleted = Boolean(mapped.isCompleted || q.isCompleted);
+        const merged = {
+          ...q,
+          ...mapped,
+          isCompleted,
+          status: isCompleted ? "Completed" : mapped.status,
+          submissions: mapped.submissions || q.submissions || 0,
+          batch: mapped.batch !== "All Batches" ? mapped.batch : q.batch,
+        };
+        setQuizzes(prev => prev.map(item => String(item.id) === String(q.id) ? merged : item));
+        setViewQuestionsFor(merged);
         return;
       }
     } catch (err) {
@@ -1145,36 +1154,23 @@ export default function MentorQuizzes() {
 
           {/* Quick Type Pills */}
           <div className="mq-pill-group">
-            <button
-              type="button"
-              className={`mq-pill-btn ${selectedTypeFilter === "All" ? "mq-pill-btn--active" : ""}`}
-              onClick={() => setSelectedTypeFilter("All")}
-            >
-              All ({quizzes.length})
-            </button>
-            <button
-              type="button"
-              className={`mq-pill-btn ${selectedTypeFilter === "AI Generated" ? "mq-pill-btn--active" : ""}`}
-              onClick={() => setSelectedTypeFilter("AI Generated")}
-            >
-              ✨ AI ({kpiStats.aiCount})
-            </button>
-            <button
-              type="button"
-              className={`mq-pill-btn ${selectedTypeFilter === "Manual" ? "mq-pill-btn--active" : ""}`}
-              onClick={() => setSelectedTypeFilter("Manual")}
-            >
-              📝 Manual ({kpiStats.manualCount})
-            </button>
-            {kpiStats.bulkCount > 0 && (
+            {[
+              { id: "All", label: "All", count: quizzes.length, icon: null },
+              { id: "AI Generated", label: "AI", count: kpiStats.aiCount, icon: <Sparkles size={13} /> },
+              { id: "Manual", label: "Manual", count: kpiStats.manualCount, icon: <FileText size={13} /> },
+              ...(kpiStats.bulkCount > 0 ? [{ id: "Bulk Upload", label: "Bulk", count: kpiStats.bulkCount, icon: <FileSpreadsheet size={13} /> }] : []),
+            ].map((pill) => (
               <button
+                key={pill.id}
                 type="button"
-                className={`mq-pill-btn ${selectedTypeFilter === "Bulk Upload" ? "mq-pill-btn--active" : ""}`}
-                onClick={() => setSelectedTypeFilter("Bulk Upload")}
+                className={`mq-pill-btn ${selectedTypeFilter === pill.id ? "active" : ""}`}
+                onClick={() => setSelectedTypeFilter(pill.id)}
               >
-                📊 Bulk ({kpiStats.bulkCount})
+                {pill.icon}
+                <span>{pill.label}</span>
+                <span className="mq-pill-count">{pill.count}</span>
               </button>
-            )}
+            ))}
           </div>
 
           {/* Refresh Button */}

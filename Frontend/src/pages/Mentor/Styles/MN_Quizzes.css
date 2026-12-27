@@ -475,6 +475,13 @@
   flex-wrap: wrap;
 }
 
+.mq-pill-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
 .mq-pill-btn {
   display: inline-flex;
   align-items: center;
