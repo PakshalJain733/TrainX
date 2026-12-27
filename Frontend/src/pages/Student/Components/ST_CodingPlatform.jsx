@@ -296,8 +296,30 @@ export default function CodingPlatform() {
     typeof window !== "undefined" &&
     (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1");
 
+  // Per-student admin exemptions (copy-paste & proctoring overrides)
+  const [allowCopyPaste, setAllowCopyPaste] = useState(false);
+  const [disableProctoring, setDisableProctoring] = useState(false);
+
   // Both Batch Coursework and Practice Problems are monitored under examination proctoring
-  const isProctoredSession = !isLocalhost && Boolean(isBatchCoursework || isPracticeProblem || isPracticeArena);
+  // unless an admin has explicitly waived proctoring for this student & task.
+  const isProctoredSession = !isLocalhost && !disableProctoring && Boolean(isBatchCoursework || isPracticeProblem || isPracticeArena);
+
+  // Fetch student's active copy-paste / proctoring exemptions for this task/problem
+  useEffect(() => {
+    const cleanId = parseInt(String(taskId || '').replace(/[^0-9]/g, ''), 10);
+    if (!cleanId) return;
+    const tType = isBatchCoursework ? 'task' : 'practice';
+    let cancelled = false;
+    apiFetch(`/retakes/exemptions/my?target_type=${tType}&target_id=${cleanId}`)
+      .then((res) => {
+        if (cancelled) return;
+        const d = res?.data || res || {};
+        setAllowCopyPaste(Boolean(d.allowCopyPaste));
+        setDisableProctoring(Boolean(d.disableProctoring));
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [taskId, isBatchCoursework]);
 
   // Helper to determine if current session was launched via browser page reload (F5 / Ctrl+R)
   const isPageReload = () => {
@@ -662,8 +684,9 @@ export default function CodingPlatform() {
       }
 
       if (
-        (isMod && (key === "v" || code === "KeyV" || key === "c" || code === "KeyC" || key === "x" || code === "KeyX")) ||
-        (e.shiftKey && (key === "insert" || code === "Insert"))
+        !allowCopyPaste &&
+        ((isMod && (key === "v" || code === "KeyV" || key === "c" || code === "KeyC" || key === "x" || code === "KeyX")) ||
+        (e.shiftKey && (key === "insert" || code === "Insert")))
       ) {
         e.preventDefault();
         e.stopPropagation();
@@ -685,11 +708,11 @@ export default function CodingPlatform() {
       window.removeEventListener("blur", handleWindowBlur);
       window.removeEventListener("keydown", handleKeyDown, true);
     };
-  }, [isProctoredSession, hasSubmitted, isProctorActive, isFullscreen, isBatchCoursework]);
+  }, [isProctoredSession, hasSubmitted, isProctorActive, isFullscreen, isBatchCoursework, allowCopyPaste]);
 
-  // Global clipboard and drag/drop blockers (strict compiler anti-cheat; disabled on localhost for local testing)
+  // Global clipboard and drag/drop blockers (disabled on localhost or when admin grants copy-paste)
   useEffect(() => {
-    if (isLocalhost) return;
+    if (isLocalhost || allowCopyPaste) return;
 
     const blockClipboard = (e) => {
       e.preventDefault();
@@ -722,7 +745,7 @@ export default function CodingPlatform() {
       document.removeEventListener("dragstart", blockDragDrop, true);
       document.removeEventListener("drop", blockDragDrop, true);
     };
-  }, [isLocalhost]);
+  }, [isLocalhost, allowCopyPaste]);
 
   const getInitials = (name) => {
     if (!name || typeof name !== "string") return "ST";
@@ -2236,12 +2259,26 @@ export default function CodingPlatform() {
               )}
             </button>
 
-            {isProctoredSession && (
+            {isProctoredSession ? (
               <div className="cp-proctor-live-badge" title="This task is actively proctored. Exiting full-screen or switching tabs will immediately end your task.">
                 <span className="cp-proctor-live-pulse" />
                 <span>{isBatchCoursework ? "Proctored Task (Anti-Cheat Active)" : "Proctored Practice (Anti-Cheat Active)"}</span>
               </div>
-            )}
+            ) : (allowCopyPaste || disableProctoring) && !isLocalhost ? (
+              <div
+                className="cp-proctor-live-badge"
+                style={{ background: "#ecfdf5", borderColor: "#6ee7b7", color: "#047857" }}
+                title="An administrator has granted special task permissions for your account."
+              >
+                <span>
+                  {disableProctoring && allowCopyPaste
+                    ? "Admin Exception: Proctoring Off & Copy-Paste On"
+                    : disableProctoring
+                    ? "Admin Exception: Proctoring Off"
+                    : "Admin Exception: Copy-Paste Allowed"}
+                </span>
+              </div>
+            ) : null}
 
             <div className="cp-header-divider" />
 

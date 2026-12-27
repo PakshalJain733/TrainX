@@ -5,6 +5,10 @@ import {
   grantRetake,
   revokeRetake,
   checkStudentRetakeStatus,
+  getExemptionsByTarget,
+  grantExemption,
+  revokeExemption,
+  getMyExemption,
 } from '../controllers/retake.controller.js';
 import { authenticateToken } from '../middleware/auth.middleware.js';
 import { authorizeRoles } from '../middleware/role.middleware.js';
@@ -32,5 +36,11 @@ router.post('/revoke', authenticateToken, staffOrAdmin, revokeRetake);
 
 // Student / Self endpoint to verify if retake is active
 router.get('/status', authenticateToken, checkStudentRetakeStatus);
+
+// Per-student copy-paste & proctoring exemption endpoints
+router.get('/exemptions', authenticateToken, staffOrAdmin, getExemptionsByTarget);
+router.post('/exemptions/grant', authenticateToken, staffOrAdmin, grantExemption);
+router.post('/exemptions/revoke', authenticateToken, staffOrAdmin, revokeExemption);
+router.get('/exemptions/my', authenticateToken, getMyExemption);
 
 export default router;

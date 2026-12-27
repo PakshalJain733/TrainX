@@ -344,3 +344,190 @@ export const checkStudentRetakeStatus = async (req, res, next) => {
     next(error);
   }
 };
+
+// ── Per-Student Task Proctoring & Copy-Paste Exemptions ──
+let exemptionTableEnsured = false;
+export const ensureExemptionTableExists = async () => {
+  if (exemptionTableEnsured) return;
+  try {
+    await query(`
+      CREATE TABLE IF NOT EXISTS task_proctoring_exemptions (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        target_type VARCHAR(20) NOT NULL,
+        target_id INT NOT NULL,
+        batch_id INT NULL,
+        student_id INT NOT NULL,
+        allow_copy_paste TINYINT(1) NOT NULL DEFAULT 0,
+        disable_proctoring TINYINT(1) NOT NULL DEFAULT 0,
+        granted_by INT NOT NULL,
+        reason VARCHAR(255) NULL,
+        status VARCHAR(20) DEFAULT 'active',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        INDEX idx_exemption_lookup (target_type, target_id, student_id, status),
+        INDEX idx_exemption_target (target_type, target_id)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    `);
+    exemptionTableEnsured = true;
+  } catch (err) {
+    console.warn('[ensureExemptionTableExists] warning:', err.message);
+  }
+};
+
+/**
+ * GET /api/v1/retakes/exemptions?target_type=&target_id=
+ */
+export const getExemptionsByTarget = async (req, res, next) => {
+  try {
+    await ensureExemptionTableExists();
+    const { target_type, target_id } = req.query;
+    const cleanType = String(target_type || '').toLowerCase().trim();
+    const cleanId = parseInt(String(target_id).replace(/[^0-9]/g, ''), 10);
+
+    if (!cleanType || !['task', 'practice'].includes(cleanType) || isNaN(cleanId)) {
+      return sendError(res, 'Valid target_type (task or practice) and target_id are required.', 400);
+    }
+
+    const rows = await query(
+      `SELECT e.*,
+              u.name AS student_name,
+              u.email AS student_email,
+              g.name AS granted_by_name
+       FROM task_proctoring_exemptions e
+       LEFT JOIN users u ON e.student_id = u.id
+       LEFT JOIN users g ON e.granted_by = g.id
+       WHERE e.target_type = ? AND e.target_id = ?
+       ORDER BY e.updated_at DESC, e.id DESC`,
+      [cleanType, cleanId]
+    );
+
+    return sendSuccess(res, 'Exemptions fetched successfully', rows || []);
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * POST /api/v1/retakes/exemptions/grant
+ * Body: { target_type, target_id, student_ids, allow_copy_paste, disable_proctoring, reason }
+ */
+export const grantExemption = async (req, res, next) => {
+  try {
+    await ensureExemptionTableExists();
+    const { target_type, target_id, student_ids, allow_copy_paste, disable_proctoring, reason } = req.body;
+    const cleanType = String(target_type || '').toLowerCase().trim();
+    const cleanId = parseInt(String(target_id).replace(/[^0-9]/g, ''), 10);
+    const copyPasteFlag = allow_copy_paste ? 1 : 0;
+    const noProctorFlag = disable_proctoring ? 1 : 0;
+
+    if (!cleanType || !['task', 'practice'].includes(cleanType) || isNaN(cleanId)) {
+      return sendError(res, 'Valid target_type (task or practice) and target_id are required.', 400);
+    }
+    if (!Array.isArray(student_ids) || student_ids.length === 0) {
+      return sendError(res, 'Please select at least one student.', 400);
+    }
+    if (!copyPasteFlag && !noProctorFlag) {
+      return sendError(res, 'Select at least one permission (Allow Copy-Paste or Disable Proctoring).', 400);
+    }
+
+    const grantedBy = req.user?.userId || req.user?.id || 1;
+    let batchId = null;
+    if (cleanType === 'task') {
+      const [t] = await query('SELECT batch_id FROM batch_tasks WHERE id = ? LIMIT 1', [cleanId]);
+      if (!t) return sendError(res, 'Batch task not found', 404);
+      batchId = t.batch_id;
+    }
+
+    let updatedCount = 0;
+    for (const sid of student_ids) {
+      const cleanStudentId = parseInt(sid, 10);
+      if (isNaN(cleanStudentId)) continue;
+
+      const [existing] = await query(
+        `SELECT id FROM task_proctoring_exemptions
+         WHERE target_type = ? AND target_id = ? AND student_id = ? AND status = 'active'
+         LIMIT 1`,
+        [cleanType, cleanId, cleanStudentId]
+      );
+
+      if (existing) {
+        await query(
+          `UPDATE task_proctoring_exemptions
+           SET allow_copy_paste = ?, disable_proctoring = ?, granted_by = ?, reason = ?, updated_at = NOW()
+           WHERE id = ?`,
+          [copyPasteFlag, noProctorFlag, grantedBy, reason || 'Admin granted task permission', existing.id]
+        );
+      } else {
+        await query(
+          `INSERT INTO task_proctoring_exemptions
+           (target_type, target_id, batch_id, student_id, allow_copy_paste, disable_proctoring, granted_by, reason, status)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active')`,
+          [cleanType, cleanId, batchId, cleanStudentId, copyPasteFlag, noProctorFlag, grantedBy, reason || 'Admin granted task permission']
+        );
+      }
+      updatedCount++;
+    }
+
+    return sendSuccess(res, `Permissions granted to ${updatedCount} student(s).`, { count: updatedCount });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * POST /api/v1/retakes/exemptions/revoke
+ * Body: { id }
+ */
+export const revokeExemption = async (req, res, next) => {
+  try {
+    await ensureExemptionTableExists();
+    const { id } = req.body;
+    const cleanId = parseInt(id, 10);
+    if (isNaN(cleanId)) {
+      return sendError(res, 'Valid exemption id is required.', 400);
+    }
+
+    const [existing] = await query('SELECT id FROM task_proctoring_exemptions WHERE id = ? LIMIT 1', [cleanId]);
+    if (!existing) {
+      return sendError(res, 'Exemption not found.', 404);
+    }
+
+    await query("UPDATE task_proctoring_exemptions SET status = 'revoked', updated_at = NOW() WHERE id = ?", [cleanId]);
+    return sendSuccess(res, 'Permission revoked successfully.', { id: cleanId });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * GET /api/v1/retakes/exemptions/my?target_type=&target_id=
+ * Student endpoint to check their active copy-paste & proctoring overrides.
+ */
+export const getMyExemption = async (req, res, next) => {
+  try {
+    await ensureExemptionTableExists();
+    const { target_type, target_id } = req.query;
+    const cleanType = String(target_type || '').toLowerCase().trim();
+    const cleanId = parseInt(String(target_id).replace(/[^0-9]/g, ''), 10);
+    const studentId = req.user?.userId || req.user?.id;
+
+    if (!cleanType || !['task', 'practice'].includes(cleanType) || isNaN(cleanId) || !studentId) {
+      return sendSuccess(res, 'No exemption', { allowCopyPaste: false, disableProctoring: false });
+    }
+
+    const [row] = await query(
+      `SELECT allow_copy_paste, disable_proctoring
+       FROM task_proctoring_exemptions
+       WHERE target_type = ? AND target_id = ? AND student_id = ? AND status = 'active'
+       ORDER BY id DESC LIMIT 1`,
+      [cleanType, cleanId, studentId]
+    );
+
+    return sendSuccess(res, 'Exemption status fetched', {
+      allowCopyPaste: Boolean(row?.allow_copy_paste),
+      disableProctoring: Boolean(row?.disable_proctoring),
+    });
+  } catch (error) {
+    next(error);
+  }
+};
