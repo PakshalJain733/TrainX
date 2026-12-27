@@ -40,7 +40,7 @@ router.get('/my-batches', getMyBatches);
 router.get('/:id/submissions', getBatchAllSubmissions);
 router.post('/submissions/:submissionId/feedback', taskStaff, updateTaskSubmissionFeedback);
 router.patch('/submissions/:submissionId/feedback', taskStaff, updateTaskSubmissionFeedback);
-router.get('/:id/students', getBatchStudents);
+router.get('/:id/students', taskStaff, getBatchStudents);
 router.get('/:id/task-report', taskStaff, getBatchTaskReport);
 router.get('/:id/task-report/download', taskStaff, getBatchTaskReport);
 router.get('/:id/daily-topics', getBatchDailyTopics);

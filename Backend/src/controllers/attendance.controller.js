@@ -330,12 +330,22 @@ export const markSelfAttendanceByCode = async (req, res, next) => {
 
     // Check if payload is a batch roster save ({ batch_id, date, attendance })
     if (req.body && req.body.attendance && typeof req.body.attendance === 'object' && Object.keys(req.body.attendance).length > 0) {
+      const callerRole = String(req.user?.role || req.user?.role_name || '').toLowerCase().trim();
+      const staffRoles = new Set(['super_admin', 'superadmin', 'college_admin', 'tpo_admin', 'admin', 'coordinator', 'mentor', 'trainer']);
+      if (!staffRoles.has(callerRole)) {
+        return sendError(res, 'Forbidden: Only authorized staff can mark batch roster attendance.', 403);
+      }
+
       const attendanceMap = req.body.attendance;
       let tBatchId = batch_id;
       if (tBatchId) {
         try {
-          const bCheck = await query(`SELECT id FROM batches WHERE id = ?`, [tBatchId]);
-          if (!bCheck || bCheck.length === 0) tBatchId = null;
+          const bCheck = await query(`SELECT id, college_id FROM batches WHERE id = ?`, [tBatchId]);
+          if (!bCheck || bCheck.length === 0) {
+            tBatchId = null;
+          } else if (callerRole !== 'super_admin' && callerRole !== 'superadmin' && bCheck[0].college_id && validCollegeId && Number(bCheck[0].college_id) !== Number(validCollegeId)) {
+            return sendError(res, 'Forbidden: Cannot mark attendance for another college batch.', 403);
+          }
         } catch (e) { tBatchId = null; }
       }
       if (!tBatchId) {
