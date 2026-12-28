@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { createPortal } from "react-dom";
 import jsQR from "jsqr";
-import { apiFetch } from "../../../utils/api";
+import { apiFetch, getApiBaseUrl, getAuthToken } from "../../../utils/api";
 import { formatLocalDate, parsePortalDate } from "../../../utils/dateTime";
 import { Upload, ShieldCheck, CheckCircle2, XCircle, TrendingUp, AlertTriangle, Calendar, Clock, BookOpen, UserCheck, Info, Award, FileText, Paperclip, Send, CalendarDays, CalendarCheck, Clock3, Sparkles, CheckCircle, Search, Filter, GraduationCap, RefreshCw, ChevronRight, ChevronDown, Check, Layers, Code2 } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../../../components/ui/Card";
@@ -93,6 +93,7 @@ export default function Attendance() {
   const [reason, setReason] = useState("");
   const [selectedSubject, setSelectedSubject] = useState("All Subjects");
   const [attachedFileName, setAttachedFileName] = useState("");
+  const [attachedFile, setAttachedFile] = useState(null);
   const [formSubmitted, setFormSubmitted] = useState(false);
 
   const [verifications, setVerifications] = useState(defaultAttendanceData.verifications);
@@ -361,7 +362,14 @@ export default function Attendance() {
 
   const handleFileUpload = (e) => {
     if (e.target.files && e.target.files[0]) {
-      setAttachedFileName(e.target.files[0].name);
+      const file = e.target.files[0];
+      if (file.size > 5 * 1024 * 1024) {
+        setLeaveError("Supporting document must be 5MB or smaller.");
+        return;
+      }
+      setLeaveError("");
+      setAttachedFile(file);
+      setAttachedFileName(file.name);
     }
   };
 
@@ -398,17 +406,25 @@ export default function Attendance() {
     setIsSubmittingLeave(true);
 
     try {
-      const res = await apiFetch("/student/attendance/leave", {
+      const formData = new FormData();
+      formData.append("category", leaveCategory);
+      formData.append("startDate", fromDate);
+      formData.append("endDate", toDate || fromDate);
+      formData.append("days", String(calcDays));
+      formData.append("reason", reason.trim());
+      if (attachedFileName) formData.append("attachment", attachedFileName);
+      if (attachedFile) formData.append("attachmentFile", attachedFile);
+
+      const token = getAuthToken();
+      const rawRes = await fetch(`${getApiBaseUrl()}/student/attendance/leave`, {
         method: "POST",
-        body: JSON.stringify({
-          category: leaveCategory,
-          startDate: fromDate,
-          endDate: toDate || fromDate,
-          days: calcDays,
-          reason: reason.trim(),
-          attachment: attachedFileName || null
-        })
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        body: formData,
       });
+      const res = await rawRes.json().catch(() => ({}));
+      if (!rawRes.ok || res?.success === false) {
+        throw new Error(res?.message || "Failed to submit leave application.");
+      }
 
       const mentorName = res.data?.mentor || "Assigned Mentor";
       const newLeave = {
@@ -437,6 +453,7 @@ export default function Attendance() {
       setFromDate("");
       setToDate("");
       setReason("");
+      setAttachedFile(null);
       setAttachedFileName("");
     } catch (err) {
       setLeaveError(err.message || "Failed to submit leave application. Please check your network and try again.");
@@ -945,7 +962,7 @@ export default function Attendance() {
                             </div>
                             <button
                               type="button"
-                              onClick={(e) => { e.preventDefault(); e.stopPropagation(); setAttachedFileName(""); }}
+                              onClick={(e) => { e.preventDefault(); e.stopPropagation(); setAttachedFile(null); setAttachedFileName(""); }}
                               style={{ background: 'none', border: 'none', color: '#ef4444', fontSize: '12px', fontWeight: 600, cursor: 'pointer', padding: '4px 8px' }}
                             >
                               Remove

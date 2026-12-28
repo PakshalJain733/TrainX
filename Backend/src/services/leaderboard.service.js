@@ -118,11 +118,23 @@ export const getStudentsRawPerformance = async (filters = {}) => {
   });
 };
 
+let taskTimeColChecked = false;
+async function ensureTaskTimeSpentColumn() {
+  if (taskTimeColChecked) return;
+  try {
+    await query('ALTER TABLE task_submissions ADD COLUMN time_spent_seconds INT DEFAULT 0');
+  } catch (_) {
+    // Column already exists
+  }
+  taskTimeColChecked = true;
+}
+
 const executeStudentsRawPerformance = async (filters = {}) => {
   const { college_id, department_id, batch_id, mentor_id, mentor_name, mentor_email } = filters;
 
   try {
     await ensureRoadmapXpTable().catch(() => {});
+    await ensureTaskTimeSpentColumn().catch(() => {});
 
     let sql = `
       SELECT 
@@ -215,19 +227,51 @@ const executeStudentsRawPerformance = async (filters = {}) => {
           SUM(best_q.quiz_secs) AS quiz_time_seconds
         FROM (
           SELECT
-            a.user_id,
-            a.assessment_id,
-            FLOOR(MAX(COALESCE(a.marks_obtained, a.score, 0)) / 10) AS quiz_xp,
-            MAX(COALESCE(a.percentage, 0)) AS best_pct,
-            MIN(CASE
-              WHEN a.started_at IS NOT NULL AND a.submitted_at IS NOT NULL
-                AND a.submitted_at >= a.started_at
-              THEN TIMESTAMPDIFF(SECOND, a.started_at, a.submitted_at)
-              ELSE 120
-            END) AS quiz_secs
-          FROM assessment_attempts a
-          WHERE a.status IN ('completed', 'finished', 'passed')
-          GROUP BY a.user_id, a.assessment_id
+            user_id,
+            assessment_id,
+            MAX(quiz_xp) AS quiz_xp,
+            MAX(best_pct) AS best_pct,
+            MIN(quiz_secs) AS quiz_secs
+          FROM (
+            SELECT
+              a.user_id,
+              CAST(a.assessment_id AS CHAR) AS assessment_id,
+              CASE
+                WHEN COALESCE(a.correct_count, 0) > 0 THEN a.correct_count
+                WHEN COALESCE(a.correct_answers, 0) > 0 THEN a.correct_answers
+                WHEN COALESCE(a.total_marks, 0) > 0 AND COALESCE(a.total_questions, 0) > 0 AND a.total_marks >= a.total_questions * 5
+                  THEN FLOOR(COALESCE(a.marks_obtained, a.score, 0) / 10)
+                ELSE COALESCE(a.marks_obtained, a.score, 0)
+              END AS quiz_xp,
+              COALESCE(a.percentage, 0) AS best_pct,
+              CASE
+                WHEN a.started_at IS NOT NULL AND COALESCE(a.submitted_at, a.completed_at) IS NOT NULL
+                  AND COALESCE(a.submitted_at, a.completed_at) >= a.started_at
+                THEN TIMESTAMPDIFF(SECOND, a.started_at, COALESCE(a.submitted_at, a.completed_at))
+                ELSE 0
+              END AS quiz_secs
+            FROM assessment_attempts a
+            WHERE a.status IN ('completed', 'finished', 'passed')
+
+            UNION ALL
+
+            SELECT
+              c.user_id,
+              CAST(c.quiz_id AS CHAR) AS assessment_id,
+              CASE
+                WHEN c.score_text LIKE '%/%'
+                  THEN CAST(TRIM(SUBSTRING_INDEX(REPLACE(c.score_text, 'Score:', ''), '/', 1)) AS UNSIGNED)
+                ELSE 1
+              END AS quiz_xp,
+              CASE
+                WHEN c.score_text LIKE '%/%' AND CAST(TRIM(SUBSTRING_INDEX(c.score_text, '/', -1)) AS UNSIGNED) > 0
+                  THEN ROUND((CAST(TRIM(SUBSTRING_INDEX(REPLACE(c.score_text, 'Score:', ''), '/', 1)) AS UNSIGNED) / CAST(TRIM(SUBSTRING_INDEX(c.score_text, '/', -1)) AS UNSIGNED)) * 100)
+                ELSE 100
+              END AS best_pct,
+              0 AS quiz_secs
+            FROM student_quiz_completions c
+          ) combined_q
+          GROUP BY user_id, assessment_id
         ) best_q
         GROUP BY best_q.user_id
       ) quiz_stats ON quiz_stats.user_id = u.id
@@ -245,7 +289,7 @@ const executeStudentsRawPerformance = async (filters = {}) => {
             problem_id,
             MAX(COALESCE(marks, score, 0)) AS max_score,
             MAX(CASE WHEN status IN ('accepted', 'passed') OR (passed_test_cases = total_test_cases AND total_test_cases > 0) THEN 1 ELSE 0 END) AS is_solved,
-            ROUND(AVG(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(execution_details, '$.execution_time_ms')), 250)) / 1000, 2) AS execution_seconds
+            ROUND(AVG(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(execution_details, '$.execution_time_ms')), 0)) / 1000, 2) AS execution_seconds
           FROM coding_submissions
           GROUP BY student_id, problem_id
         ) best_cs
@@ -265,7 +309,7 @@ const executeStudentsRawPerformance = async (filters = {}) => {
             ts.task_id,
             MAX(COALESCE(ts.marks_obtained, ts.score, 0)) AS task_xp,
             MAX(CASE WHEN LOWER(ts.status) IN ('passed', 'completed') THEN 1 ELSE 0 END) AS is_completed,
-            COUNT(ts.id) * 300 AS task_secs
+            MAX(COALESCE(ts.time_spent_seconds, 0)) AS task_secs
           FROM task_submissions ts
           INNER JOIN batch_tasks bt ON bt.id = ts.task_id
           GROUP BY ts.user_id, ts.task_id

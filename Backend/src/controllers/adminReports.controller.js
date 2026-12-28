@@ -118,7 +118,8 @@ export const getReportFilters = async (req, res, next) => {
     ).catch(() => []);
 
     const batches = await query(
-      `SELECT id, name, COALESCE(code, join_code) AS code, academic_year, department_id
+      `SELECT id, name, COALESCE(code, join_code) AS code, academic_year, department_id,
+              COALESCE(NULLIF(TRIM(trainer), ''), NULLIF(TRIM(mentor), ''), '') AS trainer
          FROM batches
         ${collegeWhere ? `${collegeWhere} AND` : 'WHERE'} COALESCE(status, 'active') != 'deleted'
         ORDER BY id DESC`,
@@ -146,11 +147,23 @@ export const getReportFilters = async (req, res, next) => {
       collegeParams
     ).catch(() => []);
 
+    const mentors = await query(
+      `SELECT id, name, email
+         FROM users
+        WHERE LOWER(COALESCE(role, '')) LIKE '%mentor%'
+          AND COALESCE(is_approved, 1) = 1
+          AND COALESCE(is_active, 1) = 1
+          ${collegeId ? 'AND college_id = ?' : ''}
+        ORDER BY name ASC`,
+      collegeParams
+    ).catch(() => []);
+
     return sendSuccess(res, 'Report filters retrieved', {
       college: collegeRow || { id: collegeId, name: 'TrainX Institution' },
       academicYears,
       departments: departments || [],
       batches: batches || [],
+      mentors: mentors || [],
       tasks: tasks || [],
       quizzes: quizzes || [],
     });
@@ -774,11 +787,28 @@ export const getTaskReports = async (req, res, next) => {
       ]
     );
 
+    const isDeadlineOverdue = (deadline) => {
+      if (!deadline || typeof deadline !== 'string') return false;
+      const clean = deadline.replace(/^Due\s+/i, '').trim();
+      if (!clean || clean.toLowerCase() === 'no deadline' || clean.toLowerCase() === 'none') return false;
+      if (/^\d{4}-\d{2}-\d{2}$/.test(clean)) {
+        const [y, m, d] = clean.split('-').map(Number);
+        return new Date(y, m - 1, d, 23, 59, 59, 999).getTime() < Date.now();
+      }
+      const dmyMatch = clean.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+      if (dmyMatch) {
+        return new Date(Number(dmyMatch[3]), Number(dmyMatch[2]) - 1, Number(dmyMatch[1]), 23, 59, 59, 999).getTime() < Date.now();
+      }
+      const parsed = new Date(clean);
+      return !isNaN(parsed.getTime()) && parsed.getTime() < Date.now();
+    };
+
     const mapped = (studentRows || [])
       .map((r) => {
         const submitted = Boolean(r.submittedAt);
+        const overdue = !submitted && isDeadlineOverdue(r.dueDate);
         const normStatus = !submitted
-          ? 'Pending'
+          ? (overdue ? 'Overdue' : 'Pending')
           : ['passed', 'completed', 'accepted'].includes(String(r.rawStatus || '').toLowerCase())
           ? 'Completed'
           : String(r.rawStatus || 'Submitted');
@@ -807,6 +837,7 @@ export const getTaskReports = async (req, res, next) => {
         totalRecords: total,
         completedCount: mapped.filter((m) => m.status === 'Completed').length,
         pendingCount: mapped.filter((m) => m.status === 'Pending').length,
+        overdueCount: mapped.filter((m) => m.status === 'Overdue').length,
       },
       rows: mapped.slice(offset, offset + limit),
       pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
@@ -980,7 +1011,7 @@ export const getAttendanceReports = async (req, res, next) => {
     const { isSuperAdmin, collegeId } = resolveCollegeContext(req);
     if (!isSuperAdmin && !collegeId) return sendError(res, 'College scope not found', 403);
 
-    const { mode = 'overall', departmentId, batchId, search, startDate, endDate, status } = req.query;
+    const { mode = 'overall', mentorView = 'overall', departmentId, batchId, mentorId, search, startDate, endDate, status } = req.query;
     const access = await validateBatchAndDeptAccess(collegeId, batchId, departmentId);
     if (!access.ok) return sendError(res, access.error, access.status || 400);
 
@@ -991,6 +1022,258 @@ export const getAttendanceReports = async (req, res, next) => {
       batchId,
       search,
     });
+
+    if (mode === 'mentor') {
+      const attDateFilter = `${startDate ? 'AND att.session_date >= ?' : ''} ${endDate ? 'AND att.session_date <= ?' : ''}`;
+      const attBatchFilter = batchId && batchId !== 'all' ? 'AND att.batch_id = ?' : '';
+      const attParams = [
+        ...(batchId && batchId !== 'all' ? [toInt(batchId)] : []),
+        ...(startDate ? [startDate] : []),
+        ...(endDate ? [endDate] : []),
+      ];
+
+      const { whereSql: studentWhereSql, params: studentParams } = buildStudentScopeWhere({
+        collegeId,
+        departmentId,
+        batchId,
+        search: '',
+      });
+
+      const [mentorsRaw, msaRows, maRows, studentColRows, studentAttRows, batchSessionRows] = await Promise.all([
+        query(
+          `SELECT id, name, email
+             FROM users
+            WHERE LOWER(COALESCE(role, '')) LIKE '%mentor%'
+              AND COALESCE(is_approved, 1) = 1
+              AND COALESCE(is_active, 1) = 1
+              ${collegeId ? 'AND college_id = ?' : ''}
+            ORDER BY name ASC`,
+          collegeId ? [collegeId] : []
+        ).catch(() => []),
+        query(`SELECT mentor_id, student_id FROM mentor_student_assignments`).catch(() => []),
+        query(`SELECT mentor_id, mentor_email, mentor_name, student_id FROM mentor_assignments`).catch(() => []),
+        query(
+          `SELECT u.id AS student_id, COALESCE(s.mentor_id, u.mentor_id) AS mentor_id
+             FROM users u
+             LEFT JOIN students s ON s.user_id = u.id
+            WHERE LOWER(COALESCE(u.role, '')) = 'student'
+              AND COALESCE(s.mentor_id, u.mentor_id) IS NOT NULL`
+        ).catch(() => []),
+        query(
+          `SELECT u.id AS userId,
+                  u.name AS studentName,
+                  COALESCE(s.roll_number, 'N/A') AS rollNumber,
+                  COALESCE(d.code, d.name, s.department, 'GEN') AS department,
+                  s.batch_id AS batchId,
+                  COALESCE(b.name, 'Unassigned') AS batchName,
+                  COALESCE(NULLIF(TRIM(b.trainer), ''), NULLIF(TRIM(b.mentor), ''), '') AS trainerName,
+                  COUNT(DISTINCT CASE WHEN att.id IS NOT NULL THEN DATE(att.session_date) END) AS totalSessions,
+                  COUNT(DISTINCT CASE WHEN LOWER(att.status) IN ('present', 'late') THEN DATE(att.session_date) END) AS presentCount,
+                  COUNT(DISTINCT CASE WHEN LOWER(att.status) = 'absent' THEN DATE(att.session_date) END) AS absentCount,
+                  GROUP_CONCAT(
+                    DISTINCT CASE
+                      WHEN LOWER(att.status) = 'absent'
+                       AND NULLIF(TRIM(att.remarks), '') IS NOT NULL
+                       AND TRIM(att.remarks) NOT IN ('Mentor Manual Attendance', 'Admin Roster Save')
+                      THEN CONCAT(DATE_FORMAT(att.session_date, '%Y-%m-%d'), ': ', TRIM(att.remarks))
+                    END
+                    ORDER BY att.session_date DESC
+                    SEPARATOR ' | '
+                  ) AS absenceReasons
+             FROM users u
+             LEFT JOIN students s ON s.user_id = u.id
+             LEFT JOIN departments d ON s.department_id = d.id
+             LEFT JOIN batches b ON s.batch_id = b.id
+             LEFT JOIN attendance att ON att.user_id = u.id ${attBatchFilter} ${attDateFilter}
+            WHERE ${studentWhereSql}
+            GROUP BY u.id, s.batch_id
+            ORDER BY department ASC, rollNumber ASC, u.name ASC`,
+          [...attParams, ...studentParams]
+        ).catch(() => []),
+        query(
+          `SELECT att.batch_id AS batchId,
+                  COUNT(DISTINCT DATE(att.session_date)) AS batchSessions
+             FROM attendance att
+            WHERE ${collegeId ? 'att.college_id = ?' : '1=1'}
+              ${attBatchFilter}
+              ${attDateFilter}
+            GROUP BY att.batch_id`,
+          [...(collegeId ? [collegeId] : []), ...attParams]
+        ).catch(() => []),
+      ]);
+
+      const batchSessionMap = new Map(
+        (batchSessionRows || []).map((b) => [Number(b.batchId), Number(b.batchSessions || 0)])
+      );
+
+      const mentorById = new Map();
+      const mentorByEmail = new Map();
+      const mentorByName = new Map();
+      (mentorsRaw || []).forEach((m) => {
+        const mObj = { id: Number(m.id), name: m.name || `Mentor #${m.id}`, email: m.email || '' };
+        mentorById.set(mObj.id, mObj);
+        if (mObj.email) mentorByEmail.set(mObj.email.toLowerCase().trim(), mObj);
+        if (mObj.name) mentorByName.set(mObj.name.toLowerCase().trim(), mObj);
+      });
+
+      const studentMentorsMap = new Map();
+      const linkStudentToMentor = (studentId, mentorObj) => {
+        const sId = Number(studentId);
+        if (!sId || !mentorObj) return;
+        if (!studentMentorsMap.has(sId)) studentMentorsMap.set(sId, new Map());
+        studentMentorsMap.get(sId).set(String(mentorObj.id || mentorObj.name), mentorObj);
+      };
+
+      (msaRows || []).forEach((r) => {
+        const m = mentorById.get(Number(r.mentor_id));
+        if (m) linkStudentToMentor(r.student_id, m);
+      });
+      (maRows || []).forEach((r) => {
+        const m =
+          (r.mentor_id && mentorById.get(Number(r.mentor_id))) ||
+          (r.mentor_email && mentorByEmail.get(String(r.mentor_email).toLowerCase().trim())) ||
+          (r.mentor_name && mentorByName.get(String(r.mentor_name).toLowerCase().trim()));
+        if (m) linkStudentToMentor(r.student_id, m);
+      });
+      (studentColRows || []).forEach((r) => {
+        const m = mentorById.get(Number(r.mentor_id));
+        if (m) linkStudentToMentor(r.student_id, m);
+      });
+
+      const aggByMentor = new Map();
+      (mentorsRaw || []).forEach((m) => {
+        aggByMentor.set(Number(m.id), {
+          mentorId: Number(m.id),
+          mentorName: m.name || `Mentor #${m.id}`,
+          mentorEmail: m.email || '',
+          totalMentees: 0,
+          totalSessions: 0,
+          presentCount: 0,
+          absentCount: 0,
+          attendancePct: 0,
+        });
+      });
+
+      (studentAttRows || []).forEach((st) => {
+        const assigned = studentMentorsMap.get(Number(st.userId));
+        if (!assigned || assigned.size === 0) return;
+        const batchSessions = st.batchId ? batchSessionMap.get(Number(st.batchId)) || 0 : 0;
+        const tot = st.batchId
+          ? Math.max(Number(st.totalSessions || 0), batchSessions)
+          : Number(st.totalSessions || 0);
+        const pres = Number(st.presentCount || 0);
+        const abs = st.batchId ? Math.max(0, tot - pres) : Number(st.absentCount || 0);
+
+        for (const m of assigned.values()) {
+          const entry = aggByMentor.get(Number(m.id));
+          if (!entry) continue;
+          entry.totalMentees += 1;
+          entry.totalSessions = Math.max(entry.totalSessions, tot);
+          entry.presentCount += pres;
+          entry.absentCount += abs;
+        }
+      });
+
+      const searchTerm = search ? String(search).trim().toLowerCase() : '';
+
+      if (String(mentorView).toLowerCase() === 'student') {
+        const studentMentorRows = (studentAttRows || [])
+          .map((r) => {
+            const assigned = studentMentorsMap.get(Number(r.userId));
+            const mentorList = assigned ? Array.from(assigned.values()) : [];
+            const mentorName = mentorList.length > 0 ? mentorList.map((m) => m.name).join(', ') : 'Unassigned';
+            const mentorIds = mentorList.map((m) => Number(m.id));
+
+            const batchSessions = r.batchId ? batchSessionMap.get(Number(r.batchId)) || 0 : 0;
+            const tot = r.batchId
+              ? Math.max(Number(r.totalSessions || 0), batchSessions)
+              : Number(r.totalSessions || 0);
+            const pres = Number(r.presentCount || 0);
+            const abs = r.batchId ? Math.max(0, tot - pres) : Number(r.absentCount || 0);
+            const pct = tot > 0 ? Math.round((pres / tot) * 100) : 0;
+
+            return {
+              userId: r.userId,
+              rollNumber: r.rollNumber,
+              studentName: r.studentName,
+              mentorName,
+              mentorIds,
+              department: r.department,
+              batchName: r.batchName,
+              trainerName: r.trainerName || '',
+              totalSessions: tot,
+              presentCount: pres,
+              absentCount: abs,
+              reasons: r.absenceReasons || '—',
+              attendancePct: pct,
+              status: tot === 0 ? 'No Sessions' : pct >= 75 ? 'Regular' : 'Low Attendance',
+            };
+          })
+          .filter((r) => {
+            if (mentorId && mentorId !== 'all' && !r.mentorIds.includes(Number(mentorId))) return false;
+            if (status && status !== 'all') {
+              const st = String(status).trim().toLowerCase();
+              if (st === 'present' && r.presentCount <= 0) return false;
+              if (st === 'absent' && r.absentCount <= 0) return false;
+            }
+            if (!searchTerm) return true;
+            return (
+              String(r.studentName || '').toLowerCase().includes(searchTerm) ||
+              String(r.rollNumber || '').toLowerCase().includes(searchTerm) ||
+              String(r.mentorName || '').toLowerCase().includes(searchTerm) ||
+              String(r.batchName || '').toLowerCase().includes(searchTerm)
+            );
+          });
+
+        const total = studentMentorRows.length;
+        return sendSuccess(res, 'Mentor-wise student attendance report generated', {
+          mode,
+          mentorView: 'student',
+          summary: {
+            totalStudents: total,
+            avgAttendancePct:
+              total > 0 ? Math.round(studentMentorRows.reduce((a, b) => a + b.attendancePct, 0) / total) : 0,
+          },
+          rows: studentMentorRows.slice(offset, offset + limit),
+          pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
+        });
+      }
+
+      const formattedMentorRows = Array.from(aggByMentor.values())
+        .map((m) => {
+          const denom = m.presentCount + m.absentCount;
+          return {
+            ...m,
+            attendancePct: denom > 0 ? Math.round((m.presentCount / denom) * 100) : 0,
+          };
+        })
+        .filter((m) => {
+          if (mentorId && mentorId !== 'all' && Number(m.mentorId) !== Number(mentorId)) return false;
+          if (status && status !== 'all') {
+            const st = String(status).trim().toLowerCase();
+            if (st === 'present' && m.presentCount <= 0) return false;
+            if (st === 'absent' && m.absentCount <= 0) return false;
+          }
+          if (!searchTerm) return true;
+          return (
+            String(m.mentorName || '').toLowerCase().includes(searchTerm) ||
+            String(m.mentorEmail || '').toLowerCase().includes(searchTerm)
+          );
+        })
+        .sort((a, b) => b.attendancePct - a.attendancePct || b.totalMentees - a.totalMentees || a.mentorName.localeCompare(b.mentorName));
+
+      const total = formattedMentorRows.length;
+      return sendSuccess(res, 'Mentor-wise attendance report generated', {
+        mode,
+        summary: {
+          totalMentors: total,
+          avgAttendancePct:
+            total > 0 ? Math.round(formattedMentorRows.reduce((a, b) => a + b.attendancePct, 0) / total) : 0,
+        },
+        rows: formattedMentorRows.slice(offset, offset + limit),
+        pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
+      });
+    }
 
     if (mode === 'datewise') {
       const dateRows = await query(
@@ -1145,6 +1428,7 @@ export const getAttendanceReports = async (req, res, next) => {
                 COALESCE(d.code, d.name, s.department, 'GEN') AS department,
                 s.batch_id AS batchId,
                 COALESCE(b.name, 'Unassigned') AS batchName,
+                COALESCE(NULLIF(TRIM(b.trainer), ''), NULLIF(TRIM(b.mentor), ''), '') AS trainerName,
                 COUNT(DISTINCT CASE WHEN att.id IS NOT NULL THEN DATE(att.session_date) END) AS totalSessions,
                 COUNT(DISTINCT CASE WHEN LOWER(att.status) IN ('present', 'late') THEN DATE(att.session_date) END) AS presentCount,
                 COUNT(DISTINCT CASE WHEN LOWER(att.status) = 'absent' THEN DATE(att.session_date) END) AS absentCount,
@@ -1184,7 +1468,34 @@ export const getAttendanceReports = async (req, res, next) => {
       (batchSessionRows || []).map((b) => [Number(b.batchId), Number(b.batchSessions || 0)])
     );
 
+    let mentorStudentIdSet = null;
+    if (mentorId && mentorId !== 'all') {
+      const mNum = toInt(mentorId);
+      const [mUserRow] = mNum
+        ? (await query(`SELECT id, name, email FROM users WHERE id = ? LIMIT 1`, [mNum]).catch(() => [])) || []
+        : [];
+      const [msaList, maList, sColList] = await Promise.all([
+        mNum ? query(`SELECT student_id FROM mentor_student_assignments WHERE mentor_id = ?`, [mNum]).catch(() => []) : Promise.resolve([]),
+        mNum
+          ? query(
+              `SELECT student_id FROM mentor_assignments WHERE mentor_id = ? ${mUserRow?.email ? 'OR LOWER(TRIM(mentor_email)) = LOWER(TRIM(?))' : ''} ${mUserRow?.name ? 'OR LOWER(TRIM(mentor_name)) = LOWER(TRIM(?))' : ''}`,
+              [mNum, ...(mUserRow?.email ? [mUserRow.email] : []), ...(mUserRow?.name ? [mUserRow.name] : [])]
+            ).catch(() => [])
+          : Promise.resolve([]),
+        mNum
+          ? query(
+              `SELECT u.id AS student_id FROM users u LEFT JOIN students s ON s.user_id = u.id WHERE COALESCE(s.mentor_id, u.mentor_id) = ?`,
+              [mNum]
+            ).catch(() => [])
+          : Promise.resolve([]),
+      ]);
+      mentorStudentIdSet = new Set(
+        [...(msaList || []), ...(maList || []), ...(sColList || [])].map((r) => Number(r.student_id)).filter(Boolean)
+      );
+    }
+
     const formatted = (summaryRows || [])
+      .filter((r) => !mentorStudentIdSet || mentorStudentIdSet.has(Number(r.userId)))
       .map((r) => {
         const batchSessions = r.batchId ? batchSessionMap.get(Number(r.batchId)) || 0 : 0;
         const tot = r.batchId
@@ -1199,6 +1510,7 @@ export const getAttendanceReports = async (req, res, next) => {
           rollNumber: r.rollNumber,
           department: r.department,
           batchName: r.batchName,
+          trainerName: r.trainerName || '',
           totalSessions: tot,
           presentCount: pres,
           absentCount: abs,

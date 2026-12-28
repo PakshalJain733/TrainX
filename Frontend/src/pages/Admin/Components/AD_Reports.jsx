@@ -50,7 +50,8 @@ export default function AD_Reports() {
   const [overallGroupBy, setOverallGroupBy] = useState(() => searchParams.get("groupBy") || "student"); // college | department | batch | student
   const [taskMode, setTaskMode] = useState("overall"); // overall | batch | student
   const [quizMode, setQuizMode] = useState("overall"); // overall | batch | student
-  const [attMode, setAttMode] = useState("overall"); // overall | batch | student | datewise
+  const [attMode, setAttMode] = useState("overall"); // overall | batch | mentor | student | datewise
+  const [attMentorView, setAttMentorView] = useState("overall"); // overall | student
   const [mentorMode, setMentorMode] = useState("overall"); // overall | mentees
 
   const [filters, setFilters] = useState(() => ({
@@ -254,11 +255,14 @@ export default function AD_Reports() {
       if (activeTab === "overall") qs.set("groupBy", overallGroupBy);
       if (activeTab === "tasks") qs.set("mode", taskMode);
       if (activeTab === "quizzes") qs.set("mode", quizMode);
-      if (activeTab === "attendance") qs.set("mode", attMode);
+      if (activeTab === "attendance") {
+        qs.set("mode", attMode);
+        if (attMode === "mentor") qs.set("mentorView", attMentorView);
+      }
       if (activeTab === "mentors") qs.set("mode", mentorMode);
       return qs.toString();
     },
-    [activeTab, overallGroupBy, taskMode, quizMode, attMode, mentorMode, filters, page]
+    [activeTab, overallGroupBy, taskMode, quizMode, attMode, attMentorView, mentorMode, filters, page]
   );
 
   const effectiveTaskBatch = useMemo(() => {
@@ -552,6 +556,43 @@ export default function AD_Reports() {
         { key: "attendancePct", label: "Attendance %", accessor: (r) => `${r.attendancePct ?? 0}%` },
       ];
     }
+    if (attMode === "mentor") {
+      if (attMentorView === "student") {
+        const mentorStudentCols = [
+          { key: "rollNumber", label: "College ID" },
+          { key: "studentName", label: "Student Name", align: "left" },
+          { key: "mentorName", label: "Mentor", align: "left" },
+          { key: "department", label: "Dept" },
+          { key: "batchName", label: "Batch" },
+          { key: "totalSessions", label: "Total Sessions" },
+        ];
+        if (filters.status !== "absent") {
+          mentorStudentCols.push({ key: "presentCount", label: "Present" });
+        }
+        if (filters.status !== "present") {
+          mentorStudentCols.push({ key: "absentCount", label: "Absent" });
+          mentorStudentCols.push({ key: "reasons", label: "Reasons", align: "left" });
+        }
+        mentorStudentCols.push(
+          { key: "attendancePct", label: "Attendance %", accessor: (r) => `${r.attendancePct}%` },
+          { key: "status", label: "Status" }
+        );
+        return mentorStudentCols;
+      }
+      const mentorAttCols = [
+        { key: "mentorName", label: "Mentor Name", align: "left" },
+        { key: "totalMentees", label: "Mentees" },
+        { key: "totalSessions", label: "Total Sessions" },
+      ];
+      if (filters.status !== "absent") {
+        mentorAttCols.push({ key: "presentCount", label: "Present" });
+      }
+      if (filters.status !== "present") {
+        mentorAttCols.push({ key: "absentCount", label: "Absent" });
+      }
+      mentorAttCols.push({ key: "attendancePct", label: "Attendance %", accessor: (r) => `${r.attendancePct ?? 0}%` });
+      return mentorAttCols;
+    }
     if (activeTab === "mentors") {
       if (mentorMode === "mentees") {
         return [
@@ -604,7 +645,7 @@ export default function AD_Reports() {
       { key: "status", label: "Status" }
     );
     return attCols;
-  }, [activeTab, overallGroupBy, taskMode, quizMode, attMode, mentorMode, filters.status, reportData?.tasks]);
+  }, [activeTab, overallGroupBy, taskMode, quizMode, attMode, attMentorView, mentorMode, filters.status, reportData?.tasks]);
 
   const sortedRows = useMemo(() => {
     const raw = reportData?.rows || [];
@@ -668,9 +709,40 @@ export default function AD_Reports() {
         attendance: "/admin/reports/attendance",
         mentors: "/admin/reports/mentors",
       };
-      const res = await apiFetch(`${endpointMap[activeTab]}?${buildQueryParams({ exportAll: true, page: 1 })}`);
-      const allRows = res?.data?.rows || sortedRows;
+      const res = await apiFetch(`${endpointMap[activeTab]}?${buildQueryParams({ exportAll: true, page: 1, limit: 10000 })}`);
+      let allRows = Array.isArray(res?.data?.rows) ? [...res.data.rows] : [...sortedRows];
+      const totalPages = Number(res?.data?.pagination?.totalPages || 1);
+      if (totalPages > 1) {
+        for (let p = 2; p <= totalPages; p += 1) {
+          const nextRes = await apiFetch(`${endpointMap[activeTab]}?${buildQueryParams({ exportAll: true, page: p, limit: 10000 })}`);
+          if (Array.isArray(nextRes?.data?.rows) && nextRes.data.rows.length > 0) {
+            allRows = allRows.concat(nextRes.data.rows);
+          }
+        }
+      }
+
       const collegeName = filterOptions.college?.name || "TrainX Institution";
+      const selectedBatch =
+        filters.batchId !== "all"
+          ? (filterOptions.batches || []).find((b) => String(b.id) === String(filters.batchId))
+          : null;
+      const selectedMentor =
+        filters.mentorId !== "all"
+          ? (filterOptions.mentors || []).find((m) => String(m.id) === String(filters.mentorId))
+          : null;
+      const rowTrainers = Array.from(
+        new Set(allRows.map((r) => String(r.trainerName || r.trainer || "").trim()).filter(Boolean))
+      );
+      const batchTrainers = Array.from(
+        new Set((filterOptions.batches || []).map((b) => String(b.trainer || "").trim()).filter(Boolean))
+      );
+      const resolvedTrainerName =
+        (selectedBatch?.trainer && String(selectedBatch.trainer).trim()) ||
+        (selectedMentor?.name && String(selectedMentor.name).trim()) ||
+        (rowTrainers.length > 0 ? rowTrainers.join(", ") : "") ||
+        (batchTrainers.length === 1 ? batchTrainers[0] : "") ||
+        "All Trainers";
+
       const tabTitles = {
         overall: `Overall ${overallGroupBy.charAt(0).toUpperCase() + overallGroupBy.slice(1)} Report`,
         tasks: `Task Report (${taskMode})`,
@@ -679,14 +751,37 @@ export default function AD_Reports() {
         mentors: mentorMode === "overall" ? "Mentor Overall & Ranks Report" : "Mentor's Mentees Report",
       };
       const title = tabTitles[activeTab];
-      const fileName = `TrainX_${activeTab}_${new Date().toISOString().slice(0, 10)}`;
+      const todayLocal = new Date().toLocaleDateString("en-CA");
+      const reportDateForFile =
+        filters.startDate && filters.endDate
+          ? filters.startDate === filters.endDate
+            ? filters.startDate
+            : `${filters.startDate}_to_${filters.endDate}`
+          : filters.startDate
+          ? `from_${filters.startDate}`
+          : filters.endDate
+          ? `until_${filters.endDate}`
+          : todayLocal;
+      const reportDateLabel =
+        filters.startDate && filters.endDate
+          ? filters.startDate === filters.endDate
+            ? filters.startDate
+            : `${filters.startDate} to ${filters.endDate}`
+          : filters.startDate
+          ? `From ${filters.startDate}`
+          : filters.endDate
+          ? `Until ${filters.endDate}`
+          : todayLocal;
+      const fileName = `TrainX_${activeTab}_${reportDateForFile}`;
 
       if (format === "xlsx") {
         await exportReportToExcel({
           fileName,
           sheetName: activeTab.toUpperCase(),
           title,
-          subtitle: collegeName,
+          subtitle: `Trainer: ${resolvedTrainerName}`,
+          trainerName: resolvedTrainerName,
+          reportDate: reportDateLabel,
           collegeName,
           columns,
           rows: allRows,
@@ -870,6 +965,7 @@ export default function AD_Reports() {
             [
               { id: "overall", label: "Overall Attendance" },
               { id: "batch", label: "Batch-wise Attendance" },
+              { id: "mentor", label: "Mentor-wise Attendance" },
               { id: "student", label: "Individual Student" },
               { id: "datewise", label: "Date-wise Attendance" },
             ].map((m) => (
@@ -927,6 +1023,7 @@ export default function AD_Reports() {
         const isQuizOverall = activeTab === "quizzes" && quizMode === "overall";
         const isAttDatewise = activeTab === "attendance" && attMode === "datewise";
         const isAttBatch = activeTab === "attendance" && attMode === "batch";
+        const isAttMentor = activeTab === "attendance" && attMode === "mentor" && attMentorView === "overall";
         const isMentorOverall = activeTab === "mentors" && mentorMode === "overall";
         const isMentorMentees = activeTab === "mentors" && mentorMode === "mentees";
         const showAcademicYear =
@@ -939,7 +1036,7 @@ export default function AD_Reports() {
           (activeTab === "overall" && overallGroupBy === "student") ||
           (activeTab === "tasks" && (taskMode === "student" || taskMode === "batch")) ||
           (activeTab === "quizzes" && quizMode === "student") ||
-          (activeTab === "attendance" && (attMode === "overall" || attMode === "student" || attMode === "datewise")) ||
+          (activeTab === "attendance" && (attMode === "overall" || attMode === "student" || attMode === "datewise" || attMode === "mentor")) ||
           activeTab === "mentors";
         const showDates = !isOverallBatch && !isTaskBatch && activeTab !== "mentors";
 
@@ -951,7 +1048,7 @@ export default function AD_Reports() {
           ? "Search Quiz"
           : isAttDatewise
           ? "Search Batch / Date"
-          : isMentorOverall
+          : isMentorOverall || isAttMentor
           ? "Search Mentor"
           : "Search Student";
         const searchPlaceholder = isOverallBatch || isAttBatch
@@ -962,7 +1059,7 @@ export default function AD_Reports() {
           ? "Search quiz title..."
           : isAttDatewise
           ? "Batch name or YYYY-MM-DD..."
-          : isMentorOverall
+          : isMentorOverall || isAttMentor
           ? "Search mentor name or email..."
           : "Name, PRN, email...";
 
@@ -1014,7 +1111,7 @@ export default function AD_Reports() {
                 </div>
               )}
 
-              {isMentorMentees && (
+              {(isMentorMentees || (activeTab === "attendance" && (attMode === "overall" || attMode === "student" || attMode === "mentor"))) && (
                 <div className="ad-filter-field">
                   <label className="ad-filter-label">Mentor</label>
                   <CustomSelect
@@ -1022,7 +1119,7 @@ export default function AD_Reports() {
                     onChange={(v) => { setFilters({ ...filters, mentorId: v }); setPage(1); }}
                     options={[
                       { value: "all", label: "All Mentors" },
-                      ...(reportData?.mentors || []).map((m) => ({ value: String(m.id), label: m.name })),
+                      ...((filterOptions.mentors && filterOptions.mentors.length > 0 ? filterOptions.mentors : reportData?.mentors) || []).map((m) => ({ value: String(m.id), label: m.name })),
                     ]}
                   />
                 </div>
@@ -1044,7 +1141,7 @@ export default function AD_Reports() {
                 />
               </div>
 
-              {activeTab === "attendance" && (attMode === "overall" || attMode === "student") && (
+              {activeTab === "attendance" && (attMode === "overall" || attMode === "student" || attMode === "mentor") && (
                 <div className="ad-filter-field">
                   <label className="ad-filter-label">Attendance Status</label>
                   <CustomSelect
@@ -1060,17 +1157,36 @@ export default function AD_Reports() {
               )}
 
               {activeTab === "tasks" && (
-                <div className="ad-filter-field">
-                  <label className="ad-filter-label">Task</label>
-                  <CustomSelect
-                    value={filters.taskId}
-                    onChange={(v) => { setFilters({ ...filters, taskId: v }); setPage(1); }}
-                    options={[
-                      { value: "all", label: "All Tasks" },
-                      ...filterOptions.tasks.map((t) => ({ value: String(t.id), label: t.title })),
-                    ]}
-                  />
-                </div>
+                <>
+                  <div className="ad-filter-field">
+                    <label className="ad-filter-label">Task</label>
+                    <CustomSelect
+                      value={filters.taskId}
+                      onChange={(v) => { setFilters({ ...filters, taskId: v }); setPage(1); }}
+                      options={[
+                        { value: "all", label: "All Tasks" },
+                        ...filterOptions.tasks.map((t) => ({ value: String(t.id), label: t.title })),
+                      ]}
+                    />
+                  </div>
+                  {taskMode === "student" && (
+                    <div className="ad-filter-field">
+                      <label className="ad-filter-label">Task Status</label>
+                      <CustomSelect
+                        value={filters.status}
+                        onChange={(v) => { setFilters({ ...filters, status: v }); setPage(1); }}
+                        options={[
+                          { value: "all", label: "All Statuses" },
+                          { value: "completed", label: "Completed" },
+                          { value: "pending", label: "Pending" },
+                          { value: "overdue", label: "Overdue" },
+                          { value: "partial", label: "Partial" },
+                          { value: "failed", label: "Failed" },
+                        ]}
+                      />
+                    </div>
+                  )}
+                </>
               )}
 
               {activeTab === "quizzes" && (
@@ -1113,6 +1229,32 @@ export default function AD_Reports() {
                     />
                   </div>
                 </>
+              )}
+
+              {activeTab === "attendance" && attMode === "mentor" && (
+                <div className="ad-filter-field">
+                  <label className="ad-filter-label">View Type</label>
+                  <div style={{ display: "flex", alignItems: "center", gap: "16px", minHeight: "38px" }}>
+                    <label style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "13px", fontWeight: 600, color: "#1e293b", cursor: "pointer" }}>
+                      <input
+                        type="checkbox"
+                        checked={attMentorView === "overall"}
+                        onChange={() => { setAttMentorView("overall"); setPage(1); }}
+                        style={{ width: "15px", height: "15px", accentColor: "#2563eb", cursor: "pointer" }}
+                      />
+                      <span>Overall</span>
+                    </label>
+                    <label style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "13px", fontWeight: 600, color: "#1e293b", cursor: "pointer" }}>
+                      <input
+                        type="checkbox"
+                        checked={attMentorView === "student"}
+                        onChange={() => { setAttMentorView("student"); setPage(1); }}
+                        style={{ width: "15px", height: "15px", accentColor: "#2563eb", cursor: "pointer" }}
+                      />
+                      <span>Student Wise</span>
+                    </label>
+                  </div>
+                </div>
               )}
             </div>
           </div>
@@ -1188,7 +1330,7 @@ export default function AD_Reports() {
                           const cls =
                             low.startsWith("completed") || low.startsWith("submitted") || low.startsWith("passed")
                               ? "ad-status-pill--ok"
-                              : low.startsWith("failed")
+                              : low.startsWith("failed") || low.startsWith("overdue")
                               ? "ad-status-pill--bad"
                               : "ad-status-pill--warn";
                           return (
@@ -1213,7 +1355,11 @@ export default function AD_Reports() {
                             </td>
                           );
                         }
-                        return <td key={c.key}>{val !== undefined && val !== null ? val : "—"}</td>;
+                        return (
+                          <td key={c.key} className={c.key === "reasons" ? "ad-cell-wrap" : undefined}>
+                            {val !== undefined && val !== null ? val : "—"}
+                          </td>
+                        );
                       })}
                       {showCompleteReportCol && (
                         <td>

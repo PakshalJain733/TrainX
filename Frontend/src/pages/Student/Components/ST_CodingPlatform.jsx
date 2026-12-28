@@ -368,6 +368,8 @@ export default function CodingPlatform() {
     } catch {}
   };
 
+  const taskStartTimeRef = useRef(Date.now());
+
   const clearStoredProctorStrikes = () => {
     try {
       sessionStorage.removeItem(getProctorStorageKey());
@@ -756,6 +758,7 @@ export default function CodingPlatform() {
   };
 
   useEffect(() => {
+    taskStartTimeRef.current = Date.now();
     const fetchTaskDetails = async () => {
       setLoading(true);
       setNotFound(false);
@@ -1740,6 +1743,7 @@ export default function CodingPlatform() {
     setMobileView("code");
 
     try {
+      const timeSpentSeconds = Math.max(1, Math.round((Date.now() - (taskStartTimeRef.current || Date.now())) / 1000));
       const res = await fetch(`${API_BASE}/code/submit`, {
         method: "POST",
         headers: getAuthHeaders(),
@@ -1750,6 +1754,7 @@ export default function CodingPlatform() {
           task_id: taskId,
           source: isBatch ? 'batch_task' : 'practice_problem',
           function_name: taskData?.function_name || taskData?.functionName || null,
+          time_spent_seconds: timeSpentSeconds,
         }),
       });
       const data = await res.json();

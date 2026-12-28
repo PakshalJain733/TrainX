@@ -6,7 +6,7 @@ import ExcelJS from "exceljs";
 import { exportRosterToExcel } from "../../../utils/attendanceSheetExporter";
 import { CheckCircle2, XCircle, QrCode, RefreshCw, Copy, Check, Calendar, CalendarCheck, Users, ShieldCheck, Download, Clock, Info, Sparkles, X, History, Eye, FileText, ArrowLeft, Zap, FileSpreadsheet, ChevronDown, Search, Trash2 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "../../../components/ui/Card";
-import { apiFetch } from "../../../utils/api";
+import { apiFetch, getApiBaseUrl } from "../../../utils/api";
 import { getLocalTodayISO } from "../../../utils/dateTime";
 import "../Styles/AD_Attendance.css";
 
@@ -869,27 +869,16 @@ export default function AdminAttendance() {
                       <span style={{ fontSize: "12px", color: "#64748b", fontWeight: "600" }}>
                         Session Date: {selectedHistoryDetail.date}
                       </span>
-                      <select
-                        value={historyDeptFilter}
-                        onChange={(e) => setHistoryDeptFilter(e.target.value)}
-                        title="Filter Attendance & Export by Department"
-                        style={{
-                          padding: "6px 10px",
-                          borderRadius: "6px",
-                          border: "1px solid #cbd5e1",
-                          fontSize: "12px",
-                          fontWeight: "600",
-                          color: "#0f172a",
-                          background: "#ffffff",
-                          cursor: "pointer",
-                          outline: "none",
-                        }}
-                      >
-                        <option value="ALL">All Departments</option>
-                        {historyDeptOptions.map((dept) => (
-                          <option key={dept} value={dept}>{dept}</option>
-                        ))}
-                      </select>
+                      <div style={{ minWidth: "165px" }}>
+                        <AdminAttSelect
+                          value={historyDeptFilter}
+                          onChange={(val) => setHistoryDeptFilter(val)}
+                          options={[
+                            { value: "ALL", label: "All Departments" },
+                            ...historyDeptOptions.map((dept) => ({ value: dept, label: dept })),
+                          ]}
+                        />
+                      </div>
                       <button
                         onClick={() => {
                           const matchedBatch = batches.find(
@@ -1190,9 +1179,20 @@ export default function AdminAttendance() {
                                   {leave.reason || "No reason specified"}
                                 </span>
                                 {leave.attachment && (
-                                  <span style={{ fontSize: "11px", color: "#2563eb", fontWeight: "600", display: "inline-flex", alignItems: "center", gap: "3px", marginTop: "2px" }}>
-                                    📎 {leave.attachment}
-                                  </span>
+                                  /^(\/uploads\/|https?:\/\/)/i.test(leave.attachment) ? (
+                                    <a
+                                      href={leave.attachment.startsWith("http") ? leave.attachment : `${getApiBaseUrl().replace(/\/api(?:\/v\d+)?\/?$/i, "")}${leave.attachment}`}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      style={{ fontSize: "11px", color: "#2563eb", fontWeight: "600", display: "inline-flex", alignItems: "center", gap: "3px", marginTop: "2px", textDecoration: "underline" }}
+                                    >
+                                      📎 View Proof
+                                    </a>
+                                  ) : (
+                                    <span style={{ fontSize: "11px", color: "#2563eb", fontWeight: "600", display: "inline-flex", alignItems: "center", gap: "3px", marginTop: "2px" }}>
+                                      📎 {leave.attachment}
+                                    </span>
+                                  )
                                 )}
                               </div>
                             </td>
@@ -1476,27 +1476,16 @@ export default function AdminAttendance() {
           </div>
 
           <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
-            <select
-              value={rosterDeptFilter}
-              onChange={(e) => setRosterDeptFilter(e.target.value)}
-              title="Filter Roster by Department"
-              style={{
-                padding: "7px 10px",
-                borderRadius: "8px",
-                border: "1px solid #cbd5e1",
-                fontSize: "12.5px",
-                fontWeight: "600",
-                color: "#0f172a",
-                background: "#ffffff",
-                outline: "none",
-                cursor: "pointer",
-              }}
-            >
-              <option value="ALL">All Departments</option>
-              {liveDeptOptions.map((dept) => (
-                <option key={dept} value={dept}>{dept}</option>
-              ))}
-            </select>
+            <div style={{ minWidth: "175px" }}>
+              <AdminAttSelect
+                value={rosterDeptFilter}
+                onChange={(val) => setRosterDeptFilter(val)}
+                options={[
+                  { value: "ALL", label: "All Departments" },
+                  ...liveDeptOptions.map((dept) => ({ value: dept, label: dept })),
+                ]}
+              />
+            </div>
             <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
               <Search size={14} style={{ position: "absolute", left: "10px", color: "#64748b", pointerEvents: "none" }} />
               <input

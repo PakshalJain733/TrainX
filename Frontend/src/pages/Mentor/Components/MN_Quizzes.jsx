@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { createPortal } from "react-dom";
-import { Plus, Trash2, GraduationCap, Sparkles, ListPlus, CheckCircle2, X, Eye, HelpCircle, BookOpen, RefreshCw, Users, Trophy, BarChart2, FileCheck2, ChevronLeft, Zap, ChevronDown, Check, UploadCloud, FileSpreadsheet, FileText, Copy, Download, FileCheck, Search, Filter, Layers, Award, Radio } from "lucide-react";
+import { Plus, Trash2, GraduationCap, Sparkles, ListPlus, CheckCircle2, X, Eye, HelpCircle, BookOpen, RefreshCw, Users, Trophy, BarChart2, FileCheck2, ChevronLeft, Zap, ChevronDown, Check, UploadCloud, FileSpreadsheet, FileText, Copy, Download, FileCheck, Search, Filter, Layers, Award, Radio, MoreVertical } from "lucide-react";
 import * as XLSX from "xlsx";
 import { addSharedQuiz, getSharedQuizzes, EVENTS } from "../../../utils/sharedStore";
 import { formatLocalDateTime } from "../../../utils/dateTime";
@@ -72,7 +72,8 @@ function mapAssessment(a) {
     type,
     category: a.category || type,
     quiz_mode: String(a.quiz_mode || "").toLowerCase() === "gamified" ? "gamified" : "normal",
-    status: a.status === "published" ? "Active" : a.status === "draft" ? "Draft" : (a.status || "Active"),
+    isCompleted: Boolean(a.live_completed || a.is_completed || subCount > 0),
+    status: (a.live_completed || a.is_completed || subCount > 0) ? "Completed" : (a.status === "published" ? "Active" : a.status === "draft" ? "Draft" : (a.status || "Active")),
     submissions: subCount,
     questionsList: rawQs.map(normalizeQuestion),
     description: a.description || "",
@@ -240,7 +241,7 @@ function QuizResultsPanel({ quiz, onBack }) {
                       <span style={{ fontWeight: 800, color: passed ? '#059669' : '#dc2626', fontSize: '13px' }}>{pct}%</span>
                     </td>
                     <td style={{ padding: '12px 16px', color: '#475569', fontSize: '12.5px', fontWeight: 600 }}>
-                      {r.correct_count ?? '—'} / {quiz.questionsCount || '—'}
+                      {r.correct_count ?? r.correct_answers ?? '—'} / {r.total_questions || quiz.questionsCount || '—'}
                     </td>
                     <td style={{ padding: '12px 16px' }}>
                       <span style={{
@@ -323,7 +324,52 @@ export default function MentorQuizzes() {
   const [quizExperience, setQuizExperience] = useState("normal"); // 'normal' | 'gamified'
   const [viewResultsFor, setViewResultsFor] = useState(null);
   const [viewQuestionsFor, setViewQuestionsFor] = useState(null);
+
+  const handleViewQuestions = async (q) => {
+    if (q.questionsList && q.questionsList.length > 0) {
+      setViewQuestionsFor(q);
+      return;
+    }
+    try {
+      const res = await fetch(`${API_BASE}/assessments/${q.id}`, { headers: getAuthHeaders() });
+      const data = await res.json();
+      if (data.success && data.data) {
+        const mapped = mapAssessment(data.data);
+        const isCompleted = Boolean(mapped.isCompleted || q.isCompleted);
+        const merged = {
+          ...q,
+          ...mapped,
+          isCompleted,
+          status: isCompleted ? "Completed" : mapped.status,
+          submissions: mapped.submissions || q.submissions || 0,
+          batch: mapped.batch !== "All Batches" ? mapped.batch : q.batch,
+        };
+        setQuizzes(prev => prev.map(item => String(item.id) === String(q.id) ? merged : item));
+        setViewQuestionsFor(merged);
+        return;
+      }
+    } catch (err) {
+      console.error("Failed to fetch assessment questions:", err);
+    }
+    setViewQuestionsFor(q);
+  };
   const [hostLiveQuiz, setHostLiveQuiz] = useState(null);
+  const [actionMenu, setActionMenu] = useState(null); // { quiz, top, right }
+
+  useEffect(() => {
+    if (!actionMenu) return;
+    const closeMenu = (e) => {
+      if (e.target.closest?.('[data-mq-action-menu]')) return;
+      setActionMenu(null);
+    };
+    const closeOnScroll = () => setActionMenu(null);
+    document.addEventListener('mousedown', closeMenu);
+    window.addEventListener('scroll', closeOnScroll, true);
+    return () => {
+      document.removeEventListener('mousedown', closeMenu);
+      window.removeEventListener('scroll', closeOnScroll, true);
+    };
+  }, [actionMenu]);
 
   // Search & Filters
   const [quizSearch, setQuizSearch] = useState("");
@@ -1108,36 +1154,23 @@ export default function MentorQuizzes() {
 
           {/* Quick Type Pills */}
           <div className="mq-pill-group">
-            <button
-              type="button"
-              className={`mq-pill-btn ${selectedTypeFilter === "All" ? "mq-pill-btn--active" : ""}`}
-              onClick={() => setSelectedTypeFilter("All")}
-            >
-              All ({quizzes.length})
-            </button>
-            <button
-              type="button"
-              className={`mq-pill-btn ${selectedTypeFilter === "AI Generated" ? "mq-pill-btn--active" : ""}`}
-              onClick={() => setSelectedTypeFilter("AI Generated")}
-            >
-              ✨ AI ({kpiStats.aiCount})
-            </button>
-            <button
-              type="button"
-              className={`mq-pill-btn ${selectedTypeFilter === "Manual" ? "mq-pill-btn--active" : ""}`}
-              onClick={() => setSelectedTypeFilter("Manual")}
-            >
-              📝 Manual ({kpiStats.manualCount})
-            </button>
-            {kpiStats.bulkCount > 0 && (
+            {[
+              { id: "All", label: "All", count: quizzes.length, icon: null },
+              { id: "AI Generated", label: "AI", count: kpiStats.aiCount, icon: <Sparkles size={13} /> },
+              { id: "Manual", label: "Manual", count: kpiStats.manualCount, icon: <FileText size={13} /> },
+              ...(kpiStats.bulkCount > 0 ? [{ id: "Bulk Upload", label: "Bulk", count: kpiStats.bulkCount, icon: <FileSpreadsheet size={13} /> }] : []),
+            ].map((pill) => (
               <button
+                key={pill.id}
                 type="button"
-                className={`mq-pill-btn ${selectedTypeFilter === "Bulk Upload" ? "mq-pill-btn--active" : ""}`}
-                onClick={() => setSelectedTypeFilter("Bulk Upload")}
+                className={`mq-pill-btn ${selectedTypeFilter === pill.id ? "active" : ""}`}
+                onClick={() => setSelectedTypeFilter(pill.id)}
               >
-                📊 Bulk ({kpiStats.bulkCount})
+                {pill.icon}
+                <span>{pill.label}</span>
+                <span className="mq-pill-count">{pill.count}</span>
               </button>
-            )}
+            ))}
           </div>
 
           {/* Refresh Button */}
@@ -1187,11 +1220,11 @@ export default function MentorQuizzes() {
             <thead>
               <tr>
                 <th style={{ width: '34%' }}>Quiz Title</th>
-                <th style={{ width: '18%' }}>Batch</th>
-                <th style={{ width: '12%' }}>Questions</th>
-                <th style={{ width: '14%' }}>Type</th>
-                <th style={{ width: '10%' }}>Status</th>
-                <th style={{ width: '12%', textAlign: 'right' }}>Actions</th>
+                <th style={{ width: '16%' }}>Batch</th>
+                <th style={{ width: '14%' }}>Questions</th>
+                <th style={{ width: '16%' }}>Type</th>
+                <th style={{ width: '12%' }}>Status</th>
+                <th style={{ width: '8%', textAlign: 'right' }}>Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -1246,39 +1279,27 @@ export default function MentorQuizzes() {
                     </span>
                   </td>
                   <td>
-                    <div className="mq-action-group">
+                    <div className="mq-action-group" data-mq-action-menu="true">
                       <button
                         type="button"
-                        onClick={() => setHostLiveQuiz(q)}
-                        title="Host Live Game Session"
+                        aria-label="Quiz Actions"
+                        title="Quiz Actions"
                         className="mq-btn-action"
-                        style={{ background: "#eef2ff", borderColor: "#a5b4fc", color: "#4338ca" }}
+                        style={{ padding: '6px 8px' }}
+                        onClick={(e) => {
+                          if (actionMenu && String(actionMenu.quiz.id) === String(q.id)) {
+                            setActionMenu(null);
+                            return;
+                          }
+                          const rect = e.currentTarget.getBoundingClientRect();
+                          setActionMenu({
+                            quiz: q,
+                            top: rect.bottom + 6,
+                            right: Math.max(12, window.innerWidth - rect.right),
+                          });
+                        }}
                       >
-                        <Radio size={13} /> Host Live
-                      </button>
-                      <button 
-                        type="button"
-                        onClick={() => setViewQuestionsFor(q)} 
-                        title="View Questions" 
-                        className="mq-btn-action"
-                      >
-                        <Eye size={13} /> Questions
-                      </button>
-                      <button 
-                        type="button"
-                        onClick={() => setViewResultsFor(q)} 
-                        title="View Results & Analytics" 
-                        className="mq-btn-action mq-btn-action--results"
-                      >
-                        <BarChart2 size={13} /> Results
-                      </button>
-                      <button 
-                        type="button"
-                        onClick={() => handleDelete(q.id)} 
-                        title="Delete Quiz" 
-                        className="mq-btn-action mq-btn-action--delete"
-                      >
-                        <Trash2 size={13} />
+                        <MoreVertical size={16} />
                       </button>
                     </div>
                   </td>
@@ -1286,6 +1307,139 @@ export default function MentorQuizzes() {
               ))}
             </tbody>
           </table>
+          {actionMenu && createPortal(
+            <div
+              data-mq-action-menu="true"
+              style={{
+                position: 'fixed',
+                top: actionMenu.top,
+                right: actionMenu.right,
+                zIndex: 99999,
+                minWidth: '170px',
+                background: '#ffffff',
+                border: '1px solid #e2e8f0',
+                borderRadius: '10px',
+                boxShadow: '0 10px 25px rgba(15, 23, 42, 0.14)',
+                padding: '6px',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '2px',
+              }}
+            >
+              {!actionMenu.quiz.isCompleted && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = actionMenu.quiz;
+                    setActionMenu(null);
+                    setHostLiveQuiz(target);
+                  }}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    width: '100%',
+                    padding: '8px 10px',
+                    border: 'none',
+                    borderRadius: '7px',
+                    background: 'transparent',
+                    color: '#4338ca',
+                    fontSize: '13px',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    textAlign: 'left',
+                  }}
+                  onMouseEnter={(e) => (e.currentTarget.style.background = '#eef2ff')}
+                  onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
+                >
+                  <Radio size={14} /> Host Live
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  const target = actionMenu.quiz;
+                  setActionMenu(null);
+                  handleViewQuestions(target);
+                }}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  width: '100%',
+                  padding: '8px 10px',
+                  border: 'none',
+                  borderRadius: '7px',
+                  background: 'transparent',
+                  color: '#334155',
+                  fontSize: '13px',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  textAlign: 'left',
+                }}
+                onMouseEnter={(e) => (e.currentTarget.style.background = '#f8fafc')}
+                onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
+              >
+                <Eye size={14} /> Questions
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const target = actionMenu.quiz;
+                  setActionMenu(null);
+                  setViewResultsFor(target);
+                }}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  width: '100%',
+                  padding: '8px 10px',
+                  border: 'none',
+                  borderRadius: '7px',
+                  background: 'transparent',
+                  color: '#c2410c',
+                  fontSize: '13px',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  textAlign: 'left',
+                }}
+                onMouseEnter={(e) => (e.currentTarget.style.background = '#fff7ed')}
+                onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
+              >
+                <BarChart2 size={14} /> Results
+              </button>
+              <div style={{ height: '1px', background: '#f1f5f9', margin: '4px 0' }} />
+              <button
+                type="button"
+                onClick={() => {
+                  const targetId = actionMenu.quiz.id;
+                  setActionMenu(null);
+                  handleDelete(targetId);
+                }}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  width: '100%',
+                  padding: '8px 10px',
+                  border: 'none',
+                  borderRadius: '7px',
+                  background: 'transparent',
+                  color: '#dc2626',
+                  fontSize: '13px',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  textAlign: 'left',
+                }}
+                onMouseEnter={(e) => (e.currentTarget.style.background = '#fef2f2')}
+                onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
+              >
+                <Trash2 size={14} /> Delete
+              </button>
+            </div>,
+            document.body
+          )}
         </div>
       )}
     </div>

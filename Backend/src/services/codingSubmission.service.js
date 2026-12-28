@@ -311,7 +311,8 @@ export const evaluateCodeInSandbox = async ({ submittedCode: code, language, tes
  * Hidden expected outputs are never included in the payload returned to the
  * client.
  */
-export const submitCodeAndSaveService = async ({ student_id, problem_id, code, language, source = null, task_id = null, function_name = null, functionName = null }) => {
+export const submitCodeAndSaveService = async ({ student_id, problem_id, code, language, source = null, task_id = null, function_name = null, functionName = null, time_spent_seconds = 0 }) => {
+  const safeTimeSpentSec = Math.max(0, Math.min(86400, Math.round(Number(time_spent_seconds) || 0)));
   if (!problem_id) {
     const error = new Error('problem_id is required');
     error.statusCode = 400;
@@ -1024,6 +1025,7 @@ export const submitCodeAndSaveService = async ({ student_id, problem_id, code, l
     const feedbackText = `${detailLabel}: Passed ${passedTests}/${totalTests} test cases (${percentage}%) - Score: ${score}/${problemTotalMarks} pts${isOverdueSubmission ? ' (Overdue submission - 0 pts awarded)' : ''}`;
 
     try {
+      await query('ALTER TABLE task_submissions ADD COLUMN time_spent_seconds INT DEFAULT 0').catch(() => {});
       if (activeBatchRetake) {
         // Multi-attempt retake: calculate next attempt number and preserve original submission
         let nextAttempt = 2;
@@ -1037,8 +1039,8 @@ export const submitCodeAndSaveService = async ({ student_id, problem_id, code, l
 
         const insRes = await query(
           `INSERT INTO task_submissions 
-            (task_id, user_id, batch_id, status, verdict, score, marks_obtained, submitted_code, code_submission, feedback, attempt_number, is_retake, retake_permission_id, submitted_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, NOW())`,
+            (task_id, user_id, batch_id, status, verdict, score, marks_obtained, submitted_code, code_submission, feedback, attempt_number, is_retake, retake_permission_id, time_spent_seconds, submitted_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, NOW())`,
           [
             batchTaskRecord.id,
             student.id || student_id,
@@ -1052,6 +1054,7 @@ export const submitCodeAndSaveService = async ({ student_id, problem_id, code, l
             feedbackText,
             nextAttempt,
             activeBatchRetake.id,
+            safeTimeSpentSec,
           ]
         );
 
@@ -1079,6 +1082,7 @@ export const submitCodeAndSaveService = async ({ student_id, problem_id, code, l
                  code_submission = ?, 
                  batch_id = COALESCE(?, batch_id), 
                  feedback = ?, 
+                 time_spent_seconds = CASE WHEN ? > 0 THEN ? ELSE time_spent_seconds END,
                  submitted_at = NOW()
              WHERE id = ?`,
             [
@@ -1090,14 +1094,16 @@ export const submitCodeAndSaveService = async ({ student_id, problem_id, code, l
               code,
               batchTaskRecord.batch_id || null,
               feedbackText,
+              safeTimeSpentSec,
+              safeTimeSpentSec,
               existingSub[0].id,
             ]
           );
         } else {
           await query(
             `INSERT INTO task_submissions 
-              (task_id, user_id, batch_id, status, verdict, score, marks_obtained, submitted_code, code_submission, feedback, attempt_number, is_retake, submitted_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, NOW())`,
+              (task_id, user_id, batch_id, status, verdict, score, marks_obtained, submitted_code, code_submission, feedback, attempt_number, is_retake, time_spent_seconds, submitted_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, ?, NOW())`,
             [
               batchTaskRecord.id,
               student.id || student_id,
@@ -1109,6 +1115,7 @@ export const submitCodeAndSaveService = async ({ student_id, problem_id, code, l
               code,
               code,
               feedbackText,
+              safeTimeSpentSec,
             ]
           );
         }

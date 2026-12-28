@@ -49,12 +49,19 @@ async function addTpoBanner(workbook, worksheet, totalCols, collegeName) {
   }
 }
 
-function addFormattedTableSheet(workbook, { sheetName, title, subtitle, collegeName, columns, rows }) {
+function addFormattedTableSheet(workbook, { sheetName, title, subtitle, trainerName, reportDate, collegeName, columns, rows }) {
+  const hasSrNo = columns.some(
+    (c) => String(c.key || "").toLowerCase() === "srno" || String(c.label || "").toLowerCase().replace(/\./g, "").trim() === "sr no"
+  );
+  const sheetColumns = hasSrNo
+    ? columns
+    : [{ key: "__srNo", label: "Sr. No.", width: 9, align: "center", accessor: (_r, idx) => idx + 1 }, ...columns];
+
   const worksheet = workbook.addWorksheet(sheetName.slice(0, 31).replace(/[:\\/?*\[\]]/g, "_") || "Report", {
     views: [{ state: "frozen", ySplit: 9 }],
     pageSetup: {
       paperSize: 9,
-      orientation: columns.length > 5 ? "landscape" : "portrait",
+      orientation: sheetColumns.length > 5 ? "landscape" : "portrait",
       fitToPage: true,
       fitToWidth: 1,
       fitToHeight: 0,
@@ -62,10 +69,10 @@ function addFormattedTableSheet(workbook, { sheetName, title, subtitle, collegeN
     },
   });
 
-  const totalCols = Math.max(columns.length, 5);
+  const totalCols = Math.max(sheetColumns.length, 5);
   const lastCol = colLetter(totalCols);
 
-  worksheet.columns = columns.map((c) => ({ width: c.width || Math.min(Math.max(c.label.length + 6, 16), 34) }));
+  worksheet.columns = sheetColumns.map((c) => ({ width: c.width || Math.min(Math.max(c.label.length + 6, 16), 34) }));
 
   // Row 5: Title (matches Previous Attendance Sheet)
   worksheet.mergeCells(`A5:${lastCol}5`);
@@ -85,7 +92,7 @@ function addFormattedTableSheet(workbook, { sheetName, title, subtitle, collegeN
 
   worksheet.mergeCells(`A6:${colLetter(seg1End)}6`);
   const instCell = worksheet.getCell("A6");
-  instCell.value = subtitle || collegeName || "TrainX Institution";
+  instCell.value = trainerName ? `Trainer: ${trainerName}` : (subtitle || "All Trainers");
   instCell.font = { bold: true, size: 10.5, color: { argb: "FF334155" } };
   instCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF8FAFC" } };
   instCell.alignment = { horizontal: "center", vertical: "middle" };
@@ -118,7 +125,7 @@ function addFormattedTableSheet(workbook, { sheetName, title, subtitle, collegeN
       worksheet.mergeCells(`${colLetter(seg4Start)}6:${lastCol}6`);
     }
     const dateCell = worksheet.getCell(`${colLetter(seg4Start)}6`);
-    dateCell.value = `Date: ${getLocalTodayISO()}`;
+    dateCell.value = `Date: ${reportDate || getLocalTodayISO()}`;
     dateCell.font = { bold: true, size: 10.5, color: { argb: "FF1E3A8A" } };
     dateCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFEFF6FF" } };
     dateCell.alignment = { horizontal: "center", vertical: "middle" };
@@ -136,7 +143,7 @@ function addFormattedTableSheet(workbook, { sheetName, title, subtitle, collegeN
 
   worksheet.mergeCells(`${colLetter(row7Split + 1)}7:${lastCol}7`);
   const dateRightCell = worksheet.getCell(`${colLetter(row7Split + 1)}7`);
-  dateRightCell.value = `Date: ${getLocalTodayISO()}`;
+  dateRightCell.value = `Date: ${reportDate || getLocalTodayISO()}`;
   dateRightCell.font = { bold: true, size: 11, color: { argb: "FF0F172A" } };
   dateRightCell.alignment = { horizontal: "right", vertical: "middle", indent: 1 };
   worksheet.getRow(7).height = 22;
@@ -146,7 +153,7 @@ function addFormattedTableSheet(workbook, { sheetName, title, subtitle, collegeN
 
   // Row 9: Table Header Row
   const headerRow = worksheet.getRow(9);
-  headerRow.values = columns.map((c) => c.label);
+  headerRow.values = sheetColumns.map((c) => c.label);
   headerRow.height = 24;
   headerRow.eachCell((cell) => {
     cell.font = { bold: true, size: 11, color: { argb: "FFFFFFFF" } };
@@ -159,12 +166,12 @@ function addFormattedTableSheet(workbook, { sheetName, title, subtitle, collegeN
       right: { style: "thin", color: { argb: "FF1E3A8A" } },
     };
   });
-  worksheet.autoFilter = { from: "A9", to: `${colLetter(columns.length)}9` };
+  worksheet.autoFilter = { from: "A9", to: `${colLetter(sheetColumns.length)}9` };
 
   // Rows 10+: Data
   rows.forEach((r, rowIdx) => {
-    const vals = columns.map((c) => {
-      const v = typeof c.accessor === "function" ? c.accessor(r) : r[c.key];
+    const vals = sheetColumns.map((c) => {
+      const v = typeof c.accessor === "function" ? c.accessor(r, rowIdx) : r[c.key];
       return v !== undefined && v !== null ? v : "—";
     });
     const row = worksheet.addRow(vals);
@@ -177,7 +184,7 @@ function addFormattedTableSheet(workbook, { sheetName, title, subtitle, collegeN
     row.height = Math.min(Math.max(20, maxLines * 15 + 6), 90);
     const rowBg = rowIdx % 2 === 1 ? "FFF8FAFC" : "FFFFFFFF";
     row.eachCell({ includeEmpty: true }, (cell, colNumber) => {
-      const colDef = columns[colNumber - 1];
+      const colDef = sheetColumns[colNumber - 1];
       cell.font = { size: 10.5, color: { argb: "FF0F172A" } };
       cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: rowBg } };
       cell.border = thinBorder;
@@ -193,13 +200,13 @@ function addFormattedTableSheet(workbook, { sheetName, title, subtitle, collegeN
   return worksheet;
 }
 
-export async function exportReportToExcel({ fileName, sheetName, title, subtitle, collegeName, columns, rows }) {
+export async function exportReportToExcel({ fileName, sheetName, title, subtitle, trainerName, reportDate, collegeName, columns, rows }) {
   const workbook = new ExcelJS.Workbook();
   workbook.creator = "TrainX";
   workbook.created = new Date();
 
-  const ws = addFormattedTableSheet(workbook, { sheetName, title, subtitle, collegeName, columns, rows });
-  await addTpoBanner(workbook, ws, columns.length, collegeName);
+  const ws = addFormattedTableSheet(workbook, { sheetName, title, subtitle, trainerName, reportDate, collegeName, columns, rows });
+  await addTpoBanner(workbook, ws, ws.columnCount || columns.length, collegeName);
 
   const buffer = await workbook.xlsx.writeBuffer();
   const blob = new Blob([buffer], {

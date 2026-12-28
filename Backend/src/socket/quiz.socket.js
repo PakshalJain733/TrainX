@@ -580,7 +580,16 @@ async function endSession(quizNs, session) {
             [targetAssessmentId, p.userId, marksObtained, totalMarks, percentage, correctCount]
           );
         } catch (err2) {
-          console.warn('[QuizSocket] assessment_attempts persist warning:', err2.message);
+          try {
+            await query(
+              `INSERT INTO assessment_attempts
+               (assessment_id, user_id, marks_obtained, total_marks, percentage, status, submitted_at)
+               VALUES (?, ?, ?, ?, ?, 'completed', NOW())`,
+              [targetAssessmentId, p.userId, marksObtained, totalMarks, percentage]
+            );
+          } catch (err3) {
+            console.warn('[QuizSocket] assessment_attempts persist warning:', err3.message);
+          }
         }
       }
 

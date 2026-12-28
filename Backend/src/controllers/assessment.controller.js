@@ -37,13 +37,16 @@ export const getAssessments = async (req, res, next) => {
       if (dbRows && dbRows.length > 0) {
         const assessmentIds = dbRows.map(r => r.id);
         let allQuestions = [];
-        try {
-          allQuestions = await query(
-            `SELECT * FROM assessment_questions WHERE assessment_id IN (?) ORDER BY id ASC`,
-            [assessmentIds]
-          );
-        } catch (qErr) {
-          console.warn('[DB questions query fallback]', qErr.message);
+        if (assessmentIds.length > 0) {
+          try {
+            const placeholders = assessmentIds.map(() => '?').join(', ');
+            allQuestions = await query(
+              `SELECT * FROM assessment_questions WHERE assessment_id IN (${placeholders}) ORDER BY id ASC`,
+              assessmentIds
+            );
+          } catch (qErr) {
+            console.warn('[DB questions query fallback]', qErr.message);
+          }
         }
 
         // Query dynamic submission counts from assessment_attempts and student_quiz_completions
@@ -79,6 +82,18 @@ export const getAssessments = async (req, res, next) => {
               }
             });
           }
+
+          var liveEndedSet = new Set();
+          const endedLiveRows = await query(
+            `SELECT DISTINCT quiz_id FROM live_quiz_sessions WHERE status = 'ended' AND quiz_id IS NOT NULL`
+          ).catch(() => []);
+          if (Array.isArray(endedLiveRows)) {
+            endedLiveRows.forEach((row) => {
+              if (row.quiz_id !== null && row.quiz_id !== undefined) {
+                liveEndedSet.add(String(row.quiz_id));
+              }
+            });
+          }
         } catch (subErr) {
           console.warn('[DB submission counts query]', subErr.message);
         }
@@ -89,15 +104,18 @@ export const getAssessments = async (req, res, next) => {
           const memoryQs = mockQuestionsByAssessment[r.id] || mockQuestionsByAssessment[idKey] || [];
           const combinedQs = qsForThis.length > 0 ? qsForThis : memoryQs;
           const subCount = submissionCounts[idKey] !== undefined ? submissionCounts[idKey] : (submissionCounts[r.id] || 0);
+          const isDone = subCount > 0 || (typeof liveEndedSet !== 'undefined' && liveEndedSet.has(idKey));
           return {
             ...r,
             quiz_mode: String(r.quiz_mode || '').toLowerCase() === 'gamified' ? 'gamified' : 'normal',
             category: r.category || (r.description?.includes('AI Generated') ? 'AI Generated' : r.description?.includes('Bulk Upload') ? 'Bulk Upload' : 'Manual'),
             batch_name: r.batch_name || r.batch || "All Batches",
-            total_questions: combinedQs.length || r.total_questions || 5,
+            total_questions: combinedQs.length > 0 ? combinedQs.length : (Number(r.total_questions) || 0),
             questions: combinedQs,
             submission_count: subCount,
-            submissions: subCount
+            submissions: subCount,
+            live_completed: isDone,
+            is_completed: isDone
           };
         });
 
@@ -615,6 +633,9 @@ export const getAssessmentResults = async (req, res, next) => {
             score: marks,
             total_marks: total,
             percentage: pct,
+            correct_count: a.correct_count ?? a.correct_answers ?? null,
+            correct_answers: a.correct_answers ?? a.correct_count ?? null,
+            total_questions: a.total_questions ?? null,
             status: pct >= 50 || a.status === 'passed' ? 'passed' : 'failed',
             submitted_at: a.submitted_at || a.completed_at
           };
@@ -634,32 +655,67 @@ export const getAssessmentResults = async (req, res, next) => {
           [id]
         );
         if (Array.isArray(compResults) && compResults.length > 0) {
+          const compByUserId = new Map();
           const existingUserIds = new Set(results.map(r => String(r.user_id)));
-          compResults.forEach(c => {
-            if (!existingUserIds.has(String(c.user_id))) {
-              let scoreVal = 100;
-              let totalVal = 100;
-              let pctVal = 100;
-              if (c.score_text && c.score_text.includes('/')) {
-                const parts = c.score_text.replace(/[^0-9/]/g, '').split('/');
-                if (parts.length === 2) {
-                  scoreVal = parseInt(parts[0], 10) * 10;
-                  totalVal = parseInt(parts[1], 10) * 10;
+
+          const parseScoreText = (scoreText) => {
+            let scoreVal = 100;
+            let totalVal = 100;
+            let pctVal = 100;
+            let correctCount = null;
+            let totalQuestions = null;
+            if (scoreText && scoreText.includes('/')) {
+              const parts = scoreText.replace(/[^0-9/]/g, '').split('/');
+              if (parts.length === 2) {
+                const cNum = parseInt(parts[0], 10);
+                const tNum = parseInt(parts[1], 10);
+                if (!Number.isNaN(cNum) && !Number.isNaN(tNum)) {
+                  correctCount = cNum;
+                  totalQuestions = tNum;
+                  scoreVal = cNum * 10;
+                  totalVal = tNum * 10;
                   pctVal = totalVal > 0 ? Math.round((scoreVal / totalVal) * 100) : 100;
                 }
               }
+            }
+            return { scoreVal, totalVal, pctVal, correctCount, totalQuestions };
+          };
+
+          compResults.forEach(c => {
+            const parsed = parseScoreText(c.score_text);
+            if (!compByUserId.has(String(c.user_id))) {
+              compByUserId.set(String(c.user_id), parsed);
+            }
+            if (!existingUserIds.has(String(c.user_id))) {
               results.push({
                 id: `comp-${c.id}`,
                 user_id: c.user_id,
                 student_name: c.student_name,
                 student_email: c.student_email,
-                marks_obtained: scoreVal,
-                score: scoreVal,
-                total_marks: totalVal,
-                percentage: pctVal,
-                status: pctVal >= 50 ? 'passed' : 'failed',
+                marks_obtained: parsed.scoreVal,
+                score: parsed.scoreVal,
+                total_marks: parsed.totalVal,
+                percentage: parsed.pctVal,
+                correct_count: parsed.correctCount,
+                correct_answers: parsed.correctCount,
+                total_questions: parsed.totalQuestions,
+                status: parsed.pctVal >= 50 ? 'passed' : 'failed',
                 submitted_at: c.submitted_at || new Date().toISOString(),
               });
+            }
+          });
+
+          // Backfill correct_count/total_questions on assessment_attempts rows if missing
+          results.forEach(r => {
+            if (r.correct_count === null || r.correct_count === undefined) {
+              const comp = compByUserId.get(String(r.user_id));
+              if (comp && comp.correctCount !== null) {
+                r.correct_count = comp.correctCount;
+                r.correct_answers = comp.correctCount;
+                if (r.total_questions === null || r.total_questions === undefined) {
+                  r.total_questions = comp.totalQuestions;
+                }
+              }
             }
           });
         }

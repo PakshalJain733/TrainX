@@ -1614,6 +1614,24 @@ export const getBatchStudents = async (req, res, next) => {
     const { id } = req.params;
     const cleanId = String(id).replace(/[^0-9]/g, '') || id;
 
+    // Role & college isolation check
+    const callerRole = String(req.user?.role || req.user?.role_name || '').toLowerCase().trim();
+    const allowedStaffRoles = new Set(['super_admin', 'superadmin', 'college_admin', 'tpo_admin', 'admin', 'coordinator', 'mentor', 'trainer']);
+    if (!allowedStaffRoles.has(callerRole)) {
+      return sendError(res, 'Access denied: Only authorized staff can view batch student rosters.', 403);
+    }
+
+    const batchRows = await query('SELECT id, college_id FROM batches WHERE id = ? LIMIT 1', [cleanId]);
+    if (!batchRows || batchRows.length === 0) {
+      return sendError(res, 'Batch not found', 404);
+    }
+    const callerCollegeId = req.user?.college_id || req.user?.collegeId || null;
+    if (callerRole !== 'super_admin' && callerRole !== 'superadmin' && batchRows[0].college_id && callerCollegeId) {
+      if (Number(batchRows[0].college_id) !== Number(callerCollegeId)) {
+        return sendError(res, 'Access denied: Cross-college batch roster access is forbidden.', 403);
+      }
+    }
+
     // Query only students who joined/enrolled in this specific batch, including earned XP from evaluated batch task submissions
     const enrolledUsers = await query(
       `SELECT DISTINCT 
