@@ -183,6 +183,12 @@
   border: 1px solid #fde68a;
 }
 
+.mentor-defaulter-risk-badge--low {
+  background-color: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+}
+
 .mentor-notify-btn {
   background-color: #be123c;
   color: #ffffff;

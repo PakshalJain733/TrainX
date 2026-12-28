@@ -15,6 +15,7 @@ import {
   createOrUpdateDefaulterRequest,
   getMentorDefaulterRequests,
   getApprovedMentorDefaulters,
+  resolveDefaulterRiskLevel,
 } from '../services/defaulterRequest.service.js';
 
 const ATTENDANCE_THRESHOLD = DEFAULTER_THRESHOLDS.ATTENDANCE_THRESHOLD;
@@ -1114,7 +1115,13 @@ export const getMentorDefaulters = async (req, res, next) => {
         if (s.overallScore !== null && s.overallScore < PERFORMANCE_THRESHOLD) {
           reasons.push(`Low overall performance (${s.overallScore}% < ${PERFORMANCE_THRESHOLD}%)`);
         }
-        const riskLevel = s.status === 'High Risk' ? 'High Risk' : 'Moderate Risk';
+        const riskLevel = resolveDefaulterRiskLevel({
+          batchJoined: ts.batchJoined,
+          attendance: s.attendance,
+          tasksCompleted: ts.tasksCompleted,
+          totalTasks: ts.totalTasks,
+          overallScore: s.overallScore,
+        });
         return {
           userId: s.userId,
           name: s.name,
@@ -1174,7 +1181,13 @@ export const getMentorDefaulters = async (req, res, next) => {
           overallScore: liveStudent?.overallScore ?? null,
           lastTestScore: liveStudent?.assessment ?? null,
           missedAssignments: null,
-          riskLevel: 'Mentor Flagged',
+          riskLevel: resolveDefaulterRiskLevel({
+            batchJoined: ts.batchJoined,
+            attendance: liveStudent?.attendance ?? (reqRow.attendance_pct !== null ? Number(reqRow.attendance_pct) : null),
+            tasksCompleted: ts.tasksCompleted,
+            totalTasks: ts.totalTasks,
+            overallScore: liveStudent?.overallScore ?? null,
+          }),
           reason: mentorReasonText,
           reasons: [mentorReasonText],
           status: 'Approved',

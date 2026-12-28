@@ -12,6 +12,7 @@ import {
 import {
   getAdminDefaulterRequests,
   getApprovedMentorDefaulters,
+  resolveDefaulterRiskLevel,
 } from './defaulterRequest.service.js';
 
 // Centralized Configurable Defaulter Thresholds
@@ -276,7 +277,13 @@ export const getAdminDefaulterQueueService = async (user = {}, queryParams = {})
         totalTasks: Number(reqRow.total_tasks || 0),
         reason: reasonText,
         reasons: [reasonText],
-        riskLevel: 'Mentor Flagged',
+        riskLevel: resolveDefaulterRiskLevel({
+          batchJoined: Boolean(reqRow.batch_joined),
+          attendance: reqRow.attendance_pct !== null ? Number(reqRow.attendance_pct) : null,
+          tasksCompleted: Number(reqRow.tasks_completed || 0),
+          totalTasks: Number(reqRow.total_tasks || 0),
+          overallScore: null,
+        }),
         status: 'Approved',
         mentorName: reqRow.mentor_name,
       });

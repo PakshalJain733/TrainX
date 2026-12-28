@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { apiFetch } from '../../../utils/api';
 import {
   AlertCircle,
@@ -64,9 +65,33 @@ const formatNumber = (value, suffix = "") => {
 
 const riskClass = (risk) => {
   const value = textValue(risk)?.toLowerCase() || "";
-  return value.includes("high") || value.includes("critical")
-    ? "mentor-defaulter-risk-badge--high"
-    : "mentor-defaulter-risk-badge--medium";
+  if (value.includes("high") || value.includes("critical")) return "mentor-defaulter-risk-badge--high";
+  if (value.includes("low")) return "mentor-defaulter-risk-badge--low";
+  return "mentor-defaulter-risk-badge--medium";
+};
+
+const resolveStudentRiskLevel = (student) => {
+  const raw = textValue(firstValue(student, ["riskLevel", "risk_level", "risk", "priority"]));
+  const low = raw ? raw.toLowerCase() : "";
+  if (low.includes("high") || low.includes("critical")) return "High Risk";
+  if (low.includes("moderate") || low.includes("medium")) return "Moderate Risk";
+  if (low.includes("low")) return "Low Risk";
+
+  const att = asNumber(firstValue(student, ["attendance", "attendance_score", "attendancePct"]));
+  const score = asNumber(firstValue(student, ["lastTestScore", "last_test_score", "overall_score", "overallScore"]));
+  const batchText = textValue(firstValue(student, ["batch", "batchName", "batch_name"])) || "";
+  const batchJoined = student.batchJoined !== undefined ? Boolean(student.batchJoined) : !/^(not joined|unassigned|not enrolled)$/i.test(batchText);
+  const totalT = Number(student.totalTasks || 0);
+  const doneT = Number(student.tasksCompleted || 0);
+  const taskPct = totalT > 0 ? Math.round((doneT / totalT) * 100) : null;
+
+  if (!batchJoined || (att !== null && att < 50) || (score !== null && score < 40) || (taskPct !== null && taskPct < 30)) {
+    return "High Risk";
+  }
+  if ((att !== null && att < 75) || (score !== null && score < 60) || (taskPct !== null && taskPct < 60)) {
+    return "Moderate Risk";
+  }
+  return "Low Risk";
 };
 
 const statusPillStyle = (status) => {
@@ -124,10 +149,7 @@ export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
     [requests]
   );
 
-  const riskLevels = useMemo(
-    () => ["All", ...new Set(defaulters.map((student) => textValue(firstValue(student, ["riskLevel", "risk_level", "risk", "status"]))).filter(Boolean))],
-    [defaulters],
-  );
+  const riskLevels = ["All", "High Risk", "Moderate Risk", "Low Risk"];
 
   const filteredDefaulters = defaulters.filter((student) => {
     const values = [
@@ -139,7 +161,7 @@ export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
       student.reasons,
     ].map(textValue);
     const matchesSearch = !searchTerm.trim() || values.some((value) => value?.toLowerCase().includes(searchTerm.trim().toLowerCase()));
-    const risk = textValue(firstValue(student, ["riskLevel", "risk_level", "risk", "status"])) || "N/A";
+    const risk = resolveStudentRiskLevel(student);
     const matchesRisk = selectedRisk === "All" || risk === selectedRisk;
     return matchesSearch && matchesRisk;
   });
@@ -614,7 +636,7 @@ export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
                   const lastTestScore = formatNumber(firstValue(student, ["lastTestScore", "last_test_score", "overall_score"]), "%");
                   const rawReason = student.reason ?? student.reasons;
                   const reason = Array.isArray(rawReason) ? (rawReason.join(", ") || "N/A") : (textValue(rawReason) || "N/A");
-                  const risk = textValue(firstValue(student, ["riskLevel", "risk_level", "risk", "priority", "status"])) || "N/A";
+                  const risk = resolveStudentRiskLevel(student);
                   return (
                     <tr key={textValue(student.id || student.studentId || student.userId) || index}>
                       <td style={{ fontWeight: 700, color: "#0f172a" }}>{name}</td>
@@ -639,129 +661,188 @@ export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
         )}
       </div>
 
-      {/* Add Student to Defaulter Modal (Mentor) */}
-      {modalStudent && (
-        <div
-          style={{
-            position: "fixed",
-            inset: 0,
-            background: "rgba(15, 23, 42, 0.5)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            padding: "16px",
-            zIndex: 9999,
-          }}
-        >
+      {/* Full-Screen Add Student to Defaulter Portal (Mentor) */}
+      {modalStudent &&
+        createPortal(
           <div
             style={{
-              width: "100%",
-              maxWidth: "480px",
-              background: "#ffffff",
-              borderRadius: "16px",
-              border: "1px solid #e2e8f0",
-              padding: "22px",
-              boxShadow: "0 20px 40px rgba(15, 23, 42, 0.16)",
+              position: "fixed",
+              inset: 0,
+              background: "rgba(15, 23, 42, 0.55)",
+              backdropFilter: "blur(4px)",
+              display: "flex",
+              alignItems: "stretch",
+              justifyContent: "stretch",
+              padding: "16px",
+              zIndex: 99999,
             }}
+            onClick={() => setModalStudent(null)}
           >
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "14px" }}>
-              <div>
-                <h3 style={{ margin: 0, fontSize: "17px", fontWeight: 800, color: "#0f172a" }}>
-                  Add Student to Defaulter
-                </h3>
-                <p style={{ margin: "2px 0 0", fontSize: "12.5px", color: "#64748b" }}>
-                  {modalStudent.name} ({modalStudent.rollNo || "N/A"}) — Requires Admin Approval
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setModalStudent(null)}
-                style={{ background: "transparent", border: "none", cursor: "pointer", color: "#64748b" }}
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "10px", marginBottom: "16px" }}>
-              <div style={{ padding: "10px", borderRadius: "10px", background: "#f8fafc", border: "1px solid #e2e8f0" }}>
-                <div style={{ fontSize: "11px", color: "#64748b", fontWeight: 600 }}>Batch Status</div>
-                <div style={{ fontSize: "13px", fontWeight: 800, color: modalStudent.batchJoined ? "#047857" : "#b91c1c", marginTop: "4px" }}>
-                  {modalStudent.batchJoined ? `Joined (${modalStudent.batch})` : "Not Joined"}
-                </div>
-              </div>
-              <div style={{ padding: "10px", borderRadius: "10px", background: "#f8fafc", border: "1px solid #e2e8f0" }}>
-                <div style={{ fontSize: "11px", color: "#64748b", fontWeight: 600 }}>Attendance %</div>
-                <div style={{ fontSize: "13px", fontWeight: 800, color: "#0f172a", marginTop: "4px" }}>
-                  {modalStudent.attendance === null || modalStudent.attendance === undefined ? "N/A" : `${modalStudent.attendance}%`}
-                </div>
-              </div>
-              <div style={{ padding: "10px", borderRadius: "10px", background: "#f8fafc", border: "1px solid #e2e8f0" }}>
-                <div style={{ fontSize: "11px", color: "#64748b", fontWeight: 600 }}>Tasks Completed</div>
-                <div style={{ fontSize: "13px", fontWeight: 800, color: "#0f172a", marginTop: "4px" }}>
-                  {modalStudent.tasksCompleted ?? 0} / {modalStudent.totalTasks ?? 0}
-                </div>
-              </div>
-            </div>
-
-            <form onSubmit={handleSubmitDefaulterRequest}>
-              <label style={{ display: "block", fontSize: "12.5px", fontWeight: 700, color: "#334155", marginBottom: "6px" }}>
-                Reason for Adding to Defaulter <span style={{ color: "#94a3b8", fontWeight: 500 }}>(Optional)</span>
-              </label>
-              <textarea
-                rows={3}
-                value={reasonText}
-                onChange={(e) => setReasonText(e.target.value)}
-                placeholder="Optional: Add reason for flagging this student..."
+            <div
+              onClick={(e) => e.stopPropagation()}
+              style={{
+                width: "100%",
+                height: "100%",
+                background: "#f8fafc",
+                borderRadius: "16px",
+                border: "1px solid #e2e8f0",
+                display: "flex",
+                flexDirection: "column",
+                overflow: "hidden",
+                boxShadow: "0 24px 48px rgba(15, 23, 42, 0.22)",
+              }}
+            >
+              {/* Header */}
+              <div
                 style={{
-                  width: "100%",
-                  borderRadius: "10px",
-                  border: "1px solid #cbd5e1",
-                  padding: "10px 12px",
-                  fontSize: "13px",
-                  resize: "vertical",
-                  boxSizing: "border-box",
-                  marginBottom: "16px",
+                  background: "#ffffff",
+                  borderBottom: "1px solid #e2e8f0",
+                  padding: "18px 24px",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: "12px",
                 }}
-              />
-              <div style={{ display: "flex", justifyContent: "flex-end", gap: "8px" }}>
+              >
+                <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+                  <div
+                    style={{
+                      width: "42px",
+                      height: "42px",
+                      borderRadius: "12px",
+                      background: "#ffe4e6",
+                      color: "#e11d48",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}
+                  >
+                    <UserPlus size={20} />
+                  </div>
+                  <div>
+                    <h2 style={{ margin: 0, fontSize: "19px", fontWeight: 800, color: "#0f172a" }}>
+                      Add Student to Defaulter
+                    </h2>
+                    <p style={{ margin: "2px 0 0", fontSize: "13px", color: "#64748b" }}>
+                      {modalStudent.name} ({modalStudent.rollNo || "N/A"}) • {modalStudent.department || "GEN"} — Requires Admin Approval
+                    </p>
+                  </div>
+                </div>
                 <button
                   type="button"
                   onClick={() => setModalStudent(null)}
+                  title="Close"
                   style={{
-                    padding: "8px 14px",
-                    borderRadius: "9px",
+                    width: "36px",
+                    height: "36px",
+                    borderRadius: "10px",
                     border: "1px solid #e2e8f0",
                     background: "#ffffff",
-                    color: "#334155",
-                    fontSize: "13px",
-                    fontWeight: 600,
+                    color: "#475569",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
                     cursor: "pointer",
                   }}
                 >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  style={{
-                    padding: "8px 16px",
-                    borderRadius: "9px",
-                    border: "none",
-                    background: "#e11d48",
-                    color: "#ffffff",
-                    fontSize: "13px",
-                    fontWeight: 700,
-                    cursor: submitting ? "not-allowed" : "pointer",
-                    opacity: submitting ? 0.7 : 1,
-                  }}
-                >
-                  {submitting ? "Submitting..." : "Submit for Admin Approval"}
+                  <X size={18} />
                 </button>
               </div>
-            </form>
-          </div>
-        </div>
-      )}
+
+              {/* Body */}
+              <div style={{ flex: 1, overflowY: "auto", padding: "24px", display: "flex", justifyContent: "center" }}>
+                <div style={{ width: "100%", maxWidth: "820px", display: "flex", flexDirection: "column", gap: "20px" }}>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "14px" }}>
+                    <div style={{ padding: "18px", borderRadius: "14px", background: "#ffffff", border: "1px solid #e2e8f0" }}>
+                      <div style={{ fontSize: "12px", color: "#64748b", fontWeight: 700, textTransform: "uppercase" }}>Batch Status</div>
+                      <div style={{ fontSize: "16px", fontWeight: 800, color: modalStudent.batchJoined ? "#047857" : "#b91c1c", marginTop: "8px" }}>
+                        {modalStudent.batchJoined ? `Joined (${modalStudent.batch})` : "Not Joined"}
+                      </div>
+                    </div>
+                    <div style={{ padding: "18px", borderRadius: "14px", background: "#ffffff", border: "1px solid #e2e8f0" }}>
+                      <div style={{ fontSize: "12px", color: "#64748b", fontWeight: 700, textTransform: "uppercase" }}>Attendance %</div>
+                      <div style={{ fontSize: "22px", fontWeight: 800, color: modalStudent.attendance !== null && modalStudent.attendance < 75 ? "#e11d48" : "#0f172a", marginTop: "6px" }}>
+                        {modalStudent.attendance === null || modalStudent.attendance === undefined ? "N/A" : `${modalStudent.attendance}%`}
+                      </div>
+                    </div>
+                    <div style={{ padding: "18px", borderRadius: "14px", background: "#ffffff", border: "1px solid #e2e8f0" }}>
+                      <div style={{ fontSize: "12px", color: "#64748b", fontWeight: 700, textTransform: "uppercase" }}>Tasks Completed</div>
+                      <div style={{ fontSize: "22px", fontWeight: 800, color: "#0f172a", marginTop: "6px" }}>
+                        {modalStudent.tasksCompleted ?? 0} / {modalStudent.totalTasks ?? 0}
+                      </div>
+                    </div>
+                  </div>
+
+                  <form
+                    onSubmit={handleSubmitDefaulterRequest}
+                    style={{
+                      background: "#ffffff",
+                      border: "1px solid #e2e8f0",
+                      borderRadius: "14px",
+                      padding: "22px",
+                    }}
+                  >
+                    <label style={{ display: "block", fontSize: "13.5px", fontWeight: 700, color: "#1e293b", marginBottom: "8px" }}>
+                      Reason for Adding to Defaulter <span style={{ color: "#94a3b8", fontWeight: 500 }}>(Optional)</span>
+                    </label>
+                    <textarea
+                      rows={5}
+                      value={reasonText}
+                      onChange={(e) => setReasonText(e.target.value)}
+                      placeholder="Optional: Add reason for flagging this student..."
+                      style={{
+                        width: "100%",
+                        borderRadius: "10px",
+                        border: "1px solid #cbd5e1",
+                        padding: "12px 14px",
+                        fontSize: "14px",
+                        resize: "vertical",
+                        boxSizing: "border-box",
+                        marginBottom: "18px",
+                      }}
+                    />
+                    <div style={{ display: "flex", justifyContent: "flex-end", gap: "10px" }}>
+                      <button
+                        type="button"
+                        onClick={() => setModalStudent(null)}
+                        style={{
+                          padding: "10px 18px",
+                          borderRadius: "10px",
+                          border: "1px solid #e2e8f0",
+                          background: "#ffffff",
+                          color: "#334155",
+                          fontSize: "13.5px",
+                          fontWeight: 600,
+                          cursor: "pointer",
+                        }}
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={submitting}
+                        style={{
+                          padding: "10px 20px",
+                          borderRadius: "10px",
+                          border: "none",
+                          background: "#e11d48",
+                          color: "#ffffff",
+                          fontSize: "13.5px",
+                          fontWeight: 700,
+                          cursor: submitting ? "not-allowed" : "pointer",
+                          opacity: submitting ? 0.7 : 1,
+                        }}
+                      >
+                        {submitting ? "Submitting..." : "Submit for Admin Approval"}
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 }

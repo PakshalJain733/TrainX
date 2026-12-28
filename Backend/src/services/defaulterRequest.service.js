@@ -3,6 +3,39 @@ import { saveOrUpdateDefaulterModel } from '../models/intervention.model.js';
 
 let tableInitialized = false;
 
+export const resolveDefaulterRiskLevel = ({
+  batchJoined = true,
+  attendance = null,
+  tasksCompleted = null,
+  totalTasks = null,
+  overallScore = null,
+} = {}) => {
+  const att = attendance !== null && attendance !== undefined ? Number(attendance) : null;
+  const score = overallScore !== null && overallScore !== undefined ? Number(overallScore) : null;
+  const totalT = Number(totalTasks || 0);
+  const doneT = Number(tasksCompleted || 0);
+  const taskPct = totalT > 0 ? Math.round((doneT / totalT) * 100) : null;
+
+  if (
+    batchJoined === false ||
+    (att !== null && Number.isFinite(att) && att < 50) ||
+    (score !== null && Number.isFinite(score) && score < 40) ||
+    (taskPct !== null && taskPct < 30)
+  ) {
+    return 'High Risk';
+  }
+
+  if (
+    (att !== null && Number.isFinite(att) && att < 75) ||
+    (score !== null && Number.isFinite(score) && score < 60) ||
+    (taskPct !== null && taskPct < 60)
+  ) {
+    return 'Moderate Risk';
+  }
+
+  return 'Low Risk';
+};
+
 export const ensureDefaulterRequestsTable = async () => {
   if (tableInitialized) return;
   await query(`
