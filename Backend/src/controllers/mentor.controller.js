@@ -11,6 +11,11 @@ import { generateRealGoogleMeetLink } from '../utils/googleMeet.js';
 import { getISTDateString, parseDurationMinutes, formatISTDate } from '../utils/dateTime.js';
 import { filterContentByMentorAssignment, getStudentMentorIds } from '../utils/mentorStudentHelper.js';
 import { updateUserModel } from '../models/user.model.js';
+import {
+  createOrUpdateDefaulterRequest,
+  getMentorDefaulterRequests,
+  getApprovedMentorDefaulters,
+} from '../services/defaulterRequest.service.js';
 
 const ATTENDANCE_THRESHOLD = DEFAULTER_THRESHOLDS.ATTENDANCE_THRESHOLD;
 const PERFORMANCE_THRESHOLD = DEFAULTER_THRESHOLDS.PERFORMANCE_THRESHOLD;
@@ -1027,6 +1032,58 @@ export const getMentorLeaderboard = async (req, res, next) => {
 };
 
 // ---------------------------------------------------------------------------
+const loadStudentBatchTaskStats = async (students = []) => {
+  const userIds = [...new Set(students.map((s) => Number(s.userId)).filter(Boolean))];
+  const statsMap = new Map();
+  if (userIds.length === 0) return statsMap;
+
+  const placeholders = inPlaceholders(userIds);
+  const [sbRows, taskTotalsByBatch, completedByStudent] = await Promise.all([
+    query(`SELECT user_id, batch_id FROM student_batches WHERE user_id IN (${placeholders})`, userIds).catch(() => []),
+    query(`SELECT batch_id, COUNT(DISTINCT id) AS total_tasks FROM batch_tasks GROUP BY batch_id`).catch(() => []),
+    query(
+      `SELECT user_id, COUNT(DISTINCT task_id) AS completed_tasks
+         FROM task_submissions
+        WHERE user_id IN (${placeholders})
+          AND LOWER(COALESCE(status, '')) IN ('passed', 'completed', 'accepted')
+        GROUP BY user_id`,
+      userIds
+    ).catch(() => []),
+  ]);
+
+  const batchSetByUser = new Map();
+  students.forEach((s) => {
+    const uid = Number(s.userId);
+    if (!batchSetByUser.has(uid)) batchSetByUser.set(uid, new Set());
+    if (s.batchId) batchSetByUser.get(uid).add(Number(s.batchId));
+  });
+  (sbRows || []).forEach((r) => {
+    const uid = Number(r.user_id);
+    if (!batchSetByUser.has(uid)) batchSetByUser.set(uid, new Set());
+    if (r.batch_id) batchSetByUser.get(uid).add(Number(r.batch_id));
+  });
+
+  const batchTaskCountMap = new Map((taskTotalsByBatch || []).map((r) => [Number(r.batch_id), Number(r.total_tasks || 0)]));
+  const completedCountMap = new Map((completedByStudent || []).map((r) => [Number(r.user_id), Number(r.completed_tasks || 0)]));
+
+  students.forEach((s) => {
+    const uid = Number(s.userId);
+    const bSet = batchSetByUser.get(uid) || new Set();
+    let totalTasks = 0;
+    for (const bId of bSet) {
+      totalTasks += batchTaskCountMap.get(bId) || 0;
+    }
+    const batchJoined = bSet.size > 0 || (Boolean(s.batch) && s.batch !== 'Unassigned' && s.batch !== 'Not Enrolled');
+    statsMap.set(uid, {
+      batchJoined,
+      tasksCompleted: completedCountMap.get(uid) || 0,
+      totalTasks,
+    });
+  });
+
+  return statsMap;
+};
+
 // GET /api/v1/mentor/defaulters
 // ---------------------------------------------------------------------------
 export const getMentorDefaulters = async (req, res, next) => {
@@ -1034,14 +1091,22 @@ export const getMentorDefaulters = async (req, res, next) => {
     const mentorId = requireMentor(req, res);
     if (!mentorId) return;
 
-    const students = await loadMentorStudentsWithMetrics(mentorId);
+    const [students, myRequests, approvedRequests] = await Promise.all([
+      loadMentorStudentsWithMetrics(mentorId),
+      getMentorDefaulterRequests(mentorId).catch(() => []),
+      getApprovedMentorDefaulters({ mentorId }).catch(() => []),
+    ]);
+
+    const taskStatsMap = await loadStudentBatchTaskStats(students);
+    const reqByStudent = new Map((myRequests || []).map((r) => [Number(r.student_id), r]));
 
     // Defaulters require real attendance history: students without a single
-    // attendance record are never flagged.
-    const defaulters = students
+    // attendance record are never auto-flagged.
+    const autoDefaulters = students
       .filter((s) => s.attendanceSessions > 0 && s.attendance !== null)
       .filter((s) => s.attendance < ATTENDANCE_THRESHOLD || (s.overallScore !== null && s.overallScore < PERFORMANCE_THRESHOLD))
       .map((s) => {
+        const ts = taskStatsMap.get(Number(s.userId)) || { batchJoined: Boolean(s.batchId), tasksCompleted: 0, totalTasks: 0 };
         const reasons = [];
         if (s.attendance < ATTENDANCE_THRESHOLD) {
           reasons.push(`Low attendance (${s.attendance}% < ${ATTENDANCE_THRESHOLD}%)`);
@@ -1054,13 +1119,16 @@ export const getMentorDefaulters = async (req, res, next) => {
           userId: s.userId,
           name: s.name,
           rollNo: s.rollNo,
-          batch: s.batch,
+          batch: s.batch || 'Not Joined',
+          batchJoined: ts.batchJoined,
           department: s.department,
           attendance: s.attendance,
           attendanceThreshold: ATTENDANCE_THRESHOLD,
           totalSessions: s.attendanceSessions,
           present: s.attendancePresent,
           absent: s.attendanceAbsent,
+          tasksCompleted: ts.tasksCompleted,
+          totalTasks: ts.totalTasks,
           overallScore: s.overallScore,
           lastTestScore: s.assessment,
           missedAssignments: null,
@@ -1069,16 +1137,133 @@ export const getMentorDefaulters = async (req, res, next) => {
           reasons,
           weakAreas: s.weakAreas,
           status: 'Needs Attention',
+          source: 'auto',
         };
-      })
-      .sort((a, b) => (a.attendance ?? 0) - (b.attendance ?? 0));
+      });
+
+    // Only Admin-Approved mentor-flagged requests are included in Defaulters
+    const defaulterByUserId = new Map(autoDefaulters.map((d) => [Number(d.userId), d]));
+    const studentById = new Map(students.map((s) => [Number(s.userId), s]));
+    (approvedRequests || []).forEach((reqRow) => {
+      const uid = Number(reqRow.student_id);
+      const liveStudent = studentById.get(uid);
+      const ts = taskStatsMap.get(uid) || {
+        batchJoined: Boolean(reqRow.batch_joined),
+        tasksCompleted: Number(reqRow.tasks_completed || 0),
+        totalTasks: Number(reqRow.total_tasks || 0),
+      };
+      const mentorReasonText = reqRow.reason
+        ? `Mentor Flagged: ${reqRow.reason}`
+        : 'Flagged by Mentor (Approved by Admin)';
+      if (defaulterByUserId.has(uid)) {
+        const existing = defaulterByUserId.get(uid);
+        existing.reason = existing.reason ? `${existing.reason} · ${mentorReasonText}` : mentorReasonText;
+        existing.reasons = [...(existing.reasons || []), mentorReasonText];
+        existing.approvalStatus = 'approved';
+      } else {
+        defaulterByUserId.set(uid, {
+          userId: uid,
+          name: reqRow.student_name || liveStudent?.name || 'Student',
+          rollNo: reqRow.roll_number || liveStudent?.rollNo || 'N/A',
+          batch: liveStudent?.batch || reqRow.current_batch_name || 'Not Joined',
+          batchJoined: ts.batchJoined,
+          department: reqRow.department || liveStudent?.department || 'GEN',
+          attendance: liveStudent?.attendance ?? (reqRow.attendance_pct !== null ? Number(reqRow.attendance_pct) : null),
+          tasksCompleted: ts.tasksCompleted,
+          totalTasks: ts.totalTasks,
+          overallScore: liveStudent?.overallScore ?? null,
+          lastTestScore: liveStudent?.assessment ?? null,
+          missedAssignments: null,
+          riskLevel: 'Mentor Flagged',
+          reason: mentorReasonText,
+          reasons: [mentorReasonText],
+          status: 'Approved',
+          approvalStatus: 'approved',
+          source: 'mentor_approved',
+        });
+      }
+    });
+
+    const defaulters = Array.from(defaulterByUserId.values()).sort(
+      (a, b) => (a.attendance ?? 999) - (b.attendance ?? 999)
+    );
+
+    const menteeStats = students.map((s) => {
+      const uid = Number(s.userId);
+      const ts = taskStatsMap.get(uid) || { batchJoined: Boolean(s.batchId), tasksCompleted: 0, totalTasks: 0 };
+      const reqItem = reqByStudent.get(uid);
+      return {
+        userId: uid,
+        name: s.name,
+        rollNo: s.rollNo || 'N/A',
+        department: s.department || 'GEN',
+        batch: s.batch || 'Not Joined',
+        batchJoined: ts.batchJoined,
+        attendance: s.attendance,
+        attendanceSessions: s.attendanceSessions,
+        tasksCompleted: ts.tasksCompleted,
+        totalTasks: ts.totalTasks,
+        overallScore: s.overallScore,
+        requestId: reqItem?.id || null,
+        requestStatus: reqItem?.approval_status || null,
+        requestReason: reqItem?.reason || '',
+      };
+    });
 
     return sendSuccess(res, 'Mentor defaulters retrieved successfully', {
       defaulters,
+      students: menteeStats,
+      requests: myRequests || [],
       attendanceThreshold: ATTENDANCE_THRESHOLD,
       performanceThreshold: PERFORMANCE_THRESHOLD,
       trackedStudents: students.filter((s) => s.attendanceSessions > 0).length,
     });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// ---------------------------------------------------------------------------
+// POST /api/v1/mentor/defaulters/request
+// ---------------------------------------------------------------------------
+export const submitMentorDefaulterRequest = async (req, res, next) => {
+  try {
+    const mentorId = requireMentor(req, res);
+    if (!mentorId) return;
+
+    const studentId = toInt(req.body?.studentId || req.body?.student_id || req.body?.userId);
+    const reason = req.body?.reason ? String(req.body.reason).trim() : null;
+
+    if (!studentId) {
+      return sendError(res, 'studentId is required', 400);
+    }
+
+    const students = await loadMentorStudentsWithMetrics(mentorId);
+    const target = students.find((s) => Number(s.userId) === Number(studentId));
+    if (!target) {
+      return sendError(res, 'Student is not assigned to this mentor', 403);
+    }
+
+    const taskStatsMap = await loadStudentBatchTaskStats([target]);
+    const ts = taskStatsMap.get(Number(target.userId)) || {
+      batchJoined: Boolean(target.batchId),
+      tasksCompleted: 0,
+      totalTasks: 0,
+    };
+
+    const created = await createOrUpdateDefaulterRequest({
+      collegeId: req.user?.college_id || req.user?.collegeId || target.collegeId || null,
+      studentId: target.userId,
+      mentorId,
+      batchJoined: ts.batchJoined,
+      batchName: target.batch || null,
+      attendancePct: target.attendance,
+      tasksCompleted: ts.tasksCompleted,
+      totalTasks: ts.totalTasks,
+      reason,
+    });
+
+    return sendSuccess(res, 'Student submitted for admin defaulter approval', { request: created }, 201);
   } catch (error) {
     next(error);
   }

@@ -9,6 +9,10 @@ import {
   getInterventionHistoryModel,
   getAllDefaultersModel,
 } from '../models/intervention.model.js';
+import {
+  getAdminDefaulterRequests,
+  getApprovedMentorDefaulters,
+} from './defaulterRequest.service.js';
 
 // Centralized Configurable Defaulter Thresholds
 export const DEFAULTER_THRESHOLDS = {
@@ -239,15 +243,59 @@ export const getCoordinatorDefaulterQueueService = async (user = {}, queryParams
 export const getAdminDefaulterQueueService = async (user = {}, queryParams = {}) => {
   const collegeId = queryParams.college_id || user.college_id || 1;
 
-  const defaulters = await getAllDefaultersModel({ college_id: collegeId });
+  const [baseDefaulters, requests, approvedRequests] = await Promise.all([
+    getAllDefaultersModel({ college_id: collegeId }),
+    getAdminDefaulterRequests(collegeId).catch(() => []),
+    getApprovedMentorDefaulters({ collegeId }).catch(() => []),
+  ]);
+
+  const byStudentId = new Map();
+  (baseDefaulters || []).forEach((d) => {
+    const sid = Number(d.student_id || d.user_id || d.userId);
+    if (sid) byStudentId.set(sid, d);
+  });
+
+  (approvedRequests || []).forEach((reqRow) => {
+    const sid = Number(reqRow.student_id);
+    if (!sid) return;
+    const reasonText = reqRow.reason
+      ? `Mentor Flagged: ${reqRow.reason}`
+      : 'Flagged by Mentor (Approved by Admin)';
+    if (!byStudentId.has(sid)) {
+      byStudentId.set(sid, {
+        id: `mdr-${reqRow.id}`,
+        userId: sid,
+        student_id: sid,
+        name: reqRow.student_name,
+        rollNo: reqRow.roll_number,
+        batch: reqRow.current_batch_name || 'Not Joined',
+        batchJoined: Boolean(reqRow.batch_joined),
+        department: reqRow.department,
+        attendance: reqRow.attendance_pct !== null ? Number(reqRow.attendance_pct) : null,
+        tasksCompleted: Number(reqRow.tasks_completed || 0),
+        totalTasks: Number(reqRow.total_tasks || 0),
+        reason: reasonText,
+        reasons: [reasonText],
+        riskLevel: 'Mentor Flagged',
+        status: 'Approved',
+        mentorName: reqRow.mentor_name,
+      });
+    }
+  });
+
+  const defaulters = Array.from(byStudentId.values());
+  const pendingRequests = (requests || []).filter((r) => r.approval_status === 'pending');
 
   return {
     summaryStats: {
       totalDefaulters: defaulters.length,
-      highPriority: defaulters.filter((d) => d.priority === 'High').length,
+      pendingApprovals: pendingRequests.length,
+      highPriority: defaulters.filter((d) => d.priority === 'High' || d.riskLevel === 'High Risk').length,
       actionsTaken: defaulters.filter((d) => d.status === 'Action Taken' || d.status === 'Improving').length,
     },
     defaulters,
+    pendingRequests,
+    requests: requests || [],
   };
 };
 

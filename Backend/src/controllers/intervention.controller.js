@@ -8,6 +8,7 @@ import {
   getAdminDefaulterQueueService,
   getSuperAdminDefaulterOverviewService,
 } from '../services/intervention.service.js';
+import { reviewDefaulterRequest } from '../services/defaulterRequest.service.js';
 import { sendSuccess, sendError } from '../utils/response.js';
 import { ROLES } from '../utils/constants.js';
 
@@ -121,6 +122,34 @@ export const getAdminDefaultersController = async (req, res, next) => {
     const data = await getAdminDefaulterQueueService(user, req.query);
     return sendSuccess(res, 'College admin defaulters overview retrieved successfully', data);
   } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * PATCH /api/v1/interventions/admin/requests/:id
+ */
+export const reviewDefaulterRequestController = async (req, res, next) => {
+  try {
+    const adminId = req.user?.userId || req.user?.id;
+    const isSuper = String(req.user?.role || '').toLowerCase() === 'super_admin';
+    const collegeId = isSuper ? null : (req.user?.college_id || req.user?.collegeId || null);
+    const { id } = req.params;
+    const { action, adminNote } = req.body || {};
+
+    const updated = await reviewDefaulterRequest({
+      requestId: id,
+      adminId,
+      collegeId,
+      action,
+      adminNote,
+    });
+    if (!updated) {
+      return sendError(res, 'Defaulter request not found', 404);
+    }
+    return sendSuccess(res, `Defaulter request ${updated.approval_status}`, { request: updated });
+  } catch (error) {
+    if (error.status) return sendError(res, error.message, error.status);
     next(error);
   }
 };

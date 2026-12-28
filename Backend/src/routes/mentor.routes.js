@@ -6,6 +6,7 @@ import {
   saveMentorSubmissionFeedback,
   getMentorLeaderboard,
   getMentorDefaulters,
+  submitMentorDefaulterRequest,
   getMentorStudentsPerformance,
   getMentorWeeklyReports,
   submitMentorWeeklyReport,
@@ -65,6 +66,7 @@ router.get('/batches/:batchId/details', mentorOnly, getMentorBatchDetails);
 router.post('/submissions/:submissionId/feedback', mentorOnly, saveMentorSubmissionFeedback);
 router.get('/leaderboard', mentorOnly, getMentorLeaderboard);
 router.get('/defaulters', mentorOnly, getMentorDefaulters);
+router.post('/defaulters/request', mentorOnly, submitMentorDefaulterRequest);
 router.get('/students', mentorOnly, getMentorStudentsPerformance);
 router.get('/students/performance', mentorOnly, getMentorStudentsPerformance);
 router.get('/weekly-reports', mentorOnly, getMentorWeeklyReports);

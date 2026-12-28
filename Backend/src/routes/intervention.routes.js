@@ -6,6 +6,7 @@ import {
   getMentorDefaulterQueueController,
   getCoordinatorDefaulterQueueController,
   getAdminDefaultersController,
+  reviewDefaulterRequestController,
 } from '../controllers/intervention.controller.js';
 import { authenticateToken } from '../middleware/auth.middleware.js';
 import { authorizeRoles } from '../middleware/role.middleware.js';
@@ -22,5 +23,6 @@ router.get('/student/my-status', getStudentInterventionStatusController);
 router.get('/mentor', authorizeRoles(ROLES.SUPER_ADMIN, ROLES.MENTOR), getMentorDefaulterQueueController);
 router.get('/coordinator', authorizeRoles(ROLES.SUPER_ADMIN, ROLES.COORDINATOR), getCoordinatorDefaulterQueueController);
 router.get('/admin', authorizeRoles(ROLES.SUPER_ADMIN, ROLES.COLLEGE_ADMIN), getAdminDefaultersController);
+router.patch('/admin/requests/:id', authorizeRoles(ROLES.SUPER_ADMIN, ROLES.COLLEGE_ADMIN), reviewDefaulterRequestController);
 
 export default router;
