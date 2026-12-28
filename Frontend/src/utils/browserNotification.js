@@ -81,7 +81,8 @@ export const requestNotificationPermission = async () => {
   try {
     const permission = await Notification.requestPermission();
     if (permission === "granted") {
-      subscribeToWebPush().catch(() => {});
+      // PWA / Service Worker Web Push temporarily disabled; uncomment to re-enable
+      // subscribeToWebPush().catch(() => {});
       sendBrowserNotification("TrainX Desktop Notifications Activated", {
         body: "You will now receive instant alerts on your laptop for all new announcements, broadcasts, and updates.",
         icon: TrainXLogo,

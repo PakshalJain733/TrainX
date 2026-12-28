@@ -4,7 +4,7 @@ import {
   handleIncomingNotificationForDesktop,
   isNotificationSupported,
   requestNotificationPermission,
-  subscribeToWebPush,
+  // subscribeToWebPush,
   getSeenNotifIds,
   markNotifAsSeen,
   getStableNotifId,
@@ -18,10 +18,10 @@ export default function DesktopNotificationListener() {
   useEffect(() => {
     if (!isNotificationSupported()) return;
 
-    // Silently register Service Worker & sync Web Push subscription if already granted
-    if (Notification.permission === "granted") {
-      subscribeToWebPush().catch(() => {});
-    }
+    // PWA / Service Worker Web Push temporarily disabled; uncomment to re-enable
+    // if (Notification.permission === "granted") {
+    //   subscribeToWebPush().catch(() => {});
+    // }
 
     // Trigger permission request on first user gesture if still 'default'
     const handleFirstGesture = () => {
