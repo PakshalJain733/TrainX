@@ -75,6 +75,12 @@ else
   npm install
 fi
 
+log_info "Running Frontend ESLint gate (catches undefined imports/variables before deploy)..."
+npx eslint . --quiet || {
+  log_error "Frontend ESLint check failed! Aborting deployment so the live portal remains untouched."
+  exit 1
+}
+
 log_info "Building frontend production bundle..."
 npm run build
 
@@ -110,8 +116,21 @@ rsync -a --delete "${FRONTEND_DIR}/dist/" "${WEB_ROOT}/" || {
 }
 log_success "Frontend assets deployed to ${WEB_ROOT}."
 
-# --- Step 5: Backend Dependencies & PM2 Reload ---
+# --- Step 5: Backend Syntax Gate, Dependencies & PM2 Reload ---
 cd "${BACKEND_DIR}"
+log_info "Running Backend syntax gate on all JS files..."
+node --check server.js || {
+  log_error "Backend server.js syntax check failed! Aborting reload."
+  exit 1
+}
+while IFS= read -r -d '' f; do
+  node --check "$f" || {
+    log_error "Backend syntax check failed in ${f}! Aborting reload so the live API stays up."
+    exit 1
+  }
+done < <(find src -name '*.js' -print0)
+log_success "Backend syntax check passed for all JS files."
+
 log_info "Updating backend dependencies..."
 if [ -f "package-lock.json" ]; then
   npm ci --engine-strict=false --prefer-offline 2>&1 || npm install --engine-strict=false

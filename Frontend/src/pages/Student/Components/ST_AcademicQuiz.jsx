@@ -278,7 +278,7 @@ function isAnswerCorrect(userAnswerIndex, qItem) {
 }
 
 function normalizeAdminQuestion(q, idx) {
-  if (!q) return defaultQuizQuestions[0];
+  if (!q) return { id: `empty-${idx}`, question: '', options: [], correct: 0 };
 
   let optionsArr = [];
   if (Array.isArray(q.options) && q.options.length > 0) {
@@ -909,7 +909,7 @@ function QuizPlatform({ quiz = {}, mode, onExit }) {
 
   const answered = answers.filter((a) => a !== null).length;
   const safeCurrent = Math.min(Math.max(0, current), questions.length - 1);
-  const q = questions[safeCurrent] || questions[0] || defaultQuizQuestions[0];
+  const q = questions[safeCurrent] || questions[0] || { id: 'empty', question: '', options: [], correct: 0 };
   const userAnswer = answers[safeCurrent];
 
   const score = submitted

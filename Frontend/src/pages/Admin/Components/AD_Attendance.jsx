@@ -1548,7 +1548,7 @@ export default function AdminAttendance() {
                 </tr>
               </thead>
               <tbody>
-                {Boolean(sessionDate && sessionDate < getLocalTodayISO() && !hasSessionRecordsForDate && !allowMarkPastEmptyDate) ? (
+                {(sessionDate && sessionDate < getLocalTodayISO() && !hasSessionRecordsForDate && !allowMarkPastEmptyDate) ? (
                   <tr>
                     <td colSpan="5" className="admin-table-empty-cell">
                       <div style={{ padding: "32px 16px", textAlign: "center" }}>
@@ -1656,7 +1656,7 @@ export default function AdminAttendance() {
               </tbody>
             </table>
           </div>
-          {!Boolean(sessionDate && sessionDate < getLocalTodayISO() && !hasSessionRecordsForDate && !allowMarkPastEmptyDate) && (
+          {!(sessionDate && sessionDate < getLocalTodayISO() && !hasSessionRecordsForDate && !allowMarkPastEmptyDate) && (
             <div className="att-save-row">
               <button
                 className={`att-save-btn${saved ? " att-save-btn--saved" : ""}`}
