@@ -12,8 +12,10 @@ import {
   XCircle,
   Clock,
   X,
+  Download,
 } from "lucide-react";
 import CustomSelect from '../../../components/ui/CustomSelect';
+import { exportReportToExcel } from '../../../utils/reportExporter';
 import "../Styles/MN_Defaulters.css";
 
 const unwrap = (response) => {
@@ -123,6 +125,7 @@ export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
   const [reasonText, setReasonText] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [reviewingId, setReviewingId] = useState(null);
+  const [downloading, setDownloading] = useState(false);
   const [bannerMsg, setBannerMsg] = useState(null);
 
   const loadData = useCallback(async () => {
@@ -241,6 +244,107 @@ export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
     }
   };
 
+  const handleDownloadReport = async () => {
+    setDownloading(true);
+    try {
+      const todayLocal = new Date().toLocaleDateString("en-CA");
+      let currentUserName = "";
+      try {
+        const u = JSON.parse(sessionStorage.getItem("user") || localStorage.getItem("user") || "{}");
+        currentUserName = u?.name || "";
+      } catch {}
+
+      let sheetName = "Defaulters";
+      let title = "Confirmed Defaulters Report";
+      let fileName = `TrainX_Defaulters_${todayLocal}`;
+      let columns = [];
+      let rows = [];
+
+      if (activeTab === "add" && isMentorView) {
+        sheetName = "Mentees Risk Stats";
+        title = "Mentor Mentees Defaulter Eligibility Report";
+        fileName = `TrainX_Mentees_Stats_${todayLocal}`;
+        columns = [
+          { key: "name", label: "Student Name", align: "left", width: 26 },
+          { key: "rollNo", label: "Roll No", width: 16 },
+          { key: "batchStatus", label: "Batch Status", width: 24, accessor: (r) => (r.batchJoined ? `Joined (${r.batch})` : "Not Joined") },
+          { key: "attendance", label: "Attendance %", width: 14, accessor: (r) => (r.attendance === null || r.attendance === undefined ? "N/A" : `${r.attendance}%`) },
+          { key: "tasks", label: "Tasks Completed", width: 16, accessor: (r) => `${r.tasksCompleted ?? 0} / ${r.totalTasks ?? 0}` },
+          { key: "requestStatus", label: "Approval Status", width: 20, accessor: (r) => (r.requestStatus ? String(r.requestStatus).toUpperCase() : "—") },
+        ];
+        rows = filteredMentees;
+      } else if (activeTab === "approvals" && isAdminView) {
+        sheetName = "Mentor Approvals";
+        title = "Mentor Defaulter Approval Requests";
+        fileName = `TrainX_Defaulter_Approvals_${todayLocal}`;
+        columns = [
+          { key: "student_name", label: "Student Name", align: "left", width: 24 },
+          { key: "roll_number", label: "Roll No", width: 16 },
+          { key: "mentor_name", label: "Mentor", align: "left", width: 22 },
+          { key: "batchStatus", label: "Batch Status", width: 22, accessor: (r) => (r.batch_joined ? `Joined (${r.current_batch_name || r.batch_name})` : "Not Joined") },
+          { key: "attendance_pct", label: "Attendance %", width: 14, accessor: (r) => (r.attendance_pct === null || r.attendance_pct === undefined ? "N/A" : `${Number(r.attendance_pct)}%`) },
+          { key: "tasks", label: "Tasks Completed", width: 16, accessor: (r) => `${r.tasks_completed ?? 0} / ${r.total_tasks ?? 0}` },
+          { key: "reason", label: "Reason", align: "left", width: 32, accessor: (r) => r.reason || "No reason provided" },
+          { key: "approval_status", label: "Status", width: 14, accessor: (r) => String(r.approval_status || "pending").toUpperCase() },
+        ];
+        rows = filteredRequests;
+      } else {
+        columns = [
+          { key: "name", label: "Student Name", align: "left", width: 24, accessor: (r) => textValue(firstValue(r, ["name", "student_name", "studentName"])) || "N/A" },
+          { key: "rollNo", label: "Roll No", width: 16, accessor: (r) => textValue(firstValue(r, ["rollNo", "rollNumber", "roll_number"])) || "N/A" },
+          { key: "batch", label: "Batch", width: 22, accessor: (r) => textValue(firstValue(r, ["batch", "batchName", "batch_name"])) || "Not Joined" },
+          { key: "attendance", label: "Attendance", width: 14, accessor: (r) => formatNumber(firstValue(r, ["attendance", "attendance_score", "attendancePct"]), "%") },
+          {
+            key: "tasks",
+            label: "Tasks Completed",
+            width: 16,
+            accessor: (r) =>
+              r.tasksCompleted !== undefined && r.tasksCompleted !== null
+                ? `${r.tasksCompleted} / ${r.totalTasks ?? 0}`
+                : (() => {
+                    const missed = asNumber(firstValue(r, ["missedAssignments", "missed_assignments"]));
+                    return missed === null ? "N/A" : `${missed} missed`;
+                  })(),
+          },
+          { key: "lastTestScore", label: "Last Test Score", width: 16, accessor: (r) => formatNumber(firstValue(r, ["lastTestScore", "last_test_score", "overall_score"]), "%") },
+          {
+            key: "reason",
+            label: "Defaulter Reason",
+            align: "left",
+            width: 34,
+            accessor: (r) => {
+              const rawReason = r.reason ?? r.reasons;
+              return Array.isArray(rawReason) ? (rawReason.join(", ") || "N/A") : (textValue(rawReason) || "N/A");
+            },
+          },
+          { key: "riskLevel", label: "Risk Level", width: 16, accessor: (r) => resolveStudentRiskLevel(r) },
+        ];
+        rows = filteredDefaulters;
+      }
+
+      if (rows.length === 0) {
+        setBannerMsg({ type: "error", text: "No records available to download." });
+        return;
+      }
+
+      const trainerLabel = isMentorView && currentUserName ? currentUserName : "All Mentors";
+      await exportReportToExcel({
+        fileName,
+        sheetName,
+        title,
+        subtitle: `Trainer: ${trainerLabel}`,
+        trainerName: trainerLabel,
+        reportDate: todayLocal,
+        columns,
+        rows,
+      });
+    } catch (err) {
+      setBannerMsg({ type: "error", text: err?.message || "Failed to download report." });
+    } finally {
+      setDownloading(false);
+    }
+  };
+
   return (
     <div className="mentor-defaulters-container">
       <div className="mentor-page-header" style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "12px" }}>
@@ -324,6 +428,29 @@ export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
               <span>Mentor Approvals ({pendingRequests.length} Pending)</span>
             </button>
           )}
+
+          <button
+            type="button"
+            disabled={loading || downloading}
+            onClick={handleDownloadReport}
+            style={{
+              padding: "8px 14px",
+              borderRadius: "10px",
+              fontSize: "13px",
+              fontWeight: 700,
+              cursor: loading || downloading ? "not-allowed" : "pointer",
+              border: "1px solid #16a34a",
+              background: "#16a34a",
+              color: "#ffffff",
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "6px",
+              opacity: loading || downloading ? 0.7 : 1,
+            }}
+          >
+            <Download size={15} />
+            <span>{downloading ? "Exporting..." : "Download Report"}</span>
+          </button>
         </div>
       </div>
 
@@ -422,7 +549,108 @@ export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
                 <tbody>
                   {filteredMentees.map((st) => {
                     const stStatus = st.requestStatus ? String(st.requestStatus).toLowerCase() : null;
-                    return (
+                    const handleDownloadReport = async () => {
+    setDownloading(true);
+    try {
+      const todayLocal = new Date().toLocaleDateString("en-CA");
+      let currentUserName = "";
+      try {
+        const u = JSON.parse(sessionStorage.getItem("user") || localStorage.getItem("user") || "{}");
+        currentUserName = u?.name || "";
+      } catch {}
+
+      let sheetName = "Defaulters";
+      let title = "Confirmed Defaulters Report";
+      let fileName = `TrainX_Defaulters_${todayLocal}`;
+      let columns = [];
+      let rows = [];
+
+      if (activeTab === "add" && isMentorView) {
+        sheetName = "Mentees Risk Stats";
+        title = "Mentor Mentees Defaulter Eligibility Report";
+        fileName = `TrainX_Mentees_Stats_${todayLocal}`;
+        columns = [
+          { key: "name", label: "Student Name", align: "left", width: 26 },
+          { key: "rollNo", label: "Roll No", width: 16 },
+          { key: "batchStatus", label: "Batch Status", width: 24, accessor: (r) => (r.batchJoined ? `Joined (${r.batch})` : "Not Joined") },
+          { key: "attendance", label: "Attendance %", width: 14, accessor: (r) => (r.attendance === null || r.attendance === undefined ? "N/A" : `${r.attendance}%`) },
+          { key: "tasks", label: "Tasks Completed", width: 16, accessor: (r) => `${r.tasksCompleted ?? 0} / ${r.totalTasks ?? 0}` },
+          { key: "requestStatus", label: "Approval Status", width: 20, accessor: (r) => (r.requestStatus ? String(r.requestStatus).toUpperCase() : "—") },
+        ];
+        rows = filteredMentees;
+      } else if (activeTab === "approvals" && isAdminView) {
+        sheetName = "Mentor Approvals";
+        title = "Mentor Defaulter Approval Requests";
+        fileName = `TrainX_Defaulter_Approvals_${todayLocal}`;
+        columns = [
+          { key: "student_name", label: "Student Name", align: "left", width: 24 },
+          { key: "roll_number", label: "Roll No", width: 16 },
+          { key: "mentor_name", label: "Mentor", align: "left", width: 22 },
+          { key: "batchStatus", label: "Batch Status", width: 22, accessor: (r) => (r.batch_joined ? `Joined (${r.current_batch_name || r.batch_name})` : "Not Joined") },
+          { key: "attendance_pct", label: "Attendance %", width: 14, accessor: (r) => (r.attendance_pct === null || r.attendance_pct === undefined ? "N/A" : `${Number(r.attendance_pct)}%`) },
+          { key: "tasks", label: "Tasks Completed", width: 16, accessor: (r) => `${r.tasks_completed ?? 0} / ${r.total_tasks ?? 0}` },
+          { key: "reason", label: "Reason", align: "left", width: 32, accessor: (r) => r.reason || "No reason provided" },
+          { key: "approval_status", label: "Status", width: 14, accessor: (r) => String(r.approval_status || "pending").toUpperCase() },
+        ];
+        rows = filteredRequests;
+      } else {
+        columns = [
+          { key: "name", label: "Student Name", align: "left", width: 24, accessor: (r) => textValue(firstValue(r, ["name", "student_name", "studentName"])) || "N/A" },
+          { key: "rollNo", label: "Roll No", width: 16, accessor: (r) => textValue(firstValue(r, ["rollNo", "rollNumber", "roll_number"])) || "N/A" },
+          { key: "batch", label: "Batch", width: 22, accessor: (r) => textValue(firstValue(r, ["batch", "batchName", "batch_name"])) || "Not Joined" },
+          { key: "attendance", label: "Attendance", width: 14, accessor: (r) => formatNumber(firstValue(r, ["attendance", "attendance_score", "attendancePct"]), "%") },
+          {
+            key: "tasks",
+            label: "Tasks Completed",
+            width: 16,
+            accessor: (r) =>
+              r.tasksCompleted !== undefined && r.tasksCompleted !== null
+                ? `${r.tasksCompleted} / ${r.totalTasks ?? 0}`
+                : (() => {
+                    const missed = asNumber(firstValue(r, ["missedAssignments", "missed_assignments"]));
+                    return missed === null ? "N/A" : `${missed} missed`;
+                  })(),
+          },
+          { key: "lastTestScore", label: "Last Test Score", width: 16, accessor: (r) => formatNumber(firstValue(r, ["lastTestScore", "last_test_score", "overall_score"]), "%") },
+          {
+            key: "reason",
+            label: "Defaulter Reason",
+            align: "left",
+            width: 34,
+            accessor: (r) => {
+              const rawReason = r.reason ?? r.reasons;
+              return Array.isArray(rawReason) ? (rawReason.join(", ") || "N/A") : (textValue(rawReason) || "N/A");
+            },
+          },
+          { key: "riskLevel", label: "Risk Level", width: 16, accessor: (r) => resolveStudentRiskLevel(r) },
+        ];
+        rows = filteredDefaulters;
+      }
+
+      if (rows.length === 0) {
+        setBannerMsg({ type: "error", text: "No records available to download." });
+        return;
+      }
+
+      const trainerLabel = isMentorView && currentUserName ? currentUserName : "All Mentors";
+      await exportReportToExcel({
+        fileName,
+        sheetName,
+        title,
+        subtitle: `Trainer: ${trainerLabel}`,
+        trainerName: trainerLabel,
+        reportDate: todayLocal,
+        columns,
+        rows,
+      });
+    } catch (err) {
+      setBannerMsg({ type: "error", text: err?.message || "Failed to download report." });
+    } finally {
+      setDownloading(false);
+    }
+  };
+
+  return (
                       <tr key={st.userId}>
                         <td style={{ fontWeight: 700, color: "#0f172a" }}>{st.name}</td>
                         <td style={{ color: "#475569", fontWeight: 500 }}>{st.rollNo || "N/A"}</td>
@@ -512,7 +740,108 @@ export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
                 <tbody>
                   {filteredRequests.map((r) => {
                     const stStatus = String(r.approval_status || "pending").toLowerCase();
-                    return (
+                    const handleDownloadReport = async () => {
+    setDownloading(true);
+    try {
+      const todayLocal = new Date().toLocaleDateString("en-CA");
+      let currentUserName = "";
+      try {
+        const u = JSON.parse(sessionStorage.getItem("user") || localStorage.getItem("user") || "{}");
+        currentUserName = u?.name || "";
+      } catch {}
+
+      let sheetName = "Defaulters";
+      let title = "Confirmed Defaulters Report";
+      let fileName = `TrainX_Defaulters_${todayLocal}`;
+      let columns = [];
+      let rows = [];
+
+      if (activeTab === "add" && isMentorView) {
+        sheetName = "Mentees Risk Stats";
+        title = "Mentor Mentees Defaulter Eligibility Report";
+        fileName = `TrainX_Mentees_Stats_${todayLocal}`;
+        columns = [
+          { key: "name", label: "Student Name", align: "left", width: 26 },
+          { key: "rollNo", label: "Roll No", width: 16 },
+          { key: "batchStatus", label: "Batch Status", width: 24, accessor: (r) => (r.batchJoined ? `Joined (${r.batch})` : "Not Joined") },
+          { key: "attendance", label: "Attendance %", width: 14, accessor: (r) => (r.attendance === null || r.attendance === undefined ? "N/A" : `${r.attendance}%`) },
+          { key: "tasks", label: "Tasks Completed", width: 16, accessor: (r) => `${r.tasksCompleted ?? 0} / ${r.totalTasks ?? 0}` },
+          { key: "requestStatus", label: "Approval Status", width: 20, accessor: (r) => (r.requestStatus ? String(r.requestStatus).toUpperCase() : "—") },
+        ];
+        rows = filteredMentees;
+      } else if (activeTab === "approvals" && isAdminView) {
+        sheetName = "Mentor Approvals";
+        title = "Mentor Defaulter Approval Requests";
+        fileName = `TrainX_Defaulter_Approvals_${todayLocal}`;
+        columns = [
+          { key: "student_name", label: "Student Name", align: "left", width: 24 },
+          { key: "roll_number", label: "Roll No", width: 16 },
+          { key: "mentor_name", label: "Mentor", align: "left", width: 22 },
+          { key: "batchStatus", label: "Batch Status", width: 22, accessor: (r) => (r.batch_joined ? `Joined (${r.current_batch_name || r.batch_name})` : "Not Joined") },
+          { key: "attendance_pct", label: "Attendance %", width: 14, accessor: (r) => (r.attendance_pct === null || r.attendance_pct === undefined ? "N/A" : `${Number(r.attendance_pct)}%`) },
+          { key: "tasks", label: "Tasks Completed", width: 16, accessor: (r) => `${r.tasks_completed ?? 0} / ${r.total_tasks ?? 0}` },
+          { key: "reason", label: "Reason", align: "left", width: 32, accessor: (r) => r.reason || "No reason provided" },
+          { key: "approval_status", label: "Status", width: 14, accessor: (r) => String(r.approval_status || "pending").toUpperCase() },
+        ];
+        rows = filteredRequests;
+      } else {
+        columns = [
+          { key: "name", label: "Student Name", align: "left", width: 24, accessor: (r) => textValue(firstValue(r, ["name", "student_name", "studentName"])) || "N/A" },
+          { key: "rollNo", label: "Roll No", width: 16, accessor: (r) => textValue(firstValue(r, ["rollNo", "rollNumber", "roll_number"])) || "N/A" },
+          { key: "batch", label: "Batch", width: 22, accessor: (r) => textValue(firstValue(r, ["batch", "batchName", "batch_name"])) || "Not Joined" },
+          { key: "attendance", label: "Attendance", width: 14, accessor: (r) => formatNumber(firstValue(r, ["attendance", "attendance_score", "attendancePct"]), "%") },
+          {
+            key: "tasks",
+            label: "Tasks Completed",
+            width: 16,
+            accessor: (r) =>
+              r.tasksCompleted !== undefined && r.tasksCompleted !== null
+                ? `${r.tasksCompleted} / ${r.totalTasks ?? 0}`
+                : (() => {
+                    const missed = asNumber(firstValue(r, ["missedAssignments", "missed_assignments"]));
+                    return missed === null ? "N/A" : `${missed} missed`;
+                  })(),
+          },
+          { key: "lastTestScore", label: "Last Test Score", width: 16, accessor: (r) => formatNumber(firstValue(r, ["lastTestScore", "last_test_score", "overall_score"]), "%") },
+          {
+            key: "reason",
+            label: "Defaulter Reason",
+            align: "left",
+            width: 34,
+            accessor: (r) => {
+              const rawReason = r.reason ?? r.reasons;
+              return Array.isArray(rawReason) ? (rawReason.join(", ") || "N/A") : (textValue(rawReason) || "N/A");
+            },
+          },
+          { key: "riskLevel", label: "Risk Level", width: 16, accessor: (r) => resolveStudentRiskLevel(r) },
+        ];
+        rows = filteredDefaulters;
+      }
+
+      if (rows.length === 0) {
+        setBannerMsg({ type: "error", text: "No records available to download." });
+        return;
+      }
+
+      const trainerLabel = isMentorView && currentUserName ? currentUserName : "All Mentors";
+      await exportReportToExcel({
+        fileName,
+        sheetName,
+        title,
+        subtitle: `Trainer: ${trainerLabel}`,
+        trainerName: trainerLabel,
+        reportDate: todayLocal,
+        columns,
+        rows,
+      });
+    } catch (err) {
+      setBannerMsg({ type: "error", text: err?.message || "Failed to download report." });
+    } finally {
+      setDownloading(false);
+    }
+  };
+
+  return (
                       <tr key={r.id}>
                         <td style={{ fontWeight: 700, color: "#0f172a" }}>{r.student_name}</td>
                         <td style={{ color: "#475569", fontWeight: 500 }}>{r.roll_number || "N/A"}</td>
@@ -637,7 +966,108 @@ export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
                   const rawReason = student.reason ?? student.reasons;
                   const reason = Array.isArray(rawReason) ? (rawReason.join(", ") || "N/A") : (textValue(rawReason) || "N/A");
                   const risk = resolveStudentRiskLevel(student);
-                  return (
+                  const handleDownloadReport = async () => {
+    setDownloading(true);
+    try {
+      const todayLocal = new Date().toLocaleDateString("en-CA");
+      let currentUserName = "";
+      try {
+        const u = JSON.parse(sessionStorage.getItem("user") || localStorage.getItem("user") || "{}");
+        currentUserName = u?.name || "";
+      } catch {}
+
+      let sheetName = "Defaulters";
+      let title = "Confirmed Defaulters Report";
+      let fileName = `TrainX_Defaulters_${todayLocal}`;
+      let columns = [];
+      let rows = [];
+
+      if (activeTab === "add" && isMentorView) {
+        sheetName = "Mentees Risk Stats";
+        title = "Mentor Mentees Defaulter Eligibility Report";
+        fileName = `TrainX_Mentees_Stats_${todayLocal}`;
+        columns = [
+          { key: "name", label: "Student Name", align: "left", width: 26 },
+          { key: "rollNo", label: "Roll No", width: 16 },
+          { key: "batchStatus", label: "Batch Status", width: 24, accessor: (r) => (r.batchJoined ? `Joined (${r.batch})` : "Not Joined") },
+          { key: "attendance", label: "Attendance %", width: 14, accessor: (r) => (r.attendance === null || r.attendance === undefined ? "N/A" : `${r.attendance}%`) },
+          { key: "tasks", label: "Tasks Completed", width: 16, accessor: (r) => `${r.tasksCompleted ?? 0} / ${r.totalTasks ?? 0}` },
+          { key: "requestStatus", label: "Approval Status", width: 20, accessor: (r) => (r.requestStatus ? String(r.requestStatus).toUpperCase() : "—") },
+        ];
+        rows = filteredMentees;
+      } else if (activeTab === "approvals" && isAdminView) {
+        sheetName = "Mentor Approvals";
+        title = "Mentor Defaulter Approval Requests";
+        fileName = `TrainX_Defaulter_Approvals_${todayLocal}`;
+        columns = [
+          { key: "student_name", label: "Student Name", align: "left", width: 24 },
+          { key: "roll_number", label: "Roll No", width: 16 },
+          { key: "mentor_name", label: "Mentor", align: "left", width: 22 },
+          { key: "batchStatus", label: "Batch Status", width: 22, accessor: (r) => (r.batch_joined ? `Joined (${r.current_batch_name || r.batch_name})` : "Not Joined") },
+          { key: "attendance_pct", label: "Attendance %", width: 14, accessor: (r) => (r.attendance_pct === null || r.attendance_pct === undefined ? "N/A" : `${Number(r.attendance_pct)}%`) },
+          { key: "tasks", label: "Tasks Completed", width: 16, accessor: (r) => `${r.tasks_completed ?? 0} / ${r.total_tasks ?? 0}` },
+          { key: "reason", label: "Reason", align: "left", width: 32, accessor: (r) => r.reason || "No reason provided" },
+          { key: "approval_status", label: "Status", width: 14, accessor: (r) => String(r.approval_status || "pending").toUpperCase() },
+        ];
+        rows = filteredRequests;
+      } else {
+        columns = [
+          { key: "name", label: "Student Name", align: "left", width: 24, accessor: (r) => textValue(firstValue(r, ["name", "student_name", "studentName"])) || "N/A" },
+          { key: "rollNo", label: "Roll No", width: 16, accessor: (r) => textValue(firstValue(r, ["rollNo", "rollNumber", "roll_number"])) || "N/A" },
+          { key: "batch", label: "Batch", width: 22, accessor: (r) => textValue(firstValue(r, ["batch", "batchName", "batch_name"])) || "Not Joined" },
+          { key: "attendance", label: "Attendance", width: 14, accessor: (r) => formatNumber(firstValue(r, ["attendance", "attendance_score", "attendancePct"]), "%") },
+          {
+            key: "tasks",
+            label: "Tasks Completed",
+            width: 16,
+            accessor: (r) =>
+              r.tasksCompleted !== undefined && r.tasksCompleted !== null
+                ? `${r.tasksCompleted} / ${r.totalTasks ?? 0}`
+                : (() => {
+                    const missed = asNumber(firstValue(r, ["missedAssignments", "missed_assignments"]));
+                    return missed === null ? "N/A" : `${missed} missed`;
+                  })(),
+          },
+          { key: "lastTestScore", label: "Last Test Score", width: 16, accessor: (r) => formatNumber(firstValue(r, ["lastTestScore", "last_test_score", "overall_score"]), "%") },
+          {
+            key: "reason",
+            label: "Defaulter Reason",
+            align: "left",
+            width: 34,
+            accessor: (r) => {
+              const rawReason = r.reason ?? r.reasons;
+              return Array.isArray(rawReason) ? (rawReason.join(", ") || "N/A") : (textValue(rawReason) || "N/A");
+            },
+          },
+          { key: "riskLevel", label: "Risk Level", width: 16, accessor: (r) => resolveStudentRiskLevel(r) },
+        ];
+        rows = filteredDefaulters;
+      }
+
+      if (rows.length === 0) {
+        setBannerMsg({ type: "error", text: "No records available to download." });
+        return;
+      }
+
+      const trainerLabel = isMentorView && currentUserName ? currentUserName : "All Mentors";
+      await exportReportToExcel({
+        fileName,
+        sheetName,
+        title,
+        subtitle: `Trainer: ${trainerLabel}`,
+        trainerName: trainerLabel,
+        reportDate: todayLocal,
+        columns,
+        rows,
+      });
+    } catch (err) {
+      setBannerMsg({ type: "error", text: err?.message || "Failed to download report." });
+    } finally {
+      setDownloading(false);
+    }
+  };
+
+  return (
                     <tr key={textValue(student.id || student.studentId || student.userId) || index}>
                       <td style={{ fontWeight: 700, color: "#0f172a" }}>{name}</td>
                       <td style={{ color: "#475569", fontWeight: 500 }}>{rollNo}</td>
@@ -661,7 +1091,7 @@ export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
         )}
       </div>
 
-      {/* Full-Screen Add Student to Defaulter Portal (Mentor) */}
+      {/* Centered Modal over Full-Screen Backdrop (like Join Code) */}
       {modalStudent &&
         createPortal(
           <div
@@ -671,9 +1101,9 @@ export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
               background: "rgba(15, 23, 42, 0.55)",
               backdropFilter: "blur(4px)",
               display: "flex",
-              alignItems: "stretch",
-              justifyContent: "stretch",
-              padding: "16px",
+              alignItems: "center",
+              justifyContent: "center",
+              padding: "20px",
               zIndex: 99999,
             }}
             onClick={() => setModalStudent(null)}
@@ -682,49 +1112,37 @@ export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
               onClick={(e) => e.stopPropagation()}
               style={{
                 width: "100%",
-                height: "100%",
-                background: "#f8fafc",
+                maxWidth: "500px",
+                background: "#ffffff",
                 borderRadius: "16px",
                 border: "1px solid #e2e8f0",
-                display: "flex",
-                flexDirection: "column",
-                overflow: "hidden",
+                padding: "24px",
                 boxShadow: "0 24px 48px rgba(15, 23, 42, 0.22)",
               }}
             >
-              {/* Header */}
-              <div
-                style={{
-                  background: "#ffffff",
-                  borderBottom: "1px solid #e2e8f0",
-                  padding: "18px 24px",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: "12px",
-                }}
-              >
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "12px", marginBottom: "16px" }}>
                 <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
                   <div
                     style={{
-                      width: "42px",
-                      height: "42px",
-                      borderRadius: "12px",
+                      width: "40px",
+                      height: "40px",
+                      borderRadius: "10px",
                       background: "#ffe4e6",
                       color: "#e11d48",
                       display: "flex",
                       alignItems: "center",
                       justifyContent: "center",
+                      flexShrink: 0,
                     }}
                   >
-                    <UserPlus size={20} />
+                    <UserPlus size={19} />
                   </div>
                   <div>
-                    <h2 style={{ margin: 0, fontSize: "19px", fontWeight: 800, color: "#0f172a" }}>
+                    <h3 style={{ margin: 0, fontSize: "17px", fontWeight: 800, color: "#0f172a" }}>
                       Add Student to Defaulter
-                    </h2>
-                    <p style={{ margin: "2px 0 0", fontSize: "13px", color: "#64748b" }}>
-                      {modalStudent.name} ({modalStudent.rollNo || "N/A"}) • {modalStudent.department || "GEN"} — Requires Admin Approval
+                    </h3>
+                    <p style={{ margin: "2px 0 0", fontSize: "12.5px", color: "#64748b" }}>
+                      {modalStudent.name} ({modalStudent.rollNo || "N/A"}) — Requires Admin Approval
                     </p>
                   </div>
                 </div>
@@ -733,112 +1151,100 @@ export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
                   onClick={() => setModalStudent(null)}
                   title="Close"
                   style={{
-                    width: "36px",
-                    height: "36px",
-                    borderRadius: "10px",
+                    width: "32px",
+                    height: "32px",
+                    borderRadius: "8px",
                     border: "1px solid #e2e8f0",
                     background: "#ffffff",
-                    color: "#475569",
+                    color: "#64748b",
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "center",
                     cursor: "pointer",
+                    flexShrink: 0,
                   }}
                 >
-                  <X size={18} />
+                  <X size={16} />
                 </button>
               </div>
 
-              {/* Body */}
-              <div style={{ flex: 1, overflowY: "auto", padding: "24px", display: "flex", justifyContent: "center" }}>
-                <div style={{ width: "100%", maxWidth: "820px", display: "flex", flexDirection: "column", gap: "20px" }}>
-                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "14px" }}>
-                    <div style={{ padding: "18px", borderRadius: "14px", background: "#ffffff", border: "1px solid #e2e8f0" }}>
-                      <div style={{ fontSize: "12px", color: "#64748b", fontWeight: 700, textTransform: "uppercase" }}>Batch Status</div>
-                      <div style={{ fontSize: "16px", fontWeight: 800, color: modalStudent.batchJoined ? "#047857" : "#b91c1c", marginTop: "8px" }}>
-                        {modalStudent.batchJoined ? `Joined (${modalStudent.batch})` : "Not Joined"}
-                      </div>
-                    </div>
-                    <div style={{ padding: "18px", borderRadius: "14px", background: "#ffffff", border: "1px solid #e2e8f0" }}>
-                      <div style={{ fontSize: "12px", color: "#64748b", fontWeight: 700, textTransform: "uppercase" }}>Attendance %</div>
-                      <div style={{ fontSize: "22px", fontWeight: 800, color: modalStudent.attendance !== null && modalStudent.attendance < 75 ? "#e11d48" : "#0f172a", marginTop: "6px" }}>
-                        {modalStudent.attendance === null || modalStudent.attendance === undefined ? "N/A" : `${modalStudent.attendance}%`}
-                      </div>
-                    </div>
-                    <div style={{ padding: "18px", borderRadius: "14px", background: "#ffffff", border: "1px solid #e2e8f0" }}>
-                      <div style={{ fontSize: "12px", color: "#64748b", fontWeight: 700, textTransform: "uppercase" }}>Tasks Completed</div>
-                      <div style={{ fontSize: "22px", fontWeight: 800, color: "#0f172a", marginTop: "6px" }}>
-                        {modalStudent.tasksCompleted ?? 0} / {modalStudent.totalTasks ?? 0}
-                      </div>
-                    </div>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "10px", marginBottom: "16px" }}>
+                <div style={{ padding: "11px", borderRadius: "10px", background: "#f8fafc", border: "1px solid #e2e8f0" }}>
+                  <div style={{ fontSize: "11px", color: "#64748b", fontWeight: 700, textTransform: "uppercase" }}>Batch Status</div>
+                  <div style={{ fontSize: "12.5px", fontWeight: 800, color: modalStudent.batchJoined ? "#047857" : "#b91c1c", marginTop: "4px" }}>
+                    {modalStudent.batchJoined ? `Joined (${modalStudent.batch})` : "Not Joined"}
                   </div>
-
-                  <form
-                    onSubmit={handleSubmitDefaulterRequest}
-                    style={{
-                      background: "#ffffff",
-                      border: "1px solid #e2e8f0",
-                      borderRadius: "14px",
-                      padding: "22px",
-                    }}
-                  >
-                    <label style={{ display: "block", fontSize: "13.5px", fontWeight: 700, color: "#1e293b", marginBottom: "8px" }}>
-                      Reason for Adding to Defaulter <span style={{ color: "#94a3b8", fontWeight: 500 }}>(Optional)</span>
-                    </label>
-                    <textarea
-                      rows={5}
-                      value={reasonText}
-                      onChange={(e) => setReasonText(e.target.value)}
-                      placeholder="Optional: Add reason for flagging this student..."
-                      style={{
-                        width: "100%",
-                        borderRadius: "10px",
-                        border: "1px solid #cbd5e1",
-                        padding: "12px 14px",
-                        fontSize: "14px",
-                        resize: "vertical",
-                        boxSizing: "border-box",
-                        marginBottom: "18px",
-                      }}
-                    />
-                    <div style={{ display: "flex", justifyContent: "flex-end", gap: "10px" }}>
-                      <button
-                        type="button"
-                        onClick={() => setModalStudent(null)}
-                        style={{
-                          padding: "10px 18px",
-                          borderRadius: "10px",
-                          border: "1px solid #e2e8f0",
-                          background: "#ffffff",
-                          color: "#334155",
-                          fontSize: "13.5px",
-                          fontWeight: 600,
-                          cursor: "pointer",
-                        }}
-                      >
-                        Cancel
-                      </button>
-                      <button
-                        type="submit"
-                        disabled={submitting}
-                        style={{
-                          padding: "10px 20px",
-                          borderRadius: "10px",
-                          border: "none",
-                          background: "#e11d48",
-                          color: "#ffffff",
-                          fontSize: "13.5px",
-                          fontWeight: 700,
-                          cursor: submitting ? "not-allowed" : "pointer",
-                          opacity: submitting ? 0.7 : 1,
-                        }}
-                      >
-                        {submitting ? "Submitting..." : "Submit for Admin Approval"}
-                      </button>
-                    </div>
-                  </form>
+                </div>
+                <div style={{ padding: "11px", borderRadius: "10px", background: "#f8fafc", border: "1px solid #e2e8f0" }}>
+                  <div style={{ fontSize: "11px", color: "#64748b", fontWeight: 700, textTransform: "uppercase" }}>Attendance %</div>
+                  <div style={{ fontSize: "15px", fontWeight: 800, color: modalStudent.attendance !== null && modalStudent.attendance < 75 ? "#e11d48" : "#0f172a", marginTop: "4px" }}>
+                    {modalStudent.attendance === null || modalStudent.attendance === undefined ? "N/A" : `${modalStudent.attendance}%`}
+                  </div>
+                </div>
+                <div style={{ padding: "11px", borderRadius: "10px", background: "#f8fafc", border: "1px solid #e2e8f0" }}>
+                  <div style={{ fontSize: "11px", color: "#64748b", fontWeight: 700, textTransform: "uppercase" }}>Tasks Completed</div>
+                  <div style={{ fontSize: "15px", fontWeight: 800, color: "#0f172a", marginTop: "4px" }}>
+                    {modalStudent.tasksCompleted ?? 0} / {modalStudent.totalTasks ?? 0}
+                  </div>
                 </div>
               </div>
+
+              <form onSubmit={handleSubmitDefaulterRequest}>
+                <label style={{ display: "block", fontSize: "12.5px", fontWeight: 700, color: "#334155", marginBottom: "6px" }}>
+                  Reason for Adding to Defaulter <span style={{ color: "#94a3b8", fontWeight: 500 }}>(Optional)</span>
+                </label>
+                <textarea
+                  rows={3}
+                  value={reasonText}
+                  onChange={(e) => setReasonText(e.target.value)}
+                  placeholder="Optional: Add reason for flagging this student..."
+                  style={{
+                    width: "100%",
+                    borderRadius: "10px",
+                    border: "1px solid #cbd5e1",
+                    padding: "10px 12px",
+                    fontSize: "13px",
+                    resize: "vertical",
+                    boxSizing: "border-box",
+                    marginBottom: "16px",
+                  }}
+                />
+                <div style={{ display: "flex", justifyContent: "flex-end", gap: "8px" }}>
+                  <button
+                    type="button"
+                    onClick={() => setModalStudent(null)}
+                    style={{
+                      padding: "8px 15px",
+                      borderRadius: "9px",
+                      border: "1px solid #e2e8f0",
+                      background: "#ffffff",
+                      color: "#334155",
+                      fontSize: "13px",
+                      fontWeight: 600,
+                      cursor: "pointer",
+                    }}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    style={{
+                      padding: "8px 17px",
+                      borderRadius: "9px",
+                      border: "none",
+                      background: "#e11d48",
+                      color: "#ffffff",
+                      fontSize: "13px",
+                      fontWeight: 700,
+                      cursor: submitting ? "not-allowed" : "pointer",
+                      opacity: submitting ? 0.7 : 1,
+                    }}
+                  >
+                    {submitting ? "Submitting..." : "Submit for Admin Approval"}
+                  </button>
+                </div>
+              </form>
             </div>
           </div>,
           document.body

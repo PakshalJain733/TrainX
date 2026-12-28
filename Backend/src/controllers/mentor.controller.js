@@ -1039,15 +1039,18 @@ const loadStudentBatchTaskStats = async (students = []) => {
   if (userIds.length === 0) return statsMap;
 
   const placeholders = inPlaceholders(userIds);
-  const [sbRows, taskTotalsByBatch, completedByStudent] = await Promise.all([
+  const [sbRows, taskTotalsByBatch, completedRows] = await Promise.all([
     query(`SELECT user_id, batch_id FROM student_batches WHERE user_id IN (${placeholders})`, userIds).catch(() => []),
     query(`SELECT batch_id, COUNT(DISTINCT id) AS total_tasks FROM batch_tasks GROUP BY batch_id`).catch(() => []),
     query(
-      `SELECT user_id, COUNT(DISTINCT task_id) AS completed_tasks
-         FROM task_submissions
-        WHERE user_id IN (${placeholders})
-          AND LOWER(COALESCE(status, '')) IN ('passed', 'completed', 'accepted')
-        GROUP BY user_id`,
+      `SELECT ts.user_id, bt.batch_id, ts.task_id
+         FROM task_submissions ts
+         JOIN batch_tasks bt ON bt.id = ts.task_id
+        WHERE ts.user_id IN (${placeholders})
+          AND (
+            LOWER(COALESCE(ts.status, '')) IN ('passed', 'completed', 'accepted', 'submitted')
+            OR COALESCE(ts.marks_obtained, ts.score, 0) > 0
+          )`,
       userIds
     ).catch(() => []),
   ]);
@@ -1065,7 +1068,15 @@ const loadStudentBatchTaskStats = async (students = []) => {
   });
 
   const batchTaskCountMap = new Map((taskTotalsByBatch || []).map((r) => [Number(r.batch_id), Number(r.total_tasks || 0)]));
-  const completedCountMap = new Map((completedByStudent || []).map((r) => [Number(r.user_id), Number(r.completed_tasks || 0)]));
+  const completedTasksByUser = new Map();
+  (completedRows || []).forEach((r) => {
+    const uid = Number(r.user_id);
+    const bId = Number(r.batch_id);
+    const bSet = batchSetByUser.get(uid);
+    if (!bSet || !bSet.has(bId)) return;
+    if (!completedTasksByUser.has(uid)) completedTasksByUser.set(uid, new Set());
+    completedTasksByUser.get(uid).add(Number(r.task_id));
+  });
 
   students.forEach((s) => {
     const uid = Number(s.userId);
@@ -1077,7 +1088,7 @@ const loadStudentBatchTaskStats = async (students = []) => {
     const batchJoined = bSet.size > 0 || (Boolean(s.batch) && s.batch !== 'Unassigned' && s.batch !== 'Not Enrolled');
     statsMap.set(uid, {
       batchJoined,
-      tasksCompleted: completedCountMap.get(uid) || 0,
+      tasksCompleted: completedTasksByUser.get(uid)?.size || 0,
       totalTasks,
     });
   });
