@@ -65,6 +65,35 @@ export function matchesInteractiveExpected(stdoutText, expectedOutput, matchingM
     const expLines = stripEmptyEdgeLines(rawExpected.split('\n'));
     if (compareLines(actLines, expLines)) return true;
 
+    // Flexible multi-line spacing normalization:
+    // - Ignores blank/empty lines between sections
+    // - Preserves leading indentation (so star patterns/pyramids remain distinct)
+    // - Strips trailing spaces and collapses multiple internal spaces/tabs
+    // - Normalizes optional spaces adjacent to punctuation (e.g. "position(1-9):" vs "position (1-9):")
+    const normalizeFlexibleLine = (line) => {
+      const m = String(line ?? '').match(/^([ \t]*)(.*)$/);
+      const leading = m ? m[1] : '';
+      const body = (m ? m[2] : '')
+        .replace(/\s+$/g, '')
+        .replace(/[ \t]+/g, ' ')
+        .replace(/[ \t]*([(),:;])[ \t]*/g, '$1');
+      return leading + body;
+    };
+
+    const compareFlexibleMultiLine = (aLines, eLines) => {
+      const aNonEmpty = aLines.filter((l) => l.trim() !== '').map(normalizeFlexibleLine);
+      const eNonEmpty = eLines.filter((l) => l.trim() !== '').map(normalizeFlexibleLine);
+      if (aNonEmpty.length !== eNonEmpty.length) return false;
+      return eNonEmpty.every((expLine, idx) => {
+        const actLine = aNonEmpty[idx];
+        if (actLine === expLine) return true;
+        if (idx === 0 && expLine === expLine.trimStart() && actLine.trimStart() === expLine) return true;
+        return false;
+      });
+    };
+
+    if (compareFlexibleMultiLine(actLines, expLines)) return true;
+
     // Special flexible matcher for "Random Numbers:" tasks (e.g. Java Random class):
     // Accept any valid sequence of N integers in [1, 100] regardless of seed,
     // header wording, or whether printed one-per-line vs space-separated.
@@ -119,6 +148,7 @@ export function matchesInteractiveExpected(stdoutText, expectedOutput, matchingM
     const expNoPrompt = expBodyLines;
     if (actNoPrompt.length > 0 && expNoPrompt.length > 0) {
       if (compareLines(actNoPrompt, expNoPrompt)) return true;
+      if (compareFlexibleMultiLine(actNoPrompt, expNoPrompt)) return true;
 
       // Also handle one or more inline prompts like:
       // System.out.print("Enter rows: "); System.out.print("Enter columns: "); ...
