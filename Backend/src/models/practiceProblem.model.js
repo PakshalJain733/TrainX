@@ -1,5 +1,29 @@
 import { query } from '../config/db.js';
 
+let dailyDateEnsured = false;
+export const ensureDailyDateColumn = async () => {
+  if (dailyDateEnsured) return;
+  try {
+    await query(`ALTER TABLE practice_problems ADD COLUMN daily_date DATE NULL`);
+  } catch (_) {}
+  try {
+    await query(`ALTER TABLE practice_problems ADD COLUMN sr_no INT NULL`);
+  } catch (_) {}
+  try {
+    // Backfill sr_no for any existing problems that don't have one yet
+    const missing = await query(`SELECT id FROM practice_problems WHERE sr_no IS NULL ORDER BY id ASC`);
+    if (Array.isArray(missing) && missing.length > 0) {
+      const [maxRow] = (await query(`SELECT COALESCE(MAX(sr_no), 0) AS max_sr FROM practice_problems`)) || [];
+      let nextSr = Number(maxRow?.max_sr || 0);
+      for (const row of missing) {
+        nextSr += 1;
+        await query(`UPDATE practice_problems SET sr_no = ? WHERE id = ? AND sr_no IS NULL`, [nextSr, row.id]).catch(() => {});
+      }
+    }
+  } catch (_) {}
+  dailyDateEnsured = true;
+};
+
 const formatDbDate = (val) => {
   if (!val) return null;
   if (val instanceof Date) {
@@ -14,6 +38,7 @@ const formatDbDate = (val) => {
 // Get all practice problems
 export const getPracticeProblemsModel = async ({ collegeId = null, batchId = null, difficulty = null, forStudent = false } = {}) => {
   try {
+    await ensureDailyDateColumn();
     let sql = `
       SELECT p.*, b.name AS associated_batch_name
       FROM practice_problems p
@@ -35,7 +60,7 @@ export const getPracticeProblemsModel = async ({ collegeId = null, batchId = nul
       params.push(difficulty);
     }
 
-    sql += ' ORDER BY p.id DESC';
+    sql += ' ORDER BY COALESCE(p.sr_no, p.id) ASC, p.id ASC';
 
     const results = await query(sql, params);
     if (results && Array.isArray(results) && results.length > 0) {
@@ -76,6 +101,10 @@ export const getPracticeProblemsModel = async ({ collegeId = null, batchId = nul
           batch: r.batch_name || r.associated_batch_name || 'All Batches',
           due_date: formatDbDate(r.due_date),
           dueDate: formatDbDate(r.due_date),
+          daily_date: formatDbDate(r.daily_date),
+          dailyDate: formatDbDate(r.daily_date),
+          sr_no: r.sr_no != null ? Number(r.sr_no) : Number(r.id),
+          srNo: r.sr_no != null ? Number(r.sr_no) : Number(r.id),
           testCases: tcMap[r.id] || [],
           hasReferenceSolution: hasRef,
           execution_mode: ['interactive', 'leetcode'].includes(r.execution_mode) ? r.execution_mode : 'testcase',
@@ -135,6 +164,10 @@ export const getPracticeProblemByIdModel = async (id, { forStudent = false } = {
         testCases: formattedTestCases,
         due_date: formatDbDate(r.due_date),
         dueDate: formatDbDate(r.due_date),
+        daily_date: formatDbDate(r.daily_date),
+        dailyDate: formatDbDate(r.daily_date),
+        sr_no: r.sr_no != null ? Number(r.sr_no) : Number(r.id),
+        srNo: r.sr_no != null ? Number(r.sr_no) : Number(r.id),
         hasReferenceSolution: hasRef,
         execution_mode: ['interactive', 'leetcode'].includes(r.execution_mode) ? r.execution_mode : 'testcase',
         executionMode: ['interactive', 'leetcode'].includes(r.execution_mode) ? r.execution_mode : 'testcase',
@@ -168,6 +201,8 @@ export const createPracticeProblemModel = async ({
   sampleOutput = '',
   testCases = [],
   due_date = null,
+  daily_date = null,
+  sr_no = null,
   language = null,
   reference_solution = null,
   reference_language = null,
@@ -259,6 +294,16 @@ export const createPracticeProblemModel = async ({
 
   if (res && res.insertId) {
     const probId = res.insertId;
+    await ensureDailyDateColumn();
+    let assignedSrNo = sr_no !== null && sr_no !== undefined && String(sr_no).trim() !== '' ? parseInt(sr_no, 10) : null;
+    if (!Number.isFinite(assignedSrNo) || assignedSrNo <= 0) {
+      const [maxRow] = (await query(`SELECT COALESCE(MAX(sr_no), 0) AS max_sr FROM practice_problems`).catch(() => [])) || [];
+      assignedSrNo = Number(maxRow?.max_sr || 0) + 1;
+    }
+    await query(`UPDATE practice_problems SET sr_no = ? WHERE id = ?`, [assignedSrNo, probId]).catch(() => {});
+    if (daily_date) {
+      await query(`UPDATE practice_problems SET daily_date = ? WHERE id = ?`, [daily_date, probId]).catch(() => {});
+    }
 
     try {
       await query(

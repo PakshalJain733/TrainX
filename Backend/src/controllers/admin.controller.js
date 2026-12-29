@@ -1485,6 +1485,10 @@ export const createAdminPracticeProblem = async (req, res, next) => {
       description = '',
       dueDate = '',
       due_date = '',
+      dailyDate,
+      daily_date,
+      srNo,
+      sr_no,
       points = 100,
       xp = 50,
       sampleInput = '',
@@ -1525,6 +1529,15 @@ export const createAdminPracticeProblem = async (req, res, next) => {
       normalizedDueDate = getISTDateString(String(rawDueDate).trim()) || null;
     }
 
+    const rawDailyDate = req.body.dailyDate || req.body.daily_date;
+    let normalizedDailyDate = null;
+    if (rawDailyDate && String(rawDailyDate).trim()) {
+      normalizedDailyDate = getISTDateString(String(rawDailyDate).trim()) || null;
+    }
+
+    const rawSrNo = req.body.srNo !== undefined ? req.body.srNo : req.body.sr_no;
+    const parsedSrNo = rawSrNo !== undefined && rawSrNo !== null && String(rawSrNo).trim() !== '' ? parseInt(rawSrNo, 10) : null;
+
     const newProblem = await createPracticeProblemModel({
       college_id: collegeId,
       batch_id,
@@ -1540,6 +1553,8 @@ export const createAdminPracticeProblem = async (req, res, next) => {
       sampleOutput,
       testCases,
       due_date: normalizedDueDate,
+      daily_date: normalizedDailyDate,
+      sr_no: Number.isFinite(parsedSrNo) && parsedSrNo > 0 ? parsedSrNo : null,
       language: language || lang || null,
       reference_solution: reference_solution !== null ? reference_solution : referenceSolution,
       reference_language: reference_language !== null ? reference_language : referenceLanguage,
@@ -1597,6 +1612,10 @@ export const updateAdminPracticeProblem = async (req, res, next) => {
       description = '',
       dueDate = '',
       due_date = '',
+      dailyDate,
+      daily_date,
+      srNo,
+      sr_no,
       points = 100,
       xp = 50,
       testCases = [],
@@ -1762,6 +1781,22 @@ export const updateAdminPracticeProblem = async (req, res, next) => {
          WHERE id = ?`,
         [title?.trim() || null, description || null, difficulty || null, category || topic || null, tagsStr || null, points || xp || null, batchVal, id]
       );
+    }
+
+    if (dailyDate !== undefined || daily_date !== undefined) {
+      const rawDaily = dailyDate !== undefined ? dailyDate : daily_date;
+      const normDaily = rawDaily && String(rawDaily).trim() ? (getISTDateString(String(rawDaily).trim()) || null) : null;
+      await query(`ALTER TABLE practice_problems ADD COLUMN daily_date DATE NULL`).catch(() => {});
+      await query(`UPDATE practice_problems SET daily_date = ? WHERE id = ?`, [normDaily, id]).catch(() => {});
+    }
+
+    if (srNo !== undefined || sr_no !== undefined) {
+      const rawSr = srNo !== undefined ? srNo : sr_no;
+      const parsedSr = rawSr !== null && rawSr !== '' ? parseInt(rawSr, 10) : null;
+      if (parsedSr && Number.isFinite(parsedSr) && parsedSr > 0) {
+        await query(`ALTER TABLE practice_problems ADD COLUMN sr_no INT NULL`).catch(() => {});
+        await query(`UPDATE practice_problems SET sr_no = ? WHERE id = ?`, [parsedSr, id]).catch(() => {});
+      }
     }
 
     if (Array.isArray(testCases)) {

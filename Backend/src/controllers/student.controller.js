@@ -737,10 +737,12 @@ export const getStudentPracticeProblems = async (req, res, next) => {
     let submissionMap = new Map();
     let retakeSet = new Set();
     let attemptsMap = new Map(); // tracks attempt count per problem
+    const solvedDateSet = new Set();
     if (callerId) {
       try {
         const solvedRows = await query(
-          `SELECT problem_id, score, marks, percentage, status, passed_test_cases, total_test_cases
+          `SELECT problem_id, score, marks, percentage, status, passed_test_cases, total_test_cases,
+                  DATE_FORMAT(COALESCE(submitted_at, created_at), '%Y-%m-%d') AS solved_date
            FROM coding_submissions 
            WHERE student_id = ?
            ORDER BY id ASC`,
@@ -753,10 +755,15 @@ export const getStudentPracticeProblems = async (req, res, next) => {
             attemptsMap.set(pId, (attemptsMap.get(pId) || 0) + 1);
             const prev = submissionMap.get(pId);
             const rScore = parseFloat(r.marks ?? r.score ?? 0);
+            const rPct = parseFloat(r.percentage ?? 0);
+            const rStatus = String(r.status || '').toLowerCase();
+            if (rStatus === 'accepted' || rStatus === 'passed' || rStatus === 'solved' || rPct >= 100) {
+              if (r.solved_date) solvedDateSet.add(String(r.solved_date).slice(0, 10));
+            }
             if (!prev || rScore >= prev.score) {
               submissionMap.set(pId, {
                 score: rScore,
-                percentage: parseFloat(r.percentage ?? 0),
+                percentage: rPct,
                 status: r.status,
                 passed_test_cases: r.passed_test_cases,
                 total_test_cases: r.total_test_cases,
@@ -798,6 +805,8 @@ export const getStudentPracticeProblems = async (req, res, next) => {
         }
         return {
           id: p.id,
+          sr_no: p.sr_no ?? p.srNo ?? p.id,
+          srNo: p.srNo ?? p.sr_no ?? p.id,
           title: p.title,
           category: p.category || 'General DSA',
           topic: p.category || 'General DSA',
@@ -805,6 +814,8 @@ export const getStudentPracticeProblems = async (req, res, next) => {
           points: p.points || 100,
           due_date: p.due_date || p.dueDate || null,
           dueDate: p.due_date || p.dueDate || null,
+          daily_date: p.daily_date || p.dailyDate || null,
+          dailyDate: p.daily_date || p.dailyDate || null,
           tags: p.tags || [],
           description: p.description || '',
           language: p.language || null,
@@ -817,13 +828,55 @@ export const getStudentPracticeProblems = async (req, res, next) => {
           percentage: sub ? sub.percentage : null,
           attempts_count: attemptsMap.get(Number(p.id)) || 0,
           attemptsCount: attemptsMap.get(Number(p.id)) || 0,
-          max_attempts: 2,
+          max_attempts: null,
         };
       });
-      return sendSuccess(res, 'Practice problems retrieved successfully', mapped);
+      const solvedDates = Array.from(solvedDateSet).sort();
+      const todayStr = getISTDateString();
+      const shiftIsoDay = (iso, delta) => {
+        const [y, m, d] = iso.split('-').map(Number);
+        const dt = new Date(Date.UTC(y, m - 1, d + delta));
+        return dt.toISOString().slice(0, 10);
+      };
+      const solvedToday = solvedDateSet.has(todayStr);
+      let currentStreak = 0;
+      let cursor = solvedToday ? todayStr : (solvedDateSet.has(shiftIsoDay(todayStr, -1)) ? shiftIsoDay(todayStr, -1) : null);
+      while (cursor && solvedDateSet.has(cursor)) {
+        currentStreak += 1;
+        cursor = shiftIsoDay(cursor, -1);
+      }
+      let longestStreak = 0;
+      let run = 0;
+      let prevDay = null;
+      for (const dStr of solvedDates) {
+        if (prevDay && shiftIsoDay(prevDay, 1) === dStr) {
+          run += 1;
+        } else {
+          run = 1;
+        }
+        if (run > longestStreak) longestStreak = run;
+        prevDay = dStr;
+      }
+
+      return res.status(200).json({
+        success: true,
+        message: 'Practice problems retrieved successfully',
+        data: mapped,
+        streak: {
+          current: currentStreak,
+          longest: longestStreak,
+          solvedDates,
+          solvedToday,
+        },
+      });
     }
 
-    return sendSuccess(res, 'Practice problems retrieved successfully', []);
+    return res.status(200).json({
+      success: true,
+      message: 'Practice problems retrieved successfully',
+      data: [],
+      streak: { current: 0, longest: 0, solvedDates: [], solvedToday: false },
+    });
   } catch (error) {
     next(error);
   }
