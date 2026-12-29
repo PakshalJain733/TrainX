@@ -86,35 +86,25 @@ function addFormattedTableSheet(workbook, { sheetName, title, subtitle, trainerN
   titleCell.border = thinBorder;
   worksheet.getRow(5).height = 28;
 
-  // Row 6: 4-cell Summary Bar (Institution | Records | Report Type | Date)
-  const seg1End = Math.max(2, Math.floor(totalCols * 0.4));
-  const seg2Col = seg1End + 1;
-  const seg3Col = Math.min(totalCols - 1, seg2Col + 1);
-  const seg4Start = Math.min(totalCols, seg3Col + 1);
+  // Row 6: 3-cell Summary Bar (Total Records | Section | Date)
+  const seg1End = Math.max(2, Math.floor(totalCols / 3));
+  const seg2Start = seg1End + 1;
+  const seg2End = Math.max(seg2Start, Math.floor((totalCols * 2) / 3));
+  const seg3Start = Math.min(totalCols, seg2End + 1);
 
   worksheet.mergeCells(`A6:${colLetter(seg1End)}6`);
-  const instCell = worksheet.getCell("A6");
-  instCell.value = trainerName ? `Trainer: ${trainerName}` : (subtitle || "All Trainers");
-  instCell.font = { bold: true, size: 10.5, color: { argb: "FF334155" } };
-  instCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF8FAFC" } };
-  instCell.alignment = { horizontal: "center", vertical: "middle" };
-  instCell.border = thinBorder;
-
-  if (seg2Col < seg3Col) {
-    worksheet.mergeCells(`${colLetter(seg2Col)}6:${colLetter(seg3Col - 1)}6`);
-  }
-  const countCell = worksheet.getCell(`${colLetter(seg2Col)}6`);
+  const countCell = worksheet.getCell("A6");
   countCell.value = `Total Records: ${rows.length}`;
   countCell.font = { bold: true, size: 10.5, color: { argb: "FF15803D" } };
   countCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF0FDF4" } };
   countCell.alignment = { horizontal: "center", vertical: "middle" };
   countCell.border = thinBorder;
 
-  if (seg3Col < seg4Start - 1) {
-    worksheet.mergeCells(`${colLetter(seg3Col)}6:${colLetter(seg4Start - 1)}6`);
-  }
-  if (seg3Col < totalCols) {
-    const sheetTypeCell = worksheet.getCell(`${colLetter(seg3Col)}6`);
+  if (seg2Start <= seg2End && seg2End < seg3Start) {
+    if (seg2Start < seg2End) {
+      worksheet.mergeCells(`${colLetter(seg2Start)}6:${colLetter(seg2End)}6`);
+    }
+    const sheetTypeCell = worksheet.getCell(`${colLetter(seg2Start)}6`);
     sheetTypeCell.value = `Section: ${sheetName}`;
     sheetTypeCell.font = { bold: true, size: 10.5, color: { argb: "FF334155" } };
     sheetTypeCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF8FAFC" } };
@@ -122,11 +112,11 @@ function addFormattedTableSheet(workbook, { sheetName, title, subtitle, trainerN
     sheetTypeCell.border = thinBorder;
   }
 
-  if (seg4Start <= totalCols) {
-    if (seg4Start < totalCols) {
-      worksheet.mergeCells(`${colLetter(seg4Start)}6:${lastCol}6`);
+  if (seg3Start <= totalCols) {
+    if (seg3Start < totalCols) {
+      worksheet.mergeCells(`${colLetter(seg3Start)}6:${lastCol}6`);
     }
-    const dateCell = worksheet.getCell(`${colLetter(seg4Start)}6`);
+    const dateCell = worksheet.getCell(`${colLetter(seg3Start)}6`);
     dateCell.value = `Date: ${reportDate || getLocalTodayISO()}`;
     dateCell.font = { bold: true, size: 10.5, color: { argb: "FF1E3A8A" } };
     dateCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFEFF6FF" } };
