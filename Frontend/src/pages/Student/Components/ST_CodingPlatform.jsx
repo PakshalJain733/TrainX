@@ -739,9 +739,9 @@ export default function CodingPlatform() {
     };
   }, [isProctoredSession, hasSubmitted, isProctorActive, isFullscreen, isBatchCoursework, allowCopyPaste]);
 
-  // Global clipboard and drag/drop blockers (disabled on localhost or when admin grants copy-paste)
+  // Global clipboard and drag/drop blockers (disabled on localhost, mentor view, or when admin grants copy-paste)
   useEffect(() => {
-    if (isLocalhost || allowCopyPaste) return;
+    if (isLocalhost || allowCopyPaste || isMentorView) return;
 
     const blockClipboard = (e) => {
       e.preventDefault();
@@ -774,7 +774,7 @@ export default function CodingPlatform() {
       document.removeEventListener("dragstart", blockDragDrop, true);
       document.removeEventListener("drop", blockDragDrop, true);
     };
-  }, [isLocalhost, allowCopyPaste]);
+  }, [isLocalhost, allowCopyPaste, isMentorView]);
 
   const getInitials = (name) => {
     if (!name || typeof name !== "string") return "ST";
@@ -2809,12 +2809,12 @@ export default function CodingPlatform() {
                 language={selectedLang}
                 height="100%"
                 readOnly={isCompilerLocked}
-                preventCopyPaste={!isLocalhost}
+                preventCopyPaste={!isLocalhost && !allowCopyPaste && !isMentorView}
                 options={{
                   fontSize: 13,
                   padding: { top: 12, bottom: 12 },
                   readOnly: isCompilerLocked,
-                  contextmenu: isLocalhost,
+                  contextmenu: isLocalhost || allowCopyPaste || isMentorView,
                   formatOnPaste: false,
                 }}
               />
