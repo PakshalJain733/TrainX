@@ -213,6 +213,18 @@ export default function MentorLayout() {
     }
   };
 
+  const isCodingPlatform = pathname.startsWith('/mentor/coding-platform');
+
+  if (isCodingPlatform) {
+    return (
+      <div className="mentor-layout mentor-layout--fullscreen" style={{ display: 'block', minHeight: '100vh', padding: 0, margin: 0 }}>
+        <Suspense fallback={<RouteLoadingFallback />}>
+          <Outlet />
+        </Suspense>
+      </div>
+    );
+  }
+
   return (
     <div className="mentor-layout">
       {mobileOpen && (

@@ -231,6 +231,8 @@ function App() {
               <Route path="study-material" element={<MaintenanceGuard moduleKey="mentorStudyMaterial"><MentorStudyMaterial /></MaintenanceGuard>} />
               <Route path="weekly-reports" element={<MaintenanceGuard moduleKey="mentorWeeklyReports"><MentorWeeklyReports /></MaintenanceGuard>} />
               <Route path="batches" element={<MaintenanceGuard moduleKey="mentorBatches"><MentorBatches /></MaintenanceGuard>} />
+              <Route path="coding-platform/:taskId" element={<MaintenanceGuard moduleKey="codingCompiler"><CodingPlatform /></MaintenanceGuard>} />
+              <Route path="coding-platform" element={<MaintenanceGuard moduleKey="codingCompiler"><CodingPlatform /></MaintenanceGuard>} />
               <Route path="assignments" element={<MaintenanceGuard moduleKey="mentorAssignments"><MentorAssignments /></MaintenanceGuard>} />
               <Route path="sessions" element={<MaintenanceGuard moduleKey="mentorSessions"><MentorLiveSessions /></MaintenanceGuard>} />
               <Route path="notifications" element={<MaintenanceGuard moduleKey="mentorNotifications"><Notifications apiEndpoint="/mentor/notifications" rolePrefix="/mentor" /></MaintenanceGuard>} />

@@ -267,6 +267,12 @@ export default function CodingPlatform() {
     }
   })();
 
+  const isMentorView = Boolean(
+    location.state?.isMentorPreview ||
+    location.pathname?.startsWith('/mentor/coding-platform') ||
+    String(user?.role || '').toLowerCase() === 'mentor'
+  );
+
   const isBatchCoursework = Boolean(
     location.state?.fromBatchCoursework ||
     location.state?.task?.batch_id ||
@@ -298,15 +304,20 @@ export default function CodingPlatform() {
     (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1");
 
   // Per-student admin exemptions (copy-paste & proctoring overrides)
-  const [allowCopyPaste, setAllowCopyPaste] = useState(false);
-  const [disableProctoring, setDisableProctoring] = useState(false);
+  const [allowCopyPaste, setAllowCopyPaste] = useState(isMentorView);
+  const [disableProctoring, setDisableProctoring] = useState(isMentorView);
 
   // Both Batch Coursework and Practice Problems are monitored under examination proctoring
-  // unless an admin has explicitly waived proctoring for this student & task.
-  const isProctoredSession = !isLocalhost && !disableProctoring && Boolean(isBatchCoursework || isPracticeProblem || isPracticeArena);
+  // unless an admin has explicitly waived proctoring for this student & task (or opened by a mentor).
+  const isProctoredSession = !isMentorView && !isLocalhost && !disableProctoring && Boolean(isBatchCoursework || isPracticeProblem || isPracticeArena);
 
   // Fetch student's active copy-paste / proctoring exemptions for this task/problem
   useEffect(() => {
+    if (isMentorView) {
+      setAllowCopyPaste(true);
+      setDisableProctoring(true);
+      return;
+    }
     const cleanId = parseInt(String(taskId || '').replace(/[^0-9]/g, ''), 10);
     if (!cleanId) return;
     const tType = isBatchCoursework ? 'task' : 'practice';
@@ -320,7 +331,7 @@ export default function CodingPlatform() {
       })
       .catch(() => {});
     return () => { cancelled = true; };
-  }, [taskId, isBatchCoursework]);
+  }, [taskId, isBatchCoursework, isMentorView]);
 
   // Helper to determine if current session was launched via browser page reload (F5 / Ctrl+R)
   const isPageReload = () => {
@@ -447,23 +458,25 @@ export default function CodingPlatform() {
   const handlePrevNavigation = () => {
     clearStoredProctorStrikes();
     proctorViolationsRef.current = 0;
+    const basePrefix = isMentorView ? '/mentor/coding-platform' : '/student/coding-platform';
     if (isBatchCoursework) {
       if (canNavigatePrev && currentBatchIndex > 0) {
         const prevTask = batchTasksList[currentBatchIndex - 1];
-        navigate(`/student/coding-platform/task-${prevTask.id}`, {
+        navigate(`${basePrefix}/task-${prevTask.id}`, {
           state: {
             task: prevTask,
             batchTasks: batchTasksList,
             batchId: location.state?.batchId || taskData?.batch_id,
             fromBatchCoursework: true,
-            enterFullscreen: true,
+            enterFullscreen: !isMentorView,
+            isMentorPreview: isMentorView,
           }
         });
       }
     } else {
       const num = parseInt(String(taskId || '').replace(/[^0-9]/g, '') || '1', 10);
-      navigate(`/student/coding-platform/practice-${Math.max(1, num - 1)}`, {
-        state: { source: 'practice' }
+      navigate(`${basePrefix}/practice-${Math.max(1, num - 1)}`, {
+        state: { source: 'practice', isMentorPreview: isMentorView }
       });
     }
   };
@@ -471,16 +484,18 @@ export default function CodingPlatform() {
   const handleNextNavigation = () => {
     clearStoredProctorStrikes();
     proctorViolationsRef.current = 0;
+    const basePrefix = isMentorView ? '/mentor/coding-platform' : '/student/coding-platform';
     if (isBatchCoursework) {
       if (canNavigateNext && currentBatchIndex >= 0 && currentBatchIndex < batchTasksList.length - 1) {
         const nextTask = batchTasksList[currentBatchIndex + 1];
-        navigate(`/student/coding-platform/task-${nextTask.id}`, {
+        navigate(`${basePrefix}/task-${nextTask.id}`, {
           state: {
             task: nextTask,
             batchTasks: batchTasksList,
             batchId: location.state?.batchId || taskData?.batch_id,
             fromBatchCoursework: true,
-            enterFullscreen: true,
+            enterFullscreen: !isMentorView,
+            isMentorPreview: isMentorView,
           }
         });
       }
@@ -808,7 +823,7 @@ export default function CodingPlatform() {
                 });
               }
               const isRetakeActive = Boolean(t.retakeAvailable);
-              if (t.alreadySubmitted && !isRetakeActive) {
+              if (!isMentorView && t.alreadySubmitted && !isRetakeActive) {
                 setHasSubmitted(true);
                 const prevCode = t.submission?.submitted_code || t.submission?.code_submission || t.submission?.code;
                 if (prevCode) {
@@ -936,12 +951,12 @@ export default function CodingPlatform() {
   const rawDeadline = taskData?.deadline || location.state?.task?.deadline || location.state?.task?.dueDate || location.state?.task?.due;
   const isRetakeActive = Boolean(taskData?.retakeAvailable);
   const isDeadlinePassedVal = isDeadlinePassed(rawDeadline);
-  const isTaskExpired = !isRetakeActive && Boolean(
+  const isTaskExpired = !isMentorView && !isRetakeActive && Boolean(
     taskData?.isExpired ||
     location.state?.task?.isExpired ||
     (isDeadlinePassedVal && !hasSubmitted)
   );
-  const isCompilerLocked = hasSubmitted && !isRetakeActive;
+  const isCompilerLocked = !isMentorView && hasSubmitted && !isRetakeActive;
 
   const handleLanguageChange = (newLang) => {
     if (isLanguageLocked && newLang !== assignedLangKey) {
@@ -1705,6 +1720,61 @@ export default function CodingPlatform() {
       return;
     }
 
+    // Mentor Preview Mode: run read-only validation against all test cases
+    // without creating any student submission record in the database.
+    if (isMentorView) {
+      setIsSubmitting(true);
+      setConsoleStatus("running");
+      setConsoleOutput("Running task test cases in Mentor Preview mode (no submission saved)...");
+      setConsoleTab("output");
+      try {
+        const res = await fetch(`${API_BASE}/code/validate`, {
+          method: "POST",
+          headers: getAuthHeaders(),
+          body: JSON.stringify({
+            execution_mode: taskData?.execution_mode || "standard",
+            output_matching: taskData?.output_matching || taskData?.outputMatching || "flexible",
+            language: selectedLang,
+            code: currentCode,
+            function_signature: taskData?.function_signature,
+            testCases: Array.isArray(taskData?.testCases) ? taskData.testCases : [],
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data?.success) {
+          setConsoleStatus("error");
+          setConsoleOutput(`❌ Test run failed: ${data?.message || "Unable to evaluate code."}`);
+        } else {
+          const payload = data.data || {};
+          const results = Array.isArray(payload.results) ? payload.results : [];
+          const passedCount = payload.passedCount ?? results.filter((r) => r.passed).length;
+          const total = payload.total ?? results.length;
+          const lines = [
+            payload.allPassed
+              ? `✅ All ${passedCount}/${total} test cases passed! (Mentor Preview — not recorded)`
+              : `❌ ${passedCount}/${total} test cases passed (Mentor Preview — not recorded)`,
+            "",
+          ];
+          results.forEach((r, idx) => {
+            lines.push(`Test Case #${idx + 1}: ${r.passed ? "PASSED" : "FAILED"}`);
+            if (!r.passed) {
+              if (r.error) lines.push(`  Error: ${r.error}`);
+              if (r.expectedOutput !== undefined) lines.push(`  Expected: ${String(r.expectedOutput)}`);
+              if (r.actualOutput !== undefined) lines.push(`  Actual: ${String(r.actualOutput)}`);
+            }
+          });
+          setConsoleStatus(payload.allPassed ? "success" : "error");
+          setConsoleOutput(lines.join("\n"));
+        }
+      } catch (err) {
+        setConsoleStatus("error");
+        setConsoleOutput(`❌ Network error while testing code: ${err?.message || err}`);
+      } finally {
+        setIsSubmitting(false);
+      }
+      return;
+    }
+
     if (!isAuto && !opts?.confirmed) {
       setSubmitConfirmOpen(true);
       return;
@@ -2097,8 +2167,8 @@ export default function CodingPlatform() {
             <p style={{ color: "#64748b", marginBottom: "16px" }}>
               This task or problem is not available. It may have been deleted.
             </p>
-            <Link to={isBatchCoursework ? "/student/batches" : "/student/practice"} className="cp-back-btn">
-              {isBatchCoursework ? "← Back to My Batches" : "← Back to Practice"}
+            <Link to={isMentorView ? "/mentor/batches" : (isBatchCoursework ? "/student/batches" : "/student/practice")} className="cp-back-btn">
+              {isMentorView ? "← Back to Batches" : (isBatchCoursework ? "← Back to My Batches" : "← Back to Practice")}
             </Link>
           </div>
         )}
@@ -2142,7 +2212,9 @@ export default function CodingPlatform() {
                 if (document.fullscreenElement) {
                   document.exitFullscreen?.().catch(() => {});
                 }
-                if (isBatchCoursework) {
+                if (isMentorView) {
+                  navigate('/mentor/batches');
+                } else if (isBatchCoursework) {
                   navigate('/student/batches');
                 } else if (window.history.length > 2) {
                   navigate(-1);
@@ -2151,10 +2223,10 @@ export default function CodingPlatform() {
                 }
               }} 
               className="cp-back-btn"
-              title={isBatchCoursework ? "Back to Coursework" : "Back to Problems"}
+              title={isMentorView ? "Back to Batches" : (isBatchCoursework ? "Back to Coursework" : "Back to Problems")}
             >
               <ArrowLeft size={15} />
-              <span>{isBatchCoursework ? "Coursework" : "Problems"}</span>
+              <span>{isMentorView ? "Batches" : (isBatchCoursework ? "Coursework" : "Problems")}</span>
             </button>
 
             <div className="cp-header-divider" />
@@ -2252,7 +2324,13 @@ export default function CodingPlatform() {
               }
               style={(!isModuleActive("codingCompiler") || isCompilerLocked) ? { opacity: 0.55, cursor: "not-allowed" } : {}}
             >
-              {isRetakeActive ? (
+              {isMentorView ? (
+                isSubmitting ? (
+                  <span>Testing...</span>
+                ) : (
+                  <><CheckCircle2 size={14} /> <span>Test Solution</span></>
+                )
+              ) : isRetakeActive ? (
                 <><CheckCircle2 size={14} /> <span>Submit</span></>
               ) : hasSubmitted ? (
                 <><CheckCircle2 size={14} /> <span>{isBatch ? "Submitted (Locked)" : `${Math.min(submissions.length || 3, 3)}/3 Submitted (Locked)`}</span></>
@@ -2265,7 +2343,15 @@ export default function CodingPlatform() {
               )}
             </button>
 
-            {isProctoredSession ? (
+            {isMentorView ? (
+              <div
+                className="cp-proctor-live-badge"
+                style={{ background: "#eef2ff", borderColor: "#c7d2fe", color: "#4338ca" }}
+                title="Mentor preview mode: proctoring is disabled, copy-paste is enabled, and running tests will not record a student submission."
+              >
+                <span>Mentor Preview (Unlocked)</span>
+              </div>
+            ) : isProctoredSession ? (
               <div className="cp-proctor-live-badge" title="This task is actively proctored. Exiting full-screen or switching tabs will immediately end your task.">
                 <span className="cp-proctor-live-pulse" />
                 <span>{isBatchCoursework ? "Proctored Task (Anti-Cheat Active)" : "Proctored Practice (Anti-Cheat Active)"}</span>
@@ -2339,17 +2425,18 @@ export default function CodingPlatform() {
                         className="cp-popover-action-item"
                         onClick={() => {
                           setUserMenuOpen(false);
+                          const profileRoute = isMentorView ? "/mentor/profile" : "/student/profile";
                           if (isProctoredSession && !hasSubmitted) {
                             if (window.confirm("You are currently inside a proctored session. Navigating away may mark your attempt as finished. Are you sure you want to view profile?")) {
-                              navigate("/student/profile");
+                              navigate(profileRoute);
                             }
                           } else {
-                            navigate("/student/profile");
+                            navigate(profileRoute);
                           }
                         }}
                       >
                         <User size={15} />
-                        <span>View Student Profile</span>
+                        <span>{isMentorView ? "View Mentor Profile" : "View Student Profile"}</span>
                       </button>
 
                       <div className="cp-popover-divider" />

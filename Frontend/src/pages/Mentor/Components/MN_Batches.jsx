@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
+import { useNavigate } from 'react-router-dom';
 import { apiFetch } from '../../../utils/api';
 import {
   Layers,
@@ -91,6 +92,7 @@ const QUICK_FEEDBACK_OPTIONS = [
 ];
 
 export default function Batches() {
+  const navigate = useNavigate();
   const [batches, setBatches] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -1007,6 +1009,50 @@ export default function Batches() {
                             >
                               <Code2 size={13} />
                               <span>View Solution</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                navigate(`/mentor/coding-platform/task-${task.id}`, {
+                                  state: {
+                                    task: { ...task, source: 'batch_task' },
+                                    fromBatchCoursework: true,
+                                    batchTasks: batchDetails.tasks,
+                                    batchId: batchDetails.id || selectedBatch?.id,
+                                    isMentorPreview: true,
+                                  },
+                                });
+                              }}
+                              style={{
+                                display: "inline-flex",
+                                alignItems: "center",
+                                justifyContent: "center",
+                                gap: "6px",
+                                padding: "8px 12px",
+                                borderRadius: "10px",
+                                border: "1px solid #c7d2fe",
+                                background: "#eef2ff",
+                                color: "#4338ca",
+                                fontSize: "12.5px",
+                                fontWeight: 700,
+                                cursor: "pointer",
+                                whiteSpace: "nowrap",
+                                transition: "all 0.15s ease"
+                              }}
+                              title="Open this task in the coding compiler (unlocked mentor view)"
+                              onMouseEnter={(e) => {
+                                e.currentTarget.style.background = "#e0e7ff";
+                                e.currentTarget.style.borderColor = "#a5b4fc";
+                                e.currentTarget.style.color = "#3730a3";
+                              }}
+                              onMouseLeave={(e) => {
+                                e.currentTarget.style.background = "#eef2ff";
+                                e.currentTarget.style.borderColor = "#c7d2fe";
+                                e.currentTarget.style.color = "#4338ca";
+                              }}
+                            >
+                              <Terminal size={13} />
+                              <span>Try Compiler</span>
                             </button>
                             <button
                               type="button"
