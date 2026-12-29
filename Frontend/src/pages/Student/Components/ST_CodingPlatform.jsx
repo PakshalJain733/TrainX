@@ -103,8 +103,19 @@ function getDynamicProblemDescription(title = "Coding Problem", topic = "Algorit
 }
 
 function getDynamicSampleTestCases(title = "", existingCases = []) {
-  if (existingCases && existingCases.length > 0) {
-    return existingCases.filter(tc => !(tc.is_hidden === true || tc.is_hidden === 1 || String(tc.is_hidden).toLowerCase() === 'true' || tc.isHidden === true || String(tc.isHidden) === 'true'));
+  let casesArr = [];
+  if (Array.isArray(existingCases)) {
+    casesArr = existingCases;
+  } else if (typeof existingCases === "string" && existingCases.trim()) {
+    try {
+      const parsed = JSON.parse(existingCases);
+      if (Array.isArray(parsed)) casesArr = parsed;
+    } catch {
+      casesArr = [];
+    }
+  }
+  if (casesArr.length > 0) {
+    return casesArr.filter(tc => tc && !(tc.is_hidden === true || tc.is_hidden === 1 || String(tc.is_hidden).toLowerCase() === 'true' || tc.isHidden === true || String(tc.isHidden) === 'true'));
   }
   
   const lower = (title || "").toLowerCase();
@@ -728,9 +739,9 @@ export default function CodingPlatform() {
     };
   }, [isProctoredSession, hasSubmitted, isProctorActive, isFullscreen, isBatchCoursework, allowCopyPaste]);
 
-  // Global clipboard and drag/drop blockers (disabled on localhost or when admin grants copy-paste)
+  // Global clipboard and drag/drop blockers (disabled on localhost, mentor view, or when admin grants copy-paste)
   useEffect(() => {
-    if (isLocalhost || allowCopyPaste) return;
+    if (isLocalhost || allowCopyPaste || isMentorView) return;
 
     const blockClipboard = (e) => {
       e.preventDefault();
@@ -763,7 +774,7 @@ export default function CodingPlatform() {
       document.removeEventListener("dragstart", blockDragDrop, true);
       document.removeEventListener("drop", blockDragDrop, true);
     };
-  }, [isLocalhost, allowCopyPaste]);
+  }, [isLocalhost, allowCopyPaste, isMentorView]);
 
   const getInitials = (name) => {
     if (!name || typeof name !== "string") return "ST";
@@ -2574,9 +2585,9 @@ export default function CodingPlatform() {
                           </div>
                         </div>
                       ))
-                    ) : testCasesList && testCasesList.length > 0 ? (
+                    ) : Array.isArray(testCasesList) && testCasesList.length > 0 ? (
                       testCasesList
-                        .filter(tc => !(tc.is_hidden === true || tc.is_hidden === 1 || String(tc.is_hidden).toLowerCase() === 'true' || tc.isHidden === true || String(tc.isHidden) === 'true'))
+                        .filter(tc => tc && !(tc.is_hidden === true || tc.is_hidden === 1 || String(tc.is_hidden).toLowerCase() === 'true' || tc.isHidden === true || String(tc.isHidden) === 'true'))
                         .map((tc, idx) => (
                         <div key={idx} className="cp-example-card">
                           <div className="cp-example-header">Example {idx + 1}</div>
@@ -2798,12 +2809,12 @@ export default function CodingPlatform() {
                 language={selectedLang}
                 height="100%"
                 readOnly={isCompilerLocked}
-                preventCopyPaste={!isLocalhost}
+                preventCopyPaste={!isLocalhost && !allowCopyPaste && !isMentorView}
                 options={{
                   fontSize: 13,
                   padding: { top: 12, bottom: 12 },
                   readOnly: isCompilerLocked,
-                  contextmenu: isLocalhost,
+                  contextmenu: isLocalhost || allowCopyPaste || isMentorView,
                   formatOnPaste: false,
                 }}
               />

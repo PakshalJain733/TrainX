@@ -311,7 +311,9 @@ async function evaluateInteractiveOutcome({ language, code, functionName, proble
         verdict: isMatch ? 'Accepted' : 'Wrong Answer',
         expectedOutput: exp,
         errorDetail: null,
-        sampleMatchMessage: isMatch ? 'Accepted (Matches Expected Output)' : `Wrong Answer, expected: ${exp}`,
+        sampleMatchMessage: isMatch
+          ? 'Sample Passed (Matches Expected Output — Hidden test cases are checked on Submit)'
+          : `Wrong Answer, expected: ${exp}`,
       };
     }
     if (!refSolution) {
@@ -334,7 +336,9 @@ async function evaluateInteractiveOutcome({ language, code, functionName, proble
           verdict: isMatch ? 'Accepted' : 'Wrong Answer',
           expectedOutput,
           errorDetail: isMatch ? null : `Expected Output: ${expectedOutput}`,
-          sampleMatchMessage: isMatch ? 'Accepted (Matches Expected Output)' : `Wrong Answer, expected: ${expectedOutput}`,
+          sampleMatchMessage: isMatch
+            ? 'Sample Passed (Matches Expected Output — Hidden test cases are checked on Submit)'
+            : `Wrong Answer, expected: ${expectedOutput}`,
         };
       }
     } catch (err) {
