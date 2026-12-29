@@ -97,7 +97,8 @@ router.delete('/users/:id', deleteUserAdmin);
 router.get('/profile', getAdminProfile);
 router.put('/profile', updateAdminProfile);
 
-// Coding Tasks / Practice Problems
+// Coding Tasks / Practice Hub
+router.use('/practice-problems', requireFeature('adminPracticeProblems'));
 router.get('/practice-problems/study-plans', getAdminStudyPlans);
 router.get('/practice-problems/study-plans/:id', getAdminStudyPlanById);
 router.post('/practice-problems/study-plans', createAdminStudyPlan);

@@ -54,7 +54,7 @@ const navGroups = [
     label: "Academics & Practice",
     items: [
       { title: "Batches", url: "/admin/batches", icon: Code2, moduleKey: "adminBatches" },
-      { title: "Online Sessions", url: "/admin/live-sessions", icon: Video },
+      { title: "Online Sessions", url: "/admin/live-sessions", icon: Video, moduleKey: "adminLiveSessions" },
       { title: "Trainings & Enrollments", url: "/admin/trainings", icon: Briefcase, moduleKey: "adminC2CEnrollments" },
       { title: "Manage Content", url: "/admin/learning", icon: BookOpenCheck, moduleKey: "adminLearningContent" },
       { title: "Practice Hub", url: "/admin/practice", icon: Layers, moduleKey: "adminPracticeProblems" },
