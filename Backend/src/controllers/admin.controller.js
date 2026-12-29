@@ -1457,8 +1457,281 @@ import {
   getPracticeProblemsModel,
   createPracticeProblemModel,
   deletePracticeProblemModel,
+  getStudyPlansModel,
+  getStudyPlanByIdModel,
+  createStudyPlanModel,
+  updateStudyPlanModel,
+  deleteStudyPlanModel,
+  getPlanItemsModel,
+  createPlanItemModel,
+  updatePlanItemModel,
+  deletePlanItemModel,
+  bulkCreatePlanItemsModel,
 } from '../models/practiceProblem.model.js';
 import { generateAIPracticeProblem } from '../ai/practice.ai.js';
+
+export const getAdminStudyPlans = async (req, res, next) => {
+  try {
+    const collegeId = getCallerCollegeFilter(req);
+    const plans = await getStudyPlansModel({ collegeId });
+    return sendSuccess(res, 'Study plans retrieved successfully', plans);
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const getAdminStudyPlanById = async (req, res, next) => {
+  try {
+    const plan = await getStudyPlanByIdModel(req.params.id);
+    if (!plan) return sendError(res, 'Practice plan not found', 404);
+    return sendSuccess(res, 'Practice plan retrieved successfully', plan);
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const createAdminStudyPlan = async (req, res, next) => {
+  try {
+    const {
+      title,
+      subtitle = '',
+      planType = 'coding',
+      plan_type = 'coding',
+      instructions = '',
+      status = 'active',
+      allowBulkUpload = true,
+      allow_bulk_upload = true,
+      bulkTemplateColumns = '',
+      bulk_template_columns = '',
+      colorTheme = 'blue',
+      color_theme = 'blue',
+      iconName = 'Code2',
+      icon_name = 'Code2',
+      isFeatured = true,
+      is_featured = true,
+      sortOrder = 0,
+      sort_order = 0,
+    } = req.body;
+    if (!title || !String(title).trim()) {
+      return sendError(res, 'Plan name is required', 400);
+    }
+    const callerCollege = getCallerCollegeFilter(req);
+    const plan = await createStudyPlanModel({
+      college_id: callerCollege || req.body.college_id || null,
+      title: String(title).trim(),
+      subtitle,
+      plan_type: planType || plan_type || 'coding',
+      instructions,
+      status,
+      allow_bulk_upload: req.body.allowBulkUpload !== undefined ? Boolean(allowBulkUpload) : Boolean(allow_bulk_upload),
+      bulk_template_columns: bulkTemplateColumns || bulk_template_columns || '',
+      color_theme: colorTheme || color_theme || 'blue',
+      icon_name: iconName || icon_name || 'Code2',
+      is_featured: req.body.isFeatured !== undefined ? Boolean(isFeatured) : Boolean(is_featured),
+      sort_order: sortOrder || sort_order || 0,
+      created_by: req.user ? req.user.id : null,
+    });
+    return sendSuccess(res, 'Practice plan created successfully', plan, 201);
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const updateAdminStudyPlan = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const {
+      title,
+      subtitle,
+      planType,
+      plan_type,
+      instructions,
+      status,
+      allowBulkUpload,
+      allow_bulk_upload,
+      bulkTemplateColumns,
+      bulk_template_columns,
+      colorTheme,
+      color_theme,
+      iconName,
+      icon_name,
+      isFeatured,
+      is_featured,
+      sortOrder,
+      sort_order,
+    } = req.body;
+    const updated = await updateStudyPlanModel(id, {
+      title,
+      subtitle,
+      plan_type: planType !== undefined ? planType : plan_type,
+      instructions,
+      status,
+      allow_bulk_upload: allowBulkUpload !== undefined ? allowBulkUpload : allow_bulk_upload,
+      bulk_template_columns: bulkTemplateColumns !== undefined ? bulkTemplateColumns : bulk_template_columns,
+      color_theme: colorTheme !== undefined ? colorTheme : color_theme,
+      icon_name: iconName !== undefined ? iconName : icon_name,
+      is_featured: isFeatured !== undefined ? isFeatured : is_featured,
+      sort_order: sortOrder !== undefined ? sortOrder : sort_order,
+    });
+    return sendSuccess(res, 'Practice plan updated successfully', updated);
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const deleteAdminStudyPlan = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    await deleteStudyPlanModel(id);
+    return sendSuccess(res, 'Practice plan deleted successfully');
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const getAdminPlanItems = async (req, res, next) => {
+  try {
+    const { planId } = req.params;
+    const plan = await getStudyPlanByIdModel(planId);
+    if (!plan) return sendError(res, 'Practice plan not found', 404);
+    const collegeId = getCallerCollegeFilter(req);
+    const { search = '', category = 'All', difficulty = 'All', page = 1, limit = 20 } = req.query;
+    const result = await getPlanItemsModel({ planId, collegeId, search, category, difficulty, page, limit });
+    return sendSuccess(res, 'Plan items retrieved successfully', result);
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const createAdminPlanItem = async (req, res, next) => {
+  try {
+    const { planId } = req.params;
+    const plan = await getStudyPlanByIdModel(planId);
+    if (!plan) return sendError(res, 'Practice plan not found', 404);
+    const { title, description = '', category = 'General', difficulty = 'Medium', answer = '', explanation = '', options = [], correctOption = '', correct_option = '' } = req.body;
+    if (!title || !String(title).trim()) {
+      return sendError(res, 'Question title is required', 400);
+    }
+    const callerCollege = getCallerCollegeFilter(req);
+    const item = await createPlanItemModel({
+      plan_id: planId,
+      college_id: callerCollege || plan.collegeId || null,
+      item_type: plan.planType || 'interview',
+      title,
+      description,
+      category,
+      difficulty,
+      answer,
+      explanation,
+      options: Array.isArray(options) ? options : [],
+      correct_option: correctOption || correct_option || '',
+      created_by: req.user ? req.user.id : null,
+    });
+    return sendSuccess(res, 'Question created successfully', item, 201);
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const updateAdminPlanItem = async (req, res, next) => {
+  try {
+    const { planId, itemId } = req.params;
+    const { title, description, category, difficulty, answer, explanation, options, correctOption, correct_option } = req.body;
+    const updated = await updatePlanItemModel(itemId, planId, {
+      title,
+      description,
+      category,
+      difficulty,
+      answer,
+      explanation,
+      options,
+      correct_option: correctOption !== undefined ? correctOption : correct_option,
+    });
+    if (!updated) return sendError(res, 'Question not found', 404);
+    return sendSuccess(res, 'Question updated successfully', updated);
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const deleteAdminPlanItem = async (req, res, next) => {
+  try {
+    const { planId, itemId } = req.params;
+    await deletePlanItemModel(itemId, planId);
+    return sendSuccess(res, 'Question deleted successfully');
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const bulkCreateAdminPlanItems = async (req, res, next) => {
+  try {
+    const { planId } = req.params;
+    const plan = await getStudyPlanByIdModel(planId);
+    if (!plan) return sendError(res, 'Practice plan not found', 404);
+    const { items } = req.body;
+    if (!Array.isArray(items) || items.length === 0) {
+      return sendError(res, 'Please provide at least one question to import', 400);
+    }
+    const callerCollege = getCallerCollegeFilter(req);
+    const result = await bulkCreatePlanItemsModel({
+      plan_id: planId,
+      college_id: callerCollege || plan.collegeId || null,
+      item_type: plan.planType || 'interview',
+      items,
+      created_by: req.user ? req.user.id : null,
+    });
+    return sendSuccess(res, `Imported ${result.insertedCount} questions successfully`, result, 201);
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const bulkCreateAdminPracticeProblems = async (req, res, next) => {
+  try {
+    const { problems = [], studyPlanId = null, batch = 'All Batches', batch_id = null } = req.body;
+    if (!Array.isArray(problems) || problems.length === 0) {
+      return sendError(res, 'Please provide at least one coding problem to import', 400);
+    }
+    const callerCollege = getCallerCollegeFilter(req);
+    const collegeId = callerCollege || req.body.college_id || req.body.collegeId || null;
+    const parsedPlanId = studyPlanId !== null && studyPlanId !== '' ? parseInt(studyPlanId, 10) : null;
+
+    let insertedCount = 0;
+    for (const row of problems) {
+      const title = String(row?.title || '').trim();
+      if (!title) continue;
+      const diffRaw = String(row?.difficulty || 'Medium').trim();
+      const difficulty = ['Easy', 'Medium', 'Hard'].includes(diffRaw) ? diffRaw : 'Medium';
+      const testCases = [];
+      const sIn = String(row?.sampleInput || row?.sample_input || '').trim();
+      const sOut = String(row?.sampleOutput || row?.sample_output || '').trim();
+      if (sIn || sOut) {
+        testCases.push({ input: sIn, expectedOutput: sOut, isHidden: false });
+      }
+      await createPracticeProblemModel({
+        college_id: collegeId,
+        batch_id: row?.batch_id || batch_id || null,
+        batch_name: row?.batch || batch || 'All Batches',
+        title,
+        description: String(row?.description || '').trim(),
+        difficulty,
+        category: String(row?.topic || row?.category || 'General DSA').trim() || 'General DSA',
+        tags: String(row?.tags || row?.companies || '').trim(),
+        points: Number(row?.xp || row?.points || 50) || 50,
+        created_by: req.user ? req.user.id : 1,
+        testCases,
+        language: row?.language && row.language !== 'All' ? String(row.language).trim() : null,
+        study_plan_id: Number.isFinite(parsedPlanId) && parsedPlanId > 0 ? parsedPlanId : null,
+      });
+      insertedCount += 1;
+    }
+
+    return sendSuccess(res, `Imported ${insertedCount} coding problems successfully`, { insertedCount }, 201);
+  } catch (error) {
+    next(error);
+  }
+};
 
 export const getAdminPracticeProblems = async (req, res, next) => {
   try {
@@ -1538,6 +1811,9 @@ export const createAdminPracticeProblem = async (req, res, next) => {
     const rawSrNo = req.body.srNo !== undefined ? req.body.srNo : req.body.sr_no;
     const parsedSrNo = rawSrNo !== undefined && rawSrNo !== null && String(rawSrNo).trim() !== '' ? parseInt(rawSrNo, 10) : null;
 
+    const rawPlanId = req.body.studyPlanId !== undefined ? req.body.studyPlanId : req.body.study_plan_id;
+    const parsedPlanId = rawPlanId !== undefined && rawPlanId !== null && String(rawPlanId).trim() !== '' ? parseInt(rawPlanId, 10) : null;
+
     const newProblem = await createPracticeProblemModel({
       college_id: collegeId,
       batch_id,
@@ -1555,6 +1831,7 @@ export const createAdminPracticeProblem = async (req, res, next) => {
       due_date: normalizedDueDate,
       daily_date: normalizedDailyDate,
       sr_no: Number.isFinite(parsedSrNo) && parsedSrNo > 0 ? parsedSrNo : null,
+      study_plan_id: Number.isFinite(parsedPlanId) && parsedPlanId > 0 ? parsedPlanId : null,
       language: language || lang || null,
       reference_solution: reference_solution !== null ? reference_solution : referenceSolution,
       reference_language: reference_language !== null ? reference_language : referenceLanguage,
@@ -1797,6 +2074,13 @@ export const updateAdminPracticeProblem = async (req, res, next) => {
         await query(`ALTER TABLE practice_problems ADD COLUMN sr_no INT NULL`).catch(() => {});
         await query(`UPDATE practice_problems SET sr_no = ? WHERE id = ?`, [parsedSr, id]).catch(() => {});
       }
+    }
+
+    if (req.body.studyPlanId !== undefined || req.body.study_plan_id !== undefined) {
+      const rawPlanId = req.body.studyPlanId !== undefined ? req.body.studyPlanId : req.body.study_plan_id;
+      const parsedPlanId = rawPlanId !== null && rawPlanId !== '' ? parseInt(rawPlanId, 10) : null;
+      await query(`ALTER TABLE practice_problems ADD COLUMN study_plan_id INT NULL`).catch(() => {});
+      await query(`UPDATE practice_problems SET study_plan_id = ? WHERE id = ?`, [Number.isFinite(parsedPlanId) ? parsedPlanId : null, id]).catch(() => {});
     }
 
     if (Array.isArray(testCases)) {

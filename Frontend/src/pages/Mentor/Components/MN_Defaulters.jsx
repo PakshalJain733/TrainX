@@ -357,7 +357,7 @@ export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
 
   return (
     <div className="mentor-defaulters-container">
-      <div className="mentor-page-header" style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "12px" }}>
+      <div className="mentor-page-header" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px" }}>
         <div>
           <h2 className="mentor-page-title mentor-defaulter-header-title">
             <AlertCircle size={20} color="#e11d48" />
@@ -371,97 +371,146 @@ export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
           </p>
         </div>
 
-        <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+        <button
+          type="button"
+          disabled={loading || downloading}
+          onClick={handleDownloadReport}
+          style={{
+            padding: "9px 16px",
+            borderRadius: "10px",
+            fontSize: "13px",
+            fontWeight: 700,
+            cursor: loading || downloading ? "not-allowed" : "pointer",
+            border: "1px solid #059669",
+            background: "#059669",
+            color: "#ffffff",
+            display: "inline-flex",
+            alignItems: "center",
+            gap: "7px",
+            boxShadow: "0 2px 8px rgba(5, 150, 105, 0.2)",
+            opacity: loading || downloading ? 0.7 : 1,
+          }}
+        >
+          <Download size={15} />
+          <span>{downloading ? "Exporting..." : "Download Report"}</span>
+        </button>
+      </div>
+
+      {/* Segmented Navigation Tabs */}
+      <div
+        style={{
+          display: "inline-flex",
+          alignItems: "center",
+          alignSelf: "flex-start",
+          width: "fit-content",
+          maxWidth: "100%",
+          gap: "4px",
+          padding: "4px",
+          borderRadius: "12px",
+          background: "#f1f5f9",
+          border: "1px solid #e2e8f0",
+          flexWrap: "wrap",
+        }}
+      >
+        <button
+          type="button"
+          onClick={() => { setActiveTab("defaulters"); setSearchTerm(""); }}
+          style={{
+            padding: "8px 14px",
+            borderRadius: "9px",
+            fontSize: "13px",
+            fontWeight: 700,
+            cursor: "pointer",
+            border: "none",
+            background: activeTab === "defaulters" ? "#ffffff" : "transparent",
+            color: activeTab === "defaulters" ? "#0f172a" : "#64748b",
+            boxShadow: activeTab === "defaulters" ? "0 1px 3px rgba(15, 23, 42, 0.1)" : "none",
+            display: "inline-flex",
+            alignItems: "center",
+            gap: "7px",
+          }}
+        >
+          <ShieldAlert size={15} color={activeTab === "defaulters" ? "#e11d48" : "#64748b"} />
+          <span>Confirmed Defaulters</span>
+          <span style={{
+            fontSize: "11px",
+            fontWeight: 700,
+            padding: "1px 7px",
+            borderRadius: "999px",
+            background: activeTab === "defaulters" ? "#ffe4e6" : "#e2e8f0",
+            color: activeTab === "defaulters" ? "#be123c" : "#475569",
+          }}>
+            {defaulters.length}
+          </span>
+        </button>
+
+        {isMentorView && (
           <button
             type="button"
-            onClick={() => { setActiveTab("defaulters"); setSearchTerm(""); }}
+            onClick={() => { setActiveTab("add"); setSearchTerm(""); }}
             style={{
               padding: "8px 14px",
-              borderRadius: "10px",
+              borderRadius: "9px",
               fontSize: "13px",
               fontWeight: 700,
               cursor: "pointer",
-              border: activeTab === "defaulters" ? "1px solid #e11d48" : "1px solid #e2e8f0",
-              background: activeTab === "defaulters" ? "#e11d48" : "#ffffff",
-              color: activeTab === "defaulters" ? "#ffffff" : "#334155",
+              border: "none",
+              background: activeTab === "add" ? "#ffffff" : "transparent",
+              color: activeTab === "add" ? "#0f172a" : "#64748b",
+              boxShadow: activeTab === "add" ? "0 1px 3px rgba(15, 23, 42, 0.1)" : "none",
               display: "inline-flex",
               alignItems: "center",
-              gap: "6px",
+              gap: "7px",
             }}
           >
-            <ShieldAlert size={15} />
-            <span>Confirmed Defaulters ({defaulters.length})</span>
+            <UserPlus size={15} color={activeTab === "add" ? "#4f46e5" : "#64748b"} />
+            <span>Add Student to Defaulter</span>
+            <span style={{
+              fontSize: "11px",
+              fontWeight: 700,
+              padding: "1px 7px",
+              borderRadius: "999px",
+              background: activeTab === "add" ? "#e0e7ff" : "#e2e8f0",
+              color: activeTab === "add" ? "#4338ca" : "#475569",
+            }}>
+              {mentees.length}
+            </span>
           </button>
+        )}
 
-          {isMentorView && (
-            <button
-              type="button"
-              onClick={() => { setActiveTab("add"); setSearchTerm(""); }}
-              style={{
-                padding: "8px 14px",
-                borderRadius: "10px",
-                fontSize: "13px",
-                fontWeight: 700,
-                cursor: "pointer",
-                border: activeTab === "add" ? "1px solid #4f46e5" : "1px solid #e2e8f0",
-                background: activeTab === "add" ? "#4f46e5" : "#ffffff",
-                color: activeTab === "add" ? "#ffffff" : "#334155",
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "6px",
-              }}
-            >
-              <UserPlus size={15} />
-              <span>Add Student to Defaulter ({mentees.length})</span>
-            </button>
-          )}
-
-          {isAdminView && (
-            <button
-              type="button"
-              onClick={() => { setActiveTab("approvals"); setSearchTerm(""); }}
-              style={{
-                padding: "8px 14px",
-                borderRadius: "10px",
-                fontSize: "13px",
-                fontWeight: 700,
-                cursor: "pointer",
-                border: activeTab === "approvals" ? "1px solid #4f46e5" : "1px solid #e2e8f0",
-                background: activeTab === "approvals" ? "#4f46e5" : "#ffffff",
-                color: activeTab === "approvals" ? "#ffffff" : "#334155",
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "6px",
-              }}
-            >
-              <Clock size={15} />
-              <span>Mentor Approvals ({pendingRequests.length} Pending)</span>
-            </button>
-          )}
-
+        {isAdminView && (
           <button
             type="button"
-            disabled={loading || downloading}
-            onClick={handleDownloadReport}
+            onClick={() => { setActiveTab("approvals"); setSearchTerm(""); }}
             style={{
               padding: "8px 14px",
-              borderRadius: "10px",
+              borderRadius: "9px",
               fontSize: "13px",
               fontWeight: 700,
-              cursor: loading || downloading ? "not-allowed" : "pointer",
-              border: "1px solid #16a34a",
-              background: "#16a34a",
-              color: "#ffffff",
+              cursor: "pointer",
+              border: "none",
+              background: activeTab === "approvals" ? "#ffffff" : "transparent",
+              color: activeTab === "approvals" ? "#0f172a" : "#64748b",
+              boxShadow: activeTab === "approvals" ? "0 1px 3px rgba(15, 23, 42, 0.1)" : "none",
               display: "inline-flex",
               alignItems: "center",
-              gap: "6px",
-              opacity: loading || downloading ? 0.7 : 1,
+              gap: "7px",
             }}
           >
-            <Download size={15} />
-            <span>{downloading ? "Exporting..." : "Download Report"}</span>
+            <Clock size={15} color={activeTab === "approvals" ? "#4f46e5" : "#64748b"} />
+            <span>Mentor Approvals</span>
+            <span style={{
+              fontSize: "11px",
+              fontWeight: 700,
+              padding: "1px 7px",
+              borderRadius: "999px",
+              background: activeTab === "approvals" ? "#e0e7ff" : "#e2e8f0",
+              color: activeTab === "approvals" ? "#4338ca" : "#475569",
+            }}>
+              {pendingRequests.length} Pending
+            </span>
           </button>
-        </div>
+        )}
       </div>
 
       {bannerMsg && (

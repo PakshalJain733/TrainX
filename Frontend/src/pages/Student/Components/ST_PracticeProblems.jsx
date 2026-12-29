@@ -17,10 +17,18 @@ import {
   Lock,
   AlertCircle,
   RotateCcw,
+  Layers,
+  Target,
+  ArrowRight,
+  ArrowLeft,
+  Briefcase,
+  Database,
+  Award,
 } from "lucide-react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useLocation, useParams } from "react-router-dom";
 import { Button } from "../../../components/ui/Button";
 import CustomSelect from "../../../components/ui/CustomSelect";
+import ST_PlanItemsView from "./ST_PlanItemsView";
 import "../Styles/ST_PracticeProblems.css";
 
 const isDeadlinePassed = (dueDate) => {
@@ -35,18 +43,30 @@ const WEEKDAYS = ["S", "M", "T", "W", "T", "F", "S"];
 
 export default function PracticeProblems() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const { planId: routePlanId } = useParams();
   const todayIso = getLocalTodayISO();
 
+  const [viewMode, setViewMode] = useState(() =>
+    routePlanId || location.state?.viewMode === "problems" ? "problems" : "hub"
+  ); // "hub" | "problems" | "planItems"
+  const [activeNonCodingPlan, setActiveNonCodingPlan] = useState(null);
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedDifficulty, setSelectedDifficulty] = useState("All");
   const [selectedTopic, setSelectedTopic] = useState("All");
+  const [selectedStudyPlan, setSelectedStudyPlan] = useState(() =>
+    location.state?.studyPlanId ? String(location.state.studyPlanId) : "All"
+  );
+  const [selectedCompany, setSelectedCompany] = useState("All");
   const [statusFilter, setStatusFilter] = useState("All");
   const [problemsList, setProblemsList] = useState([]);
+  const [studyPlans, setStudyPlans] = useState([]);
   const [streakInfo, setStreakInfo] = useState({
     current: 0,
     longest: 0,
     solvedDates: [],
     solvedToday: false,
+    solvedByDate: {},
   });
 
   const [selectedDate, setSelectedDate] = useState(todayIso);
@@ -60,17 +80,22 @@ export default function PracticeProblems() {
       try {
         const res = await apiFetch("/student/practice-problems");
         const rawList = Array.isArray(res?.data) ? res.data : (Array.isArray(res) ? res : []);
+        const rawPlans = Array.isArray(res?.studyPlans) ? res.studyPlans : [];
+        setStudyPlans(rawPlans);
         if (res?.streak) {
           setStreakInfo({
             current: Number(res.streak.current || 0),
             longest: Number(res.streak.longest || 0),
             solvedDates: Array.isArray(res.streak.solvedDates) ? res.streak.solvedDates : [],
             solvedToday: Boolean(res.streak.solvedToday),
+            solvedByDate: res.streak.solvedByDate && typeof res.streak.solvedByDate === "object" ? res.streak.solvedByDate : {},
           });
         }
         const mapped = rawList.map((p) => ({
           id: p.id,
           srNo: p.srNo ?? p.sr_no ?? p.id,
+          studyPlanId: p.studyPlanId ?? p.study_plan_id ?? null,
+          studyPlanTitle: p.studyPlanTitle || p.study_plan_title || "Practice Problems",
           title: p.title,
           topic: p.category || "General DSA",
           difficulty: p.difficulty || "Medium",
@@ -109,39 +134,48 @@ export default function PracticeProblems() {
       window.removeEventListener("portal_coding_updated", loadProblems);
       window.removeEventListener("focus", loadProblems);
     };
-  }, []);
+  }, [viewMode]);
+
+  useEffect(() => {
+    if (!routePlanId) {
+      if (location.state?.viewMode !== "problems") {
+        setActiveNonCodingPlan(null);
+        setViewMode("hub");
+      }
+      return;
+    }
+    const matched = studyPlans.find((sp) => String(sp.id) === String(routePlanId));
+    if (matched) {
+      if (matched.planType && matched.planType !== "coding") {
+        setActiveNonCodingPlan(matched);
+        setViewMode("planItems");
+      } else {
+        setActiveNonCodingPlan(null);
+        setSelectedStudyPlan(String(matched.id));
+        setViewMode("problems");
+      }
+    }
+  }, [routePlanId, studyPlans, location.state]);
 
   const solvedDateSet = useMemo(() => new Set(streakInfo.solvedDates || []), [streakInfo.solvedDates]);
 
-  const dailyProblemByDate = useMemo(() => {
-    const map = new Map();
-    problemsList.forEach((p) => {
-      if (p.dailyDate) {
-        const dKey = String(p.dailyDate).slice(0, 10);
-        if (!map.has(dKey)) map.set(dKey, p);
-      }
-    });
-    return map;
-  }, [problemsList]);
+  const earliestSolvedDate = useMemo(() => {
+    const sorted = [...(streakInfo.solvedDates || [])].sort();
+    return sorted[0] || null;
+  }, [streakInfo.solvedDates]);
 
-  // Automatically pick a Daily Task for any date <= todayIso without manual date assignment
-  const getDailyProblemForDate = useMemo(() => {
-    return (isoDate) => {
-      if (!isoDate || problemsList.length === 0 || isoDate > todayIso) return null;
-      if (dailyProblemByDate.has(isoDate)) {
-        return dailyProblemByDate.get(isoDate);
-      }
-      const [y, m, d] = isoDate.split("-").map(Number);
-      if (!y || !m || !d) return problemsList[0];
-      const dayIndex = Math.floor(Date.UTC(y, m - 1, d) / 86400000);
-      return problemsList[((dayIndex % problemsList.length) + problemsList.length) % problemsList.length];
-    };
-  }, [dailyProblemByDate, problemsList, todayIso]);
+  const selectedDateSolvedProblems = useMemo(() => {
+    const ids = streakInfo.solvedByDate?.[selectedDate] || [];
+    if (!Array.isArray(ids) || ids.length === 0) return [];
+    const idSet = new Set(ids.map(Number));
+    return problemsList.filter((p) => idSet.has(Number(p.id)));
+  }, [streakInfo.solvedByDate, selectedDate, problemsList]);
 
-  const selectedDailyProblem = useMemo(
-    () => getDailyProblemForDate(selectedDate),
-    [getDailyProblemForDate, selectedDate]
-  );
+  const isSelectedBrokenStreak = useMemo(() => {
+    if (!selectedDate || selectedDate >= todayIso) return false;
+    if (solvedDateSet.has(selectedDate)) return false;
+    return Boolean(earliestSolvedDate && selectedDate >= earliestSolvedDate);
+  }, [selectedDate, todayIso, solvedDateSet, earliestSolvedDate]);
 
   // Topic counts just like LeetCode's top topic bar
   const topicCounts = useMemo(() => {
@@ -152,6 +186,81 @@ export default function PracticeProblems() {
     });
     return Array.from(counts.entries()).sort((a, b) => b[1] - a[1]);
   }, [problemsList]);
+
+  // Company tags for Interview Questions bar
+  const companyCounts = useMemo(() => {
+    const counts = new Map();
+    problemsList.forEach((p) => {
+      (p.companies || []).forEach((c) => {
+        const clean = String(c || "").trim();
+        if (clean && clean.toLowerCase() !== "core dsa") {
+          counts.set(clean, (counts.get(clean) || 0) + 1);
+        }
+      });
+    });
+    return Array.from(counts.entries()).sort((a, b) => b[1] - a[1]);
+  }, [problemsList]);
+
+  const featuredStudyPlans = useMemo(() => {
+    if (studyPlans.length > 0) {
+      return studyPlans.filter((sp) => sp.isFeatured);
+    }
+    return [
+      { id: "default-practice", title: "Practice Problems", subtitle: "Core DSA & coding problems", colorTheme: "blue", iconName: "Code2", isFeatured: true },
+    ];
+  }, [studyPlans]);
+
+  const ongoingPlans = useMemo(() => {
+    return studyPlans
+      .map((plan) => {
+        const isCoding = (plan.planType || "coding") === "coding";
+        if (isCoding) {
+          const planProbs = problemsList.filter((p) => String(p.studyPlanId || "") === String(plan.id));
+          const started = planProbs.some(
+            (p) =>
+              p.solved ||
+              (p.attemptsCount || 0) > 0 ||
+              p.solveStatus === "Solved" ||
+              p.solveStatus === "Partial" ||
+              p.solveStatus === "Attempted"
+          );
+          if (!started) return null;
+          const done = planProbs.filter((p) => p.solved).length;
+          const total = planProbs.length;
+          const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+          return { plan, done, total, pct, unit: "Solved" };
+        }
+        const started = Number(plan.startedCount || 0) > 0;
+        if (!started) return null;
+        const done = Number(plan.masteredCount || 0);
+        const total = Number(plan.totalItems || 0);
+        const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+        return { plan, done, total, pct, unit: "Mastered" };
+      })
+      .filter(Boolean);
+  }, [studyPlans, problemsList]);
+
+  const barStudyPlans = useMemo(
+    () => studyPlans.filter((sp) => !sp.isFeatured),
+    [studyPlans]
+  );
+
+  const interviewPlan = useMemo(
+    () => studyPlans.find((sp) => /interview/i.test(sp.title || "")) || null,
+    [studyPlans]
+  );
+
+  const renderPlanIcon = (iconName, size = 86) => {
+    const props = { size, strokeWidth: 1.6 };
+    switch (iconName) {
+      case "Briefcase": return <Briefcase {...props} />;
+      case "Target": return <Target {...props} />;
+      case "Database": return <Database {...props} />;
+      case "Layers": return <Layers {...props} />;
+      case "Award": return <Award {...props} />;
+      default: return <Code2 {...props} />;
+    }
+  };
 
   const difficulties = ["All", "Easy", "Medium", "Hard"];
 
@@ -166,11 +275,17 @@ export default function PracticeProblems() {
       prob.topic.toLowerCase().includes(q);
     const matchesDiff = selectedDifficulty === "All" || prob.difficulty === selectedDifficulty;
     const matchesTopic = selectedTopic === "All" || prob.topic === selectedTopic;
+    const matchesPlan =
+      selectedStudyPlan === "All" ||
+      String(prob.studyPlanId || "") === String(selectedStudyPlan);
+    const matchesCompany =
+      selectedCompany === "All" ||
+      (prob.companies || []).some((c) => c.toLowerCase() === selectedCompany.toLowerCase());
     const matchesStatus =
       statusFilter === "All" ||
       (statusFilter === "Solved" && prob.solved) ||
       (statusFilter === "Unsolved" && !prob.solved);
-    return matchesSearch && matchesDiff && matchesTopic && matchesStatus;
+    return matchesSearch && matchesDiff && matchesTopic && matchesPlan && matchesCompany && matchesStatus;
   });
 
   const totalProblemsCount = problemsList.length;
@@ -228,18 +343,209 @@ export default function PracticeProblems() {
     });
   };
 
+  const openPlan = (plan, isDefaultFallback = false) => {
+    if (!isDefaultFallback && plan?.id) {
+      setSelectedTopic("All");
+      setSelectedDifficulty("All");
+      setSelectedCompany("All");
+      setStatusFilter("All");
+      navigate(`/student/practice/plan/${plan.id}`);
+      return;
+    }
+    setActiveNonCodingPlan(null);
+    setSelectedStudyPlan("All");
+    setSelectedTopic("All");
+    setSelectedDifficulty("All");
+    setSelectedCompany("All");
+    setStatusFilter("All");
+    setViewMode("problems");
+  };
+
   return (
     <div className="student-page-inner stack-6">
-      <div className="student-header-box">
-        <span className="student-header-eyebrow">C2C TRAINING PROGRAM</span>
-        <h2 className="student-header-title">
-          <Terminal size={24} style={{ color: "#2563eb", flexShrink: 0, marginRight: "10px" }} />
-          <span>Coding Practice &amp; Daily Challenges</span>
-        </h2>
-        <p className="student-header-desc">
-          Solve daily coding tasks, maintain your daily streak, and master Data Structures &amp; Algorithms.
-        </p>
-      </div>
+      {viewMode === "planItems" && activeNonCodingPlan ? (
+        <ST_PlanItemsView
+          plan={activeNonCodingPlan}
+          onBack={() => {
+            setActiveNonCodingPlan(null);
+            setViewMode("hub");
+            navigate("/student/practice");
+          }}
+        />
+      ) : viewMode === "hub" ? (
+        <>
+          <div className="student-header-box">
+            <span className="student-header-eyebrow">C2C TRAINING PROGRAM</span>
+            <h2 className="student-header-title">
+              <Terminal size={24} style={{ color: "#2563eb", flexShrink: 0, marginRight: "10px" }} />
+              <span>Practice Hub</span>
+            </h2>
+            <p className="student-header-desc">
+              Choose a practice track or open Practice Problems to solve daily tasks and build your streak.
+            </p>
+          </div>
+
+          {/* Ongoing Section (only shown once student starts a plan) */}
+          {ongoingPlans.length > 0 && (
+            <div className="sp-section">
+              <h3 className="sp-section-title sp-section-title--featured">Ongoing</h3>
+              <div className="sp-ongoing-grid">
+                {ongoingPlans.map(({ plan, done, total, pct, unit }) => (
+                  <button
+                    key={`ongoing-${plan.id}`}
+                    type="button"
+                    className="sp-ongoing-card"
+                    onClick={() => openPlan(plan)}
+                  >
+                    <div className="sp-ongoing-top">
+                      <div className={`sp-ongoing-icon sp-hero-theme-${plan.colorTheme || "blue"}`}>
+                        {renderPlanIcon(plan.iconName, 20)}
+                      </div>
+                      <div className="sp-ongoing-info">
+                        <div className="sp-ongoing-title">{plan.title}</div>
+                        <div className="sp-ongoing-sub">
+                          {done} / {total} {unit} ({pct}%)
+                        </div>
+                      </div>
+                    </div>
+                    <div className="sp-ongoing-bar-track">
+                      <div className="sp-ongoing-bar-fill" style={{ width: `${pct}%` }} />
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Featured Section */}
+          <div className="sp-section">
+            <h3 className="sp-section-title sp-section-title--featured">Featured</h3>
+            <div className="sp-featured-grid">
+              {featuredStudyPlans.map((plan) => {
+                const isDefaultFallback = String(plan.id) === "default-practice";
+                const isNonCoding = !isDefaultFallback && plan.planType && plan.planType !== "coding";
+                const planProbs = isDefaultFallback
+                  ? problemsList
+                  : problemsList.filter((p) => String(p.studyPlanId || "") === String(plan.id));
+                const planSolved = planProbs.filter((p) => p.solved).length;
+                const planPct = planProbs.length > 0 ? Math.round((planSolved / planProbs.length) * 100) : 0;
+                return (
+                  <button
+                    key={plan.id}
+                    type="button"
+                    className={`sp-featured-hero-card sp-hero-theme-${plan.colorTheme || "blue"}`}
+                    onClick={() => openPlan(plan, isDefaultFallback)}
+                  >
+                    <div className="sp-hero-top">
+                      <div className="sp-hero-title">{plan.title}</div>
+                      <div className="sp-hero-sub">
+                        {plan.subtitle ? `${plan.subtitle} • ` : ""}
+                        {isNonCoding
+                          ? `${plan.totalItems || 0} Questions`
+                          : `${planProbs.length} Problems • ${planSolved} Solved (${planPct}%)`}
+                      </div>
+                    </div>
+                    <div className="sp-hero-graphic">
+                      {renderPlanIcon(plan.iconName, 86)}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Topic Tracks Section */}
+          {topicCounts.length > 0 && (
+            <div className="sp-section">
+              <h3 className="sp-section-title">Topics</h3>
+              <div className="sp-compact-grid">
+                {topicCounts.map(([topicName, cnt]) => {
+                  const topicSolved = problemsList.filter((p) => p.topic === topicName && p.solved).length;
+                  return (
+                    <button
+                      key={topicName}
+                      type="button"
+                      className="sp-compact-card"
+                      onClick={() => {
+                        setSelectedTopic(topicName);
+                        setSelectedDifficulty("All");
+                        setStatusFilter("All");
+                        setViewMode("problems");
+                      }}
+                    >
+                      <div className="sp-compact-icon">
+                        <Layers size={18} />
+                      </div>
+                      <div className="sp-compact-info">
+                        <div className="sp-compact-title">{topicName}</div>
+                        <div className="sp-compact-sub">{topicSolved} / {cnt} Solved</div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Difficulty Tracks Section */}
+          <div className="sp-section">
+            <h3 className="sp-section-title">Difficulty Tracks</h3>
+            <div className="sp-compact-grid">
+              {[
+                { diff: "Easy", label: "Easy Foundation", total: easyProblems.length, solved: easySolved },
+                { diff: "Medium", label: "Medium Interview Prep", total: mediumProblems.length, solved: mediumSolved },
+                { diff: "Hard", label: "Hard Mastery", total: hardProblems.length, solved: hardSolved },
+              ].map((item) => (
+                <button
+                  key={item.diff}
+                  type="button"
+                  className="sp-compact-card"
+                  onClick={() => {
+                    setSelectedTopic("All");
+                    setSelectedDifficulty(item.diff);
+                    setStatusFilter("All");
+                    setViewMode("problems");
+                  }}
+                >
+                  <div className={`sp-diff-dot sp-diff-${item.diff.toLowerCase()}`}>
+                    {item.diff[0]}
+                  </div>
+                  <div className="sp-compact-info">
+                    <div className="sp-compact-title">{item.label}</div>
+                    <div className="sp-compact-sub">{item.solved} / {item.total} Solved</div>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="sp-plan-top-header">
+            <div className="sp-plan-top-left">
+              <button
+                type="button"
+                className="sp-icon-back-btn"
+                title="Back to Study Plans"
+                aria-label="Back to Study Plans"
+                onClick={() => {
+                  setViewMode("hub");
+                  navigate("/student/practice");
+                }}
+              >
+                <ArrowLeft size={17} />
+              </button>
+              <div>
+                <h2 className="student-header-title" style={{ margin: 0 }}>
+                  <Terminal size={22} style={{ color: "#2563eb", flexShrink: 0, marginRight: "8px" }} />
+                  <span>Coding Practice &amp; Daily Challenges</span>
+                </h2>
+                <p className="student-header-desc" style={{ marginTop: "3px" }}>
+                  Solve daily coding tasks, maintain your daily streak, and master Data Structures &amp; Algorithms.
+                </p>
+              </div>
+            </div>
+          </div>
 
       {/* LeetCode-style 2-Column Workspace */}
       <div className="lc-layout-grid">
@@ -285,6 +591,23 @@ export default function PracticeProblems() {
                 alignItems: "end",
               }}
             >
+              {studyPlans.length > 0 && (
+                <div style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
+                  <span className="filter-label">Study Plan</span>
+                  <CustomSelect
+                    value={selectedStudyPlan}
+                    onChange={(val) => setSelectedStudyPlan(val)}
+                    options={[
+                      { value: "All", label: "All Study Plans" },
+                      ...studyPlans.map((sp) => ({
+                        value: String(sp.id),
+                        label: sp.title,
+                      })),
+                    ]}
+                  />
+                </div>
+              )}
+
               <div style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
                 <span className="filter-label">Topic</span>
                 <CustomSelect
@@ -327,38 +650,59 @@ export default function PracticeProblems() {
             </div>
           </div>
 
-          {/* Pinned Daily Task Card (for Selected Calendar Date or Today) */}
-          {selectedDailyProblem && (
+          {/* Selected Calendar Date Streak Activity Banner */}
+          {selectedDateSolvedProblems.length > 0 ? (
             <div className="lc-daily-task-banner">
               <div className="lc-daily-left">
-                <div className="lc-daily-badge">
-                  <CalendarIcon size={13} />
-                  <span>{selectedDate === todayIso ? "Today's Daily Task" : `Daily Task (${selectedDate})`}</span>
+                <div className="lc-daily-badge" style={{ background: "#dcfce7", color: "#15803d" }}>
+                  <CheckCircle2 size={13} />
+                  <span>Solved on {selectedDate === todayIso ? `Today (${selectedDate})` : selectedDate}</span>
                 </div>
-                <div className="lc-daily-title">{selectedDailyProblem.srNo}. {selectedDailyProblem.title}</div>
+                <div className="lc-daily-title">
+                  {selectedDateSolvedProblems.map((p) => `${p.srNo}. ${p.title}`).join(" • ")}
+                </div>
                 <div className="lc-daily-meta">
-                  <span className="topic-badge">{selectedDailyProblem.topic}</span>
-                  <span className={`diff-badge diff-${selectedDailyProblem.difficulty.toLowerCase()}`}>
-                    {selectedDailyProblem.difficulty}
+                  <span className="topic-badge">{selectedDateSolvedProblems[0].topic}</span>
+                  <span className={`diff-badge diff-${selectedDateSolvedProblems[0].difficulty.toLowerCase()}`}>
+                    {selectedDateSolvedProblems[0].difficulty}
                   </span>
-                  <span className="lc-daily-pts">+{selectedDailyProblem.points} XP</span>
-                  {selectedDailyProblem.solved && (
-                    <span className="pp-status-badge solved">
-                      <CheckCircle2 size={12} /> Solved
-                    </span>
-                  )}
+                  <span className="lc-daily-pts">+{selectedDateSolvedProblems[0].points} XP</span>
                 </div>
               </div>
               <Button
                 size="sm"
                 className="solve-btn"
-                onClick={() => launchProblem(selectedDailyProblem)}
+                onClick={() => launchProblem(selectedDateSolvedProblems[0])}
               >
                 <Terminal size={14} />
-                <span>{selectedDailyProblem.solved ? "Review Daily" : "Solve Daily"}</span>
+                <span>Review</span>
               </Button>
             </div>
-          )}
+          ) : selectedDate === todayIso ? (
+            <div className="lc-daily-task-banner">
+              <div className="lc-daily-left">
+                <div className="lc-daily-badge">
+                  <CalendarIcon size={13} />
+                  <span>Today ({todayIso}) • Streak Pending</span>
+                </div>
+                <div className="lc-daily-title" style={{ fontSize: "14px", fontWeight: 600 }}>
+                  Solve any problem below to complete today&apos;s streak and turn the dot green.
+                </div>
+              </div>
+            </div>
+          ) : isSelectedBrokenStreak ? (
+            <div className="lc-daily-task-banner" style={{ borderColor: "#fecaca", background: "#fef2f2" }}>
+              <div className="lc-daily-left">
+                <div className="lc-daily-badge" style={{ background: "#fee2e2", color: "#b91c1c" }}>
+                  <AlertCircle size={13} />
+                  <span>Streak Broken ({selectedDate})</span>
+                </div>
+                <div className="lc-daily-title" style={{ fontSize: "14px", fontWeight: 600, color: "#7f1d1d" }}>
+                  No problem was solved on {selectedDate}.
+                </div>
+              </div>
+            </div>
+          ) : null}
 
           {/* Problems Table */}
           <div id="problems-table-section" className="problems-table-card">
@@ -391,7 +735,6 @@ export default function PracticeProblems() {
                       const isSolved = prob.solved || prob.solveStatus === "Solved";
                       const isPartial = prob.solveStatus === "Partial";
                       const hasAttempted = prob.solveStatus === "Attempted";
-                      const attemptsUsed = prob.attemptsCount || 0;
                       const btnLabel = isSolved ? "Review" : "Solve";
 
                       return (
@@ -473,10 +816,6 @@ export default function PracticeProblems() {
                                   Unsolved ({prob.points} pts)
                                 </span>
                               )}
-
-                              <span className={`pp-attempts-pill ${attemptsUsed > 0 ? "active" : "empty"}`}>
-                                {attemptsUsed} {attemptsUsed === 1 ? "attempt" : "attempts"}
-                              </span>
                             </div>
                           </td>
                           <td className="pp-td-action">
@@ -538,7 +877,7 @@ export default function PracticeProblems() {
             <div className="lc-cal-header">
               <div>
                 <div className="lc-cal-title">{monthLabel}</div>
-                <div className="lc-cal-sub">Click a date to view its Daily Task</div>
+                <div className="lc-cal-sub">Click a date to view streak activity</div>
               </div>
               <div className="lc-cal-nav">
                 <button type="button" onClick={() => shiftMonth(-1)} title="Previous Month">
@@ -560,10 +899,19 @@ export default function PracticeProblems() {
               {calendarDays.map((cell, idx) => {
                 if (!cell) return <span key={`empty-${idx}`} className="lc-cal-empty" />;
                 const isSolvedDay = solvedDateSet.has(cell.iso);
-                const dailyProb = getDailyProblemForDate(cell.iso);
-                const hasDailyTask = Boolean(dailyProb);
                 const isToday = cell.iso === todayIso;
+                const isBrokenDay =
+                  !isSolvedDay &&
+                  cell.iso < todayIso &&
+                  Boolean(earliestSolvedDate && cell.iso >= earliestSolvedDate);
                 const isSelected = cell.iso === selectedDate;
+                const dotColorClass = isSolvedDay
+                  ? "lc-cal-dot--green"
+                  : isToday
+                  ? "lc-cal-dot--blue"
+                  : isBrokenDay
+                  ? "lc-cal-dot--red"
+                  : "";
                 return (
                   <button
                     key={cell.iso}
@@ -572,22 +920,24 @@ export default function PracticeProblems() {
                     className={[
                       "lc-cal-day",
                       isSolvedDay ? "solved" : "",
-                      hasDailyTask ? "has-task" : "",
+                      isBrokenDay ? "broken" : "",
                       isToday ? "today" : "",
                       isSelected ? "selected" : "",
                     ]
                       .filter(Boolean)
                       .join(" ")}
                     title={
-                      dailyProb
-                        ? `Daily Task: ${dailyProb.srNo}. ${dailyProb.title}`
-                        : isSolvedDay
-                        ? "Solved a problem on this day"
+                      isSolvedDay
+                        ? `Solved on ${cell.iso} — click to view`
+                        : isToday
+                        ? "Today — solve a problem to turn green"
+                        : isBrokenDay
+                        ? `Streak broken on ${cell.iso}`
                         : cell.iso
                     }
                   >
                     <span>{cell.day}</span>
-                    {hasDailyTask && <i className="lc-cal-dot" />}
+                    {dotColorClass && <i className={`lc-cal-dot ${dotColorClass}`} />}
                   </button>
                 );
               })}
@@ -595,8 +945,8 @@ export default function PracticeProblems() {
 
             <div className="lc-cal-legend">
               <span><i className="dot-solved" /> Solved</span>
-              <span><i className="dot-task" /> Daily Task</span>
-              <span><i className="dot-today" /> Today</span>
+              <span><i className="dot-task" /> Today</span>
+              <span><i className="dot-broken" /> Broken</span>
             </div>
           </div>
 
@@ -629,6 +979,8 @@ export default function PracticeProblems() {
           </div>
         </aside>
       </div>
+        </>
+      )}
     </div>
   );
 }

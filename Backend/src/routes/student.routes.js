@@ -6,6 +6,8 @@ import {
   getStudentDashboard,
   getStudentPracticeProblems,
   getStudentPracticeProblemById,
+  getStudentPlanItems,
+  saveStudentPlanItemProgress,
   getStudentAttendance,
   applyStudentLeave,
   getStudentNotifications,
@@ -41,6 +43,8 @@ router.get('/batches', getMyBatches);
 
 // Practice Problems, Materials & Attendance
 router.get('/practice-problems', getStudentPracticeProblems);
+router.get('/practice-problems/study-plans/:planId/items', getStudentPlanItems);
+router.post('/practice-problems/study-plans/:planId/items/:itemId/progress', saveStudentPlanItemProgress);
 router.get('/practice-problems/:id', getStudentPracticeProblemById);
 router.get('/materials', getStudentMaterials);
 router.get('/attendance', getStudentAttendance);

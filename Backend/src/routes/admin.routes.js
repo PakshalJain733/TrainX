@@ -13,6 +13,7 @@ import {
   deleteUserAdmin,
   getAdminPracticeProblems,
   createAdminPracticeProblem,
+  bulkCreateAdminPracticeProblems,
   updateAdminPracticeProblem,
   deleteAdminPracticeProblem,
   generateAIPracticeProblemController,
@@ -33,6 +34,16 @@ import {
   handleCareerGatewayInboundSync,
   handleCareerGatewayOutboundSync,
   handleCareerGatewaySyncStatus,
+  getAdminStudyPlans,
+  getAdminStudyPlanById,
+  createAdminStudyPlan,
+  updateAdminStudyPlan,
+  deleteAdminStudyPlan,
+  getAdminPlanItems,
+  createAdminPlanItem,
+  updateAdminPlanItem,
+  deleteAdminPlanItem,
+  bulkCreateAdminPlanItems,
 } from '../controllers/admin.controller.js';
 import {
   getReportFilters,
@@ -87,7 +98,18 @@ router.get('/profile', getAdminProfile);
 router.put('/profile', updateAdminProfile);
 
 // Coding Tasks / Practice Problems
+router.get('/practice-problems/study-plans', getAdminStudyPlans);
+router.get('/practice-problems/study-plans/:id', getAdminStudyPlanById);
+router.post('/practice-problems/study-plans', createAdminStudyPlan);
+router.put('/practice-problems/study-plans/:id', updateAdminStudyPlan);
+router.delete('/practice-problems/study-plans/:id', deleteAdminStudyPlan);
+router.get('/practice-problems/study-plans/:planId/items', getAdminPlanItems);
+router.post('/practice-problems/study-plans/:planId/items/bulk', bulkCreateAdminPlanItems);
+router.post('/practice-problems/study-plans/:planId/items', createAdminPlanItem);
+router.put('/practice-problems/study-plans/:planId/items/:itemId', updateAdminPlanItem);
+router.delete('/practice-problems/study-plans/:planId/items/:itemId', deleteAdminPlanItem);
 router.get('/practice-problems', getAdminPracticeProblems);
+router.post('/practice-problems/bulk', bulkCreateAdminPracticeProblems);
 router.post('/practice-problems', createAdminPracticeProblem);
 router.put('/practice-problems/:id', updateAdminPracticeProblem);
 router.post('/practice-problems/generate-ai', generateAIPracticeProblemController);
