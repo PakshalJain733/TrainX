@@ -58,7 +58,7 @@ function addFormattedTableSheet(workbook, { sheetName, title, subtitle, trainerN
     : [{ key: "__srNo", label: "Sr. No.", width: 9, align: "center", accessor: (_r, idx) => idx + 1 }, ...columns];
 
   const worksheet = workbook.addWorksheet(sheetName.slice(0, 31).replace(/[:\\/?*\[\]]/g, "_") || "Report", {
-    views: [{ state: "frozen", ySplit: 9 }],
+    views: [{ showGridLines: true }],
     pageSetup: {
       paperSize: 9,
       orientation: sheetColumns.length > 5 ? "landscape" : "portrait",
@@ -72,7 +72,9 @@ function addFormattedTableSheet(workbook, { sheetName, title, subtitle, trainerN
   const totalCols = Math.max(sheetColumns.length, 5);
   const lastCol = colLetter(totalCols);
 
-  worksheet.columns = sheetColumns.map((c) => ({ width: c.width || Math.min(Math.max(c.label.length + 6, 16), 34) }));
+  worksheet.columns = sheetColumns.map((c) => ({
+    width: Math.max((c.width || Math.min(Math.max(c.label.length + 6, 16), 34)) + 3, c.label.length + 6),
+  }));
 
   // Row 5: Title (matches Previous Attendance Sheet)
   worksheet.mergeCells(`A5:${lastCol}5`);
@@ -123,16 +125,16 @@ function addFormattedTableSheet(workbook, { sheetName, title, subtitle, trainerN
   }
   worksheet.getRow(6).height = 24;
 
-  // Row 7: Clean spacer row (avoids duplicate title/date)
-  worksheet.getRow(7).height = 10;
+  // Row 7: Clean spacer row (Summary & Date are already on Row 6)
+  worksheet.getRow(7).height = 8;
 
   // Row 8: Blank spacer row
-  worksheet.getRow(8).height = 10;
+  worksheet.getRow(8).height = 6;
 
   // Row 9: Table Header Row
   const headerRow = worksheet.getRow(9);
   headerRow.values = sheetColumns.map((c) => c.label);
-  headerRow.height = 24;
+  headerRow.height = 30;
   headerRow.eachCell((cell) => {
     cell.font = { bold: true, size: 11, color: { argb: "FFFFFFFF" } };
     cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1E3A8A" } };
@@ -159,7 +161,7 @@ function addFormattedTableSheet(workbook, { sheetName, title, subtitle, trainerN
       const lines = Math.ceil(String(v).length / colW);
       if (lines > maxLines) maxLines = lines;
     });
-    row.height = Math.min(Math.max(20, maxLines * 15 + 6), 90);
+    row.height = Math.min(Math.max(22, maxLines * 15 + 10), 140);
     const rowBg = rowIdx % 2 === 1 ? "FFF8FAFC" : "FFFFFFFF";
     row.eachCell({ includeEmpty: true }, (cell, colNumber) => {
       const colDef = sheetColumns[colNumber - 1];

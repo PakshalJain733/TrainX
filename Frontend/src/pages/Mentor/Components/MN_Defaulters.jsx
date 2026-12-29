@@ -183,7 +183,7 @@ export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
     const q = searchTerm.trim().toLowerCase();
     if (!q) return requests;
     return requests.filter((r) =>
-      [r.student_name, r.roll_number, r.mentor_name, r.current_batch_name, r.reason]
+      [r.student_name, r.roll_number, r.department, r.mentor_name, r.current_batch_name, r.reason]
         .filter(Boolean)
         .some((v) => String(v).toLowerCase().includes(q))
     );
@@ -267,6 +267,7 @@ export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
         columns = [
           { key: "name", label: "Student Name", align: "left", width: 26 },
           { key: "rollNo", label: "Roll No", width: 16 },
+          { key: "department", label: "Department", align: "left", width: 22, accessor: (r) => textValue(firstValue(r, ["department", "department_name", "departmentName"])) || "N/A" },
           { key: "batchStatus", label: "Batch Status", width: 24, accessor: (r) => (r.batchJoined ? `Joined (${r.batch})` : "Not Joined") },
           { key: "attendance", label: "Attendance %", width: 14, accessor: (r) => (r.attendance === null || r.attendance === undefined ? "N/A" : `${r.attendance}%`) },
           { key: "tasks", label: "Tasks Completed", width: 16, accessor: (r) => `${r.tasksCompleted ?? 0} / ${r.totalTasks ?? 0}` },
@@ -280,6 +281,7 @@ export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
         columns = [
           { key: "student_name", label: "Student Name", align: "left", width: 24 },
           { key: "roll_number", label: "Roll No", width: 16 },
+          { key: "department", label: "Department", align: "left", width: 22, accessor: (r) => textValue(firstValue(r, ["department", "department_name", "departmentName"])) || "N/A" },
           { key: "mentor_name", label: "Mentor", align: "left", width: 22 },
           { key: "batchStatus", label: "Batch Status", width: 22, accessor: (r) => (r.batch_joined ? `Joined (${r.current_batch_name || r.batch_name})` : "Not Joined") },
           { key: "attendance_pct", label: "Attendance %", width: 14, accessor: (r) => (r.attendance_pct === null || r.attendance_pct === undefined ? "N/A" : `${Number(r.attendance_pct)}%`) },
@@ -287,11 +289,14 @@ export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
           { key: "reason", label: "Reason", align: "left", width: 32, accessor: (r) => r.reason || "No reason provided" },
           { key: "approval_status", label: "Status", width: 14, accessor: (r) => String(r.approval_status || "pending").toUpperCase() },
         ];
-        rows = filteredRequests;
+        rows = filteredRequests.filter(
+          (r) => String(r.approval_status || "").toLowerCase() === "approved"
+        );
       } else {
         columns = [
           { key: "name", label: "Student Name", align: "left", width: 24, accessor: (r) => textValue(firstValue(r, ["name", "student_name", "studentName"])) || "N/A" },
           { key: "rollNo", label: "Roll No", width: 16, accessor: (r) => textValue(firstValue(r, ["rollNo", "rollNumber", "roll_number"])) || "N/A" },
+          { key: "department", label: "Department", align: "left", width: 22, accessor: (r) => textValue(firstValue(r, ["department", "department_name", "departmentName"])) || "N/A" },
           { key: "batch", label: "Batch", width: 22, accessor: (r) => textValue(firstValue(r, ["batch", "batchName", "batch_name"])) || "Not Joined" },
           { key: "attendance", label: "Attendance", width: 14, accessor: (r) => formatNumber(firstValue(r, ["attendance", "attendance_score", "attendancePct"]), "%") },
           {
@@ -323,7 +328,12 @@ export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
       }
 
       if (rows.length === 0) {
-        setBannerMsg({ type: "error", text: "No records available to download." });
+        setBannerMsg({
+          type: "error",
+          text: activeTab === "approvals" && isAdminView
+            ? "No approved mentor requests available to download."
+            : "No records available to download.",
+        });
         return;
       }
 
@@ -539,6 +549,7 @@ export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
                   <tr>
                     <th>Student Name</th>
                     <th>Roll No</th>
+                    <th>Department</th>
                     <th>Batch Status</th>
                     <th>Attendance %</th>
                     <th>Tasks Completed</th>
@@ -572,6 +583,7 @@ export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
         columns = [
           { key: "name", label: "Student Name", align: "left", width: 26 },
           { key: "rollNo", label: "Roll No", width: 16 },
+          { key: "department", label: "Department", align: "left", width: 22, accessor: (r) => textValue(firstValue(r, ["department", "department_name", "departmentName"])) || "N/A" },
           { key: "batchStatus", label: "Batch Status", width: 24, accessor: (r) => (r.batchJoined ? `Joined (${r.batch})` : "Not Joined") },
           { key: "attendance", label: "Attendance %", width: 14, accessor: (r) => (r.attendance === null || r.attendance === undefined ? "N/A" : `${r.attendance}%`) },
           { key: "tasks", label: "Tasks Completed", width: 16, accessor: (r) => `${r.tasksCompleted ?? 0} / ${r.totalTasks ?? 0}` },
@@ -585,6 +597,7 @@ export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
         columns = [
           { key: "student_name", label: "Student Name", align: "left", width: 24 },
           { key: "roll_number", label: "Roll No", width: 16 },
+          { key: "department", label: "Department", align: "left", width: 22, accessor: (r) => textValue(firstValue(r, ["department", "department_name", "departmentName"])) || "N/A" },
           { key: "mentor_name", label: "Mentor", align: "left", width: 22 },
           { key: "batchStatus", label: "Batch Status", width: 22, accessor: (r) => (r.batch_joined ? `Joined (${r.current_batch_name || r.batch_name})` : "Not Joined") },
           { key: "attendance_pct", label: "Attendance %", width: 14, accessor: (r) => (r.attendance_pct === null || r.attendance_pct === undefined ? "N/A" : `${Number(r.attendance_pct)}%`) },
@@ -592,11 +605,14 @@ export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
           { key: "reason", label: "Reason", align: "left", width: 32, accessor: (r) => r.reason || "No reason provided" },
           { key: "approval_status", label: "Status", width: 14, accessor: (r) => String(r.approval_status || "pending").toUpperCase() },
         ];
-        rows = filteredRequests;
+        rows = filteredRequests.filter(
+          (r) => String(r.approval_status || "").toLowerCase() === "approved"
+        );
       } else {
         columns = [
           { key: "name", label: "Student Name", align: "left", width: 24, accessor: (r) => textValue(firstValue(r, ["name", "student_name", "studentName"])) || "N/A" },
           { key: "rollNo", label: "Roll No", width: 16, accessor: (r) => textValue(firstValue(r, ["rollNo", "rollNumber", "roll_number"])) || "N/A" },
+          { key: "department", label: "Department", align: "left", width: 22, accessor: (r) => textValue(firstValue(r, ["department", "department_name", "departmentName"])) || "N/A" },
           { key: "batch", label: "Batch", width: 22, accessor: (r) => textValue(firstValue(r, ["batch", "batchName", "batch_name"])) || "Not Joined" },
           { key: "attendance", label: "Attendance", width: 14, accessor: (r) => formatNumber(firstValue(r, ["attendance", "attendance_score", "attendancePct"]), "%") },
           {
@@ -628,7 +644,12 @@ export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
       }
 
       if (rows.length === 0) {
-        setBannerMsg({ type: "error", text: "No records available to download." });
+        setBannerMsg({
+          type: "error",
+          text: activeTab === "approvals" && isAdminView
+            ? "No approved mentor requests available to download."
+            : "No records available to download.",
+        });
         return;
       }
 
@@ -654,6 +675,7 @@ export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
                       <tr key={st.userId}>
                         <td style={{ fontWeight: 700, color: "#0f172a" }}>{st.name}</td>
                         <td style={{ color: "#475569", fontWeight: 500 }}>{st.rollNo || "N/A"}</td>
+                        <td style={{ color: "#334155", fontWeight: 500 }}>{textValue(firstValue(st, ["department", "department_name", "departmentName"])) || "N/A"}</td>
                         <td>
                           {st.batchJoined ? (
                             <span style={{ display: "inline-flex", alignItems: "center", gap: "4px", padding: "3px 9px", borderRadius: "999px", fontSize: "12px", fontWeight: 700, background: "#ecfdf5", color: "#047857", border: "1px solid #a7f3d0" }}>
@@ -728,6 +750,7 @@ export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
                   <tr>
                     <th>Student Name</th>
                     <th>Roll No</th>
+                    <th>Department</th>
                     <th>Mentor</th>
                     <th>Batch Status</th>
                     <th>Attendance %</th>
@@ -763,6 +786,7 @@ export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
         columns = [
           { key: "name", label: "Student Name", align: "left", width: 26 },
           { key: "rollNo", label: "Roll No", width: 16 },
+          { key: "department", label: "Department", align: "left", width: 22, accessor: (r) => textValue(firstValue(r, ["department", "department_name", "departmentName"])) || "N/A" },
           { key: "batchStatus", label: "Batch Status", width: 24, accessor: (r) => (r.batchJoined ? `Joined (${r.batch})` : "Not Joined") },
           { key: "attendance", label: "Attendance %", width: 14, accessor: (r) => (r.attendance === null || r.attendance === undefined ? "N/A" : `${r.attendance}%`) },
           { key: "tasks", label: "Tasks Completed", width: 16, accessor: (r) => `${r.tasksCompleted ?? 0} / ${r.totalTasks ?? 0}` },
@@ -776,6 +800,7 @@ export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
         columns = [
           { key: "student_name", label: "Student Name", align: "left", width: 24 },
           { key: "roll_number", label: "Roll No", width: 16 },
+          { key: "department", label: "Department", align: "left", width: 22, accessor: (r) => textValue(firstValue(r, ["department", "department_name", "departmentName"])) || "N/A" },
           { key: "mentor_name", label: "Mentor", align: "left", width: 22 },
           { key: "batchStatus", label: "Batch Status", width: 22, accessor: (r) => (r.batch_joined ? `Joined (${r.current_batch_name || r.batch_name})` : "Not Joined") },
           { key: "attendance_pct", label: "Attendance %", width: 14, accessor: (r) => (r.attendance_pct === null || r.attendance_pct === undefined ? "N/A" : `${Number(r.attendance_pct)}%`) },
@@ -783,11 +808,14 @@ export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
           { key: "reason", label: "Reason", align: "left", width: 32, accessor: (r) => r.reason || "No reason provided" },
           { key: "approval_status", label: "Status", width: 14, accessor: (r) => String(r.approval_status || "pending").toUpperCase() },
         ];
-        rows = filteredRequests;
+        rows = filteredRequests.filter(
+          (r) => String(r.approval_status || "").toLowerCase() === "approved"
+        );
       } else {
         columns = [
           { key: "name", label: "Student Name", align: "left", width: 24, accessor: (r) => textValue(firstValue(r, ["name", "student_name", "studentName"])) || "N/A" },
           { key: "rollNo", label: "Roll No", width: 16, accessor: (r) => textValue(firstValue(r, ["rollNo", "rollNumber", "roll_number"])) || "N/A" },
+          { key: "department", label: "Department", align: "left", width: 22, accessor: (r) => textValue(firstValue(r, ["department", "department_name", "departmentName"])) || "N/A" },
           { key: "batch", label: "Batch", width: 22, accessor: (r) => textValue(firstValue(r, ["batch", "batchName", "batch_name"])) || "Not Joined" },
           { key: "attendance", label: "Attendance", width: 14, accessor: (r) => formatNumber(firstValue(r, ["attendance", "attendance_score", "attendancePct"]), "%") },
           {
@@ -819,7 +847,12 @@ export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
       }
 
       if (rows.length === 0) {
-        setBannerMsg({ type: "error", text: "No records available to download." });
+        setBannerMsg({
+          type: "error",
+          text: activeTab === "approvals" && isAdminView
+            ? "No approved mentor requests available to download."
+            : "No records available to download.",
+        });
         return;
       }
 
@@ -845,6 +878,7 @@ export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
                       <tr key={r.id}>
                         <td style={{ fontWeight: 700, color: "#0f172a" }}>{r.student_name}</td>
                         <td style={{ color: "#475569", fontWeight: 500 }}>{r.roll_number || "N/A"}</td>
+                        <td style={{ color: "#334155", fontWeight: 500 }}>{textValue(firstValue(r, ["department", "department_name", "departmentName"])) || "N/A"}</td>
                         <td style={{ color: "#334155", fontWeight: 600 }}>{r.mentor_name || "Mentor"}</td>
                         <td>
                           {r.batch_joined ? (
@@ -942,6 +976,7 @@ export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
                 <tr>
                   <th>Student Name</th>
                   <th>Roll No</th>
+                  <th>Department</th>
                   <th>Batch</th>
                   <th>Attendance</th>
                   <th>Tasks Completed</th>
@@ -954,6 +989,7 @@ export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
                 {filteredDefaulters.map((student, index) => {
                   const name = textValue(firstValue(student, ["name", "student_name", "studentName"])) || "N/A";
                   const rollNo = textValue(firstValue(student, ["rollNo", "rollNumber", "roll_number"])) || "N/A";
+                  const department = textValue(firstValue(student, ["department", "department_name", "departmentName"])) || "N/A";
                   const batch = textValue(firstValue(student, ["batch", "batchName", "batch_name"])) || "Not Joined";
                   const attendance = formatNumber(firstValue(student, ["attendance", "attendance_score", "attendancePct"]), "%");
                   const tasksDone = student.tasksCompleted !== undefined && student.tasksCompleted !== null
@@ -989,6 +1025,7 @@ export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
         columns = [
           { key: "name", label: "Student Name", align: "left", width: 26 },
           { key: "rollNo", label: "Roll No", width: 16 },
+          { key: "department", label: "Department", align: "left", width: 22, accessor: (r) => textValue(firstValue(r, ["department", "department_name", "departmentName"])) || "N/A" },
           { key: "batchStatus", label: "Batch Status", width: 24, accessor: (r) => (r.batchJoined ? `Joined (${r.batch})` : "Not Joined") },
           { key: "attendance", label: "Attendance %", width: 14, accessor: (r) => (r.attendance === null || r.attendance === undefined ? "N/A" : `${r.attendance}%`) },
           { key: "tasks", label: "Tasks Completed", width: 16, accessor: (r) => `${r.tasksCompleted ?? 0} / ${r.totalTasks ?? 0}` },
@@ -1002,6 +1039,7 @@ export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
         columns = [
           { key: "student_name", label: "Student Name", align: "left", width: 24 },
           { key: "roll_number", label: "Roll No", width: 16 },
+          { key: "department", label: "Department", align: "left", width: 22, accessor: (r) => textValue(firstValue(r, ["department", "department_name", "departmentName"])) || "N/A" },
           { key: "mentor_name", label: "Mentor", align: "left", width: 22 },
           { key: "batchStatus", label: "Batch Status", width: 22, accessor: (r) => (r.batch_joined ? `Joined (${r.current_batch_name || r.batch_name})` : "Not Joined") },
           { key: "attendance_pct", label: "Attendance %", width: 14, accessor: (r) => (r.attendance_pct === null || r.attendance_pct === undefined ? "N/A" : `${Number(r.attendance_pct)}%`) },
@@ -1009,11 +1047,14 @@ export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
           { key: "reason", label: "Reason", align: "left", width: 32, accessor: (r) => r.reason || "No reason provided" },
           { key: "approval_status", label: "Status", width: 14, accessor: (r) => String(r.approval_status || "pending").toUpperCase() },
         ];
-        rows = filteredRequests;
+        rows = filteredRequests.filter(
+          (r) => String(r.approval_status || "").toLowerCase() === "approved"
+        );
       } else {
         columns = [
           { key: "name", label: "Student Name", align: "left", width: 24, accessor: (r) => textValue(firstValue(r, ["name", "student_name", "studentName"])) || "N/A" },
           { key: "rollNo", label: "Roll No", width: 16, accessor: (r) => textValue(firstValue(r, ["rollNo", "rollNumber", "roll_number"])) || "N/A" },
+          { key: "department", label: "Department", align: "left", width: 22, accessor: (r) => textValue(firstValue(r, ["department", "department_name", "departmentName"])) || "N/A" },
           { key: "batch", label: "Batch", width: 22, accessor: (r) => textValue(firstValue(r, ["batch", "batchName", "batch_name"])) || "Not Joined" },
           { key: "attendance", label: "Attendance", width: 14, accessor: (r) => formatNumber(firstValue(r, ["attendance", "attendance_score", "attendancePct"]), "%") },
           {
@@ -1045,7 +1086,12 @@ export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
       }
 
       if (rows.length === 0) {
-        setBannerMsg({ type: "error", text: "No records available to download." });
+        setBannerMsg({
+          type: "error",
+          text: activeTab === "approvals" && isAdminView
+            ? "No approved mentor requests available to download."
+            : "No records available to download.",
+        });
         return;
       }
 
@@ -1071,6 +1117,7 @@ export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
                     <tr key={textValue(student.id || student.studentId || student.userId) || index}>
                       <td style={{ fontWeight: 700, color: "#0f172a" }}>{name}</td>
                       <td style={{ color: "#475569", fontWeight: 500 }}>{rollNo}</td>
+                      <td style={{ color: "#334155", fontWeight: 500 }}>{department}</td>
                       <td style={{ color: "#334155", fontWeight: 500 }}>{batch}</td>
                       <td style={{ color: "#e11d48", fontWeight: 800 }}>{attendance}</td>
                       <td style={{ color: "#334155", fontWeight: 700 }}>{tasksDone}</td>
