@@ -1714,9 +1714,12 @@ export const bulkCreateAdminPracticeProblems = async (req, res, next) => {
             .filter((tc) => tc.input || tc.expectedOutput)
         : [];
       const rawMode = String(row?.executionMode || row?.execution_mode || '').trim().toLowerCase();
+      const hasFn = Boolean(row?.functionName || row?.function_name || row?.functionSignature || row?.function_signature);
       const executionMode = rawMode.includes('interactive')
         ? 'interactive'
-        : rawMode.includes('leetcode')
+        : rawMode.includes('testcase')
+        ? 'testcase'
+        : rawMode.includes('leetcode') || hasFn
         ? 'leetcode'
         : 'testcase';
       let functionSignature = row?.function_signature || row?.functionSignature || null;

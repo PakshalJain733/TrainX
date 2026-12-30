@@ -1009,6 +1009,8 @@ export default function CodingPlatform() {
                 isExpired: Boolean(p.isExpired || p.is_expired),
                 execution_mode: p.execution_mode || p.executionMode || "testcase",
                 executionMode: p.executionMode || p.execution_mode || "testcase",
+                starter_code: p.starter_code || p.starterCode || null,
+                function_signature: p.function_signature || p.functionSignature || null,
                 hasReferenceSolution: Boolean(p.hasReferenceSolution),
               });
               return;

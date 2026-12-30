@@ -219,7 +219,7 @@ export default function AdminPracticeProblems({ role = "admin" }) {
     sampleOutput: "",
     referenceLanguage: "Java",
     referenceSolution: "",
-    executionMode: "testcase",
+    executionMode: "leetcode",
     testCases: [],
   };
 
@@ -463,9 +463,9 @@ export default function AdminPracticeProblems({ role = "admin" }) {
       language: "All",
       tags: "Amazon, Google",
       description: "Return indices of the two numbers such that they add up to target.",
-      sampleinput: "4\n2 7 11 15\n9",
-      sampleoutput: "0 1",
-      executionmode: "testcase",
+      sampleinput: '{"nums":[2,7,11,15],"target":9}',
+      sampleoutput: "[0,1]",
+      executionmode: "leetcode",
       functionname: "twoSum",
       returntype: "int[]",
       params: "nums:int[], target:int",
@@ -506,21 +506,17 @@ export default function AdminPracticeProblems({ role = "admin" }) {
           if (!title) return null;
           const diffRaw = String(norm.difficulty || "Medium").trim();
           const difficulty = ["Easy", "Medium", "Hard"].includes(diffRaw) ? diffRaw : "Medium";
-          const rawMode = String(norm.executionmode || norm.execution_mode || norm.mode || "").trim().toLowerCase();
-          const executionMode = rawMode.includes("interactive")
-            ? "interactive"
-            : rawMode.includes("leetcode")
-            ? "leetcode"
-            : "testcase";
-
-          const compactMap = {};
-          Object.keys(norm).forEach((k) => {
-            compactMap[k.replace(/[^a-z0-9]/g, "")] = norm[k];
-          });
-
           const functionName = String(compactMap.functionname || compactMap.fnname || "").trim();
           const returnType = String(compactMap.returntype || compactMap.rettype || "int").trim();
           const rawParams = String(compactMap.params || compactMap.parameters || "").trim();
+          const rawMode = String(norm.executionmode || norm.execution_mode || norm.mode || "").trim().toLowerCase();
+          const executionMode = rawMode.includes("interactive")
+            ? "interactive"
+            : rawMode.includes("testcase")
+            ? "testcase"
+            : rawMode.includes("leetcode") || functionName
+            ? "leetcode"
+            : "testcase";
           let params = [];
           if (rawParams) {
             if (rawParams.startsWith("[")) {
