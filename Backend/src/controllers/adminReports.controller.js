@@ -298,14 +298,19 @@ const fetchEnrichedStudents = async ({
     const roadmapItems = Number(r.roadmapItems || 0);
     const roadmapPct = r.avgRoadmapPct != null ? round1(r.avgRoadmapPct) : 0;
 
-    const parts = [
+    // Equal, transparent average across ALL tracked report fields for every student
+    // (unstarted fields like AI Roadmap or Quiz count as 0% so students who do extra
+    // work always score higher than those who skip them).
+    const allFields = [
       assigned > 0 ? taskPct : null,
-      r.avgQuizPct != null ? quizPct : null,
-      totalAtt > 0 ? attPct : null,
       assignedCoding > 0 || solvedCoding > 0 ? codingPct : null,
-      roadmapItems > 0 ? roadmapPct : null,
+      quizPct,
+      roadmapPct,
+      totalAtt > 0 ? attPct : null,
     ].filter((v) => v !== null);
-    const overallPct = parts.length > 0 ? round1(parts.reduce((a, b) => a + b, 0) / parts.length) : 0;
+    const overallPct = allFields.length > 0
+      ? round1(allFields.reduce((a, b) => a + b, 0) / allFields.length)
+      : 0;
     const rowStatus = overallPct >= 75 ? 'On Track' : overallPct >= 50 ? 'Moderate' : 'Needs Attention';
 
     return {
@@ -1589,7 +1594,7 @@ export const getCompleteStudentReport = async (req, res, next) => {
       return sendError(res, 'Access denied: student belongs to another college', 403);
     }
 
-    const [taskList, studentSubmissions, quizHistory, attendanceHistory, batchSessionsRows] = await Promise.all([
+    const [taskList, studentSubmissions, quizHistory, quizCompletions, attendanceHistory, batchSessionsRows] = await Promise.all([
       query(
         `SELECT DISTINCT bt.id AS taskId,
                 bt.title AS taskTitle,
@@ -1615,20 +1620,33 @@ export const getCompleteStudentReport = async (req, res, next) => {
         [studentUserId]
       ).catch(() => []),
       query(
-        `SELECT a.id AS quizId,
-                a.title AS quizTitle,
-                DATE_FORMAT(a.created_at, '%Y-%m-%d') AS quizDate,
+        `SELECT COALESCE(a.id, aa.assessment_id) AS quizId,
+                COALESCE(a.title, CONCAT('Quiz #', aa.assessment_id)) AS quizTitle,
+                DATE_FORMAT(COALESCE(aa.submitted_at, aa.completed_at, a.created_at), '%Y-%m-%d') AS quizDate,
                 COALESCE(aa.marks_obtained, aa.score, 0) AS marksObtained,
                 COALESCE(NULLIF(aa.total_marks, 0), a.total_marks, 0) AS totalMarks,
                 COALESCE(aa.percentage, CASE WHEN COALESCE(NULLIF(aa.total_marks, 0), a.total_marks, 0) > 0 THEN ROUND((COALESCE(aa.marks_obtained, aa.score, 0) / COALESCE(NULLIF(aa.total_marks, 0), a.total_marks)) * 100, 1) ELSE 0 END) AS percentage,
                 COALESCE(aa.correct_count, aa.correct_answers, 0) AS correctCount,
                 GREATEST(0, COALESCE(aa.total_questions, 0) - COALESCE(aa.correct_count, aa.correct_answers, 0)) AS incorrectCount,
                 aa.status,
-                aa.submitted_at AS submittedAt
+                COALESCE(aa.submitted_at, aa.completed_at) AS submittedAt
            FROM assessment_attempts aa
-           JOIN assessments a ON aa.assessment_id = a.id
+           LEFT JOIN assessments a ON aa.assessment_id = a.id
           WHERE aa.user_id = ?
-          ORDER BY aa.submitted_at DESC`,
+          ORDER BY COALESCE(aa.submitted_at, aa.completed_at) DESC`,
+        [studentUserId]
+      ).catch(() => []),
+      query(
+        `SELECT c.id,
+                c.quiz_id AS quizId,
+                COALESCE(NULLIF(TRIM(c.quiz_title), ''), a.title, CONCAT('Quiz #', c.quiz_id)) AS quizTitle,
+                c.score_text AS scoreText,
+                DATE_FORMAT(c.completed_at, '%Y-%m-%d') AS quizDate,
+                c.completed_at AS submittedAt
+           FROM student_quiz_completions c
+           LEFT JOIN assessments a ON a.id = c.quiz_id
+          WHERE c.user_id = ?
+          ORDER BY c.completed_at DESC`,
         [studentUserId]
       ).catch(() => []),
       query(
@@ -1682,7 +1700,62 @@ export const getCompleteStudentReport = async (req, res, next) => {
       };
     });
     const completedTasks = tasks.filter((t) => t.status === 'Completed').length;
-    const quizzes = quizHistory || [];
+    // Merge assessment_attempts with student_quiz_completions (matches Quiz Results page)
+    const parseQuizScoreText = (scoreText) => {
+      let scoreVal = 100;
+      let totalVal = 100;
+      let pctVal = 100;
+      let correctCount = null;
+      let totalQuestions = null;
+      if (scoreText && String(scoreText).includes('/')) {
+        const parts = String(scoreText).replace(/[^0-9/]/g, '').split('/');
+        if (parts.length === 2) {
+          const cNum = parseInt(parts[0], 10);
+          const tNum = parseInt(parts[1], 10);
+          if (!Number.isNaN(cNum) && !Number.isNaN(tNum) && tNum > 0) {
+            correctCount = cNum;
+            totalQuestions = tNum;
+            scoreVal = cNum * 10;
+            totalVal = tNum * 10;
+            pctVal = Math.round((scoreVal / totalVal) * 100);
+          }
+        }
+      }
+      return { scoreVal, totalVal, pctVal, correctCount, totalQuestions };
+    };
+    const mergedQuizzes = [...(quizHistory || [])];
+    const seenQuizKeys = new Set(
+      mergedQuizzes.map((q) => String(q.quizId || '').trim()).filter(Boolean)
+    );
+    const seenQuizTitles = new Set(
+      mergedQuizzes.map((q) => String(q.quizTitle || '').trim().toLowerCase()).filter(Boolean)
+    );
+    for (const c of quizCompletions || []) {
+      const qIdKey = String(c.quizId || '').trim();
+      const qTitleKey = String(c.quizTitle || '').trim().toLowerCase();
+      if ((qIdKey && qIdKey !== '0' && seenQuizKeys.has(qIdKey)) || (qTitleKey && seenQuizTitles.has(qTitleKey))) {
+        continue;
+      }
+      const parsed = parseQuizScoreText(c.scoreText);
+      mergedQuizzes.push({
+        quizId: c.quizId,
+        quizTitle: c.quizTitle,
+        quizDate: c.quizDate,
+        marksObtained: parsed.scoreVal,
+        totalMarks: parsed.totalVal,
+        percentage: parsed.pctVal,
+        correctCount: parsed.correctCount ?? 0,
+        incorrectCount:
+          parsed.totalQuestions !== null && parsed.correctCount !== null
+            ? Math.max(0, parsed.totalQuestions - parsed.correctCount)
+            : 0,
+        status: parsed.pctVal >= 50 ? 'passed' : 'failed',
+        submittedAt: c.submittedAt,
+      });
+      if (qIdKey && qIdKey !== '0') seenQuizKeys.add(qIdKey);
+      if (qTitleKey) seenQuizTitles.add(qTitleKey);
+    }
+    const quizzes = mergedQuizzes;
     const completedQuizzes = quizzes.filter(
       (q) => !['in_progress', 'started'].includes(String(q.status || '').toLowerCase())
     );

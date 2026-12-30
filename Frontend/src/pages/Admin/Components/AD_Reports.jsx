@@ -1607,7 +1607,7 @@ export default function AD_Reports() {
                       <div className="ad-table-wrap" style={{ overflowX: "auto" }}>
                         <table className="ad-reports-table" style={{ width: "100%", tableLayout: "auto" }}>
                           <thead>
-                            <tr><th>Session Date</th><th>Batch</th><th>Status</th></tr>
+                            <tr><th>Session Date</th><th>Batch</th><th style={{ whiteSpace: "nowrap", paddingRight: "16px" }}>Status</th></tr>
                           </thead>
                           <tbody>
                             {(studentModalData.attendance || []).length > 0 ? (
