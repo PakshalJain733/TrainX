@@ -34,11 +34,11 @@ const KEY_ALIASES = {
   loginWithOTP: ['loginWithOTP', 'otpLogin'],
   passwordReset: ['passwordReset', 'forgotPassword'],
 
-  // Coding & Compiler
+  // Coding & Compiler + Role-Independent Practice Hub Switches
   codingCompiler: ['codingCompiler', 'compiler', 'coding-platform'],
-  practiceCoding: ['practiceCoding', 'codingCompiler', 'adminPracticeProblems', 'mentorCodingPractice'],
-  adminPracticeProblems: ['adminPracticeProblems', 'practiceCoding', 'codingCompiler'],
-  mentorCodingPractice: ['mentorCodingPractice', 'practiceCoding', 'codingCompiler'],
+  practiceCoding: ['practiceCoding', 'practice-hub', 'practice'],
+  adminPracticeProblems: ['adminPracticeProblems'],
+  mentorCodingPractice: ['mentorCodingPractice'],
 
   // AI Roadmaps (Role specific + Master)
   studentAIRoadmap: ['studentAIRoadmap', 'aiRoadmaps', 'roadmaps'],

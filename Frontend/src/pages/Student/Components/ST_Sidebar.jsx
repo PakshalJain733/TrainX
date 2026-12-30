@@ -1,5 +1,5 @@
 import { Link, useLocation } from "react-router-dom";
-import { LayoutDashboard, Sparkles, BookOpenCheck, /* Bot, */ LineChart, Trophy, CalendarCheck, FileCheck2, Code2, Terminal, HelpCircle, GraduationCap, X } from "lucide-react";
+import { LayoutDashboard, Sparkles, BookOpenCheck, /* Bot, */ LineChart, Trophy, CalendarCheck, FileCheck2, Code2, Terminal, Layers, HelpCircle, GraduationCap, X } from "lucide-react";
 import { useSystemMaintenance } from "../../../context/SystemMaintenanceContext";
 import logoImg from "../../../assets/Logo.png";
 import trainXImg from "../../../assets/TrainX.png";
@@ -46,7 +46,7 @@ const navGroups = [
     label: "Academics & Practice",
     items: [
       { title: "Learning Content", url: "/student/learning", icon: BookOpenCheck, moduleKey: "learningContent" },
-      { title: "Practice", url: "/student/practice", icon: Terminal, moduleKey: "practiceCoding" },
+      { title: "Practice Hub", url: "/student/practice", icon: Layers, moduleKey: "practiceCoding" },
       { title: "Quiz", url: "/student/quiz", icon: GraduationCap, moduleKey: "academicQuizzes" },
     ],
   },

@@ -164,6 +164,7 @@ function App() {
               <Route path="weekly-reports" element={<MaintenanceGuard moduleKey="weeklyReports"><WeeklyReports /></MaintenanceGuard>} />
               <Route path="batches" element={<MaintenanceGuard moduleKey="studentBatches"><Batches /></MaintenanceGuard>} />
               <Route path="practice" element={<MaintenanceGuard moduleKey="practiceCoding"><PracticeProblems /></MaintenanceGuard>} />
+              <Route path="practice/plan/:planId" element={<MaintenanceGuard moduleKey="practiceCoding"><PracticeProblems /></MaintenanceGuard>} />
               <Route path="coding-platform/:taskId" element={<MaintenanceGuard moduleKey="codingCompiler"><CodingPlatform /></MaintenanceGuard>} />
               <Route path="coding-platform" element={<MaintenanceGuard moduleKey="codingCompiler"><CodingPlatform /></MaintenanceGuard>} />
               <Route path="help" element={<MaintenanceGuard moduleKey="studentHelp"><Help /></MaintenanceGuard>} />
@@ -185,7 +186,7 @@ function App() {
               <Route path="users" element={<MaintenanceGuard moduleKey="manageUsers"><AdminUsers /></MaintenanceGuard>} />
               <Route path="approve-users" element={<MaintenanceGuard moduleKey="adminApproveUsers"><AdminApproveUsers /></MaintenanceGuard>} />
               <Route path="batches" element={<MaintenanceGuard moduleKey="adminBatches"><AdminBatches /></MaintenanceGuard>} />
-              <Route path="live-sessions" element={<AdminLiveSessions />} />
+              <Route path="live-sessions" element={<MaintenanceGuard moduleKey="adminLiveSessions"><AdminLiveSessions /></MaintenanceGuard>} />
               <Route path="departments" element={<MaintenanceGuard moduleKey="adminDepartments"><AdminDepartmentsPage /></MaintenanceGuard>} />
               <Route path="trainings" element={<MaintenanceGuard moduleKey="adminC2CEnrollments"><AdminTrainings /></MaintenanceGuard>} />
               <Route path="c2c" element={<MaintenanceGuard moduleKey="adminC2CEnrollments"><AdminTrainings /></MaintenanceGuard>} />
@@ -193,6 +194,7 @@ function App() {
               <Route path="learning" element={<MaintenanceGuard moduleKey="adminLearningContent"><AdminLearningContent /></MaintenanceGuard>} />
               <Route path="quiz" element={<MaintenanceGuard moduleKey="adminQuizzes"><AdminQuizzes /></MaintenanceGuard>} />
               <Route path="practice" element={<MaintenanceGuard moduleKey="adminPracticeProblems"><AdminPracticeProblems /></MaintenanceGuard>} />
+              <Route path="practice/plan/:planId" element={<MaintenanceGuard moduleKey="adminPracticeProblems"><AdminPracticeProblems /></MaintenanceGuard>} />
               <Route path="coding-practice" element={<MaintenanceGuard moduleKey="adminPracticeProblems"><AdminPracticeProblems /></MaintenanceGuard>} />
               <Route path="broadcast" element={<MaintenanceGuard moduleKey="adminBroadcast"><AdminBroadcast /></MaintenanceGuard>} />
               <Route path="notifications" element={<MaintenanceGuard moduleKey="adminBroadcast"><Notifications apiEndpoint="/notifications" rolePrefix="/admin" /></MaintenanceGuard>} />

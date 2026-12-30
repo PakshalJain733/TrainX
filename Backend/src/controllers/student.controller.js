@@ -664,7 +664,14 @@ export const getStudentDashboard = async (req, res, next) => {
   }
 };
 
-import { getPracticeProblemsModel, getPracticeProblemByIdModel } from '../models/practiceProblem.model.js';
+import {
+  getPracticeProblemsModel,
+  getPracticeProblemByIdModel,
+  getStudyPlansModel,
+  getStudyPlanByIdModel,
+  getStudentPlanItemsWithProgressModel,
+  upsertStudentPlanItemProgressModel,
+} from '../models/practiceProblem.model.js';
 
 export const getStudentTrainingEnrollment = async (req, res, next) => {
   try {
@@ -729,18 +736,43 @@ export const getStudentTrainingEnrollment = async (req, res, next) => {
 export const getStudentPracticeProblems = async (req, res, next) => {
   try {
     const callerId = req.user?.userId || req.user?.id;
-    const dbProblems = await getPracticeProblemsModel({
-      collegeId: req.user?.collegeId || req.user?.college_id,
-      forStudent: true,
-    });
+    const collegeId = req.user?.collegeId || req.user?.college_id;
+    const [dbProblems, studyPlans] = await Promise.all([
+      getPracticeProblemsModel({
+        collegeId,
+        forStudent: true,
+      }),
+      getStudyPlansModel({ collegeId, activeOnly: true }).catch(() => []),
+    ]);
 
     let submissionMap = new Map();
     let retakeSet = new Set();
     let attemptsMap = new Map(); // tracks attempt count per problem
+    const solvedDateSet = new Set();
+    const solvedByDate = {};
+    const planItemProgressMap = new Map();
     if (callerId) {
       try {
+        const planProgRows = await query(
+          `SELECT plan_id,
+                  SUM(CASE WHEN status = 'mastered' THEN 1 ELSE 0 END) AS mastered_count,
+                  SUM(CASE WHEN status IN ('mastered', 'revise') THEN 1 ELSE 0 END) AS started_count
+           FROM practice_plan_item_progress
+           WHERE student_id = ?
+           GROUP BY plan_id`,
+          [callerId]
+        ).catch(() => []);
+        if (Array.isArray(planProgRows)) {
+          planProgRows.forEach((r) => {
+            planItemProgressMap.set(Number(r.plan_id), {
+              masteredCount: Number(r.mastered_count || 0),
+              startedCount: Number(r.started_count || 0),
+            });
+          });
+        }
         const solvedRows = await query(
-          `SELECT problem_id, score, marks, percentage, status, passed_test_cases, total_test_cases
+          `SELECT problem_id, score, marks, percentage, status, passed_test_cases, total_test_cases,
+                  DATE_FORMAT(COALESCE(submitted_at, created_at), '%Y-%m-%d') AS solved_date
            FROM coding_submissions 
            WHERE student_id = ?
            ORDER BY id ASC`,
@@ -753,10 +785,20 @@ export const getStudentPracticeProblems = async (req, res, next) => {
             attemptsMap.set(pId, (attemptsMap.get(pId) || 0) + 1);
             const prev = submissionMap.get(pId);
             const rScore = parseFloat(r.marks ?? r.score ?? 0);
+            const rPct = parseFloat(r.percentage ?? 0);
+            const rStatus = String(r.status || '').toLowerCase();
+            if (rStatus === 'accepted' || rStatus === 'passed' || rStatus === 'solved' || rPct >= 100) {
+              if (r.solved_date) {
+                const dKey = String(r.solved_date).slice(0, 10);
+                solvedDateSet.add(dKey);
+                if (!solvedByDate[dKey]) solvedByDate[dKey] = [];
+                if (!solvedByDate[dKey].includes(pId)) solvedByDate[dKey].push(pId);
+              }
+            }
             if (!prev || rScore >= prev.score) {
               submissionMap.set(pId, {
                 score: rScore,
-                percentage: parseFloat(r.percentage ?? 0),
+                percentage: rPct,
                 status: r.status,
                 passed_test_cases: r.passed_test_cases,
                 total_test_cases: r.total_test_cases,
@@ -798,6 +840,12 @@ export const getStudentPracticeProblems = async (req, res, next) => {
         }
         return {
           id: p.id,
+          sr_no: p.sr_no ?? p.srNo ?? p.id,
+          srNo: p.srNo ?? p.sr_no ?? p.id,
+          study_plan_id: p.study_plan_id ?? p.studyPlanId ?? null,
+          studyPlanId: p.studyPlanId ?? p.study_plan_id ?? null,
+          study_plan_title: p.study_plan_title || p.studyPlanTitle || 'Practice Problems',
+          studyPlanTitle: p.studyPlanTitle || p.study_plan_title || 'Practice Problems',
           title: p.title,
           category: p.category || 'General DSA',
           topic: p.category || 'General DSA',
@@ -805,6 +853,8 @@ export const getStudentPracticeProblems = async (req, res, next) => {
           points: p.points || 100,
           due_date: p.due_date || p.dueDate || null,
           dueDate: p.due_date || p.dueDate || null,
+          daily_date: p.daily_date || p.dailyDate || null,
+          dailyDate: p.daily_date || p.dailyDate || null,
           tags: p.tags || [],
           description: p.description || '',
           language: p.language || null,
@@ -817,13 +867,101 @@ export const getStudentPracticeProblems = async (req, res, next) => {
           percentage: sub ? sub.percentage : null,
           attempts_count: attemptsMap.get(Number(p.id)) || 0,
           attemptsCount: attemptsMap.get(Number(p.id)) || 0,
-          max_attempts: 2,
+          max_attempts: null,
         };
       });
-      return sendSuccess(res, 'Practice problems retrieved successfully', mapped);
+      const solvedDates = Array.from(solvedDateSet).sort();
+      const todayStr = getISTDateString();
+      const shiftIsoDay = (iso, delta) => {
+        const [y, m, d] = iso.split('-').map(Number);
+        const dt = new Date(Date.UTC(y, m - 1, d + delta));
+        return dt.toISOString().slice(0, 10);
+      };
+      const solvedToday = solvedDateSet.has(todayStr);
+      let currentStreak = 0;
+      let cursor = solvedToday ? todayStr : (solvedDateSet.has(shiftIsoDay(todayStr, -1)) ? shiftIsoDay(todayStr, -1) : null);
+      while (cursor && solvedDateSet.has(cursor)) {
+        currentStreak += 1;
+        cursor = shiftIsoDay(cursor, -1);
+      }
+      let longestStreak = 0;
+      let run = 0;
+      let prevDay = null;
+      for (const dStr of solvedDates) {
+        if (prevDay && shiftIsoDay(prevDay, 1) === dStr) {
+          run += 1;
+        } else {
+          run = 1;
+        }
+        if (run > longestStreak) longestStreak = run;
+        prevDay = dStr;
+      }
+
+      const enrichedStudyPlans = (studyPlans || []).map((sp) => {
+        const prog = planItemProgressMap.get(Number(sp.id)) || { masteredCount: 0, startedCount: 0 };
+        return { ...sp, masteredCount: prog.masteredCount, startedCount: prog.startedCount };
+      });
+
+      return res.status(200).json({
+        success: true,
+        message: 'Practice problems retrieved successfully',
+        data: mapped,
+        studyPlans: enrichedStudyPlans,
+        streak: {
+          current: currentStreak,
+          longest: longestStreak,
+          solvedDates,
+          solvedToday,
+          solvedByDate,
+        },
+      });
     }
 
-    return sendSuccess(res, 'Practice problems retrieved successfully', []);
+    const enrichedStudyPlans = (studyPlans || []).map((sp) => {
+      const prog = planItemProgressMap.get(Number(sp.id)) || { masteredCount: 0, startedCount: 0 };
+      return { ...sp, masteredCount: prog.masteredCount, startedCount: prog.startedCount };
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: 'Practice problems retrieved successfully',
+      data: [],
+      studyPlans: enrichedStudyPlans,
+      streak: { current: 0, longest: 0, solvedDates: [], solvedToday: false, solvedByDate: {} },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const getStudentPlanItems = async (req, res, next) => {
+  try {
+    const { planId } = req.params;
+    const plan = await getStudyPlanByIdModel(planId);
+    if (!plan || plan.status === 'inactive') {
+      return sendError(res, 'Practice plan not found', 404);
+    }
+    const callerId = req.user?.userId || req.user?.id;
+    const collegeId = req.user?.collegeId || req.user?.college_id;
+    const result = await getStudentPlanItemsWithProgressModel({ planId, studentId: callerId, collegeId });
+    return sendSuccess(res, 'Plan items retrieved successfully', { plan, ...result });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const saveStudentPlanItemProgress = async (req, res, next) => {
+  try {
+    const { planId, itemId } = req.params;
+    const { status = 'mastered' } = req.body;
+    const callerId = req.user?.userId || req.user?.id;
+    const result = await upsertStudentPlanItemProgressModel({
+      studentId: callerId,
+      planId,
+      itemId,
+      status,
+    });
+    return sendSuccess(res, 'Progress saved', result);
   } catch (error) {
     next(error);
   }

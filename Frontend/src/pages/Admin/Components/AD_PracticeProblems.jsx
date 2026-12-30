@@ -1,6 +1,9 @@
 import React, { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
-import { Check, Code, Plus, Edit, Trash2, ListChecks, Send, Eye, CheckCircle2, XCircle, Clock, Award, Search, Filter, X, FileCode, FileCode2, Layers, ChevronRight, TrendingUp, Terminal, Sparkles, ChevronDown, AlertCircle, AlertTriangle, Cpu, Zap, CheckCheck, RefreshCw, User, MessageSquare, History, RotateCcw } from "lucide-react";
+import { useNavigate, useParams } from "react-router-dom";
+import * as XLSX from "xlsx";
+import { Check, Code, Plus, Edit, Trash2, ListChecks, Send, Eye, CheckCircle2, XCircle, Clock, Award, Search, Filter, X, FileCode, FileCode2, Layers, ChevronRight, TrendingUp, Terminal, Sparkles, ChevronDown, AlertCircle, AlertTriangle, Cpu, Zap, CheckCheck, RefreshCw, User, MessageSquare, History, RotateCcw, Briefcase, Target, Database, BookOpen, ArrowLeft, Upload, Download } from "lucide-react";
+import PlanItemsManager from "./PlanItemsManager";
 import { Card, CardContent } from "../../../components/ui/Card";
 import { Badge } from "../../../components/ui/Badge";
 import { apiFetch } from "../../../utils/api";
@@ -100,8 +103,19 @@ const mockAssignments = [];
 export default function AdminPracticeProblems({ role = "admin" }) {
   const isMentor = role === "mentor";
   const baseEndpoint = isMentor ? "/mentor/practice-problems" : "/admin/practice-problems";
+  const navigate = useNavigate();
+  const { planId: routePlanId } = useParams();
 
   const [activeTab, setActiveTab] = useState("bank");
+  const [adminSelectedPlan, setAdminSelectedPlan] = useState(null); // null = Practice Plans Hub (Admin only), "ALL" = all coding problems, or plan object
+  const [planFeedback, setPlanFeedback] = useState({ type: "", text: "" });
+  const [topicFilter, setTopicFilter] = useState("All");
+  const [planSearch, setPlanSearch] = useState("");
+  const [planTypeFilter, setPlanTypeFilter] = useState("All");
+  const [showCodingBulkModal, setShowCodingBulkModal] = useState(false);
+  const [codingBulkRows, setCodingBulkRows] = useState([]);
+  const [codingBulkFileName, setCodingBulkFileName] = useState("");
+  const [importingCodingBulk, setImportingCodingBulk] = useState(false);
 
   // API + Local State
   const [problems, setProblems] = useState(initialCodingProblems);
@@ -160,6 +174,30 @@ export default function AdminPracticeProblems({ role = "admin" }) {
   const [retakeModalProblem, setRetakeModalProblem] = useState(null);
   const [searchTerm, setSearchTerm] = useState("");
   const [difficultyFilter, setDifficultyFilter] = useState("All");
+  const [studyPlanFilter, setStudyPlanFilter] = useState("All");
+  const [studyPlans, setStudyPlans] = useState([]);
+  const [showPlanModal, setShowPlanModal] = useState(false);
+  const [editingPlanId, setEditingPlanId] = useState(null);
+  const [savingPlan, setSavingPlan] = useState(false);
+  const DEFAULT_BULK_COLUMNS = {
+    coding: "Title, Topic, Difficulty, XP, Language, Tags, Description, SampleInput, SampleOutput",
+    interview: "Title, Description, Category, Difficulty, Answer, Explanation",
+    mcq: "Title, Category, Difficulty, OptionA, OptionB, OptionC, OptionD, CorrectOption, Explanation",
+    general: "Title, Description, Category, Difficulty, Answer, Explanation",
+  };
+
+  const [planForm, setPlanForm] = useState({
+    title: "",
+    subtitle: "",
+    planType: "coding",
+    instructions: "",
+    status: "active",
+    allowBulkUpload: true,
+    bulkTemplateColumns: DEFAULT_BULK_COLUMNS.coding,
+    colorTheme: "blue",
+    iconName: "Code2",
+    isFeatured: true,
+  });
 
   const emptyProbState = {
     title: "",
@@ -170,10 +208,13 @@ export default function AdminPracticeProblems({ role = "admin" }) {
     language: "All",
     xp: "",
     companies: "",
+    studyPlanId: "",
     timeLimit: "",
     memoryLimit: "",
     description: "",
     dueDate: "",
+    dailyDate: "",
+    srNo: "",
     sampleInput: "",
     sampleOutput: "",
     referenceLanguage: "Java",
@@ -223,6 +264,7 @@ export default function AdminPracticeProblems({ role = "admin" }) {
           language: assignedLang,
           xp: d.points || (difficulty === "Easy" ? 50 : difficulty === "Medium" ? 100 : 150),
           companies: d.tags || d.companies || "",
+          studyPlanId: studyPlans[0]?.id ? String(studyPlans[0].id) : "",
           timeLimit: d.timeLimit || "1.0s",
           memoryLimit: d.memoryLimit || "256 MB",
           description: d.description || "",
@@ -299,6 +341,7 @@ export default function AdminPracticeProblems({ role = "admin" }) {
 
         return {
           id: p.id,
+          srNo: p.srNo ?? p.sr_no ?? null,
           title,
           batch: p.batch || p.batch_name || p.associated_batch_name || "All Batches",
           batchId: p.batch_id || null,
@@ -307,6 +350,8 @@ export default function AdminPracticeProblems({ role = "admin" }) {
           language: p.language || "All",
           xp: normXp,
           companies: normCompanies,
+          studyPlanId: p.study_plan_id ?? p.studyPlanId ?? null,
+          studyPlanTitle: p.study_plan_title || p.studyPlanTitle || "Practice Problems",
           dueDate: p.dueDate || (p.due_date ? toLocalDateISO(p.due_date, "") : ""),
           timeLimit: p.timeLimit || "1.0s",
           memoryLimit: p.memoryLimit || "128 MB",
@@ -378,11 +423,239 @@ export default function AdminPracticeProblems({ role = "admin" }) {
     }
   };
 
+  const fetchStudyPlans = async () => {
+    try {
+      const res = await apiFetch(`${baseEndpoint}/study-plans`);
+      const list = Array.isArray(res?.data) ? res.data : (Array.isArray(res) ? res : []);
+      setStudyPlans(list);
+    } catch (err) {
+      console.warn("Failed to load study plans:", err);
+      setStudyPlans([]);
+    }
+  };
+
+  const showPlanToast = (type, text) => {
+    setPlanFeedback({ type, text });
+    setTimeout(() => setPlanFeedback({ type: "", text: "" }), 3500);
+  };
+
+  const PLAN_TYPE_META = {
+    coding: { label: "Coding Problems", badgeClass: "coding", defaultIcon: "Code2" },
+    interview: { label: "Interview Questions", badgeClass: "interview", defaultIcon: "Briefcase" },
+    mcq: { label: "MCQ Questions", badgeClass: "mcq", defaultIcon: "Target" },
+    general: { label: "General Practice", badgeClass: "general", defaultIcon: "Award" },
+  };
+
+  const handleDownloadCodingTemplate = () => {
+    const customCols = String(
+      (adminSelectedPlan && adminSelectedPlan !== "ALL" && adminSelectedPlan.bulkTemplateColumns) ||
+      DEFAULT_BULK_COLUMNS.coding
+    )
+      .split(",")
+      .map((c) => c.trim())
+      .filter(Boolean);
+
+    const sampleValues = {
+      title: "Two Sum",
+      topic: "Arrays & Hashing",
+      difficulty: "Easy",
+      xp: 50,
+      language: "All",
+      tags: "Amazon, Google",
+      description: "Return indices of the two numbers such that they add up to target.",
+      sampleinput: "4\n2 7 11 15\n9",
+      sampleoutput: "0 1",
+    };
+    const rowObj = {};
+    customCols.forEach((col) => {
+      const key = col.toLowerCase().replace(/\s+/g, "");
+      rowObj[col] = sampleValues[key] !== undefined ? sampleValues[key] : "";
+    });
+    const ws = XLSX.utils.json_to_sheet([rowObj]);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "CodingProblems");
+    XLSX.writeFile(wb, "coding_problems_template.xlsx");
+  };
+
+  const handleCodingBulkFileChange = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setCodingBulkFileName(file.name);
+    try {
+      const buf = await file.arrayBuffer();
+      const wb = XLSX.read(buf, { type: "array" });
+      const sheet = wb.Sheets[wb.SheetNames[0]];
+      const json = XLSX.utils.sheet_to_json(sheet, { defval: "" });
+      const parsed = json
+        .map((r) => {
+          const norm = {};
+          Object.keys(r).forEach((k) => {
+            norm[k.trim().toLowerCase()] = r[k];
+          });
+          const title = String(norm.title || norm["problem title"] || "").trim();
+          if (!title) return null;
+          const diffRaw = String(norm.difficulty || "Medium").trim();
+          const difficulty = ["Easy", "Medium", "Hard"].includes(diffRaw) ? diffRaw : "Medium";
+          return {
+            title,
+            topic: String(norm.topic || norm.category || "General DSA").trim() || "General DSA",
+            difficulty,
+            xp: Number(norm.xp || norm.points || 50) || 50,
+            language: String(norm.language || "All").trim() || "All",
+            tags: String(norm.tags || norm.companies || "").trim(),
+            description: String(norm.description || "").trim(),
+            sampleInput: String(norm.sampleinput || norm.sample_input || norm.input || "").trim(),
+            sampleOutput: String(norm.sampleoutput || norm.sample_output || norm.output || "").trim(),
+          };
+        })
+        .filter(Boolean);
+      setCodingBulkRows(parsed);
+      if (parsed.length === 0) {
+        showPlanToast("error", "No valid rows found. Ensure a 'Title' column exists.");
+      }
+    } catch (err) {
+      showPlanToast("error", "Failed to read file: " + (err.message || "Invalid file"));
+      setCodingBulkRows([]);
+    }
+  };
+
+  const handleCodingBulkImportSubmit = async () => {
+    if (codingBulkRows.length === 0) return;
+    setImportingCodingBulk(true);
+    try {
+      const defaultBatchName = isMentor && batches.length > 0 ? batches[0].name : (isMentor ? "" : "All Batches");
+      const defaultBatchId = isMentor && batches.length > 0 ? (batches[0].batchId || parseInt(String(batches[0].id).replace(/^b-/i, ''), 10) || batches[0].id) : null;
+      const targetPlanId =
+        !isMentor && adminSelectedPlan && adminSelectedPlan !== "ALL"
+          ? adminSelectedPlan.id
+          : (studyPlans.find((sp) => (sp.planType || "coding") === "coding")?.id || null);
+
+      const res = await apiFetch(`${baseEndpoint}/bulk`, {
+        method: "POST",
+        body: JSON.stringify({
+          problems: codingBulkRows,
+          studyPlanId: targetPlanId,
+          batch: defaultBatchName,
+          batch_id: defaultBatchId,
+        }),
+      });
+      const count = res?.data?.insertedCount ?? codingBulkRows.length;
+      showPlanToast("success", `Successfully imported ${count} coding problems.`);
+      setShowCodingBulkModal(false);
+      setCodingBulkRows([]);
+      setCodingBulkFileName("");
+      await fetchApiProblems();
+      await fetchStudyPlans();
+    } catch (err) {
+      showPlanToast("error", err.message || "Bulk upload failed.");
+    } finally {
+      setImportingCodingBulk(false);
+    }
+  };
+
+  const handleOpenAddPlan = () => {
+    setEditingPlanId(null);
+    setPlanForm({
+      title: "",
+      subtitle: "",
+      planType: "coding",
+      instructions: "",
+      status: "active",
+      allowBulkUpload: true,
+      bulkTemplateColumns: DEFAULT_BULK_COLUMNS.coding,
+      colorTheme: "blue",
+      iconName: "Code2",
+      isFeatured: true,
+    });
+    setShowPlanModal(true);
+  };
+
+  const handleOpenEditPlan = (plan) => {
+    const pType = plan.planType || "coding";
+    setEditingPlanId(plan.id);
+    setPlanForm({
+      title: plan.title || "",
+      subtitle: plan.subtitle || "",
+      planType: pType,
+      instructions: plan.instructions || "",
+      status: plan.status || "active",
+      allowBulkUpload: plan.allowBulkUpload !== undefined ? Boolean(plan.allowBulkUpload) : true,
+      bulkTemplateColumns: plan.bulkTemplateColumns || DEFAULT_BULK_COLUMNS[pType] || DEFAULT_BULK_COLUMNS.coding,
+      colorTheme: plan.colorTheme || "blue",
+      iconName: plan.iconName || "Code2",
+      isFeatured: Boolean(plan.isFeatured),
+    });
+    setShowPlanModal(true);
+  };
+
+  const handleSaveStudyPlan = async (e) => {
+    e.preventDefault();
+    if (!planForm.title.trim()) {
+      showPlanToast("error", "Plan Name is required.");
+      return;
+    }
+    setSavingPlan(true);
+    try {
+      if (editingPlanId) {
+        await apiFetch(`${baseEndpoint}/study-plans/${editingPlanId}`, {
+          method: "PUT",
+          body: JSON.stringify(planForm),
+        });
+        showPlanToast("success", `Plan "${planForm.title.trim()}" updated successfully.`);
+      } else {
+        await apiFetch(`${baseEndpoint}/study-plans`, {
+          method: "POST",
+          body: JSON.stringify({ ...planForm, sortOrder: studyPlans.length + 1 }),
+        });
+        showPlanToast("success", `Plan "${planForm.title.trim()}" created successfully.`);
+      }
+      setShowPlanModal(false);
+      await fetchStudyPlans();
+      await fetchApiProblems();
+    } catch (err) {
+      showPlanToast("error", err.message || "Failed to save practice plan.");
+    } finally {
+      setSavingPlan(false);
+    }
+  };
+
+  const handleDeleteStudyPlan = async (plan) => {
+    if (!window.confirm(`Delete practice plan "${plan.title}"? All questions inside this plan will also be removed or unlinked.`)) return;
+    try {
+      await apiFetch(`${baseEndpoint}/study-plans/${plan.id}`, { method: "DELETE" });
+      showPlanToast("success", `Plan "${plan.title}" deleted.`);
+      if (adminSelectedPlan && adminSelectedPlan !== "ALL" && String(adminSelectedPlan.id) === String(plan.id)) {
+        setAdminSelectedPlan(null);
+        if (!isMentor) navigate("/admin/practice");
+      }
+      await fetchStudyPlans();
+      await fetchApiProblems();
+    } catch (err) {
+      showPlanToast("error", err.message || "Failed to delete practice plan.");
+    }
+  };
+
   useEffect(() => {
+    fetchStudyPlans();
     fetchApiProblems();
     fetchBatches();
     fetchSubmissions();
   }, []);
+
+  useEffect(() => {
+    if (isMentor) return;
+    if (routePlanId) {
+      const matched = studyPlans.find((sp) => String(sp.id) === String(routePlanId));
+      if (matched) {
+        setAdminSelectedPlan(matched);
+        setStudyPlanFilter(String(matched.id));
+        setActiveTab("bank");
+      }
+    } else if (adminSelectedPlan !== "ALL") {
+      setAdminSelectedPlan(null);
+      setStudyPlanFilter("All");
+    }
+  }, [routePlanId, studyPlans, isMentor]);
 
   useEffect(() => {
     if (activeTab === "submissions") {
@@ -441,10 +714,13 @@ export default function AdminPracticeProblems({ role = "admin" }) {
       language: p.language || "All",
       xp: p.xp || 50,
       companies: Array.isArray(p.companies) ? p.companies.join(", ") : (p.companies || ""),
+      studyPlanId: p.studyPlanId ? String(p.studyPlanId) : (studyPlans[0]?.id ? String(studyPlans[0].id) : ""),
       timeLimit: p.timeLimit || "1.0s",
       memoryLimit: p.memoryLimit || "128 MB",
       description: p.description || "",
       dueDate: p.dueDate || "",
+      dailyDate: p.dailyDate || p.daily_date || "",
+      srNo: p.srNo ?? p.sr_no ?? "",
       sampleInput: "",
       sampleOutput: "",
       referenceLanguage: p.referenceLanguage || p.reference_language || (p.language && p.language !== "All" ? p.language : "Java"),
@@ -502,6 +778,9 @@ export default function AdminPracticeProblems({ role = "admin" }) {
       memoryLimit: newProb.memoryLimit || "128 MB",
       description: newProb.description || "",
       dueDate: newProb.dueDate || "",
+      dailyDate: newProb.dailyDate || "",
+      srNo: newProb.srNo !== "" ? Number(newProb.srNo) : undefined,
+      studyPlanId: newProb.studyPlanId ? Number(newProb.studyPlanId) : (studyPlans[0]?.id || null),
       sampleInput: "",
       sampleOutput: "",
       reference_solution: newProb.referenceSolution || "",
@@ -606,114 +885,415 @@ export default function AdminPracticeProblems({ role = "admin" }) {
     });
   };
 
+  const availableTopics = Array.from(new Set(problems.map((p) => p.topic).filter(Boolean))).sort();
+
   const filteredProblems = problems.filter((p) => {
     const matchesSearch =
       p.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
       p.topic.toLowerCase().includes(searchTerm.toLowerCase());
     const matchesDiff = difficultyFilter === "All" || p.difficulty === difficultyFilter;
-    return matchesSearch && matchesDiff;
+    const matchesTopic = topicFilter === "All" || p.topic === topicFilter;
+    const matchesPlan =
+      studyPlanFilter === "All" ||
+      String(p.studyPlanId || "") === String(studyPlanFilter);
+    return matchesSearch && matchesDiff && matchesTopic && matchesPlan;
   });
+
+  const isViewingNonCodingPlan =
+    !isMentor &&
+    adminSelectedPlan &&
+    adminSelectedPlan !== "ALL" &&
+    adminSelectedPlan.planType &&
+    adminSelectedPlan.planType !== "coding";
 
   return (
     <div className={`admin-page-inner admin-users-container ${isMentor ? "mentor-practice-wrapper" : ""}`}>
+      {planFeedback.text && (
+        <div className={`pp-feedback-banner ${planFeedback.type === "error" ? "error" : "success"}`}>
+          {planFeedback.type === "error" ? <AlertCircle size={16} /> : <CheckCircle2 size={16} />}
+          <span>{planFeedback.text}</span>
+        </div>
+      )}
       <div className={isMentor ? "ui-section-header-MN" : "ui-section-header-AD"}>
         <div className={isMentor ? "ui-section-main" : "ui-section-main-AD"}>
-          <div>
-            <h2 className="ui-section-title">
-              <Terminal size={22} className="ui-section-title-icon" />
-              <span>{isMentor ? "Mentor Coding Practice Management" : "Coding Practice Management"}</span>
-            </h2>
-            <p className="ui-section-desc">
-              Build algorithmic question banks, configure test cases, and assign coding tasks to student batches.
-            </p>
-          </div>
-          <div className="ui-section-action" style={{ display: "flex", gap: "10px", alignItems: "center" }}>
-            <button
-              type="button"
-              className="admin-btn-ai-generate"
-              onClick={() => {
-                setAiPromptTopic("");
-                setShowAiModal(true);
-              }}
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "8px",
-                background: "linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%)",
-                color: "#ffffff",
-                border: "none",
-                padding: "8px 16px",
-                borderRadius: "8px",
-                fontWeight: 600,
-                fontSize: "13px",
-                cursor: "pointer",
-                boxShadow: "0 4px 12px rgba(79, 70, 229, 0.25)",
-                transition: "all 0.2s ease"
-              }}
-            >
-              <Sparkles size={16} /> Generate with AI
-            </button>
-            <button
-              className="admin-btn-add"
-              onClick={() => {
-                setEditingProblemId(null);
-                const defaultBatchName = isMentor && batches.length > 0 ? batches[0].name : (isMentor ? "" : "All Batches");
-                const defaultBatchId = isMentor && batches.length > 0 ? (batches[0].batchId || parseInt(String(batches[0].id).replace(/^b-/i, ''), 10) || batches[0].id) : null;
-                setNewProb({
-                  ...emptyProbState,
-                  batch: defaultBatchName,
-                  batchId: defaultBatchId
-                });
-                setFormTestCase({ input: "", output: "", isHidden: false });
-                setShowAddModal(true);
-              }}
-            >
-              <Plus size={16} /> Add Coding Problem
-            </button>
+          {!isMentor && adminSelectedPlan ? (
+            <div style={{ display: "flex", alignItems: "center", gap: "14px", flexWrap: "wrap" }}>
+              <button
+                type="button"
+                className="pp-back-nav-btn"
+                title="Back to Practice Plans"
+                aria-label="Back to Practice Plans"
+                onClick={() => {
+                  setAdminSelectedPlan(null);
+                  setStudyPlanFilter("All");
+                  setTopicFilter("All");
+                  navigate("/admin/practice");
+                }}
+              >
+                <ArrowLeft size={17} />
+              </button>
+              <div>
+                <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                  <h2 className="ui-section-title" style={{ margin: 0 }}>
+                    <Terminal size={20} className="ui-section-title-icon" />
+                    <span>{adminSelectedPlan === "ALL" ? "All Coding Problems" : adminSelectedPlan.title}</span>
+                  </h2>
+                  {adminSelectedPlan !== "ALL" && (
+                    <>
+                      <span className={`pp-plan-type-badge pp-type-${(PLAN_TYPE_META[adminSelectedPlan.planType || "coding"] || PLAN_TYPE_META.coding).badgeClass}`}>
+                        {(PLAN_TYPE_META[adminSelectedPlan.planType || "coding"] || PLAN_TYPE_META.coding).label}
+                      </span>
+                      <span className={`pp-plan-status-badge ${(adminSelectedPlan.status || "active") === "active" ? "active" : "inactive"}`}>
+                        {(adminSelectedPlan.status || "active") === "active" ? "Active" : "Inactive"}
+                      </span>
+                    </>
+                  )}
+                </div>
+                <p className="ui-section-desc" style={{ marginTop: "3px" }}>
+                  {adminSelectedPlan !== "ALL"
+                    ? (adminSelectedPlan.instructions || adminSelectedPlan.subtitle || "Manage questions and problems inside this plan.")
+                    : "Viewing all coding problems across plans."}
+                </p>
+              </div>
+            </div>
+          ) : (
+            <div>
+              <h2 className="ui-section-title">
+                <Terminal size={22} className="ui-section-title-icon" />
+                <span>{isMentor ? "Mentor Coding Practice Management" : "Practice Hub"}</span>
+              </h2>
+              <p className="ui-section-desc">
+                {isMentor
+                  ? "Build algorithmic question banks, configure test cases, and assign coding tasks to student batches."
+                  : "Create independent practice plans for Coding Problems, Interview Questions, MCQs, and General Practice."}
+              </p>
+            </div>
+          )}
+          <div className="ui-section-action" style={{ display: "flex", gap: "10px", alignItems: "center", flexWrap: "wrap" }}>
+            {!isMentor && adminSelectedPlan && adminSelectedPlan !== "ALL" && (
+              <button type="button" className="pp-btn-secondary-add" onClick={() => handleOpenEditPlan(adminSelectedPlan)}>
+                <Edit size={14} /> Edit Plan
+              </button>
+            )}
+            {(isMentor || (adminSelectedPlan && !isViewingNonCodingPlan)) && (
+              <>
+                <button
+                  type="button"
+                  className="admin-btn-ai-generate"
+                  onClick={() => {
+                    setAiPromptTopic("");
+                    setShowAiModal(true);
+                  }}
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "8px",
+                    background: "linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%)",
+                    color: "#ffffff",
+                    border: "none",
+                    padding: "8px 16px",
+                    borderRadius: "8px",
+                    fontWeight: 600,
+                    fontSize: "13px",
+                    cursor: "pointer",
+                    boxShadow: "0 4px 12px rgba(79, 70, 229, 0.25)",
+                    transition: "all 0.2s ease"
+                  }}
+                >
+                  <Sparkles size={16} /> Generate with AI
+                </button>
+                {(isMentor || adminSelectedPlan === "ALL" || adminSelectedPlan?.allowBulkUpload !== false) && (
+                  <button
+                    type="button"
+                    className="pp-btn-secondary-add"
+                    onClick={() => {
+                      setCodingBulkRows([]);
+                      setCodingBulkFileName("");
+                      setShowCodingBulkModal(true);
+                    }}
+                  >
+                    <Upload size={15} /> Bulk Upload
+                  </button>
+                )}
+                <button
+                  className="admin-btn-add"
+                  onClick={() => {
+                    setEditingProblemId(null);
+                    const defaultBatchName = isMentor && batches.length > 0 ? batches[0].name : (isMentor ? "" : "All Batches");
+                    const defaultBatchId = isMentor && batches.length > 0 ? (batches[0].batchId || parseInt(String(batches[0].id).replace(/^b-/i, ''), 10) || batches[0].id) : null;
+                    setNewProb({
+                      ...emptyProbState,
+                      batch: defaultBatchName,
+                      batchId: defaultBatchId,
+                      studyPlanId:
+                        !isMentor && adminSelectedPlan && adminSelectedPlan !== "ALL"
+                          ? String(adminSelectedPlan.id)
+                          : (studyPlans.find((sp) => (sp.planType || "coding") === "coding")?.id ? String(studyPlans.find((sp) => (sp.planType || "coding") === "coding").id) : ""),
+                    });
+                    setFormTestCase({ input: "", output: "", isHidden: false });
+                    setShowAddModal(true);
+                  }}
+                >
+                  <Plus size={16} /> Add Coding Problem
+                </button>
+              </>
+            )}
+            {!isMentor && !adminSelectedPlan && (
+              <button
+                type="button"
+                className="admin-btn-add"
+                onClick={handleOpenAddPlan}
+              >
+                <Plus size={16} /> Create New Plan
+              </button>
+            )}
           </div>
         </div>
       </div>
 
 
-      {/* Workspace Tabs */}
-      <div className="pp-tabs-wrapper">
-        <button
-          className={`pp-modern-tab ${activeTab === "bank" ? "active" : ""}`}
-          onClick={() => setActiveTab("bank")}
-        >
-          <Code size={16} />
-          <span>Problem Bank</span>
-          <span className="pp-tab-counter">{problems.length}</span>
-        </button>
-        <button
-          className={`pp-modern-tab ${activeTab === "history" ? "active" : ""}`}
-          onClick={() => setActiveTab("history")}
-        >
-          <History size={16} />
-          <span>Problem History</span>
-          <span className="pp-tab-counter">{problems.length}</span>
-        </button>
-        <button
-          className={`pp-modern-tab ${activeTab === "submissions" ? "active" : ""}`}
-          onClick={() => setActiveTab("submissions")}
-        >
-          <ListChecks size={16} />
-          <span>Submissions &amp; Audits</span>
-          <span className="pp-tab-counter">{submissions.length}</span>
-        </button>
-      </div>
+      {/* Workspace Tabs: Mentor always sees tabs; Admin sees tabs only inside a Coding plan */}
+      {(isMentor || (adminSelectedPlan && !isViewingNonCodingPlan)) && (
+        <div className="pp-tabs-wrapper">
+          <button
+            className={`pp-modern-tab ${activeTab === "bank" ? "active" : ""}`}
+            onClick={() => setActiveTab("bank")}
+          >
+            <Code size={16} />
+            <span>Problem Bank</span>
+            <span className="pp-tab-counter">{isMentor ? problems.length : filteredProblems.length}</span>
+          </button>
+          {isMentor && (
+            <button
+              className={`pp-modern-tab ${activeTab === "plans" ? "active" : ""}`}
+              onClick={() => setActiveTab("plans")}
+            >
+              <Layers size={16} />
+              <span>Study Plans &amp; Tracks</span>
+              <span className="pp-tab-counter">{studyPlans.length}</span>
+            </button>
+          )}
+          <button
+            className={`pp-modern-tab ${activeTab === "history" ? "active" : ""}`}
+            onClick={() => setActiveTab("history")}
+          >
+            <History size={16} />
+            <span>Problem History</span>
+            <span className="pp-tab-counter">{problems.length}</span>
+          </button>
+          <button
+            className={`pp-modern-tab ${activeTab === "submissions" ? "active" : ""}`}
+            onClick={() => setActiveTab("submissions")}
+          >
+            <ListChecks size={16} />
+            <span>Submissions &amp; Audits</span>
+            <span className="pp-tab-counter">{submissions.length}</span>
+          </button>
+        </div>
+      )}
 
-      {/* ─── TAB 1: PROBLEM BANK ────────────────────────────────────────────── */}
-      {activeTab === "bank" && (
-        <>
-          {/* Toolbar */}
-          <div className="admin-users-toolbar">
-            <div className="admin-users-search-wrap">
+      {/* ─── TAB 1: PRACTICE PLANS HUB (ADMIN) ──────────────────────────────── */}
+      {!isMentor && !adminSelectedPlan && (() => {
+        const activePlansCount = studyPlans.filter((sp) => (sp.status || "active") === "active").length;
+        const totalQuestionsCount = studyPlans.reduce((acc, sp) => {
+          const pType = sp.planType || "coding";
+          const cnt = sp.totalItems !== undefined
+            ? Number(sp.totalItems)
+            : (pType === "coding" ? problems.filter((p) => String(p.studyPlanId || "") === String(sp.id)).length : 0);
+          return acc + cnt;
+        }, 0);
+        const filteredPlans = studyPlans.filter((sp) => {
+          const q = planSearch.trim().toLowerCase();
+          const matchesQ =
+            !q ||
+            (sp.title || "").toLowerCase().includes(q) ||
+            (sp.subtitle || "").toLowerCase().includes(q);
+          const matchesType = planTypeFilter === "All" || (sp.planType || "coding") === planTypeFilter;
+          return matchesQ && matchesType;
+        });
+
+        return (
+        <div className="pp-plans-panel">
+          {/* KPI Summary Strip */}
+          <div className="pp-history-kpi-grid">
+            <div className="pp-history-kpi-card">
+              <div className="pp-history-kpi-icon pp-history-kpi-icon--indigo">
+                <Layers size={20} />
+              </div>
+              <div className="pp-history-kpi-info">
+                <span className="pp-history-kpi-val">{studyPlans.length}</span>
+                <span className="pp-history-kpi-label">Total Practice Plans</span>
+              </div>
+            </div>
+            <div className="pp-history-kpi-card">
+              <div className="pp-history-kpi-icon pp-history-kpi-icon--emerald">
+                <CheckCircle2 size={20} />
+              </div>
+              <div className="pp-history-kpi-info">
+                <span className="pp-history-kpi-val">{activePlansCount}</span>
+                <span className="pp-history-kpi-label">Active Plans</span>
+              </div>
+            </div>
+            <div className="pp-history-kpi-card">
+              <div className="pp-history-kpi-icon pp-history-kpi-icon--amber">
+                <BookOpen size={20} />
+              </div>
+              <div className="pp-history-kpi-info">
+                <span className="pp-history-kpi-val">{totalQuestionsCount}</span>
+                <span className="pp-history-kpi-label">Total Problems &amp; Questions</span>
+              </div>
+            </div>
+            <div className="pp-history-kpi-card">
+              <div className="pp-history-kpi-icon pp-history-kpi-icon--purple">
+                <ListChecks size={20} />
+              </div>
+              <div className="pp-history-kpi-info">
+                <span className="pp-history-kpi-val">{submissions.length}</span>
+                <span className="pp-history-kpi-label">Coding Submissions</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Search & Plan Type Filter Bar */}
+          <div className="admin-users-toolbar pp-bank-toolbar">
+            <div className="admin-users-search-wrap" style={{ flex: "1 1 260px" }}>
               <Search size={16} className="admin-users-search-icon" />
               <input
                 type="text"
                 className="admin-users-search-input"
-                placeholder="Search by problem title, topic..."
+                placeholder="Search practice plans by name or description..."
+                value={planSearch}
+                onChange={(e) => setPlanSearch(e.target.value)}
+              />
+              {planSearch && (
+                <button type="button" className="search-clear-btn" onClick={() => setPlanSearch("")}>
+                  <X size={14} />
+                </button>
+              )}
+            </div>
+            <div className="pp-diff-pills-group" style={{ flexWrap: "wrap" }}>
+              {[
+                { val: "All", label: "All Types" },
+                { val: "coding", label: "Coding" },
+                { val: "interview", label: "Interview" },
+                { val: "mcq", label: "MCQ" },
+                { val: "general", label: "General" },
+              ].map((t) => (
+                <button
+                  key={t.val}
+                  type="button"
+                  className={`admin-filter-pill ${planTypeFilter === t.val ? "admin-filter-pill--active" : ""}`}
+                  onClick={() => setPlanTypeFilter(t.val)}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="pp-plans-grid">
+            {filteredPlans.map((plan) => {
+              const pType = plan.planType || "coding";
+              const typeMeta = PLAN_TYPE_META[pType] || PLAN_TYPE_META.coding;
+              const planCount =
+                plan.totalItems !== undefined
+                  ? plan.totalItems
+                  : (pType === "coding"
+                      ? problems.filter((p) => String(p.studyPlanId || "") === String(plan.id)).length
+                      : 0);
+              const isActivePlan = (plan.status || "active") === "active";
+              return (
+                <div
+                  key={plan.id}
+                  className={`pp-plan-card pp-plan-card--clickable pp-plan-theme-${plan.colorTheme || "blue"}`}
+                  onClick={() => {
+                    setStudyPlanFilter(String(plan.id));
+                    setAdminSelectedPlan(plan);
+                    navigate(`/admin/practice/plan/${plan.id}`);
+                  }}
+                >
+                  <div className="pp-plan-card-top">
+                    <div className="pp-plan-badges">
+                      <span className={`pp-plan-type-badge pp-type-${typeMeta.badgeClass}`}>
+                        {typeMeta.label}
+                      </span>
+                      <span className={`pp-plan-status-badge ${isActivePlan ? "active" : "inactive"}`}>
+                        {isActivePlan ? "Active" : "Inactive"}
+                      </span>
+                    </div>
+                    <div className="action-btns-row" onClick={(e) => e.stopPropagation()}>
+                      <button
+                        type="button"
+                        className="btn-table-action"
+                        onClick={() => handleOpenEditPlan(plan)}
+                        title="Edit Plan"
+                      >
+                        <Edit size={14} />
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-table-action btn-table-action--delete"
+                        onClick={() => handleDeleteStudyPlan(plan)}
+                        title="Delete Plan"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  </div>
+                  <div className="pp-plan-card-body">
+                    <h4 className="pp-plan-card-title">{plan.title}</h4>
+                    <p className="pp-plan-card-sub">{plan.subtitle || "Independent practice plan"}</p>
+                  </div>
+                  <div className="pp-plan-card-meta">
+                    <span>{planCount} {pType === "coding" ? "Problems" : "Questions"}</span>
+                    <span>•</span>
+                    <span>Created {plan.createdAt ? formatLocalDate(plan.createdAt, "Recently") : "Recently"}</span>
+                  </div>
+                  <div className="pp-plan-card-footer">
+                    <span>Manage Plan</span>
+                    <ChevronRight size={15} />
+                  </div>
+                </div>
+              );
+            })}
+
+            {/* Quick Create Plan Card */}
+            <button
+              type="button"
+              className="pp-plan-create-card"
+              onClick={handleOpenAddPlan}
+            >
+              <div className="pp-plan-create-icon">
+                <Plus size={22} />
+              </div>
+              <div className="pp-plan-create-title">Create New Plan</div>
+              <div className="pp-plan-create-sub">
+                Add Coding Problems, Interview Questions, MCQs, or General Practice
+              </div>
+            </button>
+          </div>
+        </div>
+        );
+      })()}
+
+      {activeTab === "bank" && isViewingNonCodingPlan && (
+        <PlanItemsManager
+          plan={adminSelectedPlan}
+          baseEndpoint={baseEndpoint}
+          onItemsChanged={fetchStudyPlans}
+        />
+      )}
+
+      {activeTab === "bank" && (isMentor || (adminSelectedPlan && !isViewingNonCodingPlan)) && (
+        <>
+          {/* Toolbar */}
+          <div className="admin-users-toolbar pp-bank-toolbar">
+            <div className="admin-users-search-wrap" style={{ flex: "1 1 280px" }}>
+              <Search size={16} className="admin-users-search-icon" />
+              <input
+                type="text"
+                className="admin-users-search-input"
+                placeholder="Search by Sr. No., title, or topic..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
               />
@@ -729,16 +1309,43 @@ export default function AdminPracticeProblems({ role = "admin" }) {
               )}
             </div>
 
-            <div className="admin-users-filters">
-              {["All", "Easy", "Medium", "Hard"].map((diff) => (
-                <button
-                  key={diff}
-                  className={`admin-filter-pill ${difficultyFilter === diff ? "admin-filter-pill--active" : ""}`}
-                  onClick={() => setDifficultyFilter(diff)}
-                >
-                  {diff}
-                </button>
-              ))}
+            <div className="admin-users-filters pp-bank-filters">
+              <div className="pp-plan-select-wrap">
+                <AdminPpSelect
+                  value={topicFilter}
+                  onChange={(val) => setTopicFilter(val)}
+                  options={[
+                    { value: "All", label: "All Topics" },
+                    ...availableTopics.map((t) => ({ value: t, label: t })),
+                  ]}
+                />
+              </div>
+              {(isMentor || adminSelectedPlan === "ALL") && (
+                <div className="pp-plan-select-wrap">
+                  <AdminPpSelect
+                    value={studyPlanFilter}
+                    onChange={(val) => setStudyPlanFilter(val)}
+                    options={[
+                      { value: "All", label: "All Study Plans" },
+                      ...studyPlans.filter((sp) => (sp.planType || "coding") === "coding").map((sp) => ({
+                        value: String(sp.id),
+                        label: sp.title,
+                      })),
+                    ]}
+                  />
+                </div>
+              )}
+              <div className="pp-diff-pills-group">
+                {["All", "Easy", "Medium", "Hard"].map((diff) => (
+                  <button
+                    key={diff}
+                    className={`admin-filter-pill ${difficultyFilter === diff ? "admin-filter-pill--active" : ""}`}
+                    onClick={() => setDifficultyFilter(diff)}
+                  >
+                    {diff}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 
@@ -747,25 +1354,29 @@ export default function AdminPracticeProblems({ role = "admin" }) {
             <table className="admin-users-table pp-table">
               <thead>
                 <tr>
-                  <th style={{ width: "32%" }}>Problem Details</th>
-                  <th style={{ width: "18%" }}>Topic</th>
-                  <th className="pp-table-th-center" style={{ width: "14%" }}>Difficulty</th>
-                  <th className="pp-table-th-center" style={{ width: "18%" }}>Due Date & Time</th>
-                  <th className="pp-table-th-center" style={{ width: "10%" }}>XP Points</th>
+                  <th style={{ width: "28%" }}>Problem Details</th>
+                  <th style={{ width: "15%" }}>Study Plan</th>
+                  <th style={{ width: "14%" }}>Topic</th>
+                  <th className="pp-table-th-center" style={{ width: "11%" }}>Difficulty</th>
+                  <th className="pp-table-th-center" style={{ width: "15%" }}>Due Date &amp; Time</th>
+                  <th className="pp-table-th-center" style={{ width: "9%" }}>XP Points</th>
                   <th className="th-actions-right pp-table-th-right" style={{ width: "8%" }}>Actions</th>
                 </tr>
               </thead>
               <tbody>
-                {filteredProblems.map((p) => (
+                {filteredProblems.map((p, idx) => (
                   <tr key={p.id}>
                     <td>
                       <div className="user-name-title" style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                        <Terminal size={16} color="#4f46e5" />
-                        {p.title}
+                        <Terminal size={15} color="#4f46e5" style={{ flexShrink: 0 }} />
+                        <span>{p.srNo ? `${p.srNo}. ` : `${idx + 1}. `}{p.title}</span>
                       </div>
                       <div className="user-email-sub">
-                        {p.description ? (p.description.length > 40 ? p.description.slice(0, 40) + "..." : p.description) : "Practice Problem"}
+                        {p.description ? (p.description.length > 48 ? p.description.slice(0, 48) + "..." : p.description) : "Practice Problem"}
                       </div>
+                    </td>
+                    <td>
+                      <span className="pp-admin-plan-badge">{p.studyPlanTitle || "Practice Problems"}</span>
                     </td>
                     <td><span className="user-dept-student">{p.topic}</span></td>
                     <td className="pp-table-td-center">
@@ -813,6 +1424,63 @@ export default function AdminPracticeProblems({ role = "admin" }) {
             </table>
           </div>
         </>
+      )}
+
+      {/* ─── TAB: STUDY PLANS & TRACKS ────────────────────────────────────────── */}
+      {activeTab === "plans" && (
+        <div className="pp-plans-panel">
+          <div className="pp-plans-header">
+            <div>
+              <h3 className="pp-plans-title">Study Plans &amp; Practice Tracks</h3>
+              <p className="pp-plans-desc">
+                Create custom sections like Practice Problems, Interview Questions, SQL 50, or Company Prep. Featured plans appear as large hero cards for students; non-featured plans appear in the Interview &amp; Tracks bar.
+              </p>
+            </div>
+            <button type="button" className="admin-btn-add" onClick={handleOpenAddPlan}>
+              <Plus size={16} /> Add Study Plan / Track
+            </button>
+          </div>
+
+          <div className="pp-plans-grid">
+            {studyPlans.map((plan) => {
+              const planCount = problems.filter((p) => String(p.studyPlanId || "") === String(plan.id)).length;
+              return (
+                <div key={plan.id} className={`pp-plan-card pp-plan-theme-${plan.colorTheme || "blue"}`}>
+                  <div className="pp-plan-card-top">
+                    <div className="pp-plan-badges">
+                      <span className={`pp-plan-placement-badge ${plan.isFeatured ? "featured" : "bar"}`}>
+                        {plan.isFeatured ? "Featured Card" : "Track Bar"}
+                      </span>
+                      <span className="pp-plan-count-badge">{planCount} Problems</span>
+                    </div>
+                    <div className="action-btns-row">
+                      <button
+                        type="button"
+                        className="btn-table-action"
+                        onClick={() => handleOpenEditPlan(plan)}
+                        title="Edit Study Plan"
+                      >
+                        <Edit size={14} />
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-table-action btn-table-action--delete"
+                        onClick={() => handleDeleteStudyPlan(plan)}
+                        title="Delete Study Plan"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  </div>
+                  <div className="pp-plan-card-body">
+                    <h4 className="pp-plan-card-title">{plan.title}</h4>
+                    <p className="pp-plan-card-sub">{plan.subtitle || "Custom practice & interview track"}</p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
       )}
 
       {/* ─── TAB 2: PROBLEM HISTORY & RECENTLY ADDED PROBLEMS ─────────────────── */}
@@ -1907,6 +2575,17 @@ export default function AdminPracticeProblems({ role = "admin" }) {
                       />
                     </div>
                     <div className="form-group-admin">
+                      <label>Sr. No. (Optional)</label>
+                      <input
+                        type="number"
+                        min="1"
+                        placeholder="Auto"
+                        value={newProb.srNo ?? ""}
+                        onChange={(e) => setNewProb({ ...newProb, srNo: e.target.value })}
+                        className="form-input-admin"
+                      />
+                    </div>
+                    <div className="form-group-admin">
                       <label>XP Points</label>
                       <input
                         required
@@ -1914,6 +2593,31 @@ export default function AdminPracticeProblems({ role = "admin" }) {
                         placeholder="50"
                         value={newProb.xp}
                         onChange={(e) => setNewProb({ ...newProb, xp: e.target.value })}
+                        className="form-input-admin"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="add-prob-grid-2" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", marginBottom: "12px" }}>
+                    <div className="form-group-admin">
+                      <label>Study Plan / Track</label>
+                      <AdminPpSelect
+                        value={newProb.studyPlanId ? String(newProb.studyPlanId) : (studyPlans[0]?.id ? String(studyPlans[0].id) : "")}
+                        onChange={(val) => setNewProb({ ...newProb, studyPlanId: val })}
+                        options={
+                          studyPlans.length > 0
+                            ? studyPlans.map((sp) => ({ value: String(sp.id), label: sp.title }))
+                            : [{ value: "", label: "Practice Problems" }]
+                        }
+                      />
+                    </div>
+                    <div className="form-group-admin">
+                      <label>Company / Interview Tags (Optional)</label>
+                      <input
+                        type="text"
+                        placeholder="e.g. Amazon, Google, TCS, Infosys"
+                        value={newProb.companies || ""}
+                        onChange={(e) => setNewProb({ ...newProb, companies: e.target.value })}
                         className="form-input-admin"
                       />
                     </div>
@@ -2503,6 +3207,263 @@ export default function AdminPracticeProblems({ role = "admin" }) {
           targetId={retakeModalProblem.id}
           targetTitle={retakeModalProblem.title || `Problem #${retakeModalProblem.id}`}
         />
+      )}
+
+      {/* Create / Edit Practice Plan Modal */}
+      {showPlanModal && createPortal(
+        <div className="modal-overlay" onClick={(e) => { if (e.target === e.currentTarget) setShowPlanModal(false); }}>
+          <div className="modal-dialog" style={{ maxWidth: "560px" }}>
+            <div className="modal-header">
+              <div className="modal-header-left">
+                <div className="modal-header-icon-wrap modal-header-icon--indigo">
+                  <Layers size={20} />
+                </div>
+                <div>
+                  <h2 className="modal-title">{editingPlanId ? "Edit Practice Plan" : "Create New Practice Plan"}</h2>
+                  <p className="modal-subtitle">Configure an independent practice plan for Coding, Interview, MCQ, or General Practice.</p>
+                </div>
+              </div>
+              <button type="button" className="modal-close-btn" onClick={() => setShowPlanModal(false)}>
+                <X size={18} />
+              </button>
+            </div>
+            <form onSubmit={handleSaveStudyPlan}>
+              <div className="modal-body" style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+                <div className="form-group-admin">
+                  <label>Plan Name *</label>
+                  <input
+                    required
+                    type="text"
+                    placeholder="e.g. Practice Problems, Interview Questions, Aptitude Prep"
+                    value={planForm.title}
+                    onChange={(e) => setPlanForm({ ...planForm, title: e.target.value })}
+                    className="form-input-admin"
+                    autoFocus
+                  />
+                </div>
+                <div className="form-group-admin">
+                  <label>Description</label>
+                  <input
+                    type="text"
+                    placeholder="Short description of what students will practice in this plan"
+                    value={planForm.subtitle}
+                    onChange={(e) => setPlanForm({ ...planForm, subtitle: e.target.value })}
+                    className="form-input-admin"
+                  />
+                </div>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+                  <div className="form-group-admin">
+                    <label>Plan Type</label>
+                    <AdminPpSelect
+                      value={planForm.planType}
+                      onChange={(val) =>
+                        setPlanForm((prev) => ({
+                          ...prev,
+                          planType: val,
+                          bulkTemplateColumns:
+                            !editingPlanId || prev.bulkTemplateColumns === DEFAULT_BULK_COLUMNS[prev.planType]
+                              ? (DEFAULT_BULK_COLUMNS[val] || DEFAULT_BULK_COLUMNS.coding)
+                              : prev.bulkTemplateColumns,
+                        }))
+                      }
+                      options={[
+                        { value: "coding", label: "Coding Problems" },
+                        { value: "interview", label: "Interview Questions" },
+                        { value: "mcq", label: "MCQ Questions" },
+                        { value: "general", label: "General Practice" },
+                      ]}
+                    />
+                  </div>
+                  <div className="form-group-admin">
+                    <label>Status</label>
+                    <AdminPpSelect
+                      value={planForm.status}
+                      onChange={(val) => setPlanForm({ ...planForm, status: val })}
+                      options={[
+                        { value: "active", label: "Active" },
+                        { value: "inactive", label: "Inactive" },
+                      ]}
+                    />
+                  </div>
+                </div>
+                <div className="form-group-admin">
+                  <label>Instructions (Optional)</label>
+                  <textarea
+                    rows={2}
+                    placeholder="Optional guidelines or instructions for students..."
+                    value={planForm.instructions}
+                    onChange={(e) => setPlanForm({ ...planForm, instructions: e.target.value })}
+                    className="form-input-admin"
+                  />
+                </div>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+                  <div className="form-group-admin">
+                    <label>Card Color Theme</label>
+                    <AdminPpSelect
+                      value={planForm.colorTheme}
+                      onChange={(val) => setPlanForm({ ...planForm, colorTheme: val })}
+                      options={[
+                        { value: "blue", label: "Deep Blue" },
+                        { value: "teal", label: "Teal (Interview)" },
+                        { value: "purple", label: "Purple" },
+                        { value: "indigo", label: "Indigo" },
+                        { value: "emerald", label: "Emerald" },
+                        { value: "amber", label: "Amber" },
+                      ]}
+                    />
+                  </div>
+                  <div className="form-group-admin">
+                    <label>Card Icon</label>
+                    <AdminPpSelect
+                      value={planForm.iconName}
+                      onChange={(val) => setPlanForm({ ...planForm, iconName: val })}
+                      options={[
+                        { value: "Code2", label: "Code" },
+                        { value: "Briefcase", label: "Briefcase (Interview)" },
+                        { value: "Target", label: "Target (MCQ)" },
+                        { value: "Database", label: "Database" },
+                        { value: "Layers", label: "Layers" },
+                        { value: "Award", label: "Award" },
+                      ]}
+                    />
+                  </div>
+                </div>
+                <label className="pp-plan-featured-check">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(planForm.isFeatured)}
+                    onChange={(e) => setPlanForm({ ...planForm, isFeatured: e.target.checked })}
+                  />
+                  <span>Show in <strong>Featured</strong> section on Student Practice Hub</span>
+                </label>
+
+                <label className="pp-plan-featured-check">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(planForm.allowBulkUpload)}
+                    onChange={(e) => setPlanForm({ ...planForm, allowBulkUpload: e.target.checked })}
+                  />
+                  <span>Enable <strong>Bulk Upload (CSV / Excel)</strong> for this plan</span>
+                </label>
+
+                {planForm.allowBulkUpload && (
+                  <div className="form-group-admin">
+                    <label>Bulk Template Column Names (comma-separated)</label>
+                    <input
+                      type="text"
+                      placeholder={DEFAULT_BULK_COLUMNS[planForm.planType] || DEFAULT_BULK_COLUMNS.coding}
+                      value={planForm.bulkTemplateColumns}
+                      onChange={(e) => setPlanForm({ ...planForm, bulkTemplateColumns: e.target.value })}
+                      className="form-input-admin"
+                    />
+                  </div>
+                )}
+              </div>
+              <div className="modal-footer">
+                <button type="button" className="btn-modal-cancel" onClick={() => setShowPlanModal(false)}>
+                  Cancel
+                </button>
+                <button type="submit" className="admin-btn-add" disabled={savingPlan}>
+                  {savingPlan ? "Saving..." : editingPlanId ? "Save Changes" : "Create Plan"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* Bulk Upload Coding Problems Modal */}
+      {showCodingBulkModal && createPortal(
+        <div className="modal-overlay" onClick={(e) => { if (e.target === e.currentTarget) setShowCodingBulkModal(false); }}>
+          <div className="modal-dialog" style={{ maxWidth: "560px" }}>
+            <div className="modal-header">
+              <div className="modal-header-left">
+                <div className="modal-header-icon-wrap modal-header-icon--indigo">
+                  <Upload size={20} />
+                </div>
+                <div>
+                  <h2 className="modal-title">Bulk Upload Coding Problems</h2>
+                  <p className="modal-subtitle">
+                    Upload a CSV or Excel (.xlsx) file to import multiple coding problems at once.
+                  </p>
+                </div>
+              </div>
+              <button type="button" className="modal-close-btn" onClick={() => setShowCodingBulkModal(false)}>
+                <X size={18} />
+              </button>
+            </div>
+            <div className="modal-body" style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "12px 14px", background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: "10px" }}>
+                <div style={{ fontSize: "13px", color: "#334155" }}>
+                  Need the exact column format? Download the sample template.
+                </div>
+                <button type="button" className="pp-btn-secondary-add" onClick={handleDownloadCodingTemplate}>
+                  <Download size={14} /> Template (.xlsx)
+                </button>
+              </div>
+
+              <div className="form-group-admin">
+                <label>Upload CSV or Excel File</label>
+                <label className={`pp-bulk-dropzone ${codingBulkRows.length > 0 ? "has-file" : ""}`}>
+                  <input
+                    type="file"
+                    accept=".csv,.xlsx,.xls"
+                    onChange={handleCodingBulkFileChange}
+                    style={{ display: "none" }}
+                  />
+                  <div className="pp-bulk-dropzone-icon">
+                    {codingBulkRows.length > 0 ? <CheckCircle2 size={22} /> : <Upload size={22} />}
+                  </div>
+                  {codingBulkRows.length > 0 ? (
+                    <>
+                      <div className="pp-bulk-dropzone-title">{codingBulkFileName}</div>
+                      <div className="pp-bulk-dropzone-sub">
+                        <strong>{codingBulkRows.length}</strong> coding problems ready • Click to change file
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div className="pp-bulk-dropzone-title">
+                        Click to select a <span>.csv</span>, <span>.xlsx</span>, or <span>.xls</span> file
+                      </div>
+                      <div className="pp-bulk-dropzone-sub">
+                        Columns: Title, Topic, Difficulty, XP, Language, Tags, Description, SampleInput, SampleOutput
+                      </div>
+                    </>
+                  )}
+                </label>
+              </div>
+
+              {codingBulkRows.length > 0 && (
+                <div className="pp-bulk-preview-box">
+                  <div className="pp-bulk-preview-title">Preview (first {Math.min(3, codingBulkRows.length)} of {codingBulkRows.length})</div>
+                  {codingBulkRows.slice(0, 3).map((r, i) => (
+                    <div key={i} className="pp-bulk-preview-row">
+                      <span className="pp-bulk-preview-num">{i + 1}.</span>
+                      <span className="pp-bulk-preview-q">{r.title}</span>
+                      <span className="pp-bulk-preview-meta">{r.topic} • {r.difficulty}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+            <div className="modal-footer">
+              <button type="button" className="btn-modal-cancel" onClick={() => setShowCodingBulkModal(false)}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="admin-btn-add"
+                disabled={codingBulkRows.length === 0 || importingCodingBulk}
+                onClick={handleCodingBulkImportSubmit}
+              >
+                {importingCodingBulk ? "Importing..." : `Import ${codingBulkRows.length || ""} Problems`}
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
       )}
     </div>
   );

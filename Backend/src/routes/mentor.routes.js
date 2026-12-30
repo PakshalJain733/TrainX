@@ -38,10 +38,15 @@ import {
 import {
   getAdminPracticeProblems,
   createAdminPracticeProblem,
+  bulkCreateAdminPracticeProblems,
   updateAdminPracticeProblem,
   deleteAdminPracticeProblem,
   generateAIPracticeProblemController,
   deleteAdminBroadcast,
+  getAdminStudyPlans,
+  createAdminStudyPlan,
+  updateAdminStudyPlan,
+  deleteAdminStudyPlan,
 } from '../controllers/admin.controller.js';
 import {
   getAllCodingSubmissionsAdmin,
@@ -49,6 +54,7 @@ import {
 } from '../controllers/codingSubmission.controller.js';
 import { authenticateToken } from '../middleware/auth.middleware.js';
 import { authorizeRoles } from '../middleware/role.middleware.js';
+import { requireFeature } from '../middleware/featureSwitch.middleware.js';
 import { ROLES } from '../utils/constants.js';
 import { upload } from '../utils/s3Upload.js';
 import { createCoordinatorBroadcast } from '../controllers/coordinator.controller.js';
@@ -78,7 +84,13 @@ router.put('/profile', mentorOnly, updateMentorProfile);
 router.patch('/profile', mentorOnly, updateMentorProfile);
 
 // Mentor Coding Practice Problems Management (just like Admin)
+router.use('/practice-problems', requireFeature('mentorCodingPractice'));
+router.get('/practice-problems/study-plans', mentorOnly, getAdminStudyPlans);
+router.post('/practice-problems/study-plans', mentorOnly, createAdminStudyPlan);
+router.put('/practice-problems/study-plans/:id', mentorOnly, updateAdminStudyPlan);
+router.delete('/practice-problems/study-plans/:id', mentorOnly, deleteAdminStudyPlan);
 router.get('/practice-problems', mentorOnly, getAdminPracticeProblems);
+router.post('/practice-problems/bulk', mentorOnly, bulkCreateAdminPracticeProblems);
 router.post('/practice-problems', mentorOnly, createAdminPracticeProblem);
 router.put('/practice-problems/:id', mentorOnly, updateAdminPracticeProblem);
 router.delete('/practice-problems/:id', mentorOnly, deleteAdminPracticeProblem);

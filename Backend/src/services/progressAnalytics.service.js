@@ -86,15 +86,14 @@ export const calculateStudentProgressAnalytics = async (userId) => {
     );
 
     const quizAttempts = await safeQuery(
-      `SELECT aa.id, aa.assessment_id, aa.marks_obtained, aa.total_marks, aa.percentage, aa.score, aa.status,
-              COALESCE(aa.submitted_at, aa.started_at) as attempt_date
+      `SELECT aa.*
        FROM assessment_attempts aa
        WHERE aa.user_id = ?
          AND (
-           aa.status IN ('completed', 'finished', 'passed', 'failed', 'reviewed')
+           LOWER(COALESCE(aa.status, '')) IN ('completed', 'finished', 'passed', 'failed', 'reviewed', 'submitted', 'graded', 'evaluated')
            OR aa.submitted_at IS NOT NULL
          )
-       ORDER BY attempt_date ASC`,
+       ORDER BY COALESCE(aa.submitted_at, aa.started_at, aa.id) ASC`,
       [numId],
       'quizAttempts'
     );
@@ -173,7 +172,10 @@ export const calculateStudentProgressAnalytics = async (userId) => {
 
       // B. Quizzes
       const assignedQuizzesCutoff = publishedQuizzes.filter(q => new Date(q.created_at).getTime() <= cutoff);
-      const attemptsCutoff = quizAttempts.filter(a => new Date(a.attempt_date).getTime() <= cutoff);
+      const attemptsCutoff = quizAttempts.filter(a => {
+        const dt = a.attempt_date || a.submitted_at || a.started_at || a.created_at;
+        return dt ? new Date(dt).getTime() <= cutoff : true;
+      });
       const uniqueAttemptedAssessments = new Set(attemptsCutoff.map(a => a.assessment_id));
       
       const quizzesAssigned = Math.max(uniqueAttemptedAssessments.size, assignedQuizzesCutoff.length);

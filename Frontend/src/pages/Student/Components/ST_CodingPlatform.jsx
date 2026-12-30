@@ -967,7 +967,7 @@ export default function CodingPlatform() {
     location.state?.task?.isExpired ||
     (isDeadlinePassedVal && !hasSubmitted)
   );
-  const isCompilerLocked = !isMentorView && hasSubmitted && !isRetakeActive;
+  const isCompilerLocked = isBatch && !isMentorView && hasSubmitted && !isRetakeActive;
 
   const handleLanguageChange = (newLang) => {
     if (isLanguageLocked && newLang !== assignedLangKey) {
@@ -1797,13 +1797,6 @@ export default function CodingPlatform() {
       setConsoleStatus("error");
       return;
     }
-
-    if (!isBatch && submissions.length >= 3 && !isRetakeActive) {
-      setHasSubmitted(true);
-      setConsoleOutput("🔒 Maximum submission limit reached (3/3 attempts used). You cannot submit again for this problem.");
-      setConsoleStatus("error");
-      return;
-    }
     if (isLeetCodeMode && !hasValidLcSignature) {
       setConsoleTab("lc_result");
       setConsoleStatus("error");
@@ -1984,9 +1977,8 @@ export default function CodingPlatform() {
         );
       }
 
-      // Lock task: Batch tasks strictly lock after 1 submission; practice problems lock at 3 submissions or after retake attempt
-      const attemptsCount = result.attempts_used ?? (submissions.length + 1);
-      if (isBatch || attemptsCount >= 3 || taskData?.retakeAvailable || isRetakeActive) {
+      // Lock task: Batch tasks strictly lock after 1 submission; practice problems allow unlimited attempts
+      if (isBatch) {
         setHasSubmitted(true);
         setTaskData(prev => prev ? { ...prev, retakeAvailable: false } : prev);
         clearStoredProctorStrikes();
@@ -2122,15 +2114,7 @@ export default function CodingPlatform() {
           const problemId = String(taskData?.id || "");
           const matched = data.data.submissions.filter((s) => String(s.problem_id) === problemId);
           setSubmissions(matched);
-
-          const isRetake = Boolean(taskData?.retakeAvailable || isRetakeActive);
-          if (isRetake) {
-            setHasSubmitted(false);
-          } else if (matched.length >= 3) {
-            setHasSubmitted(true);
-          } else {
-            setHasSubmitted(false);
-          }
+          setHasSubmitted(false);
         }
       }
     } catch { /* ignore */ } finally {
@@ -2227,10 +2211,13 @@ export default function CodingPlatform() {
                   navigate('/mentor/batches');
                 } else if (isBatchCoursework) {
                   navigate('/student/batches');
-                } else if (window.history.length > 2) {
-                  navigate(-1);
                 } else {
-                  navigate('/student/practice');
+                  const backPlanId = taskData?.studyPlanId ?? taskData?.study_plan_id;
+                  if (backPlanId) {
+                    navigate(`/student/practice/plan/${backPlanId}`);
+                  } else {
+                    navigate('/student/practice', { state: { viewMode: 'problems' } });
+                  }
                 }
               }} 
               className="cp-back-btn"
@@ -2321,17 +2308,15 @@ export default function CodingPlatform() {
               title={
                 isRetakeActive
                   ? "Submit Code (Retake Attempt - 1 attempt remaining)"
-                  : hasSubmitted 
-                  ? (isBatch 
-                      ? "This batch task has already been submitted. Reattempts are strictly disabled." 
-                      : `Maximum submission limit reached (${Math.min(submissions.length || 3, 3)}/3 attempts used).`)
+                  : isCompilerLocked
+                  ? "This batch task has already been submitted. Reattempts are strictly disabled."
                   : (!isModuleActive("codingCompiler") 
                       ? "Code submission is currently disabled by administrator" 
                       : isTaskExpired
                       ? "Overdue: You can submit this task, but 0 points will be awarded."
                       : (isBatch 
                           ? "Submit Batch Task (Single Attempt Allowed)" 
-                          : `Submit Code (${Math.max(0, 3 - submissions.length)} attempts remaining)`))
+                          : "Submit Code"))
               }
               style={(!isModuleActive("codingCompiler") || isCompilerLocked) ? { opacity: 0.55, cursor: "not-allowed" } : {}}
             >
@@ -2343,14 +2328,14 @@ export default function CodingPlatform() {
                 )
               ) : isRetakeActive ? (
                 <><CheckCircle2 size={14} /> <span>Submit</span></>
-              ) : hasSubmitted ? (
-                <><CheckCircle2 size={14} /> <span>{isBatch ? "Submitted (Locked)" : `${Math.min(submissions.length || 3, 3)}/3 Submitted (Locked)`}</span></>
+              ) : isCompilerLocked ? (
+                <><CheckCircle2 size={14} /> <span>Submitted (Locked)</span></>
               ) : isSubmitting ? (
                 <span>Evaluating...</span>
               ) : isTaskExpired ? (
-                <><CheckCircle2 size={14} /> <span>{isBatch ? "Submit Overdue (0 pts)" : "Submit Overdue (0 pts)"}</span></>
+                <><CheckCircle2 size={14} /> <span>Submit Overdue (0 pts)</span></>
               ) : (
-                <><CheckCircle2 size={14} /> <span>{isModuleActive("codingCompiler") ? (isBatch ? "Submit Task" : `Submit (${Math.min(submissions.length, 3)}/3)`) : "Submit (Off)"}</span></>
+                <><CheckCircle2 size={14} /> <span>{isModuleActive("codingCompiler") ? (isBatch ? "Submit Task" : "Submit") : "Submit (Off)"}</span></>
               )}
             </button>
 
@@ -2778,7 +2763,7 @@ export default function CodingPlatform() {
                   ⚠️ Overdue ({taskData?.deadline || 'Past Due'}) — You can still submit this task, but 0 points will be awarded.
                 </span>
               </div>
-            ) : hasSubmitted && !isRetakeActive ? (
+            ) : isCompilerLocked ? (
               <div style={{
                 display: 'flex',
                 alignItems: 'center',
@@ -2792,9 +2777,7 @@ export default function CodingPlatform() {
               }}>
                 <Lock size={15} color="#dc2626" />
                 <span>
-                  {taskData?.source === 'batch_task' || taskData?.batch_id
-                    ? 'Batch Task Submitted — The compiler is locked. You cannot edit code or submit again.'
-                    : 'Maximum Attempts Reached (3/3 submitted) — Submission locked for this problem.'}
+                  Batch Task Submitted — The compiler is locked. You cannot edit code or submit again.
                 </span>
               </div>
             ) : null}
@@ -3634,10 +3617,30 @@ export default function CodingPlatform() {
 
         {/* ── Submit Task Confirmation Dialog ── */}
         {submitConfirmOpen && (
-          <div className="proctor-termination-modal-overlay" style={{ zIndex: 1000001 }}>
-            <div className="proctor-termination-card" style={{ borderColor: "#c7d2fe" }}>
-              <div className="proctor-termination-icon-wrap" style={{ background: "#eef2ff", borderColor: "#c7d2fe" }}>
-                <CheckCircle2 size={36} color="#4f46e5" />
+          <div
+            className="proctor-termination-modal-overlay"
+            style={{
+              zIndex: 1000001,
+              background: "rgba(15, 23, 42, 0.58)",
+              backdropFilter: "blur(4px)",
+            }}
+          >
+            <div
+              className="proctor-termination-card"
+              style={{
+                borderColor: "#e2e8f0",
+                boxShadow: "0 20px 50px rgba(15, 23, 42, 0.28)",
+              }}
+            >
+              <div
+                className="proctor-termination-icon-wrap"
+                style={{
+                  background: "#eef2ff",
+                  borderColor: "#c7d2fe",
+                  boxShadow: "none",
+                }}
+              >
+                <CheckCircle2 size={34} color="#4f46e5" />
               </div>
               <h3 className="proctor-term-title" style={{ color: "#1e1b4b" }}>
                 {isBatch ? "Confirm Task Submission" : "Confirm Code Submission"}
@@ -3645,7 +3648,7 @@ export default function CodingPlatform() {
               <p className="proctor-term-desc">
                 {isBatch
                   ? "Are you sure you want to submit this task now? Once submitted, your code will be locked and you won't be able to edit it."
-                  : `Are you sure you want to submit your code now? (${Math.max(0, 3 - submissions.length)} of 3 attempts remaining)`}
+                  : "Are you sure you want to submit your code now? Your solution will be evaluated against all test cases."}
               </p>
               <div className="proctor-term-btn-row">
                 <button

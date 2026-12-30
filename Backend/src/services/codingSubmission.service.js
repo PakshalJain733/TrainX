@@ -373,15 +373,7 @@ export const submitCodeAndSaveService = async ({ student_id, problem_id, code, l
         [targetStudentId, targetProbId]
       );
       attemptCount = (prevSubmissions && prevSubmissions[0]) ? parseInt(prevSubmissions[0].cnt, 10) : 0;
-      if (attemptCount >= 2 && !activePracticeRetake) {
-        const limitError = new Error('Maximum submission limit reached (2 attempts allowed per problem). You cannot submit again.');
-        limitError.statusCode = 403;
-        limitError.attemptsUsed = attemptCount;
-        limitError.maxAttempts = 2;
-        throw limitError;
-      }
     } catch (err) {
-      if (err.statusCode === 403) throw err;
       console.warn('[submitCodeAndSaveService] check attempt count warning:', err.message);
     }
   }
@@ -927,6 +919,15 @@ export const submitCodeAndSaveService = async ({ student_id, problem_id, code, l
     }
   }
 
+  if (!isBatchTask && marks > 0) {
+    const attemptNumber = attemptCount + 1;
+    if (attemptNumber > 1 && !activePracticeRetake) {
+      const attemptMultiplier = Math.max(0.25, 1 - (attemptNumber - 1) * 0.2);
+      marks = Math.max(1, Math.round(marks * attemptMultiplier));
+      score = marks;
+    }
+  }
+
   if (isOverdueSubmission) {
     marks = 0;
     score = 0;
@@ -1167,7 +1168,7 @@ export const submitCodeAndSaveService = async ({ student_id, problem_id, code, l
   appCache.invalidate('raw_perf_');
 
   const currentAttempts = (attemptCount || 0) + 1;
-  const remainingAttempts = Math.max(0, 2 - currentAttempts);
+  const remainingAttempts = null;
 
   return {
     problem_id: problem.id,
@@ -1187,7 +1188,7 @@ export const submitCodeAndSaveService = async ({ student_id, problem_id, code, l
     is_overdue: isOverdueSubmission,
     attempts_used: currentAttempts,
     attempts_remaining: remainingAttempts,
-    max_attempts: 2,
+    max_attempts: null,
     formattedError: lcFormattedError || null,
     is_interactive_graded: Boolean(isInteractiveTask && hasRealTestCases),
     ...(isLeetCodeMode

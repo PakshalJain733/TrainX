@@ -357,7 +357,7 @@ export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
 
   return (
     <div className="mentor-defaulters-container">
-      <div className="mentor-page-header" style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "12px" }}>
+      <div className="mentor-page-header" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px" }}>
         <div>
           <h2 className="mentor-page-title mentor-defaulter-header-title">
             <AlertCircle size={20} color="#e11d48" />
@@ -371,97 +371,146 @@ export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
           </p>
         </div>
 
-        <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+        <button
+          type="button"
+          disabled={loading || downloading}
+          onClick={handleDownloadReport}
+          style={{
+            padding: "9px 16px",
+            borderRadius: "10px",
+            fontSize: "13px",
+            fontWeight: 700,
+            cursor: loading || downloading ? "not-allowed" : "pointer",
+            border: "1px solid #059669",
+            background: "#059669",
+            color: "#ffffff",
+            display: "inline-flex",
+            alignItems: "center",
+            gap: "7px",
+            boxShadow: "0 2px 8px rgba(5, 150, 105, 0.2)",
+            opacity: loading || downloading ? 0.7 : 1,
+          }}
+        >
+          <Download size={15} />
+          <span>{downloading ? "Exporting..." : "Download Report"}</span>
+        </button>
+      </div>
+
+      {/* Segmented Navigation Tabs */}
+      <div
+        style={{
+          display: "inline-flex",
+          alignItems: "center",
+          alignSelf: "flex-start",
+          width: "fit-content",
+          maxWidth: "100%",
+          gap: "4px",
+          padding: "4px",
+          borderRadius: "12px",
+          background: "#f1f5f9",
+          border: "1px solid #e2e8f0",
+          flexWrap: "wrap",
+        }}
+      >
+        <button
+          type="button"
+          onClick={() => { setActiveTab("defaulters"); setSearchTerm(""); }}
+          style={{
+            padding: "8px 14px",
+            borderRadius: "9px",
+            fontSize: "13px",
+            fontWeight: 700,
+            cursor: "pointer",
+            border: "none",
+            background: activeTab === "defaulters" ? "#ffffff" : "transparent",
+            color: activeTab === "defaulters" ? "#0f172a" : "#64748b",
+            boxShadow: activeTab === "defaulters" ? "0 1px 3px rgba(15, 23, 42, 0.1)" : "none",
+            display: "inline-flex",
+            alignItems: "center",
+            gap: "7px",
+          }}
+        >
+          <ShieldAlert size={15} color={activeTab === "defaulters" ? "#e11d48" : "#64748b"} />
+          <span>Confirmed Defaulters</span>
+          <span style={{
+            fontSize: "11px",
+            fontWeight: 700,
+            padding: "1px 7px",
+            borderRadius: "999px",
+            background: activeTab === "defaulters" ? "#ffe4e6" : "#e2e8f0",
+            color: activeTab === "defaulters" ? "#be123c" : "#475569",
+          }}>
+            {defaulters.length}
+          </span>
+        </button>
+
+        {isMentorView && (
           <button
             type="button"
-            onClick={() => { setActiveTab("defaulters"); setSearchTerm(""); }}
+            onClick={() => { setActiveTab("add"); setSearchTerm(""); }}
             style={{
               padding: "8px 14px",
-              borderRadius: "10px",
+              borderRadius: "9px",
               fontSize: "13px",
               fontWeight: 700,
               cursor: "pointer",
-              border: activeTab === "defaulters" ? "1px solid #e11d48" : "1px solid #e2e8f0",
-              background: activeTab === "defaulters" ? "#e11d48" : "#ffffff",
-              color: activeTab === "defaulters" ? "#ffffff" : "#334155",
+              border: "none",
+              background: activeTab === "add" ? "#ffffff" : "transparent",
+              color: activeTab === "add" ? "#0f172a" : "#64748b",
+              boxShadow: activeTab === "add" ? "0 1px 3px rgba(15, 23, 42, 0.1)" : "none",
               display: "inline-flex",
               alignItems: "center",
-              gap: "6px",
+              gap: "7px",
             }}
           >
-            <ShieldAlert size={15} />
-            <span>Confirmed Defaulters ({defaulters.length})</span>
+            <UserPlus size={15} color={activeTab === "add" ? "#4f46e5" : "#64748b"} />
+            <span>Add Student to Defaulter</span>
+            <span style={{
+              fontSize: "11px",
+              fontWeight: 700,
+              padding: "1px 7px",
+              borderRadius: "999px",
+              background: activeTab === "add" ? "#e0e7ff" : "#e2e8f0",
+              color: activeTab === "add" ? "#4338ca" : "#475569",
+            }}>
+              {mentees.length}
+            </span>
           </button>
+        )}
 
-          {isMentorView && (
-            <button
-              type="button"
-              onClick={() => { setActiveTab("add"); setSearchTerm(""); }}
-              style={{
-                padding: "8px 14px",
-                borderRadius: "10px",
-                fontSize: "13px",
-                fontWeight: 700,
-                cursor: "pointer",
-                border: activeTab === "add" ? "1px solid #4f46e5" : "1px solid #e2e8f0",
-                background: activeTab === "add" ? "#4f46e5" : "#ffffff",
-                color: activeTab === "add" ? "#ffffff" : "#334155",
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "6px",
-              }}
-            >
-              <UserPlus size={15} />
-              <span>Add Student to Defaulter ({mentees.length})</span>
-            </button>
-          )}
-
-          {isAdminView && (
-            <button
-              type="button"
-              onClick={() => { setActiveTab("approvals"); setSearchTerm(""); }}
-              style={{
-                padding: "8px 14px",
-                borderRadius: "10px",
-                fontSize: "13px",
-                fontWeight: 700,
-                cursor: "pointer",
-                border: activeTab === "approvals" ? "1px solid #4f46e5" : "1px solid #e2e8f0",
-                background: activeTab === "approvals" ? "#4f46e5" : "#ffffff",
-                color: activeTab === "approvals" ? "#ffffff" : "#334155",
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "6px",
-              }}
-            >
-              <Clock size={15} />
-              <span>Mentor Approvals ({pendingRequests.length} Pending)</span>
-            </button>
-          )}
-
+        {isAdminView && (
           <button
             type="button"
-            disabled={loading || downloading}
-            onClick={handleDownloadReport}
+            onClick={() => { setActiveTab("approvals"); setSearchTerm(""); }}
             style={{
               padding: "8px 14px",
-              borderRadius: "10px",
+              borderRadius: "9px",
               fontSize: "13px",
               fontWeight: 700,
-              cursor: loading || downloading ? "not-allowed" : "pointer",
-              border: "1px solid #16a34a",
-              background: "#16a34a",
-              color: "#ffffff",
+              cursor: "pointer",
+              border: "none",
+              background: activeTab === "approvals" ? "#ffffff" : "transparent",
+              color: activeTab === "approvals" ? "#0f172a" : "#64748b",
+              boxShadow: activeTab === "approvals" ? "0 1px 3px rgba(15, 23, 42, 0.1)" : "none",
               display: "inline-flex",
               alignItems: "center",
-              gap: "6px",
-              opacity: loading || downloading ? 0.7 : 1,
+              gap: "7px",
             }}
           >
-            <Download size={15} />
-            <span>{downloading ? "Exporting..." : "Download Report"}</span>
+            <Clock size={15} color={activeTab === "approvals" ? "#4f46e5" : "#64748b"} />
+            <span>Mentor Approvals</span>
+            <span style={{
+              fontSize: "11px",
+              fontWeight: 700,
+              padding: "1px 7px",
+              borderRadius: "999px",
+              background: activeTab === "approvals" ? "#e0e7ff" : "#e2e8f0",
+              color: activeTab === "approvals" ? "#4338ca" : "#475569",
+            }}>
+              {pendingRequests.length} Pending
+            </span>
           </button>
-        </div>
+        )}
       </div>
 
       {bannerMsg && (
@@ -748,13 +797,11 @@ export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
               <table className="mentor-defaulter-table">
                 <thead>
                   <tr>
-                    <th>Student Name</th>
-                    <th>Roll No</th>
-                    <th>Department</th>
+                    <th>Student</th>
                     <th>Mentor</th>
                     <th>Batch Status</th>
-                    <th>Attendance %</th>
-                    <th>Tasks Completed</th>
+                    <th>Attendance</th>
+                    <th>Tasks</th>
                     <th>Reason</th>
                     <th>Status</th>
                     <th>Actions</th>
@@ -763,149 +810,54 @@ export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
                 <tbody>
                   {filteredRequests.map((r) => {
                     const stStatus = String(r.approval_status || "pending").toLowerCase();
-                    const handleDownloadReport = async () => {
-    setDownloading(true);
-    try {
-      const todayLocal = new Date().toLocaleDateString("en-CA");
-      let currentUserName = "";
-      try {
-        const u = JSON.parse(sessionStorage.getItem("user") || localStorage.getItem("user") || "{}");
-        currentUserName = u?.name || "";
-      } catch {}
-
-      let sheetName = "Defaulters";
-      let title = "Confirmed Defaulters Report";
-      let fileName = `TrainX_Defaulters_${todayLocal}`;
-      let columns = [];
-      let rows = [];
-
-      if (activeTab === "add" && isMentorView) {
-        sheetName = "Mentees Risk Stats";
-        title = "Mentor Mentees Defaulter Eligibility Report";
-        fileName = `TrainX_Mentees_Stats_${todayLocal}`;
-        columns = [
-          { key: "name", label: "Student Name", align: "left", width: 26 },
-          { key: "rollNo", label: "Roll No", width: 16 },
-          { key: "department", label: "Department", align: "left", width: 22, accessor: (r) => textValue(firstValue(r, ["department", "department_name", "departmentName"])) || "N/A" },
-          { key: "batchStatus", label: "Batch Status", width: 24, accessor: (r) => (r.batchJoined ? `Joined (${r.batch})` : "Not Joined") },
-          { key: "attendance", label: "Attendance %", width: 14, accessor: (r) => (r.attendance === null || r.attendance === undefined ? "N/A" : `${r.attendance}%`) },
-          { key: "tasks", label: "Tasks Completed", width: 16, accessor: (r) => `${r.tasksCompleted ?? 0} / ${r.totalTasks ?? 0}` },
-          { key: "requestStatus", label: "Approval Status", width: 20, accessor: (r) => (r.requestStatus ? String(r.requestStatus).toUpperCase() : "—") },
-        ];
-        rows = filteredMentees;
-      } else if (activeTab === "approvals" && isAdminView) {
-        sheetName = "Mentor Approvals";
-        title = "Mentor Defaulter Approval Requests";
-        fileName = `TrainX_Defaulter_Approvals_${todayLocal}`;
-        columns = [
-          { key: "student_name", label: "Student Name", align: "left", width: 24 },
-          { key: "roll_number", label: "Roll No", width: 16 },
-          { key: "department", label: "Department", align: "left", width: 22, accessor: (r) => textValue(firstValue(r, ["department", "department_name", "departmentName"])) || "N/A" },
-          { key: "mentor_name", label: "Mentor", align: "left", width: 22 },
-          { key: "batchStatus", label: "Batch Status", width: 22, accessor: (r) => (r.batch_joined ? `Joined (${r.current_batch_name || r.batch_name})` : "Not Joined") },
-          { key: "attendance_pct", label: "Attendance %", width: 14, accessor: (r) => (r.attendance_pct === null || r.attendance_pct === undefined ? "N/A" : `${Number(r.attendance_pct)}%`) },
-          { key: "tasks", label: "Tasks Completed", width: 16, accessor: (r) => `${r.tasks_completed ?? 0} / ${r.total_tasks ?? 0}` },
-          { key: "reason", label: "Reason", align: "left", width: 32, accessor: (r) => r.reason || "No reason provided" },
-          { key: "approval_status", label: "Status", width: 14, accessor: (r) => String(r.approval_status || "pending").toUpperCase() },
-        ];
-        rows = filteredRequests.filter(
-          (r) => String(r.approval_status || "").toLowerCase() === "approved"
-        );
-      } else {
-        columns = [
-          { key: "name", label: "Student Name", align: "left", width: 24, accessor: (r) => textValue(firstValue(r, ["name", "student_name", "studentName"])) || "N/A" },
-          { key: "rollNo", label: "Roll No", width: 16, accessor: (r) => textValue(firstValue(r, ["rollNo", "rollNumber", "roll_number"])) || "N/A" },
-          { key: "department", label: "Department", align: "left", width: 22, accessor: (r) => textValue(firstValue(r, ["department", "department_name", "departmentName"])) || "N/A" },
-          { key: "batch", label: "Batch", width: 22, accessor: (r) => textValue(firstValue(r, ["batch", "batchName", "batch_name"])) || "Not Joined" },
-          { key: "attendance", label: "Attendance", width: 14, accessor: (r) => formatNumber(firstValue(r, ["attendance", "attendance_score", "attendancePct"]), "%") },
-          {
-            key: "tasks",
-            label: "Tasks Completed",
-            width: 16,
-            accessor: (r) =>
-              r.tasksCompleted !== undefined && r.tasksCompleted !== null
-                ? `${r.tasksCompleted} / ${r.totalTasks ?? 0}`
-                : (() => {
-                    const missed = asNumber(firstValue(r, ["missedAssignments", "missed_assignments"]));
-                    return missed === null ? "N/A" : `${missed} missed`;
-                  })(),
-          },
-          { key: "lastTestScore", label: "Last Test Score", width: 16, accessor: (r) => formatNumber(firstValue(r, ["lastTestScore", "last_test_score", "overall_score"]), "%") },
-          {
-            key: "reason",
-            label: "Defaulter Reason",
-            align: "left",
-            width: 34,
-            accessor: (r) => {
-              const rawReason = r.reason ?? r.reasons;
-              return Array.isArray(rawReason) ? (rawReason.join(", ") || "N/A") : (textValue(rawReason) || "N/A");
-            },
-          },
-          { key: "riskLevel", label: "Risk Level", width: 16, accessor: (r) => resolveStudentRiskLevel(r) },
-        ];
-        rows = filteredDefaulters;
-      }
-
-      if (rows.length === 0) {
-        setBannerMsg({
-          type: "error",
-          text: activeTab === "approvals" && isAdminView
-            ? "No approved mentor requests available to download."
-            : "No records available to download.",
-        });
-        return;
-      }
-
-      const trainerLabel = isMentorView && currentUserName ? currentUserName : "All Mentors";
-      await exportReportToExcel({
-        fileName,
-        sheetName,
-        title,
-        subtitle: `Trainer: ${trainerLabel}`,
-        trainerName: trainerLabel,
-        reportDate: todayLocal,
-        columns,
-        rows,
-      });
-    } catch (err) {
-      setBannerMsg({ type: "error", text: err?.message || "Failed to download report." });
-    } finally {
-      setDownloading(false);
-    }
-  };
-
-  return (
+                    const dept = textValue(firstValue(r, ["department", "department_name", "departmentName"])) || "N/A";
+                    const batchName = r.current_batch_name || r.batch_name || "";
+                    return (
                       <tr key={r.id}>
-                        <td style={{ fontWeight: 700, color: "#0f172a" }}>{r.student_name}</td>
-                        <td style={{ color: "#475569", fontWeight: 500 }}>{r.roll_number || "N/A"}</td>
-                        <td style={{ color: "#334155", fontWeight: 500 }}>{textValue(firstValue(r, ["department", "department_name", "departmentName"])) || "N/A"}</td>
-                        <td style={{ color: "#334155", fontWeight: 600 }}>{r.mentor_name || "Mentor"}</td>
+                        <td style={{ whiteSpace: "nowrap" }}>
+                          <div style={{ fontWeight: 700, color: "#0f172a", fontSize: "13.5px" }}>
+                            {r.student_name}
+                          </div>
+                          <div style={{ fontSize: "12px", color: "#64748b", marginTop: "2px", fontWeight: 500 }}>
+                            {r.roll_number || "N/A"} • {dept}
+                          </div>
+                        </td>
+                        <td style={{ color: "#334155", fontWeight: 600, whiteSpace: "nowrap" }}>
+                          {r.mentor_name || "Mentor"}
+                        </td>
                         <td>
                           {r.batch_joined ? (
-                            <span style={{ display: "inline-flex", padding: "3px 9px", borderRadius: "999px", fontSize: "12px", fontWeight: 700, background: "#ecfdf5", color: "#047857", border: "1px solid #a7f3d0" }}>
-                              Joined ({r.current_batch_name || r.batch_name})
-                            </span>
+                            <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: "4px" }}>
+                              <span style={{ display: "inline-flex", padding: "2px 9px", borderRadius: "999px", fontSize: "11.5px", fontWeight: 700, background: "#ecfdf5", color: "#047857", border: "1px solid #a7f3d0", whiteSpace: "nowrap" }}>
+                                Joined
+                              </span>
+                              {batchName && (
+                                <span style={{ fontSize: "12px", color: "#475569", fontWeight: 500, lineHeight: 1.3, maxWidth: "200px" }}>
+                                  {batchName}
+                                </span>
+                              )}
+                            </div>
                           ) : (
-                            <span style={{ display: "inline-flex", padding: "3px 9px", borderRadius: "999px", fontSize: "12px", fontWeight: 700, background: "#fef2f2", color: "#b91c1c", border: "1px solid #fecaca" }}>
+                            <span style={{ display: "inline-flex", padding: "2px 9px", borderRadius: "999px", fontSize: "11.5px", fontWeight: 700, background: "#fef2f2", color: "#b91c1c", border: "1px solid #fecaca", whiteSpace: "nowrap" }}>
                               Not Joined
                             </span>
                           )}
                         </td>
-                        <td style={{ fontWeight: 800, color: r.attendance_pct !== null && Number(r.attendance_pct) < 75 ? "#e11d48" : "#0f172a" }}>
+                        <td style={{ fontWeight: 800, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums", color: r.attendance_pct !== null && Number(r.attendance_pct) < 75 ? "#e11d48" : "#0f172a" }}>
                           {r.attendance_pct === null || r.attendance_pct === undefined ? "N/A" : `${Number(r.attendance_pct)}%`}
                         </td>
-                        <td style={{ fontWeight: 700, color: "#334155" }}>
+                        <td style={{ fontWeight: 700, color: "#334155", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>
                           {r.tasks_completed ?? 0} / {r.total_tasks ?? 0}
                         </td>
-                        <td style={{ color: "#475569", maxWidth: "240px", lineHeight: 1.4 }}>
+                        <td style={{ color: "#475569", minWidth: "180px", maxWidth: "260px", lineHeight: 1.45 }}>
                           {r.reason || <span style={{ color: "#94a3b8", fontStyle: "italic" }}>No reason provided</span>}
                         </td>
-                        <td>
-                          <span style={{ ...statusPillStyle(stStatus), padding: "3px 10px", borderRadius: "999px", fontSize: "11.5px", fontWeight: 700, textTransform: "capitalize" }}>
+                        <td style={{ whiteSpace: "nowrap" }}>
+                          <span style={{ ...statusPillStyle(stStatus), padding: "3px 10px", borderRadius: "999px", fontSize: "11.5px", fontWeight: 700, textTransform: "capitalize", display: "inline-block" }}>
                             {stStatus}
                           </span>
                         </td>
-                        <td>
+                        <td style={{ whiteSpace: "nowrap" }}>
                           {stStatus === "pending" ? (
                             <div style={{ display: "flex", gap: "6px" }}>
                               <button

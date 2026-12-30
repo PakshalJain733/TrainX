@@ -158,6 +158,8 @@ export default function MentorPracticeProblems() {
     memoryLimit: "",
     description: "",
     dueDate: "",
+    dailyDate: "",
+    srNo: "",
     sampleInput: "",
     sampleOutput: "",
     testCases: [],
@@ -476,6 +478,8 @@ export default function MentorPracticeProblems() {
       memoryLimit: p.memoryLimit || "128 MB",
       description: p.description || "",
       dueDate: p.dueDate || "",
+      dailyDate: p.dailyDate || p.daily_date || "",
+      srNo: p.srNo ?? p.sr_no ?? "",
       sampleInput: "",
       sampleOutput: "",
       testCases: rawTestCases.map((tc, idx) => ({
@@ -525,6 +529,8 @@ export default function MentorPracticeProblems() {
       memoryLimit: newProb.memoryLimit || "128 MB",
       description: newProb.description || "",
       dueDate: newProb.dueDate || "",
+      dailyDate: newProb.dailyDate || "",
+      srNo: newProb.srNo !== "" ? Number(newProb.srNo) : undefined,
       sampleInput: "",
       sampleOutput: "",
       testCases: (newProb.testCases || []).map((tc) => ({
@@ -2045,6 +2051,17 @@ export default function MentorPracticeProblems() {
                           type="datetime-local"
                           value={newProb.dueDate}
                           onChange={(e) => setNewProb({ ...newProb, dueDate: e.target.value })}
+                          className="form-input-MN"
+                        />
+                      </div>
+                      <div className="form-group-MN">
+                        <label>Sr. No. (Optional)</label>
+                        <input
+                          type="number"
+                          min="1"
+                          placeholder="Auto"
+                          value={newProb.srNo ?? ""}
+                          onChange={(e) => setNewProb({ ...newProb, srNo: e.target.value })}
                           className="form-input-MN"
                         />
                       </div>
