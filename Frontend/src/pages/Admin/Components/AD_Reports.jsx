@@ -1541,9 +1541,9 @@ export default function AD_Reports() {
                         Task Submission History ({studentModalData.tasks?.length || 0})
                       </div>
                       <div className="ad-table-wrap" style={{ maxHeight: "240px", overflowY: "auto", overflowX: "auto" }}>
-                        <table className="ad-reports-table">
+                        <table className="ad-reports-table" style={{ width: "100%", tableLayout: "auto" }}>
                           <thead>
-                            <tr><th>Task</th><th>Batch</th><th>Assigned</th><th>Status</th><th>Marks</th></tr>
+                            <tr><th>Task</th><th>Batch</th><th>Assigned</th><th>Status</th><th style={{ whiteSpace: "nowrap", textAlign: "right", paddingRight: "16px" }}>Marks</th></tr>
                           </thead>
                           <tbody>
                             {(studentModalData.tasks || []).length > 0 ? (
@@ -1551,9 +1551,9 @@ export default function AD_Reports() {
                                 <tr key={i}>
                                   <td>{t.taskTitle}</td>
                                   <td>{t.batchName}</td>
-                                  <td>{t.assignedDate}</td>
-                                  <td>{t.status}</td>
-                                  <td>{t.marks || 0} / {t.maxMarks || 100}</td>
+                                  <td style={{ whiteSpace: "nowrap" }}>{t.assignedDate}</td>
+                                  <td style={{ whiteSpace: "nowrap" }}>{t.status}</td>
+                                  <td style={{ whiteSpace: "nowrap", textAlign: "right", paddingRight: "16px" }}>{t.marks || 0} / {t.maxMarks || 100}</td>
                                 </tr>
                               ))
                             ) : (

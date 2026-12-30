@@ -688,11 +688,12 @@ export default function Attendance() {
       </div>
 
       
-      {/* Navigation Tabs (Moved Up): Batch-Wise Breakdown & Apply Leave */}
+      {/* Navigation Tabs (Moved Up): Batch-Wise Breakdown (Apply Leave hidden for now) */}
       <Tabs defaultValue="batch" className="attendance-main-tabs">
         <TabsList className="attendance-nav-tabs-list">
           <TabsTrigger value="batch">Batch-Wise Breakdown</TabsTrigger>
-          <TabsTrigger value="leave">Apply Leave / Absence</TabsTrigger>
+          {/* Temporarily hidden from student dashboard (code kept intact) */}
+          {/* <TabsTrigger value="leave">Apply Leave / Absence</TabsTrigger> */}
         </TabsList>
 
         {/* Tab 1: Batch-Wise Breakdown (Joined Batches Attendance + History) */}

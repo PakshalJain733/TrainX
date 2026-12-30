@@ -596,7 +596,7 @@ export default function CodingPlatform() {
     setConsoleOutput(`${reasonLabel}\nEvaluating test cases in Docker sandbox...`);
 
     if (submitRef.current && !isSubmitting) {
-      submitRef.current({ isAutoSubmit: true, reason });
+      submitRef.current({ isAutoSubmit: true, reason, description });
     }
 
     if (document.fullscreenElement) {
@@ -675,16 +675,25 @@ export default function CodingPlatform() {
     };
 
     const handleWindowBlur = () => {
-      // Allow a 2s grace period for dismissing OS notifications / antivirus popups;
-      // if focus does not return, count a 3-strike violation instead of locking immediately.
+      // Short 300ms debounce avoids micro-glitches while immediately catching
+      // 3-finger trackpad swipes, Task View, virtual desktop switches, and app switches
+      // where document.hidden can remain false on Windows/macOS.
       if (!proctorArmedRef.current || hasSubmitted) return;
+      if (document.hidden) {
+        if (blurTimer) {
+          clearTimeout(blurTimer);
+          blurTimer = null;
+        }
+        handleTabSwitchEvent();
+        return;
+      }
       if (blurTimer) clearTimeout(blurTimer);
       blurTimer = setTimeout(() => {
         blurTimer = null;
-        if (proctorArmedRef.current && !hasSubmitted && !document.hasFocus() && !document.hidden) {
-          handleProctorViolation("window_blur", "Focus left the examination window.");
+        if (proctorArmedRef.current && !hasSubmitted && !document.hasFocus()) {
+          handleProctorViolation("window_blur", "Focus left the examination window (window switch / gesture detected).");
         }
-      }, 2000);
+      }, 300);
     };
 
     const handleKeyDown = (e) => {
@@ -709,6 +718,22 @@ export default function CodingPlatform() {
       if (key === "f11" || code === "F11" || key === "f12" || code === "F12") {
         e.preventDefault();
         e.stopPropagation();
+        if (key === "f12" || code === "F12") {
+          showClipboardToast("⚠️ Developer Tools (Inspect / Console) is disabled during proctored tasks.");
+        }
+        return;
+      }
+
+      // Block DevTools / Inspect / Console / View Source shortcuts
+      // (Ctrl+Shift+I/J/C/K, Cmd+Option+I/J/C/U, Ctrl+U)
+      const isDevToolsShortcut =
+        (isMod && e.shiftKey && ["i", "j", "c", "k"].includes(key)) ||
+        (isMod && e.shiftKey && ["KeyI", "KeyJ", "KeyC", "KeyK"].includes(code)) ||
+        (isMod && (key === "u" || code === "KeyU"));
+      if (isDevToolsShortcut) {
+        e.preventDefault();
+        e.stopPropagation();
+        showClipboardToast("⚠️ Developer Tools (Inspect / Console) is disabled during proctored tasks.");
         return;
       }
 
@@ -729,9 +754,26 @@ export default function CodingPlatform() {
     window.addEventListener("blur", handleWindowBlur);
     window.addEventListener("keydown", handleKeyDown, true);
 
+    // Detect docked DevTools (Inspect / Console) opened via browser menu
+    let devToolsTriggered = false;
+    const devToolsTimer = setInterval(() => {
+      if (!proctorArmedRef.current || hasSubmitted || devToolsTriggered) return;
+      if (typeof window === "undefined" || window.innerWidth <= 900) return;
+      const widthDiff = window.outerWidth - window.innerWidth;
+      const heightDiff = window.outerHeight - window.innerHeight;
+      if (widthDiff > 220 || heightDiff > 220) {
+        devToolsTriggered = true;
+        handleProctorViolation(
+          "devtools_open",
+          "Developer Tools (Inspect / Console) detected during the proctored task."
+        );
+      }
+    }, 1500);
+
     return () => {
       if (armTimer) clearTimeout(armTimer);
       if (blurTimer) clearTimeout(blurTimer);
+      clearInterval(devToolsTimer);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
       window.removeEventListener("focus", handleWindowFocus);
       window.removeEventListener("blur", handleWindowBlur);
@@ -1810,7 +1852,7 @@ export default function CodingPlatform() {
     setRunResult(null);
     setConsoleStatus("running");
     if (isAuto) {
-      setConsoleOutput("⚠️ Tab switch detected! Solution automatically submitted as per exam guidelines. Evaluating test xases in sandbox...");
+      setConsoleOutput("⚠️ Proctoring rule violation detected! Solution automatically submitted as per exam guidelines. Evaluating test cases in sandbox...");
     } else {
       setConsoleOutput("Evaluating all test cases in sandbox...");
     }
@@ -1829,6 +1871,9 @@ export default function CodingPlatform() {
           source: isBatch ? 'batch_task' : 'practice_problem',
           function_name: taskData?.function_name || taskData?.functionName || null,
           time_spent_seconds: timeSpentSeconds,
+          auto_submitted: isAuto,
+          violation_reason: isAuto ? (opts?.reason || terminationReason || null) : null,
+          violation_description: isAuto ? (opts?.description || null) : null,
         }),
       });
       const data = await res.json();

@@ -223,13 +223,20 @@ const fetchEnrichedStudents = async ({
                ${dateCondTs}) AS completedTasks,
            (SELECT COUNT(DISTINCT aa.assessment_id)
               FROM assessment_attempts aa
-             WHERE aa.user_id = u.id AND LOWER(COALESCE(aa.status, '')) IN ('completed', 'finished', 'passed') ${dateCondAa}) AS quizzesAttempted,
-           (SELECT ROUND(AVG(aa.percentage), 1)
+             WHERE aa.user_id = u.id AND LOWER(COALESCE(aa.status, '')) NOT IN ('in_progress', 'started') ${dateCondAa}) AS quizzesAttempted,
+           (SELECT ROUND(AVG(COALESCE(aa.percentage, CASE WHEN COALESCE(aa.total_marks, 0) > 0 THEN (COALESCE(aa.marks_obtained, aa.score, 0) / aa.total_marks) * 100 ELSE NULL END)), 1)
               FROM assessment_attempts aa
-             WHERE aa.user_id = u.id AND LOWER(COALESCE(aa.status, '')) IN ('completed', 'finished', 'passed') ${dateCondAa}) AS avgQuizPct,
-           (SELECT COUNT(*)
-              FROM attendance at2
-             WHERE at2.user_id = u.id ${dateCondAt}) AS totalAttendanceSessions,
+             WHERE aa.user_id = u.id AND LOWER(COALESCE(aa.status, '')) NOT IN ('in_progress', 'started') ${dateCondAa}) AS avgQuizPct,
+           GREATEST(
+             (SELECT COUNT(DISTINCT at2.batch_id, DATE(at2.session_date))
+                FROM attendance at2
+               WHERE at2.user_id = u.id ${dateCondAt}),
+             (SELECT COUNT(DISTINCT atb.batch_id, DATE(atb.session_date))
+                FROM attendance atb
+               WHERE (atb.batch_id = s.batch_id
+                  OR atb.batch_id IN (SELECT sb_a.batch_id FROM student_batches sb_a WHERE sb_a.user_id = u.id))
+                 ${dateCondAt.replace(/at2\./g, 'atb.')})
+           ) AS totalAttendanceSessions,
            (SELECT SUM(CASE WHEN LOWER(at2.status) IN ('present', 'late') THEN 1 ELSE 0 END)
               FROM attendance at2
              WHERE at2.user_id = u.id ${dateCondAt}) AS presentAttendanceSessions,
@@ -1582,7 +1589,7 @@ export const getCompleteStudentReport = async (req, res, next) => {
       return sendError(res, 'Access denied: student belongs to another college', 403);
     }
 
-    const [taskList, studentSubmissions, quizHistory, attendanceHistory] = await Promise.all([
+    const [taskList, studentSubmissions, quizHistory, attendanceHistory, batchSessionsRows] = await Promise.all([
       query(
         `SELECT DISTINCT bt.id AS taskId,
                 bt.title AS taskTitle,
@@ -1634,6 +1641,16 @@ export const getCompleteStudentReport = async (req, res, next) => {
           ORDER BY att.session_date DESC`,
         [studentUserId]
       ).catch(() => []),
+      query(
+        `SELECT COUNT(DISTINCT att.batch_id, DATE(att.session_date)) AS totalConducted
+           FROM attendance att
+          WHERE att.batch_id IN (
+            SELECT s2.batch_id FROM students s2 WHERE s2.user_id = ? AND s2.batch_id IS NOT NULL
+            UNION
+            SELECT sb2.batch_id FROM student_batches sb2 WHERE sb2.user_id = ?
+          )`,
+        [studentUserId, studentUserId]
+      ).catch(() => []),
     ]);
 
     const latestSubmissionByTask = new Map();
@@ -1661,14 +1678,18 @@ export const getCompleteStudentReport = async (req, res, next) => {
     });
     const completedTasks = tasks.filter((t) => t.status === 'Completed').length;
     const quizzes = quizHistory || [];
-    const completedQuizzes = quizzes.filter((q) => q.status === 'completed');
+    const completedQuizzes = quizzes.filter(
+      (q) => !['in_progress', 'started'].includes(String(q.status || '').toLowerCase())
+    );
     const avgQuizPct =
       completedQuizzes.length > 0
         ? round1(completedQuizzes.reduce((a, b) => a + Number(b.percentage || 0), 0) / completedQuizzes.length)
         : 0;
     const attendance = attendanceHistory || [];
     const presentCount = attendance.filter((a) => ['present', 'late'].includes(String(a.status).toLowerCase())).length;
-    const attendancePct = attendance.length > 0 ? Math.round((presentCount / attendance.length) * 100) : 0;
+    const batchConducted = Number(batchSessionsRows?.[0]?.totalConducted || 0);
+    const totalSessions = Math.max(batchConducted, attendance.length);
+    const attendancePct = totalSessions > 0 ? Math.round((presentCount / totalSessions) * 100) : 0;
 
     return sendSuccess(res, 'Complete student report retrieved', {
       student,
@@ -1679,9 +1700,9 @@ export const getCompleteStudentReport = async (req, res, next) => {
         taskCompletionPct: tasks.length > 0 ? round1((completedTasks / tasks.length) * 100) : 0,
         quizzesAttempted: completedQuizzes.length,
         avgQuizPct,
-        totalSessions: attendance.length,
+        totalSessions,
         presentCount,
-        absentCount: Math.max(0, attendance.length - presentCount),
+        absentCount: Math.max(0, totalSessions - presentCount),
         attendancePct,
       },
       tasks,

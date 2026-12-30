@@ -311,7 +311,7 @@ export const evaluateCodeInSandbox = async ({ submittedCode: code, language, tes
  * Hidden expected outputs are never included in the payload returned to the
  * client.
  */
-export const submitCodeAndSaveService = async ({ student_id, problem_id, code, language, source = null, task_id = null, function_name = null, functionName = null, time_spent_seconds = 0 }) => {
+export const submitCodeAndSaveService = async ({ student_id, problem_id, code, language, source = null, task_id = null, function_name = null, functionName = null, time_spent_seconds = 0, auto_submitted = false, violation_reason = null, violation_description = null }) => {
   const safeTimeSpentSec = Math.max(0, Math.min(86400, Math.round(Number(time_spent_seconds) || 0)));
   if (!problem_id) {
     const error = new Error('problem_id is required');
@@ -1023,7 +1023,19 @@ export const submitCodeAndSaveService = async ({ student_id, problem_id, code, l
     const detailLabel = (status === 'accepted' || status === 'passed')
       ? 'Passed'
       : (passedTests > 0 ? 'Partial' : (overallCompilationError ? 'Compilation Error' : (overallTimedOut ? 'Time Limit Exceeded' : 'Wrong Answer')));
-    const feedbackText = `${detailLabel}: Passed ${passedTests}/${totalTests} test cases (${percentage}%) - Score: ${score}/${problemTotalMarks} pts${isOverdueSubmission ? ' (Overdue submission - 0 pts awarded)' : ''}`;
+    const VIOLATION_LABELS = {
+      tab_switch: 'Tab switch / leaving exam window',
+      exit_fullscreen: 'Exited full-screen mode',
+      window_blur: 'Window focus lost (3-finger swipe / app switch)',
+      devtools_open: 'Developer Tools (Inspect / Console) opened',
+    };
+    const violationLabel = violation_reason
+      ? (VIOLATION_LABELS[String(violation_reason).toLowerCase()] || String(violation_reason))
+      : (violation_description ? String(violation_description) : 'Rule violation detected');
+    const proctorSuffix = (auto_submitted || violation_reason)
+      ? ` | Auto-Submitted (Proctoring Violation: ${violationLabel})`
+      : '';
+    const feedbackText = `${detailLabel}: Passed ${passedTests}/${totalTests} test cases (${percentage}%) - Score: ${score}/${problemTotalMarks} pts${isOverdueSubmission ? ' (Overdue submission - 0 pts awarded)' : ''}${proctorSuffix}`;
 
     try {
       await query('ALTER TABLE task_submissions ADD COLUMN time_spent_seconds INT DEFAULT 0').catch(() => {});
