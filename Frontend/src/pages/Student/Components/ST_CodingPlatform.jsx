@@ -827,6 +827,21 @@ export default function CodingPlatform() {
 
   useEffect(() => {
     taskStartTimeRef.current = Date.now();
+    // Reset per-task editor and lock state whenever taskId changes (e.g. Next/Prev arrows)
+    // so previous task code or submitted-lock status never leaks into the new task.
+    const nextTaskState = location.state?.task || null;
+    const nextLangKey = normalizeLanguageKey(nextTaskState?.language || "") || selectedLang;
+    setHasSubmitted(false);
+    setSubmissions([]);
+    setActiveTab("description");
+    setProctorTerminated(false);
+    setTerminationReason("");
+    hasAutoSubmittedRef.current = false;
+    setCode(STARTER_TEMPLATES[nextLangKey] || "");
+    if (nextTaskState?.language) {
+      setSelectedLang(nextLangKey);
+    }
+
     const fetchTaskDetails = async () => {
       setLoading(true);
       setNotFound(false);
@@ -869,11 +884,6 @@ export default function CodingPlatform() {
               const taskNormKey = normalizeLanguageKey(taskLang);
               if (taskNormKey) {
                 setSelectedLang(taskNormKey);
-                setCode((prevCode) => {
-                  const prev = typeof prevCode === "string" ? prevCode : "";
-                  const isDefaultStarter = !prev.trim() || Object.values(STARTER_TEMPLATES).some((t) => t.trim() === prev.trim());
-                  return isDefaultStarter ? (STARTER_TEMPLATES[taskNormKey] || "") : prev;
-                });
               }
               const isRetakeActive = Boolean(t.retakeAvailable);
               if (!isMentorView && t.alreadySubmitted && !isRetakeActive) {
@@ -884,6 +894,9 @@ export default function CodingPlatform() {
                 }
               } else {
                 setHasSubmitted(false);
+                if (taskNormKey) {
+                  setCode(STARTER_TEMPLATES[taskNormKey] || "");
+                }
               }
               setTaskData({
                 id: t.id,

@@ -114,6 +114,7 @@ export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
   const [activeTab, setActiveTab] = useState("defaulters");
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedRisk, setSelectedRisk] = useState('All');
+  const [selectedApprovalStatus, setSelectedApprovalStatus] = useState('All');
   const [defaulters, setDefaulters] = useState([]);
   const [mentees, setMentees] = useState([]);
   const [requests, setRequests] = useState([]);
@@ -181,13 +182,17 @@ export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
 
   const filteredRequests = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
-    if (!q) return requests;
-    return requests.filter((r) =>
-      [r.student_name, r.roll_number, r.department, r.mentor_name, r.current_batch_name, r.reason]
+    return requests.filter((r) => {
+      const statusVal = String(r.approval_status || "pending").toLowerCase();
+      if (selectedApprovalStatus !== "All" && statusVal !== selectedApprovalStatus) {
+        return false;
+      }
+      if (!q) return true;
+      return [r.student_name, r.roll_number, r.department, r.mentor_name, r.current_batch_name, r.reason]
         .filter(Boolean)
-        .some((v) => String(v).toLowerCase().includes(q))
-    );
-  }, [requests, searchTerm]);
+        .some((v) => String(v).toLowerCase().includes(q));
+    });
+  }, [requests, searchTerm, selectedApprovalStatus]);
 
   const handleSubmitDefaulterRequest = async (e) => {
     e.preventDefault();
@@ -576,6 +581,22 @@ export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
                 }))}
                 onChange={(val) => setSelectedRisk(val)}
                 placeholder="All Risk Levels"
+              />
+            </div>
+          )}
+          {activeTab === "approvals" && isAdminView && (
+            <div className="mentor-defaulter-filter-wrap">
+              <Filter size={16} color="#64748b" />
+              <CustomSelect
+                value={selectedApprovalStatus}
+                options={[
+                  { value: "All", label: "All Statuses" },
+                  { value: "pending", label: "Pending" },
+                  { value: "approved", label: "Approved" },
+                  { value: "rejected", label: "Rejected" },
+                ]}
+                onChange={(val) => setSelectedApprovalStatus(val)}
+                placeholder="All Statuses"
               />
             </div>
           )}

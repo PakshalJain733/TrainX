@@ -1632,7 +1632,8 @@ export const getCompleteStudentReport = async (req, res, next) => {
         [studentUserId]
       ).catch(() => []),
       query(
-        `SELECT DATE_FORMAT(att.session_date, '%Y-%m-%d') AS sessionDate,
+        `SELECT att.batch_id AS batchId,
+                DATE_FORMAT(att.session_date, '%Y-%m-%d') AS sessionDate,
                 COALESCE(b.name, 'Batch') AS batchName,
                 att.status
            FROM attendance att
@@ -1642,13 +1643,17 @@ export const getCompleteStudentReport = async (req, res, next) => {
         [studentUserId]
       ).catch(() => []),
       query(
-        `SELECT COUNT(DISTINCT att.batch_id, DATE(att.session_date)) AS totalConducted
+        `SELECT DISTINCT att.batch_id AS batchId,
+                COALESCE(b.name, 'Batch') AS batchName,
+                DATE_FORMAT(att.session_date, '%Y-%m-%d') AS sessionDate
            FROM attendance att
+           LEFT JOIN batches b ON att.batch_id = b.id
           WHERE att.batch_id IN (
             SELECT s2.batch_id FROM students s2 WHERE s2.user_id = ? AND s2.batch_id IS NOT NULL
             UNION
             SELECT sb2.batch_id FROM student_batches sb2 WHERE sb2.user_id = ?
-          )`,
+          )
+          ORDER BY sessionDate DESC`,
         [studentUserId, studentUserId]
       ).catch(() => []),
     ]);
@@ -1685,10 +1690,33 @@ export const getCompleteStudentReport = async (req, res, next) => {
       completedQuizzes.length > 0
         ? round1(completedQuizzes.reduce((a, b) => a + Number(b.percentage || 0), 0) / completedQuizzes.length)
         : 0;
-    const attendance = attendanceHistory || [];
+    const studentAttMap = new Map();
+    for (const a of attendanceHistory || []) {
+      const key = `${a.batchId || 0}_${a.sessionDate}`;
+      if (!studentAttMap.has(key)) studentAttMap.set(key, a);
+    }
+    const mergedAttendance = [];
+    const seenKeys = new Set();
+    for (const s of batchSessionsRows || []) {
+      const key = `${s.batchId || 0}_${s.sessionDate}`;
+      seenKeys.add(key);
+      const found = studentAttMap.get(key);
+      mergedAttendance.push(
+        found
+          ? { sessionDate: found.sessionDate, batchName: found.batchName, status: found.status }
+          : { sessionDate: s.sessionDate, batchName: s.batchName, status: 'Not Attended' }
+      );
+    }
+    for (const a of attendanceHistory || []) {
+      const key = `${a.batchId || 0}_${a.sessionDate}`;
+      if (!seenKeys.has(key)) {
+        mergedAttendance.push({ sessionDate: a.sessionDate, batchName: a.batchName, status: a.status });
+      }
+    }
+    mergedAttendance.sort((x, y) => String(y.sessionDate || '').localeCompare(String(x.sessionDate || '')));
+    const attendance = mergedAttendance;
     const presentCount = attendance.filter((a) => ['present', 'late'].includes(String(a.status).toLowerCase())).length;
-    const batchConducted = Number(batchSessionsRows?.[0]?.totalConducted || 0);
-    const totalSessions = Math.max(batchConducted, attendance.length);
+    const totalSessions = attendance.length;
     const attendancePct = totalSessions > 0 ? Math.round((presentCount / totalSessions) * 100) : 0;
 
     return sendSuccess(res, 'Complete student report retrieved', {

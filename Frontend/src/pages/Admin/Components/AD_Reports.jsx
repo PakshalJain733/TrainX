@@ -1591,6 +1591,52 @@ export default function AD_Reports() {
                         </table>
                       </div>
                     </div>
+
+                    <div className="ad-table-card">
+                      <div style={{ padding: "10px 14px", fontWeight: 700, fontSize: "13px", borderBottom: "1px solid #e2e8f0" }}>
+                        Attendance History ({studentModalData.summary?.presentCount ?? 0} / {studentModalData.summary?.totalSessions ?? 0} attended)
+                      </div>
+                      <div className="ad-table-wrap" style={{ maxHeight: "240px", overflowY: "auto", overflowX: "auto" }}>
+                        <table className="ad-reports-table" style={{ width: "100%", tableLayout: "auto" }}>
+                          <thead>
+                            <tr><th>Session Date</th><th>Batch</th><th>Status</th></tr>
+                          </thead>
+                          <tbody>
+                            {(studentModalData.attendance || []).length > 0 ? (
+                              (studentModalData.attendance || []).map((a, i) => {
+                                const st = String(a.status || "").toLowerCase();
+                                const isPresent = st === "present" || st === "late";
+                                return (
+                                  <tr key={i}>
+                                    <td style={{ whiteSpace: "nowrap" }}>{a.sessionDate}</td>
+                                    <td>{a.batchName}</td>
+                                    <td>
+                                      <span
+                                        style={{
+                                          display: "inline-flex",
+                                          alignItems: "center",
+                                          padding: "2px 10px",
+                                          borderRadius: "999px",
+                                          fontSize: "12px",
+                                          fontWeight: 700,
+                                          background: isPresent ? "#ecfdf5" : "#fef2f2",
+                                          color: isPresent ? "#047857" : "#b91c1c",
+                                          border: `1px solid ${isPresent ? "#a7f3d0" : "#fecaca"}`,
+                                        }}
+                                      >
+                                        {a.status || "Not Attended"}
+                                      </span>
+                                    </td>
+                                  </tr>
+                                );
+                              })
+                            ) : (
+                              <tr><td colSpan={3} style={{ textAlign: "center", color: "#64748b", padding: "16px" }}>No attendance sessions recorded.</td></tr>
+                            )}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
                   </div>
                 </>
               )}
