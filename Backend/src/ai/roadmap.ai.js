@@ -688,20 +688,45 @@ Output ONLY valid JSON matching this exact structure without markdown backticks:
   if (parsed && Array.isArray(parsed.questions) && parsed.questions.length >= 5) {
     const shuffledQuestions = parsed.questions.slice(0, 5).map((q) => {
       if (!Array.isArray(q.options) || q.options.length < 2) return q;
-      const correctIdx = Number.isInteger(q.correctAnswerIndex) ? q.correctAnswerIndex : 0;
-      const entries = q.options.map((text, idx) => ({
-        text,
-        isCorrect: idx === correctIdx,
-      }));
+      const rawCorrectIdx = Number.isInteger(q.correctAnswerIndex)
+        ? q.correctAnswerIndex
+        : (Number.isInteger(q.correctAnswer) ? q.correctAnswer : 0);
+
+      // Strip blank/null/whitespace-only options while preserving which entry is correct
+      let entries = q.options
+        .map((text, idx) => ({
+          text: String(text ?? '').trim(),
+          isCorrect: idx === rawCorrectIdx,
+        }))
+        .filter((e) => e.text.length > 0);
+
+      // Deduplicate options (case-insensitive), keeping the correct entry if duplicated
+      const seen = new Set();
+      entries = entries.filter((e) => {
+        const key = e.text.toLowerCase();
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+
+      // Enforce at most 4 options, always keeping the correct answer
+      if (entries.length > 4) {
+        const correctEntry = entries.find((e) => e.isCorrect);
+        const others = entries.filter((e) => !e.isCorrect).slice(0, 3);
+        entries = correctEntry ? [correctEntry, ...others] : entries.slice(0, 4);
+      }
+
+      if (entries.length < 2) return q;
 
       const hasPositionalOption = entries.some((e) =>
-        /\b(all|none)\s+of\s+the\s+above\b|\bboth\s+[a-d]\s+and\s+[a-d]\b/i.test(String(e.text || ''))
+        /\b(all|none)\s+of\s+the\s+above\b|\bboth\s+[a-d]\s+and\s+[a-d]\b/i.test(e.text)
       );
-      if (hasPositionalOption) return q;
 
-      for (let i = entries.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [entries[i], entries[j]] = [entries[j], entries[i]];
+      if (!hasPositionalOption) {
+        for (let i = entries.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [entries[i], entries[j]] = [entries[j], entries[i]];
+        }
       }
 
       const newCorrectIdx = entries.findIndex((e) => e.isCorrect);

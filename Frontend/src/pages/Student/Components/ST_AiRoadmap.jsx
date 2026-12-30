@@ -3855,13 +3855,27 @@ export default function AIRoadmap() {
                 const cacheKey = `${cleanTitle.toLowerCase()}__${cleanRole.toLowerCase()}`;
                 const rawQuestions = aiQuizCache[cacheKey]?.questions || getQuizQuestionsForMilestone(activeMilestone, currentRoadmap.targetRole);
                 const isDynamicQuiz = Boolean(aiQuizCache[cacheKey]?.questions);
-                const questions = rawQuestions.map((q, idx) => ({
-                  id: q.id || idx + 1,
-                  question: q.question,
-                  options: q.options || [],
-                  correctAnswer: q.correctAnswer ?? q.correctAnswerIndex ?? 0,
-                  explanation: q.explanation || `Core concept of ${cleanTitle} verified.`
-                }));
+                const questions = rawQuestions.map((q, idx) => {
+                  const rawCorrectIdx = q.correctAnswer ?? q.correctAnswerIndex ?? 0;
+                  const cleanEntries = (Array.isArray(q.options) ? q.options : [])
+                    .map((opt, oIdx) => ({ text: String(opt ?? "").trim(), isCorrect: oIdx === rawCorrectIdx }))
+                    .filter((e) => e.text.length > 0);
+                  const cappedEntries = cleanEntries.length > 4
+                    ? (() => {
+                        const correctEntry = cleanEntries.find((e) => e.isCorrect);
+                        const others = cleanEntries.filter((e) => !e.isCorrect).slice(0, 3);
+                        return correctEntry ? [correctEntry, ...others] : cleanEntries.slice(0, 4);
+                      })()
+                    : cleanEntries;
+                  const mappedCorrectIdx = cappedEntries.findIndex((e) => e.isCorrect);
+                  return {
+                    id: q.id || idx + 1,
+                    question: q.question,
+                    options: cappedEntries.map((e) => e.text),
+                    correctAnswer: mappedCorrectIdx >= 0 ? mappedCorrectIdx : 0,
+                    explanation: q.explanation || `Core concept of ${cleanTitle} verified.`
+                  };
+                });
                 const currentPracticeScore = practiceScores[mKey] !== undefined ? practiceScores[mKey] : (compilerStatus === "success" ? 100 : 0);
 
                 return (
