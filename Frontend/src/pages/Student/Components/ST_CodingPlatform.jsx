@@ -1070,8 +1070,13 @@ export default function CodingPlatform() {
     setSelectedLang(newLang);
     setCode((prevCode) => {
       const prev = typeof prevCode === "string" ? prevCode : "";
-      if (!prev.trim() || Object.values(STARTER_TEMPLATES).some((t) => t.trim() === prev.trim())) {
-        return STARTER_TEMPLATES[newLang] || "";
+      const starterObj = parseJsonSafe(taskData?.starter_code, null);
+      const isDefaultTemplate =
+        !prev.trim() ||
+        Object.values(STARTER_TEMPLATES).some((t) => t.trim() === prev.trim()) ||
+        (starterObj && typeof starterObj === "object" && Object.values(starterObj).some((t) => typeof t === "string" && t.trim() === prev.trim()));
+      if (isDefaultTemplate) {
+        return (starterObj && typeof starterObj === "object" && starterObj[newLang]) || STARTER_TEMPLATES[newLang] || "";
       }
       return prev;
     });
@@ -1279,20 +1284,20 @@ export default function CodingPlatform() {
   const getLcDraftKey = (langKey) => `lc_code_${taskData?.id || taskId || "default"}_${langKey}`;
 
   useEffect(() => {
-    if (!isLeetCodeMode || !taskData?.id) return;
+    if (!taskData?.id) return;
+    const starterObj = parseJsonSafe(taskData?.starter_code, null);
+    const hasCustomStarter = Boolean(starterObj && typeof starterObj === "object" && starterObj[selectedLang]);
+    if (!isLeetCodeMode && !hasCustomStarter) return;
     const saved = localStorage.getItem(getLcDraftKey(selectedLang));
     if (saved !== null) {
       setCode(saved);
-    } else {
-      const starterObj = parseJsonSafe(taskData?.starter_code, null);
-      if (starterObj && typeof starterObj === "object" && starterObj[selectedLang]) {
-        setCode(starterObj[selectedLang]);
-      } else if (hasValidLcSignature) {
-        setCode("");
-      }
+    } else if (hasCustomStarter) {
+      setCode(starterObj[selectedLang]);
+    } else if (hasValidLcSignature) {
+      setCode("");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isLeetCodeMode, taskData?.id, selectedLang, hasValidLcSignature]);
+  }, [isLeetCodeMode, taskData?.id, taskData?.starter_code, selectedLang, hasValidLcSignature]);
 
   useEffect(() => {
     if (!isLeetCodeMode || !taskData?.id) return;

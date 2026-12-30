@@ -1724,7 +1724,7 @@ export const bulkCreateAdminPracticeProblems = async (req, res, next) => {
         : 'testcase';
       let functionSignature = row?.function_signature || row?.functionSignature || null;
       let starterCode = row?.starter_code || row?.starterCode || null;
-      if (executionMode === 'leetcode') {
+      if (executionMode === 'leetcode' || hasFn) {
         const sigInput = functionSignature && typeof functionSignature === 'object'
           ? functionSignature
           : {
