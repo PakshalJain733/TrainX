@@ -1471,7 +1471,7 @@ export default function AD_Reports() {
               style={{
                 background: "#ffffff",
                 borderRadius: "16px",
-                width: "min(920px, calc(100vw - 32px))",
+                width: "min(1120px, calc(100vw - 32px))",
                 maxHeight: "90vh",
                 display: "flex",
                 flexDirection: "column",
@@ -1596,7 +1596,7 @@ export default function AD_Reports() {
                       <div style={{ padding: "10px 14px", fontWeight: 700, fontSize: "13px", borderBottom: "1px solid #e2e8f0" }}>
                         Attendance History ({studentModalData.summary?.presentCount ?? 0} / {studentModalData.summary?.totalSessions ?? 0} attended)
                       </div>
-                      <div className="ad-table-wrap" style={{ maxHeight: "240px", overflowY: "auto", overflowX: "auto" }}>
+                      <div className="ad-table-wrap" style={{ maxHeight: "360px", overflowY: "auto", overflowX: "auto" }}>
                         <table className="ad-reports-table" style={{ width: "100%", tableLayout: "auto" }}>
                           <thead>
                             <tr><th>Session Date</th><th>Batch</th><th>Status</th></tr>
@@ -1606,6 +1606,7 @@ export default function AD_Reports() {
                               (studentModalData.attendance || []).map((a, i) => {
                                 const st = String(a.status || "").toLowerCase();
                                 const isPresent = st === "present" || st === "late";
+                                const label = st === "present" ? "Present" : st === "late" ? "Late" : st === "absent" ? "Absent" : (a.status || "Not Attended");
                                 return (
                                   <tr key={i}>
                                     <td style={{ whiteSpace: "nowrap" }}>{a.sessionDate}</td>
@@ -1624,7 +1625,7 @@ export default function AD_Reports() {
                                           border: `1px solid ${isPresent ? "#a7f3d0" : "#fecaca"}`,
                                         }}
                                       >
-                                        {a.status || "Not Attended"}
+                                        {label}
                                       </span>
                                     </td>
                                   </tr>

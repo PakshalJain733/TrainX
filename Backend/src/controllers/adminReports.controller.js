@@ -969,8 +969,8 @@ export const getQuizReports = async (req, res, next) => {
               aa.marks_obtained AS marksObtained,
               COALESCE(NULLIF(aa.total_marks, 0), a.total_marks) AS totalMarks,
               aa.percentage,
-              aa.correct_count AS correctCount,
-              aa.incorrect_count AS incorrectCount,
+              COALESCE(aa.correct_count, aa.correct_answers, 0) AS correctCount,
+              GREATEST(0, COALESCE(aa.total_questions, 0) - COALESCE(aa.correct_count, aa.correct_answers, 0)) AS incorrectCount,
               aa.status,
               aa.submitted_at AS submittedAt
          FROM assessment_attempts aa
@@ -1618,11 +1618,11 @@ export const getCompleteStudentReport = async (req, res, next) => {
         `SELECT a.id AS quizId,
                 a.title AS quizTitle,
                 DATE_FORMAT(a.created_at, '%Y-%m-%d') AS quizDate,
-                aa.marks_obtained AS marksObtained,
-                COALESCE(NULLIF(aa.total_marks, 0), a.total_marks) AS totalMarks,
-                aa.percentage,
-                aa.correct_count AS correctCount,
-                aa.incorrect_count AS incorrectCount,
+                COALESCE(aa.marks_obtained, aa.score, 0) AS marksObtained,
+                COALESCE(NULLIF(aa.total_marks, 0), a.total_marks, 0) AS totalMarks,
+                COALESCE(aa.percentage, CASE WHEN COALESCE(NULLIF(aa.total_marks, 0), a.total_marks, 0) > 0 THEN ROUND((COALESCE(aa.marks_obtained, aa.score, 0) / COALESCE(NULLIF(aa.total_marks, 0), a.total_marks)) * 100, 1) ELSE 0 END) AS percentage,
+                COALESCE(aa.correct_count, aa.correct_answers, 0) AS correctCount,
+                GREATEST(0, COALESCE(aa.total_questions, 0) - COALESCE(aa.correct_count, aa.correct_answers, 0)) AS incorrectCount,
                 aa.status,
                 aa.submitted_at AS submittedAt
            FROM assessment_attempts aa
