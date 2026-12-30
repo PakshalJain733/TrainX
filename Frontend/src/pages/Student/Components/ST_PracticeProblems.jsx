@@ -499,36 +499,40 @@ export default function PracticeProblems() {
           )}
 
           {/* Difficulty Tracks Section */}
-          <div className="sp-section">
-            <h3 className="sp-section-title">Difficulty Tracks</h3>
-            <div className="sp-compact-grid">
-              {[
-                { diff: "Easy", label: "Easy Foundation", total: easyProblems.length, solved: easySolved },
-                { diff: "Medium", label: "Medium Interview Prep", total: mediumProblems.length, solved: mediumSolved },
-                { diff: "Hard", label: "Hard Mastery", total: hardProblems.length, solved: hardSolved },
-              ].map((item) => (
-                <button
-                  key={item.diff}
-                  type="button"
-                  className="sp-compact-card"
-                  onClick={() => {
-                    setSelectedTopic("All");
-                    setSelectedDifficulty(item.diff);
-                    setStatusFilter("All");
-                    setViewMode("problems");
-                  }}
-                >
-                  <div className={`sp-diff-dot sp-diff-${item.diff.toLowerCase()}`}>
-                    {item.diff[0]}
-                  </div>
-                  <div className="sp-compact-info">
-                    <div className="sp-compact-title">{item.label}</div>
-                    <div className="sp-compact-sub">{item.solved} / {item.total} Solved</div>
-                  </div>
-                </button>
-              ))}
+          {problemsList.length > 0 && (
+            <div className="sp-section">
+              <h3 className="sp-section-title">Difficulty Tracks</h3>
+              <div className="sp-compact-grid">
+                {[
+                  { diff: "Easy", label: "Easy Foundation", total: easyProblems.length, solved: easySolved },
+                  { diff: "Medium", label: "Medium Interview Prep", total: mediumProblems.length, solved: mediumSolved },
+                  { diff: "Hard", label: "Hard Mastery", total: hardProblems.length, solved: hardSolved },
+                ]
+                  .filter((item) => item.total > 0)
+                  .map((item) => (
+                  <button
+                    key={item.diff}
+                    type="button"
+                    className="sp-compact-card"
+                    onClick={() => {
+                      setSelectedTopic("All");
+                      setSelectedDifficulty(item.diff);
+                      setStatusFilter("All");
+                      setViewMode("problems");
+                    }}
+                  >
+                    <div className={`sp-diff-dot sp-diff-${item.diff.toLowerCase()}`}>
+                      {item.diff[0]}
+                    </div>
+                    <div className="sp-compact-info">
+                      <div className="sp-compact-title">{item.label}</div>
+                      <div className="sp-compact-sub">{item.solved} / {item.total} Solved</div>
+                    </div>
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
         </>
       ) : (
         <>
