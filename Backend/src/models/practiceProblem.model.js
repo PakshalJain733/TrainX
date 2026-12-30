@@ -81,14 +81,6 @@ export const ensureDailyDateColumn = async () => {
           CONSTRAINT fk_progress_item FOREIGN KEY (item_id) REFERENCES practice_plan_items(id) ON DELETE CASCADE
         )
       `).catch(() => {});
-      const [countRow] = (await query(`SELECT COUNT(*) AS cnt FROM practice_study_plans`)) || [];
-      if (Number(countRow?.cnt || 0) === 0) {
-        await query(
-          `INSERT INTO practice_study_plans (title, subtitle, plan_type, color_theme, icon_name, is_featured, status, sort_order) VALUES
-           ('Practice Problems', 'Core DSA & coding problems', 'coding', 'blue', 'Code2', 1, 'active', 1),
-           ('Interview Questions', 'Must-do questions for interview prep', 'interview', 'teal', 'Briefcase', 1, 'active', 2)`
-        );
-      }
       // Clean up any duplicate rows caused by concurrent initialization
       const allPlans = (await query(`SELECT id, title, college_id FROM practice_study_plans ORDER BY id ASC`)) || [];
       const seenKey = new Map();

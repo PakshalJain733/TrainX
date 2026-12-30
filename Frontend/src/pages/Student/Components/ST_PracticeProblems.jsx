@@ -202,12 +202,7 @@ export default function PracticeProblems() {
   }, [problemsList]);
 
   const featuredStudyPlans = useMemo(() => {
-    if (studyPlans.length > 0) {
-      return studyPlans.filter((sp) => sp.isFeatured);
-    }
-    return [
-      { id: "default-practice", title: "Practice Problems", subtitle: "Core DSA & coding problems", colorTheme: "blue", iconName: "Code2", isFeatured: true },
-    ];
+    return studyPlans.filter((sp) => sp.isFeatured);
   }, [studyPlans]);
 
   const ongoingPlans = useMemo(() => {
@@ -381,7 +376,7 @@ export default function PracticeProblems() {
               <span>Practice Hub</span>
             </h2>
             <p className="student-header-desc">
-              Choose a practice track or open Practice Problems to solve daily tasks and build your streak.
+              Choose a practice plan to solve problems, review questions, and build your daily streak.
             </p>
           </div>
 
@@ -418,41 +413,57 @@ export default function PracticeProblems() {
           )}
 
           {/* Featured Section */}
-          <div className="sp-section">
-            <h3 className="sp-section-title sp-section-title--featured">Featured</h3>
-            <div className="sp-featured-grid">
-              {featuredStudyPlans.map((plan) => {
-                const isDefaultFallback = String(plan.id) === "default-practice";
-                const isNonCoding = !isDefaultFallback && plan.planType && plan.planType !== "coding";
-                const planProbs = isDefaultFallback
-                  ? problemsList
-                  : problemsList.filter((p) => String(p.studyPlanId || "") === String(plan.id));
-                const planSolved = planProbs.filter((p) => p.solved).length;
-                const planPct = planProbs.length > 0 ? Math.round((planSolved / planProbs.length) * 100) : 0;
-                return (
-                  <button
-                    key={plan.id}
-                    type="button"
-                    className={`sp-featured-hero-card sp-hero-theme-${plan.colorTheme || "blue"}`}
-                    onClick={() => openPlan(plan, isDefaultFallback)}
-                  >
-                    <div className="sp-hero-top">
-                      <div className="sp-hero-title">{plan.title}</div>
-                      <div className="sp-hero-sub">
-                        {plan.subtitle ? `${plan.subtitle} • ` : ""}
-                        {isNonCoding
-                          ? `${plan.totalItems || 0} Questions`
-                          : `${planProbs.length} Problems • ${planSolved} Solved (${planPct}%)`}
+          {featuredStudyPlans.length > 0 ? (
+            <div className="sp-section">
+              <h3 className="sp-section-title sp-section-title--featured">Featured</h3>
+              <div className="sp-featured-grid">
+                {featuredStudyPlans.map((plan) => {
+                  const isNonCoding = plan.planType && plan.planType !== "coding";
+                  const planProbs = problemsList.filter((p) => String(p.studyPlanId || "") === String(plan.id));
+                  const planSolved = planProbs.filter((p) => p.solved).length;
+                  const planPct = planProbs.length > 0 ? Math.round((planSolved / planProbs.length) * 100) : 0;
+                  return (
+                    <button
+                      key={plan.id}
+                      type="button"
+                      className={`sp-featured-hero-card sp-hero-theme-${plan.colorTheme || "blue"}`}
+                      onClick={() => openPlan(plan, false)}
+                    >
+                      <div className="sp-hero-top">
+                        <div className="sp-hero-title">{plan.title}</div>
+                        <div className="sp-hero-sub">
+                          {plan.subtitle ? `${plan.subtitle} • ` : ""}
+                          {isNonCoding
+                            ? `${plan.totalItems || 0} Questions`
+                            : `${planProbs.length} Problems • ${planSolved} Solved (${planPct}%)`}
+                        </div>
                       </div>
-                    </div>
-                    <div className="sp-hero-graphic">
-                      {renderPlanIcon(plan.iconName, 86)}
-                    </div>
-                  </button>
-                );
-              })}
+                      <div className="sp-hero-graphic">
+                        {renderPlanIcon(plan.iconName, 86)}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-          </div>
+          ) : studyPlans.length === 0 ? (
+            <div className="sp-section">
+              <div
+                style={{
+                  padding: "36px 24px",
+                  borderRadius: "14px",
+                  border: "1px dashed #cbd5e1",
+                  background: "#f8fafc",
+                  textAlign: "center",
+                  color: "#64748b",
+                  fontSize: "14px",
+                  fontWeight: 500,
+                }}
+              >
+                No practice plans have been published yet. Plans created by your admin will appear here.
+              </div>
+            </div>
+          ) : null}
 
           {/* Topic Tracks Section */}
           {topicCounts.length > 0 && (
