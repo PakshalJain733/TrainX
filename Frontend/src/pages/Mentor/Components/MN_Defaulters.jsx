@@ -13,6 +13,7 @@ import {
   Clock,
   X,
   Download,
+  Loader2,
 } from "lucide-react";
 import CustomSelect from '../../../components/ui/CustomSelect';
 import { exportReportToExcel } from '../../../utils/reportExporter';
@@ -126,11 +127,12 @@ export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
   const [reasonText, setReasonText] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [reviewingId, setReviewingId] = useState(null);
+  const [reviewingAction, setReviewingAction] = useState(null);
   const [downloading, setDownloading] = useState(false);
   const [bannerMsg, setBannerMsg] = useState(null);
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
+  const loadData = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) setLoading(true);
     try {
       const response = await apiFetch(apiEndpoint);
       const payload = getPayload(response);
@@ -140,7 +142,7 @@ export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
       setHasAttendanceData(typeof payload.hasAttendanceData === "boolean" ? payload.hasAttendanceData : null);
       setAttendanceThreshold(asNumber(payload.attendanceThreshold));
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [apiEndpoint]);
 
@@ -227,6 +229,7 @@ export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
 
   const handleAdminReview = async (requestId, action) => {
     setReviewingId(requestId);
+    setReviewingAction(action);
     setBannerMsg(null);
     try {
       const res = await apiFetch(`/interventions/admin/requests/${requestId}`, {
@@ -236,16 +239,21 @@ export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
       if (res?.error || res?.success === false) {
         setBannerMsg({ type: "error", text: res?.message || res?.error || "Failed to update request." });
       } else {
+        const nextStatus = action === "approve" ? "approved" : "rejected";
+        setRequests((prev) =>
+          prev.map((item) => (item.id === requestId ? { ...item, approval_status: nextStatus } : item))
+        );
         setBannerMsg({
           type: "success",
           text: action === "approve" ? "Defaulter request approved and added to Defaulters." : "Defaulter request rejected.",
         });
-        await loadData();
+        await loadData({ silent: true });
       }
     } catch (err) {
       setBannerMsg({ type: "error", text: err?.message || "Failed to review request." });
     } finally {
       setReviewingId(null);
+      setReviewingAction(null);
     }
   };
 
@@ -893,14 +901,24 @@ export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
                                   color: "#ffffff",
                                   fontSize: "12px",
                                   fontWeight: 700,
-                                  cursor: "pointer",
+                                  cursor: reviewingId === r.id ? "not-allowed" : "pointer",
+                                  opacity: reviewingId === r.id ? 0.8 : 1,
                                   display: "inline-flex",
                                   alignItems: "center",
                                   gap: "4px",
                                 }}
                               >
-                                <CheckCircle2 size={13} />
-                                <span>Approve</span>
+                                {reviewingId === r.id && reviewingAction === "approve" ? (
+                                  <>
+                                    <Loader2 size={13} style={{ animation: "spin 1s linear infinite" }} />
+                                    <span>Approving...</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <CheckCircle2 size={13} />
+                                    <span>Approve</span>
+                                  </>
+                                )}
                               </button>
                               <button
                                 type="button"
@@ -914,14 +932,24 @@ export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
                                   color: "#b91c1c",
                                   fontSize: "12px",
                                   fontWeight: 700,
-                                  cursor: "pointer",
+                                  cursor: reviewingId === r.id ? "not-allowed" : "pointer",
+                                  opacity: reviewingId === r.id ? 0.7 : 1,
                                   display: "inline-flex",
                                   alignItems: "center",
                                   gap: "4px",
                                 }}
                               >
-                                <XCircle size={13} />
-                                <span>Reject</span>
+                                {reviewingId === r.id && reviewingAction === "reject" ? (
+                                  <>
+                                    <Loader2 size={13} style={{ animation: "spin 1s linear infinite" }} />
+                                    <span>Rejecting...</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <XCircle size={13} />
+                                    <span>Reject</span>
+                                  </>
+                                )}
                               </button>
                             </div>
                           ) : (
