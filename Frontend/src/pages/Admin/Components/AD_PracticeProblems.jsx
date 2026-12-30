@@ -465,6 +465,13 @@ export default function AdminPracticeProblems({ role = "admin" }) {
       description: "Return indices of the two numbers such that they add up to target.",
       sampleinput: "4\n2 7 11 15\n9",
       sampleoutput: "0 1",
+      executionmode: "testcase",
+      testcase1input: "4\n2 7 11 15\n9",
+      testcase1output: "0 1",
+      testcase1hidden: "false",
+      testcase2input: "3\n3 2 4\n6",
+      testcase2output: "1 2",
+      testcase2hidden: "true",
     };
     const rowObj = {};
     customCols.forEach((col) => {
@@ -496,6 +503,63 @@ export default function AdminPracticeProblems({ role = "admin" }) {
           if (!title) return null;
           const diffRaw = String(norm.difficulty || "Medium").trim();
           const difficulty = ["Easy", "Medium", "Hard"].includes(diffRaw) ? diffRaw : "Medium";
+          const rawMode = String(norm.executionmode || norm.execution_mode || norm.mode || "").trim().toLowerCase();
+          const executionMode = rawMode.includes("interactive")
+            ? "interactive"
+            : rawMode.includes("leetcode")
+            ? "leetcode"
+            : "testcase";
+
+          // Parse dedicated test case columns (e.g. TestCase1Input / TestCase1Output / TestCase1Hidden, TC1Input, etc.)
+          const testCases = [];
+          const compactMap = {};
+          Object.keys(norm).forEach((k) => {
+            compactMap[k.replace(/[^a-z0-9]/g, "")] = norm[k];
+          });
+          if (compactMap.testcases) {
+            try {
+              const arr = JSON.parse(String(compactMap.testcases));
+              if (Array.isArray(arr)) {
+                arr.forEach((tc) => {
+                  const inp = String(tc?.input ?? "").trim();
+                  const out = String(tc?.expectedOutput ?? tc?.expected_output ?? tc?.output ?? "").trim();
+                  if (inp || out) {
+                    testCases.push({ input: inp, expectedOutput: out, isHidden: Boolean(tc?.isHidden ?? tc?.is_hidden) });
+                  }
+                });
+              }
+            } catch (_) {}
+          }
+          for (let idx = 1; idx <= 20; idx += 1) {
+            const inp = String(
+              compactMap[`testcase${idx}input`] ??
+              compactMap[`tc${idx}input`] ??
+              compactMap[`test${idx}input`] ??
+              ""
+            ).trim();
+            const out = String(
+              compactMap[`testcase${idx}output`] ??
+              compactMap[`testcase${idx}expectedoutput`] ??
+              compactMap[`tc${idx}output`] ??
+              compactMap[`test${idx}output`] ??
+              ""
+            ).trim();
+            const hidRaw = String(
+              compactMap[`testcase${idx}hidden`] ??
+              compactMap[`testcase${idx}ishidden`] ??
+              compactMap[`tc${idx}hidden`] ??
+              compactMap[`test${idx}hidden`] ??
+              ""
+            ).trim().toLowerCase();
+            if (inp || out) {
+              testCases.push({
+                input: inp,
+                expectedOutput: out,
+                isHidden: hidRaw === "true" || hidRaw === "1" || hidRaw === "yes" || hidRaw === "hidden",
+              });
+            }
+          }
+
           return {
             title,
             topic: String(norm.topic || norm.category || "General DSA").trim() || "General DSA",
@@ -506,6 +570,8 @@ export default function AdminPracticeProblems({ role = "admin" }) {
             description: String(norm.description || "").trim(),
             sampleInput: String(norm.sampleinput || norm.sample_input || norm.input || "").trim(),
             sampleOutput: String(norm.sampleoutput || norm.sample_output || norm.output || "").trim(),
+            executionMode,
+            testCases,
           };
         })
         .filter(Boolean);

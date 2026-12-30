@@ -2030,9 +2030,35 @@ export default function CodingPlatform() {
           });
         }
       } else {
-        setConsoleOutput(
-          [header, scoreLine, timeLine, "\nTest Cases:", ...tcLines].filter(Boolean).join("\n")
-        );
+        setConsoleTab("output");
+        const statusLower = String(result.status || "").toLowerCase();
+        const firstErrCase = (result.test_results || []).find((tc) => !tc.passed && !tc.is_hidden && tc.stderr && tc.stderr.trim());
+        if (result.compilation_error || statusLower === "compilation_error") {
+          setRunResult({
+            verdict: "Compile Error",
+            isError: true,
+            errorText: result.formattedError || result.compile_error || result.stderr || firstErrCase?.stderr || "Compilation failed. Please check your syntax.",
+          });
+          setConsoleOutput("");
+        } else if (result.timed_out || statusLower === "time_limit_exceeded") {
+          setRunResult({
+            verdict: "Time Limit Exceeded",
+            isError: true,
+            errorText: result.formattedError || "Your code exceeded the execution time limit.",
+          });
+          setConsoleOutput("");
+        } else if (statusLower === "runtime_error") {
+          setRunResult({
+            verdict: "Runtime Error",
+            isError: true,
+            errorText: result.formattedError || firstErrCase?.stderr || result.stderr || "Your program exited with a runtime error.",
+          });
+          setConsoleOutput("");
+        } else {
+          setConsoleOutput(
+            [header, scoreLine, timeLine, "\nTest Cases:", ...tcLines].filter(Boolean).join("\n")
+          );
+        }
       }
 
       // Lock task: Batch tasks strictly lock after 1 submission; practice problems allow unlimited attempts

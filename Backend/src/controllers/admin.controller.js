@@ -1703,12 +1703,21 @@ export const bulkCreateAdminPracticeProblems = async (req, res, next) => {
       if (!title) continue;
       const diffRaw = String(row?.difficulty || 'Medium').trim();
       const difficulty = ['Easy', 'Medium', 'Hard'].includes(diffRaw) ? diffRaw : 'Medium';
-      const testCases = [];
-      const sIn = String(row?.sampleInput || row?.sample_input || '').trim();
-      const sOut = String(row?.sampleOutput || row?.sample_output || '').trim();
-      if (sIn || sOut) {
-        testCases.push({ input: sIn, expectedOutput: sOut, isHidden: false });
-      }
+      const testCases = Array.isArray(row?.testCases)
+        ? row.testCases
+            .map((tc) => ({
+              input: String(tc?.input ?? '').trim(),
+              expectedOutput: String(tc?.expectedOutput ?? tc?.expected_output ?? tc?.output ?? '').trim(),
+              isHidden: Boolean(tc?.isHidden ?? tc?.is_hidden),
+            }))
+            .filter((tc) => tc.input || tc.expectedOutput)
+        : [];
+      const rawMode = String(row?.executionMode || row?.execution_mode || '').trim().toLowerCase();
+      const executionMode = rawMode.includes('interactive')
+        ? 'interactive'
+        : rawMode.includes('leetcode')
+        ? 'leetcode'
+        : 'testcase';
       await createPracticeProblemModel({
         college_id: collegeId,
         batch_id: row?.batch_id || batch_id || null,
@@ -1718,6 +1727,7 @@ export const bulkCreateAdminPracticeProblems = async (req, res, next) => {
         difficulty,
         category: String(row?.topic || row?.category || 'General DSA').trim() || 'General DSA',
         tags: String(row?.tags || row?.companies || '').trim(),
+        execution_mode: executionMode,
         points: Number(row?.xp || row?.points || 50) || 50,
         created_by: req.user ? req.user.id : 1,
         testCases,
