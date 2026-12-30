@@ -1521,7 +1521,7 @@ export default function AD_Reports() {
                   </div>
 
                   <div style={{ padding: "20px 24px", flex: 1, minHeight: 0, overflowY: "auto", display: "flex", flexDirection: "column", gap: "16px", background: "#f8fafc" }}>
-                    <div className="ad-kpi-grid">
+                    <div className="ad-kpi-grid" style={{ flexShrink: 0 }}>
                       <div className="ad-kpi-card ad-kpi-card--blue">
                         <span className="ad-kpi-label">Tasks Completed</span>
                         <span className="ad-kpi-val">{studentModalData.summary.completedTasks} / {studentModalData.summary.totalTasks}</span>
@@ -1536,7 +1536,7 @@ export default function AD_Reports() {
                       </div>
                     </div>
 
-                    <div className="ad-table-card">
+                    <div className="ad-table-card" style={{ flexShrink: 0 }}>
                       <div style={{ padding: "10px 14px", fontWeight: 700, fontSize: "13px", borderBottom: "1px solid #e2e8f0" }}>
                         Task Submission History ({studentModalData.tasks?.length || 0})
                       </div>
@@ -1564,12 +1564,12 @@ export default function AD_Reports() {
                       </div>
                     </div>
 
-                    <div className="ad-table-card">
+                    <div className="ad-table-card" style={{ flexShrink: 0 }}>
                       <div style={{ padding: "10px 14px", fontWeight: 700, fontSize: "13px", borderBottom: "1px solid #e2e8f0" }}>
                         Quiz Participation &amp; Scores ({studentModalData.quizzes?.length || 0})
                       </div>
-                      <div className="ad-table-wrap" style={{ maxHeight: "240px", overflowY: "auto", overflowX: "auto" }}>
-                        <table className="ad-reports-table">
+                      <div className="ad-table-wrap" style={{ overflowX: "auto" }}>
+                        <table className="ad-reports-table" style={{ width: "100%", tableLayout: "auto" }}>
                           <thead>
                             <tr><th>Quiz</th><th>Date</th><th>Marks</th><th>Percentage</th><th>Status</th></tr>
                           </thead>
@@ -1592,11 +1592,19 @@ export default function AD_Reports() {
                       </div>
                     </div>
 
-                    <div className="ad-table-card">
-                      <div style={{ padding: "10px 14px", fontWeight: 700, fontSize: "13px", borderBottom: "1px solid #e2e8f0" }}>
-                        Attendance History ({studentModalData.summary?.presentCount ?? 0} / {studentModalData.summary?.totalSessions ?? 0} attended)
+                    <div className="ad-table-card" style={{ flexShrink: 0 }}>
+                      <div style={{ padding: "10px 14px", fontWeight: 700, fontSize: "13px", borderBottom: "1px solid #e2e8f0", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
+                        <span>Attendance History ({studentModalData.summary?.presentCount ?? 0} / {studentModalData.summary?.totalSessions ?? 0} attended)</span>
+                        <span style={{ display: "inline-flex", gap: "6px", fontSize: "11.5px" }}>
+                          <span style={{ padding: "2px 8px", borderRadius: "999px", background: "#ecfdf5", color: "#047857", border: "1px solid #a7f3d0", fontWeight: 700 }}>
+                            {studentModalData.summary?.presentCount ?? 0} Present
+                          </span>
+                          <span style={{ padding: "2px 8px", borderRadius: "999px", background: "#fef2f2", color: "#b91c1c", border: "1px solid #fecaca", fontWeight: 700 }}>
+                            {studentModalData.summary?.absentCount ?? 0} Absent / Missed
+                          </span>
+                        </span>
                       </div>
-                      <div className="ad-table-wrap" style={{ maxHeight: "360px", overflowY: "auto", overflowX: "auto" }}>
+                      <div className="ad-table-wrap" style={{ overflowX: "auto" }}>
                         <table className="ad-reports-table" style={{ width: "100%", tableLayout: "auto" }}>
                           <thead>
                             <tr><th>Session Date</th><th>Batch</th><th>Status</th></tr>
