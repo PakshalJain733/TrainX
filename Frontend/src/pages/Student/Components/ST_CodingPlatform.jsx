@@ -155,12 +155,49 @@ function isDeadlinePassed(deadline) {
 }
 
 const STARTER_TEMPLATES = {
-  python: ``,
-  node: ``,
-  cpp: ``,
-  c: ``,
-  java: ``,
-  sql: ``
+  python: `def solve():
+    # Write your code here
+    pass
+
+if __name__ == "__main__":
+    solve()
+`,
+  node: `function solve() {
+    // Write your code here
+    
+}
+
+solve();
+`,
+  cpp: `#include <iostream>
+using namespace std;
+
+int main() {
+    // Write your code here
+    
+    return 0;
+}
+`,
+  c: `#include <stdio.h>
+
+int main() {
+    // Write your code here
+    
+    return 0;
+}
+`,
+  java: `import java.util.Scanner;
+
+class Solution {
+    public static void main(String[] args) {
+        Scanner sc = new Scanner(System.in);
+        // Write your code here
+        
+    }
+}
+`,
+  sql: `-- Write your SQL query here
+`
 };
 
 function normalizeLanguageKey(lang = "") {

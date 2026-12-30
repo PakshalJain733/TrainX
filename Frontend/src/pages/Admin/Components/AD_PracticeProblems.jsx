@@ -466,6 +466,9 @@ export default function AdminPracticeProblems({ role = "admin" }) {
       sampleinput: "4\n2 7 11 15\n9",
       sampleoutput: "0 1",
       executionmode: "testcase",
+      functionname: "twoSum",
+      returntype: "int[]",
+      params: "nums:int[], target:int",
       testcase1input: "4\n2 7 11 15\n9",
       testcase1output: "0 1",
       testcase1hidden: "false",
@@ -510,12 +513,35 @@ export default function AdminPracticeProblems({ role = "admin" }) {
             ? "leetcode"
             : "testcase";
 
-          // Parse dedicated test case columns (e.g. TestCase1Input / TestCase1Output / TestCase1Hidden, TC1Input, etc.)
-          const testCases = [];
           const compactMap = {};
           Object.keys(norm).forEach((k) => {
             compactMap[k.replace(/[^a-z0-9]/g, "")] = norm[k];
           });
+
+          const functionName = String(compactMap.functionname || compactMap.fnname || "").trim();
+          const returnType = String(compactMap.returntype || compactMap.rettype || "int").trim();
+          const rawParams = String(compactMap.params || compactMap.parameters || "").trim();
+          let params = [];
+          if (rawParams) {
+            if (rawParams.startsWith("[")) {
+              try {
+                const arr = JSON.parse(rawParams);
+                if (Array.isArray(arr)) params = arr;
+              } catch (_) {}
+            } else {
+              params = rawParams
+                .split(",")
+                .map((part) => part.trim())
+                .filter(Boolean)
+                .map((part) => {
+                  const [pName, pType] = part.split(":").map((s) => s.trim());
+                  return { name: pName || "arg", type: pType || "int" };
+                });
+            }
+          }
+
+          // Parse dedicated test case columns (e.g. TestCase1Input / TestCase1Output / TestCase1Hidden, TC1Input, etc.)
+          const testCases = [];
           if (compactMap.testcases) {
             try {
               const arr = JSON.parse(String(compactMap.testcases));
@@ -571,6 +597,9 @@ export default function AdminPracticeProblems({ role = "admin" }) {
             sampleInput: String(norm.sampleinput || norm.sample_input || norm.input || "").trim(),
             sampleOutput: String(norm.sampleoutput || norm.sample_output || norm.output || "").trim(),
             executionMode,
+            functionName,
+            returnType,
+            params,
             testCases,
           };
         })

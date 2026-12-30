@@ -507,9 +507,7 @@ export default function PracticeProblems() {
                   { diff: "Easy", label: "Easy Foundation", total: easyProblems.length, solved: easySolved },
                   { diff: "Medium", label: "Medium Interview Prep", total: mediumProblems.length, solved: mediumSolved },
                   { diff: "Hard", label: "Hard Mastery", total: hardProblems.length, solved: hardSolved },
-                ]
-                  .filter((item) => item.total > 0)
-                  .map((item) => (
+                ].map((item) => (
                   <button
                     key={item.diff}
                     type="button"

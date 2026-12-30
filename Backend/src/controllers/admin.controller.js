@@ -20,6 +20,7 @@ import {
 import { getDepartmentByIdModel } from '../models/department.model.js';
 import { getBatchByIdModel } from '../models/batch.model.js';
 import { ROLES } from '../utils/constants.js';
+import { normalizeSignature, generateAllStarterTemplates } from '../services/leetcodeSignature.service.js';
 import { getISTDateString, formatISTDate } from '../utils/dateTime.js';
 import {
   sendWelcomeEmail,
@@ -1718,6 +1719,21 @@ export const bulkCreateAdminPracticeProblems = async (req, res, next) => {
         : rawMode.includes('leetcode')
         ? 'leetcode'
         : 'testcase';
+      let functionSignature = row?.function_signature || row?.functionSignature || null;
+      let starterCode = row?.starter_code || row?.starterCode || null;
+      if (executionMode === 'leetcode') {
+        const sigInput = functionSignature && typeof functionSignature === 'object'
+          ? functionSignature
+          : {
+              functionName: row?.functionName || row?.function_name || 'solve',
+              returnType: row?.returnType || row?.return_type || 'int',
+              params: Array.isArray(row?.params) ? row.params : [],
+            };
+        functionSignature = normalizeSignature(sigInput);
+        if (!starterCode) {
+          starterCode = generateAllStarterTemplates(functionSignature);
+        }
+      }
       await createPracticeProblemModel({
         college_id: collegeId,
         batch_id: row?.batch_id || batch_id || null,
@@ -1728,6 +1744,8 @@ export const bulkCreateAdminPracticeProblems = async (req, res, next) => {
         category: String(row?.topic || row?.category || 'General DSA').trim() || 'General DSA',
         tags: String(row?.tags || row?.companies || '').trim(),
         execution_mode: executionMode,
+        function_signature: functionSignature,
+        starter_code: starterCode,
         points: Number(row?.xp || row?.points || 50) || 50,
         created_by: req.user ? req.user.id : 1,
         testCases,
