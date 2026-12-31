@@ -520,7 +520,9 @@ export function registerCodeSocketHandlers(codeNs) {
             let errorDetail = null;
             let sampleMatchMessage = null;
             const stdinText = stdinChunks.join('');
-            const stdoutText = stdoutChunks.join('').trim();
+            // Preserve leading spaces on line 1 (critical for centered/hollow patterns);
+            // only strip leading blank newlines and trailing whitespace.
+            const stdoutText = stdoutChunks.join('').replace(/\r\n/g, '\n').replace(/^\n+|\s+$/g, '');
             const meta = await metaPromise;
 
             if (exitCode === 0 && !timedOut) {
