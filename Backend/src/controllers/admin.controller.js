@@ -1604,6 +1604,27 @@ export const getAdminPlanItems = async (req, res, next) => {
   }
 };
 
+const notifyPracticeAddition = async ({ req, collegeId, title, message, target = 'All Batches', actionUrl = '/student/practice' }) => {
+  try {
+    await createNotification({
+      user_id: null,
+      college_id: collegeId ?? null,
+      title,
+      message,
+      type: 'practice',
+      category: 'Practice',
+      priority: 'Normal',
+      target,
+      created_by: req.user ? req.user.id : 1,
+      created_by_name: req.user?.name || 'Admin',
+      sender_role: req.user?.role || 'Admin',
+      action_url: actionUrl,
+      action_label: 'Start Practice',
+      action_color: 'primary',
+    }).catch(() => {});
+  } catch (_) {}
+};
+
 export const createAdminPlanItem = async (req, res, next) => {
   try {
     const { planId } = req.params;
@@ -1627,6 +1648,13 @@ export const createAdminPlanItem = async (req, res, next) => {
       options: Array.isArray(options) ? options : [],
       correct_option: correctOption || correct_option || '',
       created_by: req.user ? req.user.id : null,
+    });
+    await notifyPracticeAddition({
+      req,
+      collegeId: callerCollege || plan.collegeId || null,
+      title: `New ${plan.title} Question`,
+      message: `A new ${category || 'General'} question "${String(title).trim()}" (${difficulty}) has been added to ${plan.title}.`,
+      actionUrl: `/student/practice/plan/${planId}`,
     });
     return sendSuccess(res, 'Question created successfully', item, 201);
   } catch (error) {
@@ -1682,6 +1710,15 @@ export const bulkCreateAdminPlanItems = async (req, res, next) => {
       items,
       created_by: req.user ? req.user.id : null,
     });
+    if (Number(result?.insertedCount || 0) > 0) {
+      await notifyPracticeAddition({
+        req,
+        collegeId: callerCollege || plan.collegeId || null,
+        title: `New Questions Added: ${plan.title}`,
+        message: `${result.insertedCount} new question${result.insertedCount === 1 ? '' : 's'} ${result.insertedCount === 1 ? 'has' : 'have'} been added to ${plan.title}.`,
+        actionUrl: `/student/practice/plan/${planId}`,
+      });
+    }
     return sendSuccess(res, `Imported ${result.insertedCount} questions successfully`, result, 201);
   } catch (error) {
     next(error);
@@ -1751,11 +1788,28 @@ export const bulkCreateAdminPracticeProblems = async (req, res, next) => {
         starter_code: starterCode,
         points: Number(row?.xp || row?.points || 50) || 50,
         created_by: req.user ? req.user.id : 1,
+        sampleInput: String(row?.sampleInput || row?.sample_input || '').trim(),
+        sampleOutput: String(row?.sampleOutput || row?.sample_output || '').trim(),
         testCases,
         language: row?.language && row.language !== 'All' ? String(row.language).trim() : null,
         study_plan_id: Number.isFinite(parsedPlanId) && parsedPlanId > 0 ? parsedPlanId : null,
       });
       insertedCount += 1;
+    }
+
+    if (insertedCount > 0) {
+      const planObj = Number.isFinite(parsedPlanId) && parsedPlanId > 0
+        ? await getStudyPlanByIdModel(parsedPlanId).catch(() => null)
+        : null;
+      const planLabel = planObj?.title || 'Practice Hub';
+      await notifyPracticeAddition({
+        req,
+        collegeId,
+        title: `New Practice Problems Added`,
+        message: `${insertedCount} new coding problem${insertedCount === 1 ? '' : 's'} ${insertedCount === 1 ? 'has' : 'have'} been added to ${planLabel}.`,
+        target: batch || 'All Batches',
+        actionUrl: Number.isFinite(parsedPlanId) && parsedPlanId > 0 ? `/student/practice/plan/${parsedPlanId}` : '/student/practice',
+      });
     }
 
     return sendSuccess(res, `Imported ${insertedCount} coding problems successfully`, { insertedCount }, 201);

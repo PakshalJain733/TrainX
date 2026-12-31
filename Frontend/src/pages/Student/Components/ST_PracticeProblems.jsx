@@ -728,7 +728,7 @@ export default function PracticeProblems() {
               <table className="problems-table">
                 <thead>
                   <tr>
-                    <th style={{ width: 42 }}></th>
+                    <th style={{ width: 36 }}></th>
                     <th>Title</th>
                     <th>Topic</th>
                     <th>Difficulty</th>
@@ -801,7 +801,7 @@ export default function PracticeProblems() {
                             </div>
                           </td>
                           <td>
-                            <span className="topic-badge">{prob.topic}</span>
+                            <span className="topic-badge" title={prob.topic}>{prob.topic}</span>
                           </td>
                           <td>
                             <span className={`diff-badge diff-${prob.difficulty.toLowerCase()}`}>

@@ -498,13 +498,25 @@
 
 .problems-table th {
   background: #f8fafc;
-  padding: 12px 20px;
+  padding: 11px 12px;
   font-size: 11px;
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: #64748b;
   border-bottom: 1px solid #e2e8f0;
+  white-space: nowrap;
+}
+
+.problems-table th:first-child,
+.problem-row td:first-child {
+  padding-left: 16px;
+  padding-right: 8px;
+}
+
+.problems-table th:last-child,
+.problem-row td:last-child {
+  padding-right: 16px;
 }
 
 .problem-row {
@@ -517,7 +529,7 @@
 }
 
 .problem-row td {
-  padding: 14px 20px;
+  padding: 13px 12px;
   font-size: 13.5px;
   vertical-align: middle;
 }
@@ -552,6 +564,7 @@
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+  min-width: 185px;
 }
 
 .prob-title-link {
@@ -588,6 +601,10 @@
   border-radius: 6px;
   white-space: nowrap;
   display: inline-block;
+  max-width: 175px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: middle;
 }
 
 .diff-badge {
@@ -659,6 +676,8 @@
 
 .pp-td-action {
   text-align: right;
+  white-space: nowrap;
+  width: 1%;
 }
 
 /* ── STATUS & MARKS Modern Badges ── */
@@ -729,6 +748,13 @@
 .topic-scroll {
   -ms-overflow-style: none;
   scrollbar-width: none;
+}
+
+@media (max-width: 1360px) {
+  .lc-layout-grid {
+    grid-template-columns: minmax(0, 1fr) 295px;
+    gap: 16px;
+  }
 }
 
 @media (max-width: 1024px) {
@@ -1313,6 +1339,13 @@
 
 .lc-diff-nums strong {
   color: #0f172a;
+}
+
+@media (max-width: 1360px) {
+  .lc-layout-grid {
+    grid-template-columns: minmax(0, 1fr) 295px;
+    gap: 16px;
+  }
 }
 
 @media (max-width: 1024px) {
