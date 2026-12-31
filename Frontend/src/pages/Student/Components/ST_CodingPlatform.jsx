@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Link, useParams, useLocation, useNavigate } from "react-router-dom";
-import { ArrowLeft, Play, CheckCircle2, Terminal, Code2, FileText, Check, Settings, Layout, ChevronDown, ChevronLeft, ChevronRight, Maximize2, Minimize2, Lock, AlertCircle, ShieldAlert, User, LogOut, BookOpen, ExternalLink, Sparkles, HelpCircle, X, Award, RotateCcw, Plus, Copy } from "lucide-react";
+import { ArrowLeft, Play, CheckCircle2, XCircle, Terminal, Code2, FileText, Check, Settings, Layout, ChevronDown, ChevronLeft, ChevronRight, Maximize2, Minimize2, Lock, AlertCircle, ShieldAlert, User, LogOut, BookOpen, ExternalLink, Sparkles, HelpCircle, X, Award, RotateCcw, Plus, Copy } from "lucide-react";
 import MonacoCodeEditor from "../../../components/ui/MonacoCodeEditor";
 import { parseJsonSafe, parseCaseInputsToParams, renderInlineMarkdown } from "../../../utils/leetcodeHelpers";
 import { useSystemMaintenance } from "../../../context/SystemMaintenanceContext";
@@ -998,6 +998,9 @@ export default function CodingPlatform() {
                 executionMode: p.executionMode || p.execution_mode || "testcase",
                 starter_code: p.starter_code || p.starterCode || null,
                 function_signature: p.function_signature || p.functionSignature || null,
+                examples_list: p.examples_list || p.examplesList || null,
+                sample_input: p.sample_input || p.sampleInput || "",
+                sample_output: p.sample_output || p.sampleOutput || "",
                 hasReferenceSolution: Boolean(p.hasReferenceSolution),
               });
               return;
@@ -1183,7 +1186,7 @@ export default function CodingPlatform() {
       setInteractiveStarted(false);
     });
 
-    sock.on("code:interactive:exit", ({ sessionId, exitCode, timedOut, verdict, expectedOutput, errorDetail, sampleMatchMessage } = {}) => {
+    sock.on("code:interactive:exit", ({ sessionId, exitCode, timedOut, verdict, expectedOutput, errorDetail, sampleMatchMessage, summary, testCasesRan, passedCount, totalCount } = {}) => {
       if (sessionId && activeInteractiveSessionIdRef.current && sessionId !== activeInteractiveSessionIdRef.current) return;
       if (interactiveReadyTimerRef.current) { clearTimeout(interactiveReadyTimerRef.current); interactiveReadyTimerRef.current = null; }
       setInteractiveRunning(false);
@@ -1192,7 +1195,7 @@ export default function CodingPlatform() {
       const isFail = timedOut || exitCode !== 0 || verdict === "Wrong Answer";
       setInteractiveStatus(isFail ? "error" : "done");
       setConsoleStatus(timedOut ? "tle" : isFail ? "error" : "success");
-      setInteractiveVerdict(verdict ? { verdict, expectedOutput, errorDetail, sampleMatchMessage } : null);
+      setInteractiveVerdict((verdict || summary) ? { verdict, expectedOutput, errorDetail, sampleMatchMessage, summary, testCasesRan, passedCount, totalCount } : null);
       if (timedOut) {
         setInteractiveError({
           title: "Time Limit Exceeded",
@@ -1206,13 +1209,13 @@ export default function CodingPlatform() {
       }
     });
 
-    sock.on("code:interactive:verdict", ({ sessionId, verdict, expectedOutput, errorDetail, sampleMatchMessage } = {}) => {
+    sock.on("code:interactive:verdict", ({ sessionId, verdict, expectedOutput, errorDetail, sampleMatchMessage, summary, testCasesRan, passedCount, totalCount } = {}) => {
       if (sessionId && activeInteractiveSessionIdRef.current && sessionId !== activeInteractiveSessionIdRef.current) return;
-      if (!verdict) return;
+      if (!verdict && !summary) return;
       const isFail = verdict === "Wrong Answer";
       setInteractiveStatus(isFail ? "error" : "done");
       setConsoleStatus(isFail ? "error" : "success");
-      setInteractiveVerdict({ verdict, expectedOutput, errorDetail, sampleMatchMessage });
+      setInteractiveVerdict({ verdict, expectedOutput, errorDetail, sampleMatchMessage, summary, testCasesRan, passedCount, totalCount });
     });
 
     sock.on("code:interactive:stopped", () => {
@@ -2656,64 +2659,99 @@ export default function CodingPlatform() {
                     )}
                   </div>
                   
-                  {!isInteractiveMode && (
                   <div className="cp-examples-container">
                     <h4 className="cp-examples-title">{isLeetCodeMode ? "Examples" : "Sample Test Cases"}</h4>
-                    {isLeetCodeMode && Array.isArray(parseJsonSafe(taskData?.examples_list, null)) && parseJsonSafe(taskData?.examples_list, []).length > 0 ? (
-                      parseJsonSafe(taskData?.examples_list, []).map((ex, idx) => (
-                        <div key={idx} className="cp-example-card">
-                          <div className="cp-example-header">Example {idx + 1}</div>
-                          <div className="cp-example-body">
-                            {ex.input && (
-                              <div className="cp-example-row">
-                                <span className="cp-example-key">Input:</span>
-                                <span className="cp-example-code">{ex.input}</span>
-                              </div>
-                            )}
-                            {ex.output && (
-                              <div className="cp-example-row">
-                                <span className="cp-example-key">Output:</span>
-                                <span className="cp-example-code">{ex.output}</span>
-                              </div>
-                            )}
-                            {ex.explanation && (
-                              <div className="cp-example-row">
-                                <span className="cp-example-key">Explanation:</span>
-                                <span dangerouslySetInnerHTML={{ __html: renderInlineMarkdown(ex.explanation) }} />
-                              </div>
-                            )}
+                    {(() => {
+                      const parsedExamples = Array.isArray(parseJsonSafe(taskData?.examples_list, null))
+                        ? parseJsonSafe(taskData?.examples_list, [])
+                        : [];
+                      const publicTestCases = Array.isArray(testCasesList)
+                        ? testCasesList.filter(tc => tc && !(tc.is_hidden === true || tc.is_hidden === 1 || String(tc.is_hidden).toLowerCase() === 'true' || tc.isHidden === true || String(tc.isHidden) === 'true'))
+                        : [];
+                      const fallbackSample = (taskData?.sample_input || taskData?.sample_output)
+                        ? [{ input: taskData?.sample_input || "", output: taskData?.sample_output || "" }]
+                        : [];
+
+                      if (isLeetCodeMode && parsedExamples.length > 0) {
+                        return parsedExamples.map((ex, idx) => (
+                          <div key={idx} className="cp-example-card">
+                            <div className="cp-example-header">Example {idx + 1}</div>
+                            <div className="cp-example-body">
+                              {ex.input && (
+                                <div className="cp-example-row">
+                                  <span className="cp-example-key">Input:</span>
+                                  <span className="cp-example-code">{ex.input}</span>
+                                </div>
+                              )}
+                              {ex.output && (
+                                <div className="cp-example-row">
+                                  <span className="cp-example-key">Output:</span>
+                                  <span className="cp-example-code">{ex.output}</span>
+                                </div>
+                              )}
+                              {ex.explanation && (
+                                <div className="cp-example-row">
+                                  <span className="cp-example-key">Explanation:</span>
+                                  <span dangerouslySetInnerHTML={{ __html: renderInlineMarkdown(ex.explanation) }} />
+                                </div>
+                              )}
+                            </div>
                           </div>
-                        </div>
-                      ))
-                    ) : Array.isArray(testCasesList) && testCasesList.length > 0 ? (
-                      testCasesList
-                        .filter(tc => tc && !(tc.is_hidden === true || tc.is_hidden === 1 || String(tc.is_hidden).toLowerCase() === 'true' || tc.isHidden === true || String(tc.isHidden) === 'true'))
-                        .map((tc, idx) => (
-                        <div key={idx} className="cp-example-card">
-                          <div className="cp-example-header">Example {idx + 1}</div>
-                          <div className="cp-example-body">
-                            {tc.input && (
-                              <div className="cp-example-row">
-                                <span className="cp-example-key">Input:</span>
-                                <span className="cp-example-code">{tc.input}</span>
-                              </div>
-                            )}
-                            {(tc.expected_output || tc.expectedOutput || tc.output) && (
-                              <div className="cp-example-row">
-                                <span className="cp-example-key">Output:</span>
-                                <span className="cp-example-code">{tc.expected_output || tc.expectedOutput || tc.output}</span>
-                              </div>
-                            )}
+                        ));
+                      }
+
+                      if (publicTestCases.length > 0) {
+                        return publicTestCases.map((tc, idx) => (
+                          <div key={idx} className="cp-example-card">
+                            <div className="cp-example-header">Example {idx + 1}</div>
+                            <div className="cp-example-body">
+                              {tc.input && (
+                                <div className="cp-example-row">
+                                  <span className="cp-example-key">Input:</span>
+                                  <span className="cp-example-code">{tc.input}</span>
+                                </div>
+                              )}
+                              {(tc.expected_output || tc.expectedOutput || tc.output) && (
+                                <div className="cp-example-row">
+                                  <span className="cp-example-key">Output:</span>
+                                  <span className="cp-example-code">{tc.expected_output || tc.expectedOutput || tc.output}</span>
+                                </div>
+                              )}
+                            </div>
                           </div>
-                        </div>
-                      ))
-                    ) : (
-                      <p className="cp-no-examples">
-                        No sample test cases specified for this task.
-                      </p>
-                    )}
+                        ));
+                      }
+
+                      const exampleList = parsedExamples.length > 0 ? parsedExamples : fallbackSample;
+                      if (exampleList.length > 0) {
+                        return exampleList.map((ex, idx) => (
+                          <div key={idx} className="cp-example-card">
+                            <div className="cp-example-header">Sample {idx + 1}</div>
+                            <div className="cp-example-body">
+                              {ex.input && (
+                                <div className="cp-example-row">
+                                  <span className="cp-example-key">Input:</span>
+                                  <span className="cp-example-code">{ex.input}</span>
+                                </div>
+                              )}
+                              {ex.output && (
+                                <div className="cp-example-row">
+                                  <span className="cp-example-key">Output:</span>
+                                  <span className="cp-example-code">{ex.output}</span>
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        ));
+                      }
+
+                      return (
+                        <p className="cp-no-examples">
+                          No sample test cases specified for this task.
+                        </p>
+                      );
+                    })()}
                   </div>
-                  )}
 
                   {isLeetCodeMode && (() => {
                     const cList = parseJsonSafe(taskData?.constraints_list, []);
@@ -2788,13 +2826,28 @@ export default function CodingPlatform() {
                       const reviewFeedbackBy = s.instructor_feedback_by || s.feedback_by || "Instructor / Mentor";
                       const reviewFeedbackAt = s.instructor_feedback_at || s.feedback_at || null;
                       const subKey = s.id || i;
-                      const isExpanded = lcSelectedSubId === subKey;
-                      const subCode = s.code || s.submitted_code || "";
+                      const passedCount = Number(s.passed_test_cases ?? 0);
+                      const totalCount = Number(s.total_test_cases ?? 0);
+                      const execDetails = typeof s.execution_details === "string"
+                        ? parseJsonSafe(s.execution_details, null)
+                        : (s.execution_details || null);
+                      const tcResults = Array.isArray(execDetails?.results)
+                        ? execDetails.results
+                        : (Array.isArray(s.results) ? s.results : []);
+                      const rawReason = s.error_message || s.compilation_error || execDetails?.compilation_error || s.feedback || "";
+                      const failureReason = totalCount === 0
+                        ? (rawReason || "0 test cases ran — No evaluation test cases configured for this problem.")
+                        : isCompileErr
+                        ? (rawReason || "Compilation Error — Code failed to compile, so test cases could not run.")
+                        : isTle
+                        ? (rawReason || "Time Limit Exceeded — Execution timed out before finishing all test cases.")
+                        : !isAccepted
+                        ? (rawReason || `${Math.max(1, totalCount - passedCount)} of ${totalCount} test case(s) failed (output mismatch or runtime error).`)
+                        : "";
                       return (
                         <div
                           key={subKey}
-                          onClick={() => subCode && setLcSelectedSubId(isExpanded ? null : subKey)}
-                          style={{ cursor: subCode ? "pointer" : "default", border: `1px solid ${isAccepted ? '#bbf7d0' : isPartial ? '#fde68a' : '#e2e8f0'}`, borderRadius: "12px", padding: "14px 16px", background: isAccepted ? "#f0fdf4" : "#ffffff", boxShadow: "0 1px 2px rgba(15, 23, 42, 0.04)" }}
+                          style={{ border: `1px solid ${isAccepted ? '#bbf7d0' : isPartial ? '#fde68a' : '#e2e8f0'}`, borderRadius: "12px", padding: "14px 16px", background: isAccepted ? "#f0fdf4" : "#ffffff", boxShadow: "0 1px 2px rgba(15, 23, 42, 0.04)" }}
                         >
                           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px", marginBottom: "8px" }}>
                             <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
@@ -2814,14 +2867,10 @@ export default function CodingPlatform() {
                                 Attempt #{s.attempt_number || attemptNum}
                               </span>
                             </div>
-                            <span style={{ fontSize: "12px", fontWeight: 500, color: "#64748b" }}>
-                              {isInteractiveMode ? s.language : (
-                                <>
-                                  {s.language} &bull; {s.passed_test_cases ?? 0}/{s.total_test_cases ?? 0} tests passed
-                                  {s.runtime_ms != null && <> &bull; {s.runtime_ms} ms</>}
-                                  {s.memory_kb != null && <> &bull; {(s.memory_kb / 1024).toFixed(1)} MB</>}
-                                </>
-                              )}
+                            <span style={{ fontSize: "12px", fontWeight: 600, color: "#475569" }}>
+                              {s.language} &bull; {passedCount}/{totalCount} test cases passed ({totalCount} ran)
+                              {s.runtime_ms != null && <> &bull; {s.runtime_ms} ms</>}
+                              {s.memory_kb != null && <> &bull; {(s.memory_kb / 1024).toFixed(1)} MB</>}
                             </span>
                           </div>
                           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "8px", fontSize: "12px", color: "#475569" }}>
@@ -2834,6 +2883,55 @@ export default function CodingPlatform() {
                               </span>
                             )}
                           </div>
+                          {tcResults.length > 0 && (
+                            <div style={{ marginTop: "10px", display: "flex", flexWrap: "wrap", gap: "6px" }}>
+                              {tcResults.map((tc, tcIdx) => {
+                                const tcPassed = Boolean(tc?.passed);
+                                const tcNum = tc?.test_case_number || tcIdx + 1;
+                                const isHiddenTc = Boolean(tc?.is_hidden || tc?.isHidden);
+                                return (
+                                  <span
+                                    key={tc?.test_case_id || tcIdx}
+                                    title={tc?.error || (tcPassed ? "Passed" : "Failed")}
+                                    style={{
+                                      display: "inline-flex",
+                                      alignItems: "center",
+                                      gap: "5px",
+                                      padding: "4px 10px",
+                                      borderRadius: "8px",
+                                      fontSize: "11.5px",
+                                      fontWeight: 700,
+                                      background: tcPassed ? "#dcfce7" : "#fee2e2",
+                                      color: tcPassed ? "#15803d" : "#b91c1c",
+                                      border: `1px solid ${tcPassed ? "#bbf7d0" : "#fecaca"}`,
+                                    }}
+                                  >
+                                    {tcPassed ? <CheckCircle2 size={12} /> : <XCircle size={12} />}
+                                    <span>{isHiddenTc ? `Hidden #${tcNum}` : `Case #${tcNum}`}</span>
+                                    <span style={{ fontWeight: 600, opacity: 0.9 }}>
+                                      {tcPassed ? "Passed" : "Failed"}
+                                    </span>
+                                  </span>
+                                );
+                              })}
+                            </div>
+                          )}
+                          {failureReason && (
+                            <div
+                              style={{
+                                marginTop: "10px",
+                                padding: "8px 12px",
+                                background: isPartial ? "#fffbeb" : "#fef2f2",
+                                borderLeft: `3px solid ${isPartial ? "#d97706" : "#dc2626"}`,
+                                borderRadius: "6px",
+                                fontSize: "12px",
+                                color: isPartial ? "#92400e" : "#991b1b",
+                                whiteSpace: "pre-wrap",
+                              }}
+                            >
+                              <strong>Reason: </strong>{failureReason}
+                            </div>
+                          )}
                           {reviewFeedbackText && (
                             <div style={{ marginTop: "10px", padding: "8px 12px", background: "#f8fafc", borderLeft: "3px solid #6366f1", borderRadius: "6px" }}>
                               <div style={{ fontSize: "11px", fontWeight: 700, color: "#4f46e5", marginBottom: "3px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
@@ -2844,11 +2942,6 @@ export default function CodingPlatform() {
                                 {reviewFeedbackText}
                               </div>
                             </div>
-                          )}
-                          {isExpanded && subCode && (
-                            <pre style={{ marginTop: "10px", padding: "10px 12px", background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: "8px", fontSize: "12px", fontFamily: "Consolas, monospace", color: "#0f172a", overflowX: "auto", maxHeight: "240px", marginBottom: 0 }}>
-                              {subCode}
-                            </pre>
                           )}
                         </div>
                       );
@@ -3492,7 +3585,7 @@ export default function CodingPlatform() {
                         color: '#16a34a',
                         fontWeight: 600,
                       }}>
-                        === Code Executed Successfully ===
+                        {`=== Code Executed Successfully${interactiveVerdict?.summary ? ` • ${interactiveVerdict.summary}` : ''} ===`}
                       </pre>
                     )}
                     {interactiveVerdict?.verdict && (

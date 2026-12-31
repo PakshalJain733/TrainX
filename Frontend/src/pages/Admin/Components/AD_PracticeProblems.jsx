@@ -10,7 +10,6 @@ import { apiFetch } from "../../../utils/api";
 import { toLocalDateISO, formatLocalDate } from "../../../utils/dateTime";
 import { getSharedCodingTasks, addSharedCodingTask, EVENTS } from "../../../utils/sharedStore";
 import CustomSelect from "../../../components/ui/CustomSelect";
-import GrantRetakeModal from "../../../components/Common/GrantRetakeModal";
 import LeetCodeProblemConfig from "../../../components/ui/LeetCodeProblemConfig";
 import TestCasesActionBar from "../../../components/ui/TestCasesActionBar";
 import { generateExpectedOutputForInput } from "../../../utils/testCaseActions";
@@ -171,7 +170,9 @@ export default function AdminPracticeProblems({ role = "admin" }) {
   const [editingProblemId, setEditingProblemId] = useState(null);
   const [showTestCaseModal, setShowTestCaseModal] = useState(false);
   const [selectedProblem, setSelectedProblem] = useState(null);
-  const [retakeModalProblem, setRetakeModalProblem] = useState(null);
+  const [solutionModalProblem, setSolutionModalProblem] = useState(null);
+  const [questionModalProblem, setQuestionModalProblem] = useState(null);
+  const [copiedSolution, setCopiedSolution] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [difficultyFilter, setDifficultyFilter] = useState("All");
   const [studyPlanFilter, setStudyPlanFilter] = useState("All");
@@ -238,7 +239,6 @@ export default function AdminPracticeProblems({ role = "admin" }) {
 
   // Tab 2: Problem History States
   const [historySearch, setHistorySearch] = useState("");
-  const [historyBatchFilter, setHistoryBatchFilter] = useState("All");
   const [historyDifficultyFilter, setHistoryDifficultyFilter] = useState("All");
 
   const handleGenerateProblemAI = async (topicToUse, diffToUse, langToUse, batchToUse) => {
@@ -339,6 +339,20 @@ export default function AdminPracticeProblems({ role = "admin" }) {
           isHidden: Boolean(tc?.is_hidden || tc?.isHidden)
         })) : [];
 
+        let parsedExamples = [];
+        const rawExamples = p.examples_list || p.examplesList || null;
+        if (Array.isArray(rawExamples)) {
+          parsedExamples = rawExamples;
+        } else if (typeof rawExamples === "string" && rawExamples.trim()) {
+          try {
+            const arr = JSON.parse(rawExamples);
+            if (Array.isArray(arr)) parsedExamples = arr;
+          } catch {}
+        }
+        const firstEx = parsedExamples[0] || {};
+        const sampleInput = p.sample_input || p.sampleInput || firstEx.input || "";
+        const sampleOutput = p.sample_output || p.sampleOutput || firstEx.output || "";
+
         return {
           id: p.id,
           srNo: p.srNo ?? p.sr_no ?? null,
@@ -356,6 +370,9 @@ export default function AdminPracticeProblems({ role = "admin" }) {
           timeLimit: p.timeLimit || "1.0s",
           memoryLimit: p.memoryLimit || "128 MB",
           description: p.description || "Solve the algorithmic coding challenge according to problem constraints.",
+          sampleInput,
+          sampleOutput,
+          examples_list: parsedExamples.length > 0 ? parsedExamples : null,
           referenceSolution: p.reference_solution || p.referenceSolution || "",
           referenceLanguage: p.reference_language || p.referenceLanguage || (p.language && p.language !== "All" ? p.language : "Java"),
           executionMode: p.execution_mode || p.executionMode || "testcase",
@@ -556,6 +573,20 @@ export default function AdminPracticeProblems({ role = "admin" }) {
             }
           }
 
+          const referenceSolution = String(
+            compactMap.referencesolution ??
+            compactMap.solution ??
+            compactMap.solutioncode ??
+            compactMap.code ??
+            compactMap.answer ??
+            ""
+          ).trim();
+          const referenceLanguage = String(
+            compactMap.referencelanguage ??
+            compactMap.solutionlanguage ??
+            ""
+          ).trim();
+
           return {
             title,
             topic: String(norm.topic || norm.category || "General DSA").trim() || "General DSA",
@@ -567,6 +598,8 @@ export default function AdminPracticeProblems({ role = "admin" }) {
             sampleInput: String(norm.sampleinput || norm.sample_input || norm.input || "").trim(),
             sampleOutput: String(norm.sampleoutput || norm.sample_output || norm.output || "").trim(),
             executionMode,
+            referenceSolution,
+            referenceLanguage,
             testCases,
           };
         })
@@ -749,15 +782,14 @@ export default function AdminPracticeProblems({ role = "admin" }) {
     if (historyDifficultyFilter !== "All") {
       if ((p.difficulty || "").toLowerCase() !== historyDifficultyFilter.toLowerCase()) return false;
     }
-    if (historyBatchFilter !== "All") {
-      if ((p.batch || "All Batches").toLowerCase() !== historyBatchFilter.toLowerCase()) return false;
-    }
     if (historySearch.trim()) {
-      const q = historySearch.toLowerCase();
+      const q = historySearch.trim().toLowerCase();
+      const cleanQ = q.replace(/^#/, "");
+      const mSr = cleanQ !== "" && String(p.srNo ?? p.id ?? "").toLowerCase().includes(cleanQ);
       const mTitle = (p.title || "").toLowerCase().includes(q);
       const mTopic = (p.topic || "").toLowerCase().includes(q);
       const mBatch = (p.batch || "").toLowerCase().includes(q);
-      if (!mTitle && !mTopic && !mBatch) return false;
+      if (!mSr && !mTitle && !mTopic && !mBatch) return false;
     }
     return true;
   });
@@ -783,8 +815,9 @@ export default function AdminPracticeProblems({ role = "admin" }) {
       dueDate: p.dueDate || "",
       dailyDate: p.dailyDate || p.daily_date || "",
       srNo: p.srNo ?? p.sr_no ?? "",
-      sampleInput: "",
-      sampleOutput: "",
+      sampleInput: p.sampleInput || "",
+      sampleOutput: p.sampleOutput || "",
+      examples_list: p.examples_list || null,
       referenceLanguage: p.referenceLanguage || p.reference_language || (p.language && p.language !== "All" ? p.language : "Java"),
       referenceSolution: p.referenceSolution || p.reference_solution || "",
       executionMode: p.executionMode || p.execution_mode || "testcase",
@@ -823,6 +856,13 @@ export default function AdminPracticeProblems({ role = "admin" }) {
     const matchedBatch = batches.find(b => b.name === chosenBatchName);
     const chosenBatchId = newProb.batchId || (matchedBatch ? (matchedBatch.batchId || parseInt(String(matchedBatch.id).replace(/^b-/i, ''), 10) || matchedBatch.id) : null);
 
+    const sIn = String(newProb.sampleInput || "").trim();
+    const sOut = String(newProb.sampleOutput || "").trim();
+    const existingExamples = Array.isArray(newProb.examples_list) ? newProb.examples_list : [];
+    const resolvedExamplesList = (sIn || sOut)
+      ? [{ input: sIn, output: sOut }, ...existingExamples.slice(1)]
+      : (existingExamples.length > 1 ? existingExamples.slice(1) : null);
+
     const payload = {
       title: newProb.title.trim(),
       batch: chosenBatchName,
@@ -843,8 +883,8 @@ export default function AdminPracticeProblems({ role = "admin" }) {
       dailyDate: newProb.dailyDate || "",
       srNo: newProb.srNo !== "" ? Number(newProb.srNo) : undefined,
       studyPlanId: newProb.studyPlanId ? Number(newProb.studyPlanId) : (studyPlans[0]?.id || null),
-      sampleInput: "",
-      sampleOutput: "",
+      sampleInput: sIn,
+      sampleOutput: sOut,
       reference_solution: newProb.referenceSolution || "",
       reference_language: newProb.referenceLanguage || (newProb.language && newProb.language !== "All" ? newProb.language : "Java"),
       execution_mode: newProb.executionMode || "testcase",
@@ -853,7 +893,7 @@ export default function AdminPracticeProblems({ role = "admin" }) {
       starter_code: newProb.starter_code || null,
       hints: newProb.hints || null,
       constraints_list: newProb.constraints_list || null,
-      examples_list: newProb.examples_list || null,
+      examples_list: resolvedExamplesList,
       editorial: newProb.editorial || null,
       any_order: Boolean(newProb.any_order),
       float_tolerance: Number(newProb.float_tolerance) || 1e-6,
@@ -950,9 +990,13 @@ export default function AdminPracticeProblems({ role = "admin" }) {
   const availableTopics = Array.from(new Set(problems.map((p) => p.topic).filter(Boolean))).sort();
 
   const filteredProblems = problems.filter((p) => {
+    const q = searchTerm.trim().toLowerCase();
+    const cleanQ = q.replace(/^#/, "");
     const matchesSearch =
-      p.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      p.topic.toLowerCase().includes(searchTerm.toLowerCase());
+      !q ||
+      (cleanQ !== "" && String(p.srNo ?? p.id ?? "").toLowerCase().includes(cleanQ)) ||
+      p.title.toLowerCase().includes(q) ||
+      p.topic.toLowerCase().includes(q);
     const matchesDiff = difficultyFilter === "All" || p.difficulty === difficultyFilter;
     const matchesTopic = topicFilter === "All" || p.topic === topicFilter;
     const matchesPlan =
@@ -1458,11 +1502,14 @@ export default function AdminPracticeProblems({ role = "admin" }) {
                       <div className="action-btns-row action-btns-right">
                         <button
                           className="btn-table-action"
-                          onClick={() => setRetakeModalProblem(p)}
-                          title="Grant Retake to Students"
-                          style={{ color: "#4f46e5" }}
+                          onClick={() => {
+                            setCopiedSolution(false);
+                            setSolutionModalProblem(p);
+                          }}
+                          title="View Reference Solution"
+                          style={{ color: p.referenceSolution?.trim() ? "#059669" : "#64748b" }}
                         >
-                          <RotateCcw size={14} />
+                          <FileCode2 size={14} />
                         </button>
                         <button
                           className="btn-table-action"
@@ -1606,7 +1653,7 @@ export default function AdminPracticeProblems({ role = "admin" }) {
               <input
                 type="text"
                 className="admin-users-search-input"
-                placeholder="Search history by problem title, topic, or batch..."
+                placeholder="Search by Sr. No., title, topic, or batch..."
                 value={historySearch}
                 onChange={(e) => setHistorySearch(e.target.value)}
               />
@@ -1622,18 +1669,6 @@ export default function AdminPracticeProblems({ role = "admin" }) {
               )}
             </div>
 
-            <div style={{ minWidth: "200px" }}>
-              <AdminPpSelect
-                value={historyBatchFilter}
-                onChange={(val) => setHistoryBatchFilter(val)}
-                options={[
-                  { value: "All", label: "All Batches (Filter)" },
-                  { value: "All Batches", label: "Universal (All Batches)" },
-                  ...batches.map((b) => ({ value: b.name, label: b.name }))
-                ]}
-              />
-            </div>
-
             <div className="admin-users-filters">
               {["All", "Easy", "Medium", "Hard"].map((diff) => (
                 <button
@@ -1645,29 +1680,6 @@ export default function AdminPracticeProblems({ role = "admin" }) {
                 </button>
               ))}
             </div>
-
-            <button
-              type="button"
-              className="pp-refresh-btn"
-              onClick={fetchApiProblems}
-              title="Refresh problem list"
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "6px",
-                padding: "8px 14px",
-                borderRadius: "8px",
-                border: "1px solid #cbd5e1",
-                background: "#fff",
-                fontSize: "13px",
-                fontWeight: 600,
-                color: "#334155",
-                cursor: "pointer"
-              }}
-            >
-              <RefreshCw size={14} />
-              <span>Refresh</span>
-            </button>
           </div>
 
           {/* History Table */}
@@ -1675,17 +1687,16 @@ export default function AdminPracticeProblems({ role = "admin" }) {
             <div className="admin-users-table-card" style={{ padding: "60px 20px", textAlign: "center" }}>
               <History size={40} style={{ color: "#94a3b8", marginBottom: "12px" }} />
               <p style={{ color: "#0f172a", fontWeight: 700, fontSize: "15px", margin: "0 0 6px 0" }}>
-                {historySearch || historyBatchFilter !== "All" || historyDifficultyFilter !== "All"
+                {historySearch || historyDifficultyFilter !== "All"
                   ? "No problems match your history filters"
                   : "No problems added yet"}
               </p>
               <p style={{ color: "#64748b", fontSize: "13px", margin: 0 }}>
-                {historySearch || historyBatchFilter !== "All" || historyDifficultyFilter !== "All" ? (
+                {historySearch || historyDifficultyFilter !== "All" ? (
                   <button
                     type="button"
                     onClick={() => {
                       setHistorySearch("");
-                      setHistoryBatchFilter("All");
                       setHistoryDifficultyFilter("All");
                     }}
                     style={{ background: "none", border: "none", color: "#4f46e5", fontWeight: 700, cursor: "pointer", textDecoration: "underline" }}
@@ -1698,199 +1709,134 @@ export default function AdminPracticeProblems({ role = "admin" }) {
               </p>
             </div>
           ) : (
-            <div className="admin-users-table-card">
-              <table className="admin-users-table pp-table">
-                <thead>
-                  <tr>
-                    <th style={{ width: "30%" }}>Problem Details</th>
-                    <th style={{ width: "16%" }}>Target Batch</th>
-                    <th style={{ width: "12%" }}>Difficulty</th>
-                    <th style={{ width: "12%" }}>Language</th>
-                    <th style={{ width: "12%" }}>Test Cases</th>
-                    <th style={{ width: "10%" }}>Submissions</th>
-                    <th style={{ width: "18%", textAlign: "right" }}>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredHistoryProblems.map((p) => {
-                    const diffLower = (p.difficulty || "medium").toLowerCase();
-                    const probSubmissions = submissions.filter(
-                      (s) => s.problemId === p.id || s.problemTitle === p.title
-                    );
-                    const isUniversal = !p.batch || p.batch === "All Batches";
+            <div className="pp-history-grid">
+              {filteredHistoryProblems.map((p) => {
+                const diffLower = (p.difficulty || "medium").toLowerCase();
+                const probSubmissions = submissions.filter(
+                  (s) => s.problemId === p.id || s.problemTitle === p.title
+                );
+                const hasRefSolution = Boolean(p.referenceSolution && String(p.referenceSolution).trim());
+                const hiddenCount = p.testCases.filter((t) => t.isHidden).length;
+                const publicCount = p.testCases.length - hiddenCount;
 
-                    return (
-                      <tr key={p.id}>
-                        <td>
-                          <div style={{ display: "flex", alignItems: "flex-start", gap: "10px" }}>
-                            <div
-                              style={{
-                                width: "34px",
-                                height: "34px",
-                                borderRadius: "8px",
-                                background: isUniversal ? "linear-gradient(135deg, #6366f1 0%, #4f46e5 100%)" : "linear-gradient(135deg, #8b5cf6 0%, #7c3aed 100%)",
-                                color: "#fff",
-                                display: "flex",
-                                alignItems: "center",
-                                justifyContent: "center",
-                                flexShrink: 0,
-                                marginTop: "2px"
-                              }}
-                            >
-                              <Code size={16} />
-                            </div>
-                            <div>
-                              <div className="user-name-title" style={{ fontSize: "14px", fontWeight: 700 }}>
-                                {p.title}
-                              </div>
-                              <div style={{ display: "flex", gap: "6px", alignItems: "center", flexWrap: "wrap", marginTop: "4px" }}>
-                                <span style={{ background: "#f1f5f9", padding: "2px 8px", borderRadius: "4px", fontSize: "11px", fontWeight: 600, color: "#475569" }}>
-                                  {p.topic || "General DSA"}
-                                </span>
-                                <span style={{ background: "rgba(99, 102, 241, 0.08)", color: "#4f46e5", padding: "2px 8px", borderRadius: "4px", fontSize: "11px", fontWeight: 700 }}>
-                                  +{p.xp} XP
-                                </span>
-                                {p.dueDate && (
-                                  <span style={{ fontSize: "11px", color: "#64748b", display: "inline-flex", alignItems: "center", gap: "3px" }}>
-                                    <Clock size={11} /> Due: {p.dueDate}
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-                          </div>
-                        </td>
+                return (
+                  <div key={p.id} className="pp-history-card">
+                    <div className="pp-history-card-top">
+                      <span className={`pp-history-diff-tag pp-history-diff-tag--${diffLower}`}>
+                        {p.difficulty || "Medium"}
+                      </span>
+                      <span className="pp-history-pts-tag">
+                        {p.xp || 50} pts
+                      </span>
+                    </div>
 
-                        <td>
-                          <span
+                    <h4 className="pp-history-card-title">
+                      {p.srNo != null ? <span style={{ color: "#64748b", fontWeight: 700, marginRight: "6px" }}>#{p.srNo}</span> : null}
+                      {p.title}
+                    </h4>
+                    <p className="pp-history-card-topic">{p.topic || "General DSA"}</p>
+
+                    <div className="pp-history-meta-row">
+                      <span className="pp-history-meta-pill">
+                        <Code size={11} /> {p.language || "All"}
+                      </span>
+                      <span className="pp-history-meta-pill pp-history-meta-pill--mode">
+                        <Terminal size={11} /> {p.executionMode === "interactive" ? "Interactive" : "Test Cases"}
+                      </span>
+                      <span className="pp-history-meta-pill">
+                        <Layers size={11} /> {p.batch || "All Batches"}
+                      </span>
+                    </div>
+
+                    <div className="pp-history-stats-box">
+                      <span>
+                        Test Cases: <strong>{p.testCases.length}</strong>
+                        {p.testCases.length > 0 ? ` (${publicCount} pub, ${hiddenCount} hid)` : ""}
+                      </span>
+                      <span>
+                        Submissions: <strong>{probSubmissions.length}</strong>
+                        {probSubmissions.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setActiveTab("submissions");
+                              setSubmissionSearch(p.title);
+                            }}
                             style={{
-                              display: "inline-flex",
-                              alignItems: "center",
-                              gap: "5px",
-                              padding: "4px 10px",
-                              borderRadius: "6px",
-                              fontSize: "12px",
+                              background: "none",
+                              border: "none",
+                              color: "#4f46e5",
+                              fontSize: "11.5px",
                               fontWeight: 700,
-                              background: isUniversal ? "rgba(99, 102, 241, 0.08)" : "rgba(139, 92, 246, 0.12)",
-                              color: isUniversal ? "#4f46e5" : "#6d28d9",
-                              border: `1px solid ${isUniversal ? "rgba(99, 102, 241, 0.2)" : "rgba(139, 92, 246, 0.25)"}`
+                              cursor: "pointer",
+                              textDecoration: "underline",
+                              marginLeft: "5px",
+                              padding: 0,
                             }}
                           >
-                            <Layers size={12} />
-                            {p.batch || "All Batches"}
-                          </span>
-                        </td>
+                            View
+                          </button>
+                        )}
+                      </span>
+                    </div>
 
-                        <td>
-                          <span className={`diff-badge diff-badge--${diffLower}`}>
-                            {p.difficulty}
-                          </span>
-                        </td>
-
-                        <td>
-                          <span style={{ fontSize: "12.5px", fontWeight: 600, color: "#334155" }}>
-                            {p.language || "All"}
-                          </span>
-                        </td>
-
-                        <td>
-                          <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
-                            <span style={{ fontSize: "12.5px", fontWeight: 700, color: "#0f172a" }}>
-                              {p.testCases.length} Tests
-                            </span>
-                            <span style={{ fontSize: "11px", color: "#64748b" }}>
-                              {p.testCases.filter(t => t.isHidden).length} hidden
-                            </span>
-                          </div>
-                        </td>
-
-                        <td>
-                          <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                            <span
-                              style={{
-                                display: "inline-flex",
-                                alignItems: "center",
-                                justifyContent: "center",
-                                padding: "2px 8px",
-                                borderRadius: "999px",
-                                fontSize: "12px",
-                                fontWeight: 700,
-                                background: probSubmissions.length > 0 ? "#ecfdf5" : "#f1f5f9",
-                                color: probSubmissions.length > 0 ? "#047857" : "#64748b"
-                              }}
-                            >
-                              {probSubmissions.length}
-                            </span>
-                            {probSubmissions.length > 0 && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setActiveTab("submissions");
-                                  setSubmissionSearch(p.title);
-                                }}
-                                style={{
-                                  background: "none",
-                                  border: "none",
-                                  color: "#4f46e5",
-                                  fontSize: "11.5px",
-                                  fontWeight: 600,
-                                  cursor: "pointer",
-                                  textDecoration: "underline"
-                                }}
-                              >
-                                View
-                              </button>
-                            )}
-                          </div>
-                        </td>
-
-                        <td style={{ textAlign: "right" }}>
-                          <div style={{ display: "flex", gap: "6px", justifyContent: "flex-end" }}>
-                            <button
-                              type="button"
-                              onClick={() => setRetakeModalProblem(p)}
-                              className="admin-action-btn admin-action-btn--secondary"
-                              title="Grant Retake to Students"
-                              style={{ padding: "5px 9px", fontSize: "12px", color: "#4f46e5", borderColor: "#c7d2fe" }}
-                            >
-                              <RotateCcw size={13} /> Retake
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleOpenEditProblem(p)}
-                              className="admin-action-btn admin-action-btn--secondary"
-                              title="Edit Problem & Assigned Batch"
-                              style={{ padding: "5px 9px", fontSize: "12px" }}
-                            >
-                              <Edit size={13} /> Edit
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setSelectedProblem(p);
-                                setShowTestCaseModal(true);
-                              }}
-                              className="admin-action-btn admin-action-btn--secondary"
-                              title="Inspect Test Cases"
-                              style={{ padding: "5px 9px", fontSize: "12px" }}
-                            >
-                              <Eye size={13} />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteProblem(p.id)}
-                              className="admin-action-btn admin-action-btn--danger"
-                              title="Delete Problem"
-                              style={{ padding: "5px 9px", fontSize: "12px" }}
-                            >
-                              <Trash2 size={13} />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+                    <div className="pp-history-card-footer">
+                      <div className="pp-hc-row">
+                        <button
+                          type="button"
+                          className="pp-hc-btn"
+                          onClick={() => setQuestionModalProblem(p)}
+                        >
+                          <BookOpen size={13} />
+                          <span>View Question</span>
+                        </button>
+                        <button
+                          type="button"
+                          className={`pp-hc-btn ${hasRefSolution ? "pp-hc-btn--solution" : "pp-hc-btn--solution-empty"}`}
+                          onClick={() => {
+                            setCopiedSolution(false);
+                            setSolutionModalProblem(p);
+                          }}
+                          title={hasRefSolution ? "View reference solution" : "No reference solution added yet"}
+                        >
+                          <FileCode2 size={13} />
+                          <span>View Solution</span>
+                        </button>
+                      </div>
+                      <div className="pp-hc-row pp-hc-row--bottom">
+                        <button
+                          type="button"
+                          className="pp-hc-btn pp-hc-btn--edit"
+                          onClick={() => handleOpenEditProblem(p)}
+                        >
+                          <Edit size={13} />
+                          <span>Edit</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="pp-hc-btn"
+                          onClick={() => {
+                            setSelectedProblem(p);
+                            setShowTestCaseModal(true);
+                          }}
+                          title="Manage Test Cases"
+                        >
+                          <ListChecks size={13} />
+                          <span>Tests ({p.testCases.length})</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="pp-hc-btn pp-hc-btn--danger"
+                          onClick={() => handleDeleteProblem(p.id)}
+                          title="Delete Problem"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>
@@ -2685,6 +2631,29 @@ export default function AdminPracticeProblems({ role = "admin" }) {
                       className="form-input-admin add-prob-textarea"
                     />
                   </div>
+
+                  <div className="add-prob-grid-2" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", marginTop: "12px" }}>
+                    <div className="form-group-admin">
+                      <label>Sample Input (Visible to Students)</label>
+                      <textarea
+                        rows={2}
+                        placeholder="e.g. 1000"
+                        value={newProb.sampleInput || ""}
+                        onChange={(e) => setNewProb({ ...newProb, sampleInput: e.target.value })}
+                        className="form-input-admin add-prob-code-textarea"
+                      />
+                    </div>
+                    <div className="form-group-admin">
+                      <label>Sample Output (Visible to Students)</label>
+                      <textarea
+                        rows={2}
+                        placeholder="e.g. Balance: 1000.00"
+                        value={newProb.sampleOutput || ""}
+                        onChange={(e) => setNewProb({ ...newProb, sampleOutput: e.target.value })}
+                        className="form-input-admin add-prob-code-textarea"
+                      />
+                    </div>
+                  </div>
                 </div>
 
                 {/* SECTION 2: TEST CASES BUILDER */}
@@ -2729,63 +2698,62 @@ export default function AdminPracticeProblems({ role = "admin" }) {
                     </div>
 
                     <div className="tc-builder-controls">
-                      <label className="tc-builder-hidden-check">
+                      <div className="tc-builder-controls-left">
+                        <label className="tc-builder-hidden-check">
+                          <input
+                            type="checkbox"
+                            checked={formTestCase.isHidden}
+                            onChange={(e) => setFormTestCase({ ...formTestCase, isHidden: e.target.checked })}
+                            className="tc-builder-hidden-checkbox"
+                          />
+                          <span>Hidden Test Case</span>
+                        </label>
                         <input
-                          type="checkbox"
-                          checked={formTestCase.isHidden}
-                          onChange={(e) => setFormTestCase({ ...formTestCase, isHidden: e.target.checked })}
-                          className="tc-builder-hidden-checkbox"
+                          type="number"
+                          min="1"
+                          placeholder="Marks"
+                          title="Marks / Weight for this test case (optional)"
+                          value={formTestCase.weightage ?? ""}
+                          onChange={(e) => setFormTestCase({ ...formTestCase, weightage: e.target.value ? Number(e.target.value) : "" })}
+                          style={{ width: "76px", height: "34px", padding: "0 10px", borderRadius: "8px", border: "1px solid #cbd5e1", fontSize: "12px", boxSizing: "border-box" }}
                         />
-                        <span>Hidden Test Case (Used for evaluation score)</span>
-                      </label>
-                      <input
-                        type="number"
-                        min="1"
-                        placeholder="Marks"
-                        title="Marks / Weight for this test case (optional)"
-                        value={formTestCase.weightage ?? ""}
-                        onChange={(e) => setFormTestCase({ ...formTestCase, weightage: e.target.value ? Number(e.target.value) : "" })}
-                        style={{ width: "72px", padding: "4px 8px", borderRadius: "6px", border: "1px solid #cbd5e1", fontSize: "12px" }}
-                      />
+                      </div>
 
-                      <button
-                        type="button"
-                        disabled={!newProb.referenceSolution?.trim()}
-                        onClick={async () => {
-                          try {
-                            const out = await generateExpectedOutputForInput({
-                              referenceSolution: newProb.referenceSolution,
-                              referenceLanguage: (newProb.referenceLanguage || (newProb.language && newProb.language !== "All" ? newProb.language : "java")).toLowerCase(),
-                              input: formTestCase.input || "",
-                            });
-                            setFormTestCase((p) => ({ ...p, output: out }));
-                          } catch (err) {
-                            alert(err.message || "Failed to generate expected output");
-                          }
-                        }}
-                        title="Generate expected output using Reference Solution"
-                        style={{
-                          padding: "5px 10px",
-                          borderRadius: "6px",
-                          border: "1px solid #cbd5e1",
-                          background: "#ffffff",
-                          fontSize: "12px",
-                          fontWeight: 600,
-                          cursor: !newProb.referenceSolution?.trim() ? "not-allowed" : "pointer",
-                          opacity: !newProb.referenceSolution?.trim() ? 0.5 : 1,
-                        }}
-                      >
-                        Generate expected output
-                      </button>
+                      <div className="tc-builder-controls-right">
+                        <button
+                          type="button"
+                          className="tc-builder-gen-btn"
+                          disabled={!newProb.referenceSolution?.trim()}
+                          onClick={async () => {
+                            try {
+                              const out = await generateExpectedOutputForInput({
+                                referenceSolution: newProb.referenceSolution,
+                                referenceLanguage: (newProb.referenceLanguage || (newProb.language && newProb.language !== "All" ? newProb.language : "java")).toLowerCase(),
+                                input: formTestCase.input || "",
+                              });
+                              setFormTestCase((p) => ({ ...p, output: out }));
+                            } catch (err) {
+                              alert(err.message || "Failed to generate expected output");
+                            }
+                          }}
+                          title="Generate expected output using Reference Solution"
+                          style={{
+                            cursor: !newProb.referenceSolution?.trim() ? "not-allowed" : "pointer",
+                            opacity: !newProb.referenceSolution?.trim() ? 0.5 : 1,
+                          }}
+                        >
+                          Generate Expected Output
+                        </button>
 
-                      <button
-                        type="button"
-                        onClick={handleAddTestCaseToForm}
-                        disabled={!formTestCase.input.trim() && !formTestCase.output.trim()}
-                        className={`tc-builder-add-btn ${formTestCase.input.trim() || formTestCase.output.trim() ? "tc-builder-add-btn--active" : "tc-builder-add-btn--disabled"}`}
-                      >
-                        <Plus size={14} /> Add Test Case
-                      </button>
+                        <button
+                          type="button"
+                          onClick={handleAddTestCaseToForm}
+                          disabled={!formTestCase.input.trim() && !formTestCase.output.trim()}
+                          className={`tc-builder-add-btn ${formTestCase.input.trim() || formTestCase.output.trim() ? "tc-builder-add-btn--active" : "tc-builder-add-btn--disabled"}`}
+                        >
+                          <Plus size={14} /> Add Test Case
+                        </button>
+                      </div>
                     </div>
                   </div>
 
@@ -3216,15 +3184,194 @@ export default function AdminPracticeProblems({ role = "admin" }) {
         document.body
       )}
 
-      {/* Grant Retake Modal */}
-      {retakeModalProblem && (
-        <GrantRetakeModal
-          isOpen={Boolean(retakeModalProblem)}
-          onClose={() => setRetakeModalProblem(null)}
-          targetType="practice"
-          targetId={retakeModalProblem.id}
-          targetTitle={retakeModalProblem.title || `Problem #${retakeModalProblem.id}`}
-        />
+      {/* View Question Modal */}
+      {questionModalProblem && createPortal(
+        <div className="modal-overlay" onClick={(e) => { if (e.target === e.currentTarget) setQuestionModalProblem(null); }}>
+          <div className="modal-dialog" style={{ maxWidth: "700px" }}>
+            <div className="modal-header">
+              <div className="modal-header-left">
+                <div className="modal-header-icon-wrap modal-header-icon--indigo">
+                  <BookOpen size={20} />
+                </div>
+                <div>
+                  <h2 className="modal-title">{questionModalProblem.title}</h2>
+                  <p className="modal-subtitle">
+                    {questionModalProblem.difficulty} • {questionModalProblem.xp || 50} pts • {questionModalProblem.language || "All"} • {questionModalProblem.executionMode === "interactive" ? "Interactive Terminal" : "Test Cases"}
+                  </p>
+                </div>
+              </div>
+              <button type="button" className="modal-close-btn" onClick={() => setQuestionModalProblem(null)}>
+                <X size={18} />
+              </button>
+            </div>
+            <div className="modal-body" style={{ padding: "20px 24px", display: "flex", flexDirection: "column", gap: "14px", maxHeight: "70vh", overflowY: "auto" }}>
+              <div>
+                <div style={{ fontSize: "12px", fontWeight: 700, color: "#475569", textTransform: "uppercase", marginBottom: "6px" }}>
+                  Problem Description
+                </div>
+                <pre style={{ margin: 0, whiteSpace: "pre-wrap", fontFamily: "inherit", fontSize: "13.5px", lineHeight: 1.6, color: "#1e293b", background: "#f8fafc", padding: "14px", borderRadius: "10px", border: "1px solid #e2e8f0" }}>
+                  {questionModalProblem.description || "No description provided."}
+                </pre>
+              </div>
+              {(questionModalProblem.sampleInput || questionModalProblem.sampleOutput) && (
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+                  <div>
+                    <div style={{ fontSize: "12px", fontWeight: 700, color: "#475569", marginBottom: "4px" }}>Sample Input</div>
+                    <pre style={{ margin: 0, padding: "10px 12px", background: "#f1f5f9", borderRadius: "8px", fontSize: "12.5px", overflowX: "auto" }}>{questionModalProblem.sampleInput || "—"}</pre>
+                  </div>
+                  <div>
+                    <div style={{ fontSize: "12px", fontWeight: 700, color: "#475569", marginBottom: "4px" }}>Sample Output</div>
+                    <pre style={{ margin: 0, padding: "10px 12px", background: "#f1f5f9", borderRadius: "8px", fontSize: "12.5px", overflowX: "auto" }}>{questionModalProblem.sampleOutput || "—"}</pre>
+                  </div>
+                </div>
+              )}
+            </div>
+            <div className="modal-footer" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <div style={{ display: "flex", gap: "8px" }}>
+                <button
+                  type="button"
+                  className="pp-hc-btn pp-hc-btn--edit"
+                  onClick={() => {
+                    const prob = questionModalProblem;
+                    setQuestionModalProblem(null);
+                    handleOpenEditProblem(prob);
+                  }}
+                >
+                  <Edit size={13} /> Edit Problem
+                </button>
+                <button
+                  type="button"
+                  className="pp-hc-btn pp-hc-btn--solution"
+                  onClick={() => {
+                    const prob = questionModalProblem;
+                    setQuestionModalProblem(null);
+                    setCopiedSolution(false);
+                    setSolutionModalProblem(prob);
+                  }}
+                >
+                  <FileCode2 size={13} /> View Solution
+                </button>
+              </div>
+              <button type="button" className="btn-modal-cancel" onClick={() => setQuestionModalProblem(null)}>
+                Close
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* Reference Solution Viewer Modal */}
+      {solutionModalProblem && createPortal(
+        <div className="modal-overlay" onClick={(e) => { if (e.target === e.currentTarget) setSolutionModalProblem(null); }}>
+          <div className="modal-dialog" style={{ maxWidth: "740px" }}>
+            <div className="modal-header">
+              <div className="modal-header-left">
+                <div className="modal-header-icon-wrap modal-header-icon--blue">
+                  <FileCode2 size={20} />
+                </div>
+                <div>
+                  <h2 className="modal-title">
+                    <span>Reference Solution:</span>
+                    <span style={{ color: "#2563eb" }}>{solutionModalProblem.title}</span>
+                  </h2>
+                  <p className="modal-subtitle">
+                    Language: <strong>{solutionModalProblem.referenceLanguage || solutionModalProblem.language || "Java"}</strong>
+                    {" • "}Mode: <strong>{solutionModalProblem.executionMode === "interactive" ? "Interactive Terminal" : "Test Cases"}</strong>
+                  </p>
+                </div>
+              </div>
+              <button type="button" className="modal-close-btn" onClick={() => setSolutionModalProblem(null)} title="Close">
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="modal-body" style={{ padding: "20px 24px" }}>
+              {solutionModalProblem.referenceSolution && solutionModalProblem.referenceSolution.trim() ? (
+                <div>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "10px" }}>
+                    <span style={{ fontSize: "12px", fontWeight: 700, color: "#475569", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+                      Solution Code ({solutionModalProblem.referenceLanguage || solutionModalProblem.language || "Java"})
+                    </span>
+                    <button
+                      type="button"
+                      className="admin-action-btn admin-action-btn--secondary"
+                      style={{ padding: "5px 11px", fontSize: "12px" }}
+                      onClick={async () => {
+                        try {
+                          await navigator.clipboard.writeText(solutionModalProblem.referenceSolution);
+                          setCopiedSolution(true);
+                          setTimeout(() => setCopiedSolution(false), 1800);
+                        } catch {}
+                      }}
+                    >
+                      {copiedSolution ? <><Check size={13} color="#16a34a" /> Copied</> : "Copy Code"}
+                    </button>
+                  </div>
+                  <pre
+                    style={{
+                      margin: 0,
+                      padding: "16px",
+                      borderRadius: "10px",
+                      background: "#0f172a",
+                      color: "#e2e8f0",
+                      fontFamily: "'Fira Code', 'Cascadia Code', Consolas, monospace",
+                      fontSize: "13px",
+                      lineHeight: 1.55,
+                      overflowX: "auto",
+                      maxHeight: "420px",
+                      overflowY: "auto",
+                      border: "1px solid #1e293b",
+                    }}
+                  >
+                    <code>{solutionModalProblem.referenceSolution}</code>
+                  </pre>
+                </div>
+              ) : (
+                <div style={{ textAlign: "center", padding: "36px 20px", background: "#f8fafc", borderRadius: "12px", border: "1px dashed #cbd5e1" }}>
+                  <FileCode2 size={28} color="#94a3b8" style={{ marginBottom: "8px" }} />
+                  <div style={{ fontSize: "14px", fontWeight: 700, color: "#1e293b", marginBottom: "4px" }}>
+                    No reference solution added yet
+                  </div>
+                  <p style={{ fontSize: "12.5px", color: "#64748b", margin: "0 0 14px" }}>
+                    Add a reference solution in the problem editor so you can view or auto-generate test outputs from here.
+                  </p>
+                  <button
+                    type="button"
+                    className="admin-action-btn"
+                    onClick={() => {
+                      const prob = solutionModalProblem;
+                      setSolutionModalProblem(null);
+                      handleOpenEditProblem(prob);
+                    }}
+                    style={{ padding: "7px 14px", fontSize: "12.5px" }}
+                  >
+                    <Edit size={13} /> Add Solution in Editor
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <div className="modal-footer" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <button
+                type="button"
+                className="admin-action-btn admin-action-btn--secondary"
+                onClick={() => {
+                  const prob = solutionModalProblem;
+                  setSolutionModalProblem(null);
+                  handleOpenEditProblem(prob);
+                }}
+                style={{ padding: "7px 14px", fontSize: "12.5px" }}
+              >
+                <Edit size={13} /> Edit Problem &amp; Solution
+              </button>
+              <button type="button" className="btn-modal-cancel" onClick={() => setSolutionModalProblem(null)}>
+                Close
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
       )}
 
       {/* Create / Edit Practice Plan Modal */}

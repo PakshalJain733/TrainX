@@ -1792,6 +1792,8 @@ export const bulkCreateAdminPracticeProblems = async (req, res, next) => {
         sampleOutput: String(row?.sampleOutput || row?.sample_output || '').trim(),
         testCases,
         language: row?.language && row.language !== 'All' ? String(row.language).trim() : null,
+        reference_solution: row?.referenceSolution || row?.reference_solution || row?.solution || row?.solutionCode || null,
+        reference_language: row?.referenceLanguage || row?.reference_language || row?.solutionLanguage || null,
         study_plan_id: Number.isFinite(parsedPlanId) && parsedPlanId > 0 ? parsedPlanId : null,
       });
       insertedCount += 1;

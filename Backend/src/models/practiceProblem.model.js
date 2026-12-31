@@ -739,6 +739,11 @@ export const createPracticeProblemModel = async ({
   const execModeVal = ['interactive', 'leetcode'].includes(execution_mode) ? execution_mode : 'testcase';
   const outMatchVal = output_matching === 'exact' ? 'exact' : 'flexible';
   const toJsonText = (v) => (v == null ? null : (typeof v === 'string' ? v : JSON.stringify(v)));
+  const effectiveExamples = (examples_list && (!Array.isArray(examples_list) || examples_list.length > 0))
+    ? examples_list
+    : ((String(sampleInput || '').trim() || String(sampleOutput || '').trim())
+      ? [{ input: String(sampleInput || '').trim(), output: String(sampleOutput || '').trim() }]
+      : null);
 
   // Validate college_id foreign key against colleges table
   let validCollegeId = null;
@@ -787,7 +792,7 @@ export const createPracticeProblemModel = async ({
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         validCollegeId, validBatchId, batch_name || 'All Batches', title.trim(), description || '', difficulty, category, tagsStr, points || 100, due_date || null, validCreatedBy, langVal, refSolVal, refLangVal, execModeVal, outMatchVal,
-        toJsonText(function_signature), toJsonText(starter_code), toJsonText(hints), toJsonText(constraints_list), toJsonText(examples_list), editorial || null,
+        toJsonText(function_signature), toJsonText(starter_code), toJsonText(hints), toJsonText(constraints_list), toJsonText(effectiveExamples), editorial || null,
         any_order ? 1 : 0, Number(float_tolerance) || 1e-6, parseInt(time_limit_ms, 10) || 2000, parseInt(memory_limit_mb, 10) || 256,
       ]
     );

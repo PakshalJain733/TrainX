@@ -213,6 +213,7 @@ async function fetchInteractiveProblemMeta({ language, problem_id, source, task_
   let sampleExpected = null;
   let problemDescription = null;
   let visibleCases = [];
+  let allCases = [];
   let hasAnyTestCases = false;
   let outputMatching = 'flexible';
 
@@ -233,6 +234,7 @@ async function fetchInteractiveProblemMeta({ language, problem_id, source, task_
       );
       if (allTcRows && allTcRows.length > 0) {
         hasAnyTestCases = true;
+        allCases = allTcRows;
         visibleCases = allTcRows.filter((tc) => !tc.is_hidden);
         if (visibleCases.length > 0) {
           const trimmedTcIn = visibleCases[0].input != null ? String(visibleCases[0].input).trim() : '';
@@ -256,6 +258,7 @@ async function fetchInteractiveProblemMeta({ language, problem_id, source, task_
               const parsed = typeof btRows[0].test_cases === 'string' ? JSON.parse(btRows[0].test_cases) : btRows[0].test_cases;
               if (Array.isArray(parsed) && parsed.length > 0) {
                 hasAnyTestCases = true;
+                allCases = parsed;
                 visibleCases = parsed.filter((tc) => !(tc.is_hidden === true || tc.is_hidden === 1 || String(tc.is_hidden).toLowerCase() === 'true' || tc.isHidden === true || String(tc.isHidden) === 'true'));
               }
               const pub = visibleCases[0] || null;
@@ -282,7 +285,7 @@ async function fetchInteractiveProblemMeta({ language, problem_id, source, task_
     console.warn('[CodeSocket] Problem metadata lookup warning:', err.message);
   }
 
-  return { refSolution, refLanguage, sampleInput, sampleExpected, problemDescription, visibleCases, hasAnyTestCases, outputMatching };
+  return { refSolution, refLanguage, sampleInput, sampleExpected, problemDescription, visibleCases, allCases, hasAnyTestCases, outputMatching };
 }
 
 async function evaluateInteractiveOutcome({ language, code, functionName, problem_id, source, task_id, stdinText, stdoutText, preloadedMeta = null }) {
@@ -293,32 +296,66 @@ async function evaluateInteractiveOutcome({ language, code, functionName, proble
     sampleExpected,
     problemDescription,
     visibleCases,
+    allCases = [],
     hasAnyTestCases,
     outputMatching,
   } = preloadedMeta || await fetchInteractiveProblemMeta({ language, problem_id, source, task_id });
 
-  if (hasAnyTestCases) {
+  const casesToEvaluate = allCases.length > 0 ? allCases : visibleCases;
+
+  if (hasAnyTestCases && casesToEvaluate.length > 0) {
     const typedNorm = String(stdinText ?? '').replace(/\r\n/g, '\n').replace(/\s+$/, '');
-    const matchedIdx = visibleCases.findIndex((tc) => {
+    const matchedIdx = casesToEvaluate.findIndex((tc) => {
       const tcIn = String(tc.input ?? '').replace(/\r\n/g, '\n').replace(/\s+$/, '');
       return tcIn === typedNorm;
     });
-    if (matchedIdx >= 0) {
-      const matchedCase = visibleCases[matchedIdx];
-      const exp = String(matchedCase.expected_output ?? matchedCase.expectedOutput ?? matchedCase.output ?? '').replace(/\r\n/g, '\n').replace(/^\n+|\s+$/g, '');
-      const isMatch = matchesInteractiveExpected(stdoutText, exp, outputMatching);
-      return {
-        verdict: isMatch ? 'Accepted' : 'Wrong Answer',
-        expectedOutput: exp,
-        errorDetail: null,
-        sampleMatchMessage: isMatch
-          ? 'Sample Passed (Matches Expected Output — Hidden test cases are checked on Submit)'
-          : `Wrong Answer, expected: ${exp}`,
-      };
+
+    let passedCount = 0;
+    let firstPublicFailExp = null;
+    for (let i = 0; i < casesToEvaluate.length; i++) {
+      const tc = casesToEvaluate[i];
+      const tcIn = String(tc.input ?? '');
+      const isHiddenTc = Boolean(tc.is_hidden === true || tc.is_hidden === 1 || String(tc.is_hidden).toLowerCase() === 'true' || tc.isHidden === true || String(tc.isHidden) === 'true');
+      const exp = String(tc.expected_output ?? tc.expectedOutput ?? tc.output ?? '').replace(/\r\n/g, '\n').replace(/^\n+|\s+$/g, '');
+      let actualOut = '';
+      let okExec = true;
+      if (i === matchedIdx) {
+        actualOut = stdoutText;
+      } else {
+        try {
+          const tcRes = await runCodeInSandbox({
+            language,
+            code,
+            stdin: tcIn,
+            function_name: functionName,
+          });
+          okExec = Boolean(tcRes && !tcRes.compilationError && !tcRes.timedOut && tcRes.exitCode === 0);
+          actualOut = String(tcRes?.stdout ?? '');
+        } catch {
+          okExec = false;
+        }
+      }
+      if (okExec && matchesInteractiveExpected(actualOut, exp, outputMatching)) {
+        passedCount += 1;
+      } else if (!isHiddenTc && firstPublicFailExp === null) {
+        firstPublicFailExp = exp;
+      }
     }
-    if (!refSolution) {
-      return { verdict: null, expectedOutput: null, errorDetail: null, sampleMatchMessage: null };
-    }
+
+    const totalCount = casesToEvaluate.length;
+    const allPassed = passedCount === totalCount;
+    return {
+      verdict: allPassed ? 'Accepted' : 'Wrong Answer',
+      expectedOutput: firstPublicFailExp,
+      errorDetail: allPassed ? null : (firstPublicFailExp ? `Expected Output: ${firstPublicFailExp}` : `${totalCount - passedCount} hidden test case(s) failed`),
+      testCasesRan: totalCount,
+      passedCount,
+      totalCount,
+      summary: `${passedCount}/${totalCount} Test Case${totalCount === 1 ? '' : 's'} Passed`,
+      sampleMatchMessage: allPassed
+        ? `All ${totalCount}/${totalCount} Test Cases Passed!`
+        : `${passedCount}/${totalCount} Test Cases Passed — ${totalCount - passedCount} test case(s) failed`,
+    };
   }
 
   if (refSolution && isLanguageSupported(refLanguage || language)) {
@@ -336,6 +373,10 @@ async function evaluateInteractiveOutcome({ language, code, functionName, proble
           verdict: isMatch ? 'Accepted' : 'Wrong Answer',
           expectedOutput,
           errorDetail: isMatch ? null : `Expected Output: ${expectedOutput}`,
+          testCasesRan: 1,
+          passedCount: isMatch ? 1 : 0,
+          totalCount: 1,
+          summary: `${isMatch ? 1 : 0}/1 Test Case Passed (1 ran)`,
           sampleMatchMessage: isMatch
             ? 'Sample Passed (Matches Expected Output — Hidden test cases are checked on Submit)'
             : `Wrong Answer, expected: ${expectedOutput}`,
@@ -546,7 +587,20 @@ export function registerCodeSocketHandlers(codeNs) {
                 expectedOutput = evalRes.expectedOutput;
                 errorDetail = evalRes.errorDetail;
                 sampleMatchMessage = evalRes.sampleMatchMessage || null;
-                socket.emit('code:interactive:exit', { sessionId, exitCode, timedOut, executionTime, verdict, expectedOutput, errorDetail, sampleMatchMessage });
+                socket.emit('code:interactive:exit', {
+                  sessionId,
+                  exitCode,
+                  timedOut,
+                  executionTime,
+                  verdict,
+                  expectedOutput,
+                  errorDetail,
+                  sampleMatchMessage,
+                  summary: evalRes.summary || null,
+                  testCasesRan: evalRes.testCasesRan ?? null,
+                  passedCount: evalRes.passedCount ?? null,
+                  totalCount: evalRes.totalCount ?? null,
+                });
               } else {
                 socket.emit('code:interactive:evaluating', { sessionId });
                 const evalRes = await evaluateInteractiveOutcome({
@@ -564,7 +618,20 @@ export function registerCodeSocketHandlers(codeNs) {
                 expectedOutput = evalRes.expectedOutput;
                 errorDetail = evalRes.errorDetail;
                 sampleMatchMessage = evalRes.sampleMatchMessage || null;
-                socket.emit('code:interactive:exit', { sessionId, exitCode, timedOut, executionTime, verdict, expectedOutput, errorDetail, sampleMatchMessage });
+                socket.emit('code:interactive:exit', {
+                  sessionId,
+                  exitCode,
+                  timedOut,
+                  executionTime,
+                  verdict,
+                  expectedOutput,
+                  errorDetail,
+                  sampleMatchMessage,
+                  summary: evalRes.summary || null,
+                  testCasesRan: evalRes.testCasesRan ?? null,
+                  passedCount: evalRes.passedCount ?? null,
+                  totalCount: evalRes.totalCount ?? null,
+                });
               }
             } else {
               socket.emit('code:interactive:exit', { sessionId, exitCode, timedOut, executionTime, verdict, expectedOutput, errorDetail, sampleMatchMessage });
