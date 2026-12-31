@@ -13,6 +13,7 @@ function sanitizeOutputText(text) {
     .replace(/\u00A0/g, ' ')
     .replace(/\r\n/g, '\n')
     .replace(/\r/g, '\n')
+    .replace(/^\n+/g, '') // strip leading blank newlines only; preserve leading spaces on line 1
     .replace(/\s+$/g, '');
 }
 
@@ -313,7 +314,7 @@ async function evaluateInteractiveOutcome({ language, code, functionName, proble
         errorDetail: null,
         sampleMatchMessage: isMatch
           ? 'Sample Passed (Matches Expected Output — Hidden test cases are checked on Submit)'
-          : `Wrong Answer, expected: ${exp}`,
+          : `Wrong Answer, expected:${exp.includes('\n') ? '\n' : ' '}${exp}`,
       };
     }
     if (!refSolution) {
@@ -338,7 +339,7 @@ async function evaluateInteractiveOutcome({ language, code, functionName, proble
           errorDetail: isMatch ? null : `Expected Output: ${expectedOutput}`,
           sampleMatchMessage: isMatch
             ? 'Sample Passed (Matches Expected Output — Hidden test cases are checked on Submit)'
-            : `Wrong Answer, expected: ${expectedOutput}`,
+            : `Wrong Answer, expected:${expectedOutput.includes('\n') ? '\n' : ' '}${expectedOutput}`,
         };
       }
     } catch (err) {
