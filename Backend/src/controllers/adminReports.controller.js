@@ -283,11 +283,47 @@ const fetchEnrichedStudents = async ({
     ...params,
   ]);
 
+  // Also merge quiz results stored in student_quiz_completions (matches Quiz Results page)
+  // so Overall Reports, Mentor Reports, and Mentor Rankings all stay in sync.
+  const quizCompByUser = new Map();
+  const userIds = (allStudents || []).map((r) => r.userId).filter(Boolean);
+  if (userIds.length > 0) {
+    const placeholders = userIds.map(() => '?').join(',');
+    const dateCondComp = dateParams.length === 2 ? ' AND DATE(completed_at) BETWEEN ? AND ?' : '';
+    const compRows = await query(
+      `SELECT user_id AS userId, quiz_id AS quizId, score_text AS scoreText
+         FROM student_quiz_completions
+        WHERE user_id IN (${placeholders})${dateCondComp}`,
+      [...userIds, ...dateParams]
+    ).catch(() => []);
+    for (const c of compRows || []) {
+      const uid = Number(c.userId);
+      if (!quizCompByUser.has(uid)) quizCompByUser.set(uid, []);
+      let pct = 100;
+      if (c.scoreText && String(c.scoreText).includes('/')) {
+        const parts = String(c.scoreText).replace(/[^0-9/]/g, '').split('/');
+        if (parts.length === 2) {
+          const cNum = parseInt(parts[0], 10);
+          const tNum = parseInt(parts[1], 10);
+          if (!Number.isNaN(cNum) && !Number.isNaN(tNum) && tNum > 0) {
+            pct = Math.round((cNum / tNum) * 100);
+          }
+        }
+      }
+      quizCompByUser.get(uid).push(pct);
+    }
+  }
+
   return (allStudents || []).map((r) => {
     const assigned = Number(r.assignedTasks || 0);
     const completed = Number(r.completedTasks || 0);
     const taskPct = assigned > 0 ? round1((completed / assigned) * 100) : 0;
-    const quizPct = r.avgQuizPct != null ? round1(r.avgQuizPct) : 0;
+    const attemptCount = Number(r.quizzesAttempted || 0);
+    const compPcts = quizCompByUser.get(Number(r.userId)) || [];
+    const mergedQuizzesAttempted = Math.max(attemptCount, compPcts.length);
+    const quizPct = r.avgQuizPct != null
+      ? round1(r.avgQuizPct)
+      : (compPcts.length > 0 ? round1(compPcts.reduce((a, b) => a + b, 0) / compPcts.length) : 0);
     const totalAtt = Number(r.totalAttendanceSessions || 0);
     const presAtt = Number(r.presentAttendanceSessions || 0);
     const attPct = totalAtt > 0 ? Math.round((presAtt / totalAtt) * 100) : 0;
@@ -330,7 +366,7 @@ const fetchEnrichedStudents = async ({
       assignedCoding,
       solvedCoding,
       codingPct,
-      quizzesAttempted: Number(r.quizzesAttempted || 0),
+      quizzesAttempted: mergedQuizzesAttempted,
       avgQuizPct: quizPct,
       roadmapItems,
       roadmapPct,
