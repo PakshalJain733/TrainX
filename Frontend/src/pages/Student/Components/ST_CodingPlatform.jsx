@@ -677,7 +677,7 @@ export default function CodingPlatform() {
 
     const handleTabSwitchEvent = () => {
       if (proctorArmedRef.current && !hasSubmitted) {
-        endTaskDueToViolation("tab_switch", "Tab switch or leaving the examination window detected!");
+        handleProctorViolation("tab_switch", "Tab switch or screen turned off / leaving the examination window detected!");
       }
     };
 

@@ -553,6 +553,7 @@ export const getOverallReport = async (req, res, next) => {
             batchId: groupBy === 'batch' ? st.batchId : null,
             studentsCount: 0,
             assignedTasks: 0,
+            maxAssignedTasks: 0,
             completedTasks: 0,
             assignedCoding: 0,
             solvedCoding: 0,
@@ -1984,6 +1985,7 @@ export const getMentorReports = async (req, res, next) => {
         mentorEmail: m.email,
         studentsCount: 0,
         assignedTasks: 0,
+        maxAssignedTasks: 0,
         completedTasks: 0,
         assignedCoding: 0,
         solvedCoding: 0,
@@ -2010,6 +2012,7 @@ export const getMentorReports = async (req, res, next) => {
             mentorEmail: mObj.email || '',
             studentsCount: 0,
             assignedTasks: 0,
+            maxAssignedTasks: 0,
             completedTasks: 0,
             assignedCoding: 0,
             solvedCoding: 0,
@@ -2026,6 +2029,7 @@ export const getMentorReports = async (req, res, next) => {
         const g = mentorAggMap.get(key);
         g.studentsCount += 1;
         g.assignedTasks += st.assignedTasks;
+        g.maxAssignedTasks = Math.max(g.maxAssignedTasks || 0, st.assignedTasks || 0);
         g.completedTasks += st.completedTasks;
         g.assignedCoding += st.assignedCoding;
         g.solvedCoding += st.solvedCoding;
@@ -2052,7 +2056,7 @@ export const getMentorReports = async (req, res, next) => {
         mentorName: g.mentorName,
         mentorEmail: g.mentorEmail,
         studentsCount: g.studentsCount,
-        assignedTasks: g.assignedTasks,
+        assignedTasks: g.maxAssignedTasks,
         completedTasks: g.completedTasks,
         taskCompletionPct: g.assignedTasks > 0 ? round1((g.completedTasks / g.assignedTasks) * 100) : 0,
         assignedCoding: g.assignedCoding,
