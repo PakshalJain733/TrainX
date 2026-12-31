@@ -155,19 +155,9 @@ function isDeadlinePassed(deadline) {
 }
 
 const STARTER_TEMPLATES = {
-  python: `def solve():
-    # Write your code here
-    pass
-
-if __name__ == "__main__":
-    solve()
+  python: `# Write your code here
 `,
-  node: `function solve() {
-    // Write your code here
-    
-}
-
-solve();
+  node: `// Write your code here
 `,
   cpp: `#include <iostream>
 using namespace std;
@@ -186,11 +176,8 @@ int main() {
     return 0;
 }
 `,
-  java: `import java.util.Scanner;
-
-class Solution {
+  java: `class Main {
     public static void main(String[] args) {
-        Scanner sc = new Scanner(System.in);
         // Write your code here
         
     }
