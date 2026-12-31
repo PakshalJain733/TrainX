@@ -7,7 +7,7 @@
     "dev": "npx concurrently \"npm run dev --prefix Frontend\" \"npm run dev --prefix Backend\"",
     "start": "npm run start --prefix Backend",
     "build": "npm run build --prefix Frontend",
-    "verify": "npm run test --prefix Frontend && node --check Backend/server.js",
+    "verify": "npm run test --prefix Frontend && node --check Backend/server.js && node scripts/verify_regressions.mjs",
     "install:all": "npm install --prefix Frontend && npm install --prefix Backend",
     "postinstall": "npm install --prefix Frontend && npm install --prefix Backend"
   },

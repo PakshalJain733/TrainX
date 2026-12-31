@@ -81,6 +81,12 @@ npx eslint . --quiet || {
   exit 1
 }
 
+log_info "Running permanent regression test suite..."
+node "${PROJECT_ROOT}/scripts/verify_regressions.mjs" || {
+  log_error "Regression checks failed! Aborting deployment so the live portal remains untouched."
+  exit 1
+}
+
 log_info "Building frontend production bundle..."
 npm run build
 
