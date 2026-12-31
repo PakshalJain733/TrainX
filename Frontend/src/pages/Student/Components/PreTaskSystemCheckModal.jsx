@@ -49,13 +49,22 @@ export default function PreTaskSystemCheckModal({
           document.documentElement?.mozRequestFullScreen ||
           document.documentElement?.msRequestFullscreen)
     );
-    const isCurrentlyFullscreen = Boolean(
+    const isDomFullscreen = Boolean(
       typeof document !== "undefined" &&
         (document.fullscreenElement ||
           document.webkitFullscreenElement ||
           document.mozFullScreenElement ||
           document.msFullscreenElement)
     );
+    const isBrowserFullscreen = Boolean(
+      typeof window !== "undefined" &&
+        ((window.matchMedia && window.matchMedia("(display-mode: fullscreen)").matches) ||
+          (window.screen?.width &&
+            window.screen?.height &&
+            window.innerWidth >= window.screen.width - 2 &&
+            window.innerHeight >= window.screen.height - 2))
+    );
+    const isCurrentlyFullscreen = isDomFullscreen || isBrowserFullscreen;
 
     if (!fsSupported) {
       return {

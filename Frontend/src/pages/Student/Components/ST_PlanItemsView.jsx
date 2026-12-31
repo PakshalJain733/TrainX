@@ -41,6 +41,8 @@ export default function ST_PlanItemsView({ plan, onBack }) {
   const [userDrafts, setUserDrafts] = useState({});
   const [selectedMcqOpts, setSelectedMcqOpts] = useState({});
   const [checkedMcqIds, setCheckedMcqIds] = useState({});
+  const [generalInputs, setGeneralInputs] = useState({});
+  const [generalChecked, setGeneralChecked] = useState({});
 
   useEffect(() => {
     const loadPlanItems = async () => {
@@ -191,51 +193,171 @@ export default function ST_PlanItemsView({ plan, onBack }) {
 
         {isMcq ? (
           <div className="sp-mcq-options-wrap">
-            {(item.options || []).map((opt, optIdx) => {
-              const isSelected = String(selectedOpt) === String(optIdx);
-              const isCorrectOpt = optIdx === correctIdx;
-              let stateClass = "";
-              if (isChecked) {
-                if (isCorrectOpt) stateClass = "correct";
-                else if (isSelected) stateClass = "wrong";
-              } else if (isSelected) {
-                stateClass = "selected";
-              }
-              return (
+            <div className="sp-mcq-options-grid">
+              {(item.options || []).map((opt, optIdx) => {
+                const isSelected = String(selectedOpt) === String(optIdx);
+                const isCorrectOpt = optIdx === correctIdx;
+                let stateClass = "";
+                if (isChecked) {
+                  if (isCorrectOpt) stateClass = "correct";
+                  else if (isSelected) stateClass = "wrong";
+                } else if (isSelected) {
+                  stateClass = "selected";
+                }
+                return (
+                  <button
+                    key={optIdx}
+                    type="button"
+                    className={`sp-mcq-option-btn ${stateClass}`}
+                    onClick={() => {
+                      if (isChecked) return;
+                      setSelectedMcqOpts((prev) => ({ ...prev, [item.id]: String(optIdx) }));
+                    }}
+                  >
+                    <span className="sp-mcq-letter">{String.fromCharCode(65 + optIdx)}</span>
+                    <span className="sp-mcq-opt-text">{opt}</span>
+                    {isChecked && isCorrectOpt && (
+                      <CheckCircle2 size={16} className="sp-mcq-state-icon" color="#10b981" />
+                    )}
+                    {isChecked && isSelected && !isCorrectOpt && (
+                      <X size={16} className="sp-mcq-state-icon" color="#ef4444" />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="sp-mcq-actions-row">
+              {!isChecked ? (
                 <button
-                  key={optIdx}
                   type="button"
-                  className={`sp-mcq-option-btn ${stateClass}`}
+                  className="sp-mcq-check-btn"
+                  disabled={selectedOpt === undefined}
                   onClick={() => {
-                    if (isChecked) return;
-                    setSelectedMcqOpts((prev) => ({ ...prev, [item.id]: String(optIdx) }));
+                    setCheckedMcqIds((prev) => ({ ...prev, [item.id]: true }));
+                    if (Number(selectedOpt) === correctIdx && item.progressStatus !== "mastered") {
+                      handleSetProgress(item, "mastered");
+                    }
                   }}
                 >
-                  <span className="sp-mcq-letter">{String.fromCharCode(65 + optIdx)}</span>
-                  <span>{opt}</span>
+                  Check Answer
                 </button>
-              );
-            })}
-            <div style={{ display: "flex", alignItems: "center", gap: "10px", marginTop: "6px", flexWrap: "wrap" }}>
+              ) : (
+                <>
+                  <span
+                    className={`sp-mcq-result-pill ${
+                      Number(selectedOpt) === correctIdx ? "is-correct" : "is-wrong"
+                    }`}
+                  >
+                    {Number(selectedOpt) === correctIdx ? "Correct Answer" : "Incorrect"}
+                  </span>
+                  <button
+                    type="button"
+                    className="sp-mcq-retry-btn"
+                    onClick={() => {
+                      setCheckedMcqIds((prev) => {
+                        const next = { ...prev };
+                        delete next[item.id];
+                        return next;
+                      });
+                      setSelectedMcqOpts((prev) => {
+                        const next = { ...prev };
+                        delete next[item.id];
+                        return next;
+                      });
+                    }}
+                  >
+                    Try Again
+                  </button>
+                </>
+              )}
+            </div>
+            {isChecked && item.explanation && (
+              <div className="sp-mcq-explanation-box">
+                <strong>Explanation:</strong> {item.explanation}
+              </div>
+            )}
+          </div>
+        ) : planType === "general" ? (
+          <div className="sp-general-solve-wrap">
+            <div className="sp-general-input-row">
+              <input
+                type="text"
+                className="sp-general-input"
+                placeholder="Type your answer (e.g. 42, 36 km/hr)..."
+                value={generalInputs[item.id] || ""}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setGeneralInputs((prev) => ({ ...prev, [item.id]: val }));
+                  if (generalChecked[item.id]) {
+                    setGeneralChecked((prev) => {
+                      const next = { ...prev };
+                      delete next[item.id];
+                      return next;
+                    });
+                  }
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && (generalInputs[item.id] || "").trim()) {
+                    const userNorm = String(generalInputs[item.id] || "").trim().toLowerCase().replace(/\s+/g, " ");
+                    const ansNorm = String(item.answer || "").trim().toLowerCase().replace(/\s+/g, " ");
+                    const isMatch = Boolean(ansNorm) && (userNorm === ansNorm || ansNorm.startsWith(`${userNorm} `));
+                    setGeneralChecked((prev) => ({ ...prev, [item.id]: isMatch ? "correct" : "wrong" }));
+                    if (isMatch && item.progressStatus !== "mastered") {
+                      handleSetProgress(item, "mastered");
+                    }
+                  }
+                }}
+              />
               <button
                 type="button"
-                className="sp-reveal-btn"
-                disabled={selectedOpt === undefined}
+                className="sp-mcq-check-btn"
+                disabled={!(generalInputs[item.id] || "").trim()}
                 onClick={() => {
-                  setCheckedMcqIds((prev) => ({ ...prev, [item.id]: true }));
-                  if (Number(selectedOpt) === correctIdx && item.progressStatus !== "mastered") {
+                  const userNorm = String(generalInputs[item.id] || "").trim().toLowerCase().replace(/\s+/g, " ");
+                  const ansNorm = String(item.answer || "").trim().toLowerCase().replace(/\s+/g, " ");
+                  const isMatch = Boolean(ansNorm) && (userNorm === ansNorm || ansNorm.startsWith(`${userNorm} `));
+                  setGeneralChecked((prev) => ({ ...prev, [item.id]: isMatch ? "correct" : "wrong" }));
+                  if (isMatch && item.progressStatus !== "mastered") {
                     handleSetProgress(item, "mastered");
                   }
                 }}
               >
-                Check Answer
+                Check
               </button>
-              {isChecked && item.explanation && (
-                <span className="sp-mcq-explanation">
-                  <strong>Explanation:</strong> {item.explanation}
+              {generalChecked[item.id] !== "correct" && (
+                <button
+                  type="button"
+                  className={`sp-reveal-btn ${isRevealed ? "is-revealed" : ""}`}
+                  onClick={() => toggleReveal(item.id)}
+                >
+                  {isRevealed ? <EyeOff size={15} /> : <Eye size={15} />}
+                  <span>{isRevealed ? "Hide Solution" : "Show Solution"}</span>
+                </button>
+              )}
+              {generalChecked[item.id] && (
+                <span
+                  className={`sp-mcq-result-pill ${
+                    generalChecked[item.id] === "correct" ? "is-correct" : "is-wrong"
+                  }`}
+                >
+                  {generalChecked[item.id] === "correct"
+                    ? "Correct Answer!"
+                    : "Not quite — try again"}
                 </span>
               )}
             </div>
+
+            {(isRevealed || generalChecked[item.id] === "correct") && (
+              <div className="sp-answer-box">
+                <div className="sp-answer-label">Solution</div>
+                <div className="sp-answer-text">{item.answer || "No answer provided."}</div>
+                {item.explanation && (
+                  <div className="sp-explanation-text">
+                    <strong>Step-by-step:</strong> {item.explanation}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         ) : (
           <div className="sp-flashcard-answer-wrap">
@@ -250,16 +372,16 @@ export default function ST_PlanItemsView({ plan, onBack }) {
             )}
             <button
               type="button"
-              className="sp-reveal-btn"
+              className={`sp-reveal-btn ${isRevealed ? "is-revealed" : ""}`}
               onClick={() => toggleReveal(item.id)}
             >
               {isRevealed ? <EyeOff size={15} /> : <Eye size={15} />}
-              <span>{isRevealed ? "Hide Model Answer" : "Show Model Answer"}</span>
+              <span>{isRevealed ? "Hide Answer" : "Show Answer"}</span>
             </button>
 
             {isRevealed && (
               <div className="sp-answer-box">
-                <div className="sp-answer-label">Model Answer</div>
+                <div className="sp-answer-label">{planType === "general" ? "Answer" : "Model Answer"}</div>
                 <div className="sp-answer-text">{item.answer || "No answer provided."}</div>
                 {item.explanation && (
                   <div className="sp-explanation-text">

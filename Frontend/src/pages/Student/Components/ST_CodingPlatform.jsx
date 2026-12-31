@@ -155,12 +155,36 @@ function isDeadlinePassed(deadline) {
 }
 
 const STARTER_TEMPLATES = {
-  python: ``,
-  node: ``,
-  cpp: ``,
-  c: ``,
-  java: ``,
-  sql: ``
+  python: `# Write your code here
+`,
+  node: `// Write your code here
+`,
+  cpp: `#include <iostream>
+using namespace std;
+
+int main() {
+    // Write your code here
+    
+    return 0;
+}
+`,
+  c: `#include <stdio.h>
+
+int main() {
+    // Write your code here
+    
+    return 0;
+}
+`,
+  java: `class Main {
+    public static void main(String[] args) {
+        // Write your code here
+        
+    }
+}
+`,
+  sql: `-- Write your SQL query here
+`
 };
 
 function normalizeLanguageKey(lang = "") {
@@ -972,6 +996,8 @@ export default function CodingPlatform() {
                 isExpired: Boolean(p.isExpired || p.is_expired),
                 execution_mode: p.execution_mode || p.executionMode || "testcase",
                 executionMode: p.executionMode || p.execution_mode || "testcase",
+                starter_code: p.starter_code || p.starterCode || null,
+                function_signature: p.function_signature || p.functionSignature || null,
                 hasReferenceSolution: Boolean(p.hasReferenceSolution),
               });
               return;
@@ -1031,8 +1057,13 @@ export default function CodingPlatform() {
     setSelectedLang(newLang);
     setCode((prevCode) => {
       const prev = typeof prevCode === "string" ? prevCode : "";
-      if (!prev.trim() || Object.values(STARTER_TEMPLATES).some((t) => t.trim() === prev.trim())) {
-        return STARTER_TEMPLATES[newLang] || "";
+      const starterObj = parseJsonSafe(taskData?.starter_code, null);
+      const isDefaultTemplate =
+        !prev.trim() ||
+        Object.values(STARTER_TEMPLATES).some((t) => t.trim() === prev.trim()) ||
+        (starterObj && typeof starterObj === "object" && Object.values(starterObj).some((t) => typeof t === "string" && t.trim() === prev.trim()));
+      if (isDefaultTemplate) {
+        return (starterObj && typeof starterObj === "object" && starterObj[newLang]) || STARTER_TEMPLATES[newLang] || "";
       }
       return prev;
     });
@@ -1240,20 +1271,20 @@ export default function CodingPlatform() {
   const getLcDraftKey = (langKey) => `lc_code_${taskData?.id || taskId || "default"}_${langKey}`;
 
   useEffect(() => {
-    if (!isLeetCodeMode || !taskData?.id) return;
+    if (!taskData?.id) return;
+    const starterObj = parseJsonSafe(taskData?.starter_code, null);
+    const hasCustomStarter = Boolean(starterObj && typeof starterObj === "object" && starterObj[selectedLang]);
+    if (!isLeetCodeMode && !hasCustomStarter) return;
     const saved = localStorage.getItem(getLcDraftKey(selectedLang));
     if (saved !== null) {
       setCode(saved);
-    } else {
-      const starterObj = parseJsonSafe(taskData?.starter_code, null);
-      if (starterObj && typeof starterObj === "object" && starterObj[selectedLang]) {
-        setCode(starterObj[selectedLang]);
-      } else if (hasValidLcSignature) {
-        setCode("");
-      }
+    } else if (hasCustomStarter) {
+      setCode(starterObj[selectedLang]);
+    } else if (hasValidLcSignature) {
+      setCode("");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isLeetCodeMode, taskData?.id, selectedLang, hasValidLcSignature]);
+  }, [isLeetCodeMode, taskData?.id, taskData?.starter_code, selectedLang, hasValidLcSignature]);
 
   useEffect(() => {
     if (!isLeetCodeMode || !taskData?.id) return;
@@ -2030,9 +2061,35 @@ export default function CodingPlatform() {
           });
         }
       } else {
-        setConsoleOutput(
-          [header, scoreLine, timeLine, "\nTest Cases:", ...tcLines].filter(Boolean).join("\n")
-        );
+        setConsoleTab("output");
+        const statusLower = String(result.status || "").toLowerCase();
+        const firstErrCase = (result.test_results || []).find((tc) => !tc.passed && !tc.is_hidden && tc.stderr && tc.stderr.trim());
+        if (result.compilation_error || statusLower === "compilation_error") {
+          setRunResult({
+            verdict: "Compile Error",
+            isError: true,
+            errorText: result.formattedError || result.compile_error || result.stderr || firstErrCase?.stderr || "Compilation failed. Please check your syntax.",
+          });
+          setConsoleOutput("");
+        } else if (result.timed_out || statusLower === "time_limit_exceeded") {
+          setRunResult({
+            verdict: "Time Limit Exceeded",
+            isError: true,
+            errorText: result.formattedError || "Your code exceeded the execution time limit.",
+          });
+          setConsoleOutput("");
+        } else if (statusLower === "runtime_error") {
+          setRunResult({
+            verdict: "Runtime Error",
+            isError: true,
+            errorText: result.formattedError || firstErrCase?.stderr || result.stderr || "Your program exited with a runtime error.",
+          });
+          setConsoleOutput("");
+        } else {
+          setConsoleOutput(
+            [header, scoreLine, timeLine, "\nTest Cases:", ...tcLines].filter(Boolean).join("\n")
+          );
+        }
       }
 
       // Lock task: Batch tasks strictly lock after 1 submission; practice problems allow unlimited attempts

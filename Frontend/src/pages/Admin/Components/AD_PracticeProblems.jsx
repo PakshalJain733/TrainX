@@ -180,7 +180,7 @@ export default function AdminPracticeProblems({ role = "admin" }) {
   const [editingPlanId, setEditingPlanId] = useState(null);
   const [savingPlan, setSavingPlan] = useState(false);
   const DEFAULT_BULK_COLUMNS = {
-    coding: "Title, Topic, Difficulty, XP, Language, Tags, Description, SampleInput, SampleOutput",
+    coding: "Title, Topic, Difficulty, XP, Language, Description, SampleInput, SampleOutput",
     interview: "Title, Description, Category, Difficulty, Answer, Explanation",
     mcq: "Title, Category, Difficulty, OptionA, OptionB, OptionC, OptionD, CorrectOption, Explanation",
     general: "Title, Description, Category, Difficulty, Answer, Explanation",
@@ -465,6 +465,13 @@ export default function AdminPracticeProblems({ role = "admin" }) {
       description: "Return indices of the two numbers such that they add up to target.",
       sampleinput: "4\n2 7 11 15\n9",
       sampleoutput: "0 1",
+      executionmode: "testcase",
+      testcase1input: "4\n2 7 11 15\n9",
+      testcase1output: "0 1",
+      testcase1hidden: "false",
+      testcase2input: "3\n3 2 4\n6",
+      testcase2output: "1 2",
+      testcase2hidden: "true",
     };
     const rowObj = {};
     customCols.forEach((col) => {
@@ -496,6 +503,59 @@ export default function AdminPracticeProblems({ role = "admin" }) {
           if (!title) return null;
           const diffRaw = String(norm.difficulty || "Medium").trim();
           const difficulty = ["Easy", "Medium", "Hard"].includes(diffRaw) ? diffRaw : "Medium";
+          const rawMode = String(norm.executionmode || norm.execution_mode || norm.mode || "").trim().toLowerCase();
+          const executionMode = rawMode.includes("interactive") ? "interactive" : "testcase";
+
+          // Parse dedicated test case columns (e.g. TestCase1Input / TestCase1Output / TestCase1Hidden, TC1Input, etc.)
+          const testCases = [];
+          const compactMap = {};
+          Object.keys(norm).forEach((k) => {
+            compactMap[k.replace(/[^a-z0-9]/g, "")] = norm[k];
+          });
+          if (compactMap.testcases) {
+            try {
+              const arr = JSON.parse(String(compactMap.testcases));
+              if (Array.isArray(arr)) {
+                arr.forEach((tc) => {
+                  const inp = String(tc?.input ?? "").trim();
+                  const out = String(tc?.expectedOutput ?? tc?.expected_output ?? tc?.output ?? "").trim();
+                  if (inp || out) {
+                    testCases.push({ input: inp, expectedOutput: out, isHidden: Boolean(tc?.isHidden ?? tc?.is_hidden) });
+                  }
+                });
+              }
+            } catch (_) {}
+          }
+          for (let idx = 1; idx <= 20; idx += 1) {
+            const inp = String(
+              compactMap[`testcase${idx}input`] ??
+              compactMap[`tc${idx}input`] ??
+              compactMap[`test${idx}input`] ??
+              ""
+            ).trim();
+            const out = String(
+              compactMap[`testcase${idx}output`] ??
+              compactMap[`testcase${idx}expectedoutput`] ??
+              compactMap[`tc${idx}output`] ??
+              compactMap[`test${idx}output`] ??
+              ""
+            ).trim();
+            const hidRaw = String(
+              compactMap[`testcase${idx}hidden`] ??
+              compactMap[`testcase${idx}ishidden`] ??
+              compactMap[`tc${idx}hidden`] ??
+              compactMap[`test${idx}hidden`] ??
+              ""
+            ).trim().toLowerCase();
+            if (inp || out) {
+              testCases.push({
+                input: inp,
+                expectedOutput: out,
+                isHidden: hidRaw === "true" || hidRaw === "1" || hidRaw === "yes" || hidRaw === "hidden",
+              });
+            }
+          }
+
           return {
             title,
             topic: String(norm.topic || norm.category || "General DSA").trim() || "General DSA",
@@ -506,6 +566,8 @@ export default function AdminPracticeProblems({ role = "admin" }) {
             description: String(norm.description || "").trim(),
             sampleInput: String(norm.sampleinput || norm.sample_input || norm.input || "").trim(),
             sampleOutput: String(norm.sampleoutput || norm.sample_output || norm.output || "").trim(),
+            executionMode,
+            testCases,
           };
         })
         .filter(Boolean);
@@ -2599,7 +2661,7 @@ export default function AdminPracticeProblems({ role = "admin" }) {
                   </div>
 
                   <div className="add-prob-grid-2" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", marginBottom: "12px" }}>
-                    <div className="form-group-admin">
+                    <div className="form-group-admin" style={{ gridColumn: "1 / -1" }}>
                       <label>Study Plan / Track</label>
                       <AdminPpSelect
                         value={newProb.studyPlanId ? String(newProb.studyPlanId) : (studyPlans[0]?.id ? String(studyPlans[0].id) : "")}
@@ -2609,16 +2671,6 @@ export default function AdminPracticeProblems({ role = "admin" }) {
                             ? studyPlans.map((sp) => ({ value: String(sp.id), label: sp.title }))
                             : [{ value: "", label: "Practice Problems" }]
                         }
-                      />
-                    </div>
-                    <div className="form-group-admin">
-                      <label>Company / Interview Tags (Optional)</label>
-                      <input
-                        type="text"
-                        placeholder="e.g. Amazon, Google, TCS, Infosys"
-                        value={newProb.companies || ""}
-                        onChange={(e) => setNewProb({ ...newProb, companies: e.target.value })}
-                        className="form-input-admin"
                       />
                     </div>
                   </div>
@@ -2833,41 +2885,7 @@ export default function AdminPracticeProblems({ role = "admin" }) {
                         style={{ width: "16px", height: "16px", accentColor: "#4f46e5", cursor: "pointer" }}
                       />
                     </label>
-                    <label
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "space-between",
-                        gap: "10px",
-                        padding: "10px 12px",
-                        borderRadius: "8px",
-                        border: newProb.executionMode === "leetcode" ? "1.5px solid #16a34a" : "1px solid #e2e8f0",
-                        background: newProb.executionMode === "leetcode" ? "#f0fdf4" : "#ffffff",
-                        cursor: "pointer",
-                      }}
-                    >
-                      <div>
-                        <div style={{ fontSize: "12.5px", fontWeight: 700, color: "#0f172a" }}>LeetCode Style</div>
-                        <div style={{ fontSize: "11px", color: "#64748b" }}>Function signature & JSON cases</div>
-                      </div>
-                      <input
-                        type="checkbox"
-                        checked={newProb.executionMode === "leetcode"}
-                        onChange={() => setNewProb((p) => ({ ...p, executionMode: "leetcode" }))}
-                        style={{ width: "16px", height: "16px", accentColor: "#16a34a", cursor: "pointer" }}
-                      />
-                    </label>
                   </div>
-                  {newProb.executionMode === "leetcode" && (
-                    <LeetCodeProblemConfig
-                      config={newProb}
-                      onChange={(updated) => setNewProb((p) => ({ ...p, ...updated }))}
-                      testCases={newProb.testCases || []}
-                      onTestCasesChange={(nextCases) => setNewProb((p) => ({ ...p, testCases: nextCases }))}
-                      referenceSolution={newProb.referenceSolution || ""}
-                      referenceLanguage={(newProb.referenceLanguage || newProb.language || "java").toLowerCase()}
-                    />
-                  )}
                 </div>
 
                 {/* Reference Solution (Optional) */}
@@ -3376,7 +3394,7 @@ export default function AdminPracticeProblems({ role = "admin" }) {
       {/* Bulk Upload Coding Problems Modal */}
       {showCodingBulkModal && createPortal(
         <div className="modal-overlay" onClick={(e) => { if (e.target === e.currentTarget) setShowCodingBulkModal(false); }}>
-          <div className="modal-dialog" style={{ maxWidth: "560px" }}>
+          <div className="modal-dialog pp-bulk-modal-dialog">
             <div className="modal-header">
               <div className="modal-header-left">
                 <div className="modal-header-icon-wrap modal-header-icon--indigo">
@@ -3428,7 +3446,7 @@ export default function AdminPracticeProblems({ role = "admin" }) {
                         Click to select a <span>.csv</span>, <span>.xlsx</span>, or <span>.xls</span> file
                       </div>
                       <div className="pp-bulk-dropzone-sub">
-                        Columns: Title, Topic, Difficulty, XP, Language, Tags, Description, SampleInput, SampleOutput
+                        Download the template above or upload your filled spreadsheet
                       </div>
                     </>
                   )}
@@ -3436,15 +3454,40 @@ export default function AdminPracticeProblems({ role = "admin" }) {
               </div>
 
               {codingBulkRows.length > 0 && (
-                <div className="pp-bulk-preview-box">
-                  <div className="pp-bulk-preview-title">Preview (first {Math.min(3, codingBulkRows.length)} of {codingBulkRows.length})</div>
-                  {codingBulkRows.slice(0, 3).map((r, i) => (
-                    <div key={i} className="pp-bulk-preview-row">
-                      <span className="pp-bulk-preview-num">{i + 1}.</span>
-                      <span className="pp-bulk-preview-q">{r.title}</span>
-                      <span className="pp-bulk-preview-meta">{r.topic} • {r.difficulty}</span>
-                    </div>
-                  ))}
+                <div className="pp-bulk-preview-box" style={{ padding: "12px 14px" }}>
+                  <div className="pp-bulk-preview-title" style={{ marginBottom: "10px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                    <span>Preview of Uploaded Content ({codingBulkRows.length} {codingBulkRows.length === 1 ? "problem" : "problems"})</span>
+                  </div>
+                  <div style={{ maxHeight: "240px", overflowY: "auto", overflowX: "auto", border: "1px solid #e2e8f0", borderRadius: "8px", background: "#ffffff" }}>
+                    <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "12.5px", textAlign: "left" }}>
+                      <thead style={{ position: "sticky", top: 0, background: "#f8fafc", borderBottom: "1px solid #e2e8f0", color: "#475569", fontWeight: 700 }}>
+                        <tr>
+                          <th style={{ padding: "8px 10px", width: "36px" }}>#</th>
+                          <th style={{ padding: "8px 10px" }}>Title</th>
+                          <th style={{ padding: "8px 10px" }}>Topic</th>
+                          <th style={{ padding: "8px 10px" }}>Difficulty</th>
+                          <th style={{ padding: "8px 10px" }}>Mode</th>
+                          <th style={{ padding: "8px 10px", textAlign: "center" }}>Cases</th>
+                          <th style={{ padding: "8px 10px", textAlign: "right" }}>XP</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {codingBulkRows.map((r, i) => (
+                          <tr key={i} style={{ borderBottom: "1px solid #f1f5f9" }}>
+                            <td style={{ padding: "7px 10px", color: "#64748b", fontWeight: 600 }}>{i + 1}</td>
+                            <td style={{ padding: "7px 10px", color: "#0f172a", fontWeight: 600, maxWidth: "220px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={r.title}>{r.title}</td>
+                            <td style={{ padding: "7px 10px", color: "#475569", whiteSpace: "nowrap" }}>{r.topic}</td>
+                            <td style={{ padding: "7px 10px", whiteSpace: "nowrap" }}>
+                              <span className={`diff-badge diff-${String(r.difficulty || "Medium").toLowerCase()}`}>{r.difficulty}</span>
+                            </td>
+                            <td style={{ padding: "7px 10px", color: "#334155", whiteSpace: "nowrap", textTransform: "capitalize" }}>{r.executionMode || "testcase"}</td>
+                            <td style={{ padding: "7px 10px", color: "#475569", textAlign: "center", whiteSpace: "nowrap" }}>{Array.isArray(r.testCases) ? r.testCases.length : 0}</td>
+                            <td style={{ padding: "7px 10px", color: "#0f172a", fontWeight: 600, textAlign: "right", whiteSpace: "nowrap" }}>{r.xp}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
               )}
             </div>

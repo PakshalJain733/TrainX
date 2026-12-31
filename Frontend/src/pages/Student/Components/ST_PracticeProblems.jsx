@@ -507,9 +507,7 @@ export default function PracticeProblems() {
                   { diff: "Easy", label: "Easy Foundation", total: easyProblems.length, solved: easySolved },
                   { diff: "Medium", label: "Medium Interview Prep", total: mediumProblems.length, solved: mediumSolved },
                   { diff: "Hard", label: "Hard Mastery", total: hardProblems.length, solved: hardSolved },
-                ]
-                  .filter((item) => item.total > 0)
-                  .map((item) => (
+                ].map((item) => (
                   <button
                     key={item.diff}
                     type="button"
@@ -730,7 +728,7 @@ export default function PracticeProblems() {
               <table className="problems-table">
                 <thead>
                   <tr>
-                    <th style={{ width: 42 }}></th>
+                    <th style={{ width: 36 }}></th>
                     <th>Title</th>
                     <th>Topic</th>
                     <th>Difficulty</th>
@@ -803,7 +801,7 @@ export default function PracticeProblems() {
                             </div>
                           </td>
                           <td>
-                            <span className="topic-badge">{prob.topic}</span>
+                            <span className="topic-badge" title={prob.topic}>{prob.topic}</span>
                           </td>
                           <td>
                             <span className={`diff-badge diff-${prob.difficulty.toLowerCase()}`}>
