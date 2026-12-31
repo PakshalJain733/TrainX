@@ -258,6 +258,55 @@ export default function PracticeProblems() {
   };
 
   const difficulties = ["All", "Easy", "Medium", "Hard"];
+  const [selectedSection, setSelectedSection] = useState("All");
+
+  const getProblemSection = (prob) => {
+    const lang = String(prob?.language || "").toLowerCase();
+    const topic = String(prob?.topic || "").toLowerCase();
+    if (lang.includes("sql") || /\b(sql|mysql|database|query|queries|join|table|dbms)\b/.test(topic)) {
+      return "MySQL & SQL";
+    }
+    if (/\b(dsa|data structure|algorithm|linked list|binary tree|bst|tree|graph|dp|dynamic programming|recursion|sorting|searching|stack|queue|heap|hash|greedy|backtracking|trie|sliding window|two pointer)\b/.test(topic)) {
+      return "DSA";
+    }
+    if (lang.includes("java") && !lang.includes("script")) {
+      return "Java";
+    }
+    if (lang.includes("py")) {
+      return "Python";
+    }
+    if (lang.includes("c++") || lang.includes("cpp") || lang === "c") {
+      return "C / C++";
+    }
+    if (lang.includes("node") || lang.includes("js") || lang.includes("script")) {
+      return "JavaScript";
+    }
+    if (/\b(java|oop|inheritance|encapsulation|polymorphism|abstraction|constructor|multithread|thread|interface|exception)\b/.test(topic)) {
+      return "Java";
+    }
+    if (/\b(python)\b/.test(topic)) {
+      return "Python";
+    }
+    return "General Coding";
+  };
+
+  const sectionDefinitions = [
+    { key: "Java", label: "Java", icon: "Code2" },
+    { key: "MySQL & SQL", label: "MySQL & SQL", icon: "Database" },
+    { key: "DSA", label: "DSA", icon: "Layers" },
+    { key: "Python", label: "Python", icon: "Code2" },
+    { key: "C / C++", label: "C / C++", icon: "Code2" },
+    { key: "JavaScript", label: "JavaScript", icon: "Code2" },
+    { key: "General Coding", label: "General Coding", icon: "Target" },
+  ];
+
+  const sectionCards = sectionDefinitions
+    .map((sec) => {
+      const items = problemsList.filter((p) => getProblemSection(p) === sec.key);
+      const solved = items.filter((p) => p.solved).length;
+      return { ...sec, total: items.length, solved };
+    })
+    .filter((sec) => sec.total > 0);
 
   const filteredProblems = problemsList.filter((prob) => {
     const q = searchTerm.trim().toLowerCase();
@@ -270,6 +319,7 @@ export default function PracticeProblems() {
       prob.topic.toLowerCase().includes(q);
     const matchesDiff = selectedDifficulty === "All" || prob.difficulty === selectedDifficulty;
     const matchesTopic = selectedTopic === "All" || prob.topic === selectedTopic;
+    const matchesSection = selectedSection === "All" || getProblemSection(prob) === selectedSection;
     const matchesPlan =
       selectedStudyPlan === "All" ||
       String(prob.studyPlanId || "") === String(selectedStudyPlan);
@@ -280,7 +330,7 @@ export default function PracticeProblems() {
       statusFilter === "All" ||
       (statusFilter === "Solved" && prob.solved) ||
       (statusFilter === "Unsolved" && !prob.solved);
-    return matchesSearch && matchesDiff && matchesTopic && matchesPlan && matchesCompany && matchesStatus;
+    return matchesSearch && matchesDiff && matchesTopic && matchesSection && matchesPlan && matchesCompany && matchesStatus;
   });
 
   const totalProblemsCount = problemsList.length;
@@ -465,35 +515,33 @@ export default function PracticeProblems() {
             </div>
           ) : null}
 
-          {/* Topic Tracks Section */}
-          {topicCounts.length > 0 && (
+          {/* Practice Sections (Java, MySQL, DSA, etc.) */}
+          {sectionCards.length > 0 && (
             <div className="sp-section">
-              <h3 className="sp-section-title">Topics</h3>
+              <h3 className="sp-section-title">Practice Sections</h3>
               <div className="sp-compact-grid">
-                {topicCounts.map(([topicName, cnt]) => {
-                  const topicSolved = problemsList.filter((p) => p.topic === topicName && p.solved).length;
-                  return (
-                    <button
-                      key={topicName}
-                      type="button"
-                      className="sp-compact-card"
-                      onClick={() => {
-                        setSelectedTopic(topicName);
-                        setSelectedDifficulty("All");
-                        setStatusFilter("All");
-                        setViewMode("problems");
-                      }}
-                    >
-                      <div className="sp-compact-icon">
-                        <Layers size={18} />
-                      </div>
-                      <div className="sp-compact-info">
-                        <div className="sp-compact-title">{topicName}</div>
-                        <div className="sp-compact-sub">{topicSolved} / {cnt} Solved</div>
-                      </div>
-                    </button>
-                  );
-                })}
+                {sectionCards.map((sec) => (
+                  <button
+                    key={sec.key}
+                    type="button"
+                    className="sp-compact-card"
+                    onClick={() => {
+                      setSelectedSection(sec.key);
+                      setSelectedTopic("All");
+                      setSelectedDifficulty("All");
+                      setStatusFilter("All");
+                      setViewMode("problems");
+                    }}
+                  >
+                    <div className="sp-compact-icon">
+                      {renderPlanIcon(sec.icon, 18)}
+                    </div>
+                    <div className="sp-compact-info">
+                      <div className="sp-compact-title">{sec.label}</div>
+                      <div className="sp-compact-sub">{sec.solved} / {sec.total} Solved</div>
+                    </div>
+                  </button>
+                ))}
               </div>
             </div>
           )}
@@ -513,6 +561,7 @@ export default function PracticeProblems() {
                     type="button"
                     className="sp-compact-card"
                     onClick={() => {
+                      setSelectedSection("All");
                       setSelectedTopic("All");
                       setSelectedDifficulty(item.diff);
                       setStatusFilter("All");
@@ -542,6 +591,7 @@ export default function PracticeProblems() {
                 title="Back to Study Plans"
                 aria-label="Back to Study Plans"
                 onClick={() => {
+                  setSelectedSection("All");
                   setViewMode("hub");
                   navigate("/student/practice");
                 }}

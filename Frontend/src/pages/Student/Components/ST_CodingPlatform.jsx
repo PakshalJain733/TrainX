@@ -210,7 +210,7 @@ const ALL_LANGUAGE_OPTIONS = [
 ];
 
 export default function CodingPlatform() {
-  const { taskId } = useParams();
+  const { taskId, batchSlug } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -309,6 +309,7 @@ export default function CodingPlatform() {
   );
 
   const isBatchCoursework = Boolean(
+    batchSlug ||
     location.state?.fromBatchCoursework ||
     location.state?.task?.batch_id ||
     taskData?.source === 'batch_task' ||
@@ -883,7 +884,8 @@ export default function CodingPlatform() {
         try { interactiveSocketRef.current.emit("code:interactive:stop"); } catch (_) {}
       }
       const requested = String(taskId || '');
-      const numeric = requested.replace(/[^0-9]/g, '');
+      const rawNumeric = requested.match(/^(?:task|practice)-(\d+)/i)?.[1] || requested.replace(/[^0-9]/g, '');
+      const numeric = rawNumeric ? String(parseInt(rawNumeric, 10)) : '';
 
       // Strict determination: Batch Coursework Task vs Practice Problem
       const isBatchTarget = Boolean(
@@ -899,7 +901,7 @@ export default function CodingPlatform() {
           // ── 1. STRICT BATCH TASK PIPELINE ──
           // Never touch practice problems and never fallback to practice problems
           try {
-            const res = await fetch(`${API_BASE}/batches/tasks/detail/${taskId}`, { headers: getAuthHeaders() });
+            const res = await fetch(`${API_BASE}/batches/tasks/detail/${numeric ? `task-${numeric}` : taskId}`, { headers: getAuthHeaders() });
             const data = await res.json();
             if (res.ok && data?.success && data?.data) {
               const t = data.data;
@@ -2280,7 +2282,7 @@ export default function CodingPlatform() {
             <p style={{ color: "#64748b", marginBottom: "16px" }}>
               This task or problem is not available. It may have been deleted.
             </p>
-            <Link to={isMentorView ? "/mentor/batches" : (isBatchCoursework ? "/student/batches" : "/student/practice")} className="cp-back-btn">
+            <Link to={isMentorView ? "/mentor/batches" : (isBatchCoursework ? (batchSlug ? `/student/batches/${batchSlug}` : (taskData?.batch_id ? `/student/batches/batch-${taskData.batch_id}` : "/student/batches")) : "/student/practice")} className="cp-back-btn">
               {isMentorView ? "← Back to Batches" : (isBatchCoursework ? "← Back to My Batches" : "← Back to Practice")}
             </Link>
           </div>
@@ -2309,7 +2311,7 @@ export default function CodingPlatform() {
                         document.exitFullscreen?.().catch(() => {});
                       }
                       if (isBatchCoursework) {
-                        navigate('/student/batches');
+                        navigate(batchSlug ? `/student/batches/${batchSlug}` : (taskData?.batch_id ? `/student/batches/batch-${taskData.batch_id}` : '/student/batches'));
                       } else if (window.history.length > 2) {
                         navigate(-1);
                       } else {
@@ -2328,7 +2330,7 @@ export default function CodingPlatform() {
                 if (isMentorView) {
                   navigate('/mentor/batches');
                 } else if (isBatchCoursework) {
-                  navigate('/student/batches');
+                  navigate(batchSlug ? `/student/batches/${batchSlug}` : (taskData?.batch_id ? `/student/batches/batch-${taskData.batch_id}` : '/student/batches'));
                 } else {
                   const backPlanId = taskData?.studyPlanId ?? taskData?.study_plan_id;
                   if (backPlanId) {
@@ -3689,11 +3691,16 @@ export default function CodingPlatform() {
                 document.exitFullscreen?.().catch(() => {});
               }
               if (isBatchCoursework) {
-                navigate("/student/batches");
-              } else if (window.history.length > 2) {
-                navigate(-1);
+                navigate(batchSlug ? `/student/batches/${batchSlug}` : (taskData?.batch_id ? `/student/batches/batch-${taskData.batch_id}` : "/student/batches"));
               } else {
-                navigate("/student/practice");
+                const backPlanId = taskData?.studyPlanId ?? taskData?.study_plan_id;
+                if (backPlanId) {
+                  navigate(`/student/practice/plan/${backPlanId}`);
+                } else if (window.history.length > 2) {
+                  navigate(-1);
+                } else {
+                  navigate("/student/practice");
+                }
               }
             }}
           />
@@ -3777,7 +3784,7 @@ export default function CodingPlatform() {
                     if (document.fullscreenElement) {
                       document.exitFullscreen?.().catch(() => {});
                     }
-                    navigate(isBatchCoursework ? '/student/batches' : '/student/practice');
+                    navigate(isBatchCoursework ? (batchSlug ? `/student/batches/${batchSlug}` : (taskData?.batch_id ? `/student/batches/batch-${taskData.batch_id}` : '/student/batches')) : '/student/practice');
                   }}
                   className="proctor-term-btn-exit"
                 >

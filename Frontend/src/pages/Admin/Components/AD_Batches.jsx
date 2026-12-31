@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
+import { useParams, useNavigate } from "react-router-dom";
 import { Plus, Users, Code2, Calendar, ArrowRight, Key, Copy, Check, RefreshCw, RotateCcw, Sparkles, Clock, AlertTriangle, X, Trophy, CheckSquare, Trash2, Eye, FileText, Code, ChevronDown, Terminal, BookOpen, Award, CheckCircle2, Search, Mail, GraduationCap, Maximize2, Minimize2, Download, MessageSquare, PowerOff, FileSpreadsheet, Pencil } from "lucide-react";
 import GrantRetakeModal from "../../../components/Common/GrantRetakeModal";
 import { downloadBatchTaskReport } from "../../../utils/batchReportExporter";
@@ -185,6 +186,8 @@ export default function AdminBatches() {
   const [loadingTrainers, setLoadingTrainers] = useState(false);
 
   // Visit Batch modal state
+  const { batchSlug } = useParams();
+  const navigate = useNavigate();
   const [selectedBatch, setSelectedBatch] = useState(null);
   const [batchTab, setBatchTab] = useState("students"); // 'students' | 'leaderboard' | 'addTask' | 'assignedTasks'
   const [batchStudents, setBatchStudents] = useState([]);
@@ -526,7 +529,22 @@ export default function AdminBatches() {
     try {
       await apiFetch(`/batches/tasks/${taskId}`, { method: "DELETE" });
       setBatchFeedback({ type: "success", message: "Task deleted successfully!" });
-      if (selectedBatch) {
+      useEffect(() => {
+    if (!batchSlug) {
+      if (selectedBatch) setSelectedBatch(null);
+      return;
+    }
+    if (batches.length === 0) return;
+    const idMatch = String(batchSlug).match(/^batch-(\d+)/i);
+    const idPrefix = idMatch ? idMatch[1] : String(batchSlug).split("-")[0];
+    const matched = batches.find((b) => String(b.id) === idPrefix);
+    if (matched && String(selectedBatch?.id) !== String(matched.id)) {
+      handleVisitBatch(matched, { skipNav: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [batchSlug, batches]);
+
+  if (selectedBatch) {
         fetchBatchTasks(selectedBatch.id);
       }
     } catch (err) {
@@ -559,7 +577,10 @@ export default function AdminBatches() {
     }
   };
 
-  const handleVisitBatch = async (batch) => {
+  const handleVisitBatch = async (batch, { skipNav = false } = {}) => {
+    if (!skipNav) {
+      navigate(`/admin/batches/batch-${batch.id}`);
+    }
     setSelectedBatch(batch);
     setBatchTab("students");
     setBatchFeedback({ type: "", message: "" });
@@ -916,6 +937,21 @@ export default function AdminBatches() {
     }
   };
 
+  useEffect(() => {
+    if (!batchSlug) {
+      if (selectedBatch) setSelectedBatch(null);
+      return;
+    }
+    if (batches.length === 0) return;
+    const idMatch = String(batchSlug).match(/^batch-(\d+)/i);
+    const idPrefix = idMatch ? idMatch[1] : String(batchSlug).split("-")[0];
+    const matched = batches.find((b) => String(b.id) === idPrefix);
+    if (matched && String(selectedBatch?.id) !== String(matched.id)) {
+      handleVisitBatch(matched, { skipNav: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [batchSlug, batches]);
+
   if (selectedBatch) {
     return (
       <div className="admin-batches-container animate-fade-in" style={{ padding: "0" }}>
@@ -933,7 +969,10 @@ export default function AdminBatches() {
           <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "14px", minWidth: 0 }}>
             <button
               type="button"
-              onClick={() => setSelectedBatch(null)}
+              onClick={() => {
+                setSelectedBatch(null);
+                navigate("/admin/batches");
+              }}
               title="Back to Batches"
               aria-label="Back to Batches"
               style={{

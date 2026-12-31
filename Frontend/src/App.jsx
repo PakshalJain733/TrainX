@@ -163,6 +163,8 @@ function App() {
               <Route path="skill-gaps" element={<MaintenanceGuard moduleKey="studentSkillGaps"><StudentSkillGaps /></MaintenanceGuard>} />
               <Route path="weekly-reports" element={<MaintenanceGuard moduleKey="weeklyReports"><WeeklyReports /></MaintenanceGuard>} />
               <Route path="batches" element={<MaintenanceGuard moduleKey="studentBatches"><Batches /></MaintenanceGuard>} />
+              <Route path="batches/:batchSlug" element={<MaintenanceGuard moduleKey="studentBatches"><Batches /></MaintenanceGuard>} />
+              <Route path="batches/:batchSlug/:taskId" element={<MaintenanceGuard moduleKey="codingCompiler"><CodingPlatform /></MaintenanceGuard>} />
               <Route path="practice" element={<MaintenanceGuard moduleKey="practiceCoding"><PracticeProblems /></MaintenanceGuard>} />
               <Route path="practice/plan/:planId" element={<MaintenanceGuard moduleKey="practiceCoding"><PracticeProblems /></MaintenanceGuard>} />
               <Route path="coding-platform/:taskId" element={<MaintenanceGuard moduleKey="codingCompiler"><CodingPlatform /></MaintenanceGuard>} />
@@ -186,6 +188,7 @@ function App() {
               <Route path="users" element={<MaintenanceGuard moduleKey="manageUsers"><AdminUsers /></MaintenanceGuard>} />
               <Route path="approve-users" element={<MaintenanceGuard moduleKey="adminApproveUsers"><AdminApproveUsers /></MaintenanceGuard>} />
               <Route path="batches" element={<MaintenanceGuard moduleKey="adminBatches"><AdminBatches /></MaintenanceGuard>} />
+              <Route path="batches/:batchSlug" element={<MaintenanceGuard moduleKey="adminBatches"><AdminBatches /></MaintenanceGuard>} />
               <Route path="live-sessions" element={<MaintenanceGuard moduleKey="adminLiveSessions"><AdminLiveSessions /></MaintenanceGuard>} />
               <Route path="departments" element={<MaintenanceGuard moduleKey="adminDepartments"><AdminDepartmentsPage /></MaintenanceGuard>} />
               <Route path="trainings" element={<MaintenanceGuard moduleKey="adminC2CEnrollments"><AdminTrainings /></MaintenanceGuard>} />

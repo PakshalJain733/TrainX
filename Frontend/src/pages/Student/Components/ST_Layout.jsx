@@ -372,7 +372,8 @@ export default function StudentLayout() {
     }
   };
 
-  const isCodingPlatform = pathname.startsWith('/student/coding-platform');
+  const isBatchTaskRoute = /^\/student\/batches\/[^/]+\/[^/]+/.test(pathname);
+  const isCodingPlatform = pathname.startsWith('/student/coding-platform') || isBatchTaskRoute;
   const isFullScreenApp = Boolean(interviewLive || isCodingPlatform);
 
   return (

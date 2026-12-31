@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
-import { Link } from "react-router-dom";
+import { Link, useParams, useNavigate } from "react-router-dom";
 import { Users, Calendar, Clock, BookOpen, ArrowUpRight, Code2, Database, Layers, CheckCircle2, FileText, Video, PlayCircle, AlertCircle, Clock3, CalendarDays, CheckSquare, Square, Award, Flame, Check, X, KeyRound, Loader2, ArrowRight, Medal, Crown, RotateCcw, Lock } from "lucide-react";
 import { Badge } from "../../../components/ui/Badge";
 import { getApiBaseUrl, getAuthToken } from "../../../utils/api.js";
@@ -119,7 +119,13 @@ function mapApiBatch(b) {
   };
 }
 
+const toBatchSlug = (batch) => `batch-${batch.id}`;
+
+const toTaskSlug = (task) => `task-${String(task.id).padStart(2, "0")}`;
+
 export default function Batches() {
+  const { batchSlug } = useParams();
+  const navigate = useNavigate();
   const [selectedBatch, setSelectedBatch] = useState(null);
   const [enrolledBatches, setEnrolledBatches] = useState([]);
   const [sessionHours, setSessionHours] = useState(8);
@@ -167,7 +173,10 @@ export default function Batches() {
   };
 
   // Handle batch selection and load assigned tasks dynamically
-  const handleOpenBatch = async (batch) => {
+  const handleOpenBatch = async (batch, { skipNav = false } = {}) => {
+    if (!skipNav) {
+      navigate(`/student/batches/${toBatchSlug(batch)}`);
+    }
     setSelectedBatch(batch);
     try {
       const res = await fetch(`${API_BASE}/batches/${batch.id}/tasks`, { headers: getAuthHeaders() });
@@ -415,6 +424,23 @@ export default function Batches() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!batchSlug) {
+      if (selectedBatch) setSelectedBatch(null);
+      return;
+    }
+    if (enrolledBatches.length === 0) return;
+    const idMatch = String(batchSlug).match(/^batch-(\d+)/i);
+    const idPrefix = idMatch ? idMatch[1] : String(batchSlug).split("-")[0];
+    const matched = enrolledBatches.find(
+      (b) => String(b.id) === idPrefix || toBatchSlug(b) === batchSlug
+    );
+    if (matched && String(selectedBatch?.id) !== String(matched.id)) {
+      handleOpenBatch(matched, { skipNav: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [batchSlug, enrolledBatches]);
+
   // Handle batch join submission
   const handleJoinSubmit = async (e) => {
     e.preventDefault();
@@ -578,10 +604,11 @@ export default function Batches() {
                   ) : (
                     batchTasksList.map((task, idx) => {
                       const platform = task.platform || "coding";
-                      let taskHref = `/student/coding-platform/task-${task.id}`;
+                      const batchBaseUrl = `/student/batches/${toBatchSlug(selectedBatch)}`;
+                      let taskHref = `${batchBaseUrl}/${toTaskSlug(task)}`;
                       if (platform === "mcq") taskHref = `/student/quiz`;
                       else if (platform === "gd") taskHref = `/student/ai-interview`;
-                      else if (platform === "submission") taskHref = `/student/coding-platform/task-${task.id}`;
+                      else if (platform === "submission") taskHref = `${batchBaseUrl}/${toTaskSlug(task)}`;
 
                       const isLocked = Boolean(task.isLocked);
                       const rowContent = (
