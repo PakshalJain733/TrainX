@@ -162,15 +162,21 @@ export default function AdminLeaderboard() {
         const studentDept = String(item.department || item.sub || "").trim().toLowerCase();
         if (!studentDept) return false;
 
-        // 2. Department object name / code matching
+        // 2. Department object name / code matching (strict — never let short codes
+        //    like "cs" or "it" substring-match inside "mechatronics" or "electronics")
         if (activeDeptObj) {
           const targetName = String(activeDeptObj.name || "").trim().toLowerCase();
           const targetCode = String(activeDeptObj.code || "").trim().toLowerCase();
 
-          if (studentDept === targetName) return true;
+          if (targetName && studentDept === targetName) return true;
           if (targetCode && studentDept === targetCode) return true;
-          if (targetCode && (studentDept.includes(`(${targetCode})`) || studentDept.includes(` ${targetCode}`))) return true;
-          if (targetName && targetName.length > 3 && (studentDept.includes(targetName) || targetName.includes(studentDept))) {
+          if (targetCode && new RegExp(`\\(${targetCode.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\)`, "i").test(studentDept)) {
+            return true;
+          }
+          if (targetName && targetName.length > 4 && studentDept.includes(targetName)) {
+            return true;
+          }
+          if (targetName && targetName.length > 4 && studentDept.length > 4 && targetName.includes(studentDept)) {
             return true;
           }
         }

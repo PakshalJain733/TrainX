@@ -13,6 +13,7 @@ function sanitizeOutputText(text) {
     .replace(/\u00A0/g, ' ')
     .replace(/\r\n/g, '\n')
     .replace(/\r/g, '\n')
+    .replace(/^\n+/g, '') // strip leading blank newlines only; preserve leading spaces on line 1
     .replace(/\s+$/g, '');
 }
 
@@ -379,7 +380,7 @@ async function evaluateInteractiveOutcome({ language, code, functionName, proble
           summary: `${isMatch ? 1 : 0}/1 Test Case Passed (1 ran)`,
           sampleMatchMessage: isMatch
             ? 'Sample Passed (Matches Expected Output — Hidden test cases are checked on Submit)'
-            : `Wrong Answer, expected: ${expectedOutput}`,
+            : `Wrong Answer, expected:${expectedOutput.includes('\n') ? '\n' : ' '}${expectedOutput}`,
         };
       }
     } catch (err) {
@@ -561,7 +562,9 @@ export function registerCodeSocketHandlers(codeNs) {
             let errorDetail = null;
             let sampleMatchMessage = null;
             const stdinText = stdinChunks.join('');
-            const stdoutText = stdoutChunks.join('').trim();
+            // Preserve leading spaces on line 1 (critical for centered/hollow patterns);
+            // only strip leading blank newlines and trailing whitespace.
+            const stdoutText = stdoutChunks.join('').replace(/\r\n/g, '\n').replace(/^\n+|\s+$/g, '');
             const meta = await metaPromise;
 
             if (exitCode === 0 && !timedOut) {

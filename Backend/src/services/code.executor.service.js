@@ -29,7 +29,7 @@ import { wrapCodeWithHarness } from './codeHarness.service.js';
 
 const COMPILER_IMAGE = process.env.CODE_RUNNER_IMAGE || 'trainx-code-runner';
 const COMPILER_MEMORY_MB = parseInt(process.env.CODE_RUNNER_MEMORY_MB || '256', 10);
-const COMPILER_CPUS = process.env.CODE_RUNNER_CPUS || '0.5';
+const COMPILER_CPUS = process.env.CODE_RUNNER_CPUS || '1';
 const COMPILER_PIDS = parseInt(process.env.CODE_RUNNER_PIDS || '64', 10);
 const COMPILER_TIMEOUT_S = parseInt(process.env.CODE_RUNNER_TIMEOUT_S || '5', 10);
 const COMPILER_MAX_TIMEOUT_S = parseInt(process.env.CODE_RUNNER_MAX_TIMEOUT_S || '10', 10);
@@ -205,7 +205,7 @@ export const compilerUnavailableError = () => {
 
 // Concurrency cap: each run boots a container, so limit how many can be in
 // flight at once to protect the host from unbounded `docker run` spawns.
-const MAX_CONCURRENT_RUNS = Math.max(1, parseInt(process.env.CODE_RUNNER_MAX_CONCURRENT || '3', 10));
+const MAX_CONCURRENT_RUNS = Math.max(1, parseInt(process.env.CODE_RUNNER_MAX_CONCURRENT || '6', 10));
 let activeRuns = 0;
 const runWaiters = [];
 const MAX_WAITING_RUNS = Math.max(50, parseInt(process.env.CODE_RUNNER_MAX_QUEUE || '600', 10));
@@ -794,10 +794,10 @@ case "\${LANGUAGE:-}" in
     JSRC=""
     for f in *.java; do [ -f "$f" ] && JSRC="$f" && break; done
     [ -z "$JSRC" ] && { echo "No .java source file found" > compile_error.txt; exit 99; }
-    javac -encoding UTF-8 -J-Xss64m -J-Djava.io.tmpdir=/workspace "$JSRC" 2> compile_error.txt || exit 99
+    javac -encoding UTF-8 -J-XX:TieredStopAtLevel=1 -J-Xss2m -J-Djava.io.tmpdir=/workspace "$JSRC" 2> compile_error.txt || exit 99
     CLASS="\${JAVA_MAIN_CLASS:-\${JSRC%.java}}"
     printf '%s\\n' '__TRAINX_EXEC_STARTED__' >&2
-    exec java -Dfile.encoding=UTF-8 -Xss64m -Xmx192m -Djava.io.tmpdir=/workspace "$CLASS"
+    exec java -Dfile.encoding=UTF-8 -XX:TieredStopAtLevel=1 -Xss2m -Xmx192m -Djava.io.tmpdir=/workspace "$CLASS"
     ;;
   python)
     python3 -m py_compile main.py 2> compile_error.txt || exit 99
