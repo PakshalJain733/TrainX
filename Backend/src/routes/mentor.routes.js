@@ -39,8 +39,6 @@ import {
   getAdminPracticeProblems,
   createAdminPracticeProblem,
   bulkCreateAdminPracticeProblems,
-  updateAdminPracticeProblem,
-  deleteAdminPracticeProblem,
   generateAIPracticeProblemController,
   deleteAdminBroadcast,
   getAdminStudyPlans,
@@ -98,8 +96,6 @@ router.delete('/practice-problems/study-plans/:planId/items/:itemId', mentorOnly
 router.get('/practice-problems', mentorOnly, getAdminPracticeProblems);
 router.post('/practice-problems/bulk', mentorOnly, bulkCreateAdminPracticeProblems);
 router.post('/practice-problems', mentorOnly, createAdminPracticeProblem);
-router.put('/practice-problems/:id', mentorOnly, updateAdminPracticeProblem);
-router.delete('/practice-problems/:id', mentorOnly, deleteAdminPracticeProblem);
 router.post('/practice-problems/generate-ai', mentorOnly, generateAIPracticeProblemController);
 router.get('/practice-problems/submissions', mentorOnly, getAllCodingSubmissionsAdmin);
 router.patch('/practice-problems/submissions/:id/feedback', mentorOnly, updateSubmissionFeedbackController);

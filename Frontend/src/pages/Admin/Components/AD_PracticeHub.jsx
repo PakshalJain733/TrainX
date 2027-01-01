@@ -753,6 +753,7 @@ export default function AdminPracticeProblems({ role = "admin" }) {
     } else if (adminSelectedPlan !== "ALL") {
       setAdminSelectedPlan(null);
       setStudyPlanFilter("All");
+      setActiveTab("bank");
     }
   }, [routePlanId, studyPlans, isMentor]);
 
@@ -1590,7 +1591,7 @@ export default function AdminPracticeProblems({ role = "admin" }) {
       )}
 
       {/* ─── TAB 2: PROBLEM HISTORY & RECENTLY ADDED PROBLEMS ─────────────────── */}
-      {activeTab === "history" && (
+      {activeTab === "history" && adminSelectedPlan && !isViewingNonCodingPlan && (
         <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
           {/* Executive KPI Overview Cards */}
           <div className="pp-history-kpi-grid">
@@ -1840,7 +1841,7 @@ export default function AdminPracticeProblems({ role = "admin" }) {
       )}
 
       {/* ─── TAB 3: SUBMISSIONS & AUDITS ─────────────────────────────────────── */}
-      {activeTab === "submissions" && (() => {
+      {activeTab === "submissions" && adminSelectedPlan && !isViewingNonCodingPlan && (() => {
         const totalSubmissionsCount = submissions.length;
         const acceptedCount = submissions.filter(s => String(s.status || "").toLowerCase() === "accepted").length;
         const wrongCount = submissions.filter(s => String(s.status || "").toLowerCase().includes("wrong")).length;

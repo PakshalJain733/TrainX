@@ -752,6 +752,7 @@ export default function MentorPracticeProblems({ role = "mentor" }) {
     } else if (adminSelectedPlan !== "ALL") {
       setAdminSelectedPlan(null);
       setStudyPlanFilter("All");
+      setActiveTab("bank");
     }
   }, [routePlanId, studyPlans, isMentor]);
 
@@ -1078,71 +1079,7 @@ export default function MentorPracticeProblems({ role = "mentor" }) {
               </p>
             </div>
           )}
-          <div className="ui-section-action" style={{ display: "flex", gap: "10px", alignItems: "center", flexWrap: "wrap" }}>
-            {adminSelectedPlan && !isViewingNonCodingPlan && (
-              <>
-                <button
-                  type="button"
-                  className="admin-btn-ai-generate"
-                  onClick={() => {
-                    setAiPromptTopic("");
-                    setShowAiModal(true);
-                  }}
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: "8px",
-                    background: "linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%)",
-                    color: "#ffffff",
-                    border: "none",
-                    padding: "8px 16px",
-                    borderRadius: "8px",
-                    fontWeight: 600,
-                    fontSize: "13px",
-                    cursor: "pointer",
-                    boxShadow: "0 4px 12px rgba(79, 70, 229, 0.25)",
-                    transition: "all 0.2s ease"
-                  }}
-                >
-                  <Sparkles size={16} /> Generate with AI
-                </button>
-                {(adminSelectedPlan === "ALL" || adminSelectedPlan?.allowBulkUpload !== false) && (
-                  <button
-                    type="button"
-                    className="pp-btn-secondary-add"
-                    onClick={() => {
-                      setCodingBulkRows([]);
-                      setCodingBulkFileName("");
-                      setShowCodingBulkModal(true);
-                    }}
-                  >
-                    <Upload size={15} /> Bulk Upload
-                  </button>
-                )}
-                <button
-                  className="admin-btn-add"
-                  onClick={() => {
-                    setEditingProblemId(null);
-                    const defaultBatchName = isMentor && batches.length > 0 ? batches[0].name : (isMentor ? "" : "All Batches");
-                    const defaultBatchId = isMentor && batches.length > 0 ? (batches[0].batchId || parseInt(String(batches[0].id).replace(/^b-/i, ''), 10) || batches[0].id) : null;
-                    setNewProb({
-                      ...emptyProbState,
-                      batch: defaultBatchName,
-                      batchId: defaultBatchId,
-                      studyPlanId:
-                        adminSelectedPlan && adminSelectedPlan !== "ALL"
-                          ? String(adminSelectedPlan.id)
-                          : (studyPlans.find((sp) => (sp.planType || "coding") === "coding")?.id ? String(studyPlans.find((sp) => (sp.planType || "coding") === "coding").id) : ""),
-                    });
-                    setFormTestCase({ input: "", output: "", isHidden: false });
-                    setShowAddModal(true);
-                  }}
-                >
-                  <Plus size={16} /> Add Coding Problem
-                </button>
-              </>
-            )}
-          </div>
+          <div className="ui-section-action" style={{ display: "flex", gap: "10px", alignItems: "center", flexWrap: "wrap" }} />
         </div>
       </div>
 
@@ -1449,17 +1386,20 @@ export default function MentorPracticeProblems({ role = "mentor" }) {
                         </button>
                         <button
                           className="btn-table-action"
-                          onClick={() => handleOpenEditProblem(p)}
-                          title="Edit Problem"
+                          onClick={() =>
+                            navigate(`/mentor/coding-platform/practice-${p.id}`, {
+                              state: {
+                                task: { ...p, source: "practice_problem" },
+                                source: "practice",
+                                problemId: p.id,
+                                isMentorPreview: true,
+                              },
+                            })
+                          }
+                          title="Try Compiler"
+                          style={{ color: "#4338ca" }}
                         >
-                          <Edit size={14} />
-                        </button>
-                        <button
-                          className="btn-table-action btn-table-action--delete"
-                          onClick={() => handleDeleteProblem(p.id, p.title)}
-                          title="Delete problem"
-                        >
-                          <Trash2 size={14} />
+                          <Terminal size={14} />
                         </button>
                       </div>
                     </td>
@@ -1529,7 +1469,7 @@ export default function MentorPracticeProblems({ role = "mentor" }) {
       )}
 
       {/* ─── TAB 2: PROBLEM HISTORY & RECENTLY ADDED PROBLEMS ─────────────────── */}
-      {activeTab === "history" && (
+      {activeTab === "history" && adminSelectedPlan && !isViewingNonCodingPlan && (
         <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
           {/* Executive KPI Overview Cards */}
           <div className="pp-history-kpi-grid">
@@ -1752,6 +1692,29 @@ export default function MentorPracticeProblems({ role = "mentor" }) {
                           <ListChecks size={13} />
                           <span>Tests ({p.testCases.length})</span>
                         </button>
+                        <button
+                          type="button"
+                          className="pp-hc-btn"
+                          onClick={() =>
+                            navigate(`/mentor/coding-platform/practice-${p.id}`, {
+                              state: {
+                                task: { ...p, source: "practice_problem" },
+                                source: "practice",
+                                problemId: p.id,
+                                isMentorPreview: true,
+                              },
+                            })
+                          }
+                          title="Open in Coding Compiler (Mentor Preview)"
+                          style={{
+                            background: "#eef2ff",
+                            borderColor: "#c7d2fe",
+                            color: "#4338ca",
+                          }}
+                        >
+                          <Terminal size={13} />
+                          <span>Try Compiler</span>
+                        </button>
                       </div>
                     </div>
                   </div>
@@ -1763,7 +1726,7 @@ export default function MentorPracticeProblems({ role = "mentor" }) {
       )}
 
       {/* ─── TAB 3: SUBMISSIONS & AUDITS ─────────────────────────────────────── */}
-      {activeTab === "submissions" && (() => {
+      {activeTab === "submissions" && adminSelectedPlan && !isViewingNonCodingPlan && (() => {
         const totalSubmissionsCount = submissions.length;
         const acceptedCount = submissions.filter(s => String(s.status || "").toLowerCase() === "accepted").length;
         const wrongCount = submissions.filter(s => String(s.status || "").toLowerCase().includes("wrong")).length;
@@ -3150,17 +3113,6 @@ export default function MentorPracticeProblems({ role = "mentor" }) {
               <div style={{ display: "flex", gap: "8px" }}>
                 <button
                   type="button"
-                  className="pp-hc-btn pp-hc-btn--edit"
-                  onClick={() => {
-                    const prob = questionModalProblem;
-                    setQuestionModalProblem(null);
-                    handleOpenEditProblem(prob);
-                  }}
-                >
-                  <Edit size={13} /> Edit Problem
-                </button>
-                <button
-                  type="button"
                   className="pp-hc-btn pp-hc-btn--solution"
                   onClick={() => {
                     const prob = questionModalProblem;
@@ -3254,37 +3206,13 @@ export default function MentorPracticeProblems({ role = "mentor" }) {
                     No reference solution added yet
                   </div>
                   <p style={{ fontSize: "12.5px", color: "#64748b", margin: "0 0 14px" }}>
-                    Add a reference solution in the problem editor so you can view or auto-generate test outputs from here.
+                    No reference solution has been added for this problem yet.
                   </p>
-                  <button
-                    type="button"
-                    className="admin-action-btn"
-                    onClick={() => {
-                      const prob = solutionModalProblem;
-                      setSolutionModalProblem(null);
-                      handleOpenEditProblem(prob);
-                    }}
-                    style={{ padding: "7px 14px", fontSize: "12.5px" }}
-                  >
-                    <Edit size={13} /> Add Solution in Editor
-                  </button>
                 </div>
               )}
             </div>
 
-            <div className="modal-footer" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <button
-                type="button"
-                className="admin-action-btn admin-action-btn--secondary"
-                onClick={() => {
-                  const prob = solutionModalProblem;
-                  setSolutionModalProblem(null);
-                  handleOpenEditProblem(prob);
-                }}
-                style={{ padding: "7px 14px", fontSize: "12.5px" }}
-              >
-                <Edit size={13} /> Edit Problem &amp; Solution
-              </button>
+            <div className="modal-footer" style={{ display: "flex", justifyContent: "flex-end", alignItems: "center" }}>
               <button type="button" className="btn-modal-cancel" onClick={() => setSolutionModalProblem(null)}>
                 Close
               </button>
