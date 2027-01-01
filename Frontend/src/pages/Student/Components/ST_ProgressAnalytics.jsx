@@ -448,9 +448,11 @@ function DynamicProgressLineGraph({
 
   const hoveredPt = hoveredIdx !== null && hoveredIdx < pts.length ? pts[hoveredIdx] : null;
 
+  // Filter out AI Interview card if returned by an older backend response
+  const visibleActivityCards = (activityCards || []).filter((c) => c?.id !== 'ai_interview');
   // Fallback cards if empty
-  const cardsToRender = (activityCards && activityCards.length >= 5)
-    ? activityCards
+  const cardsToRender = (visibleActivityCards.length >= 4)
+    ? visibleActivityCards
     : [
         {
           id: 'attendance',

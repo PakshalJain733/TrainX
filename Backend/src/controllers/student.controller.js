@@ -1301,7 +1301,7 @@ export const getStudentPerformance = async (req, res, next) => {
 
       // 2. Quiz score & list from real assessment_attempts
       try {
-        const qRows = await query(
+        const rawQRows = await query(
           `SELECT aa.id, aa.assessment_id, COALESCE(a.title, CONCAT('Quiz #', aa.assessment_id)) as title,
                   COALESCE(a.category, 'Technical Quiz') as category,
                   aa.marks_obtained, aa.total_marks, aa.score, aa.percentage, aa.status,
@@ -1310,13 +1310,55 @@ export const getStudentPerformance = async (req, res, next) => {
            LEFT JOIN assessments a ON aa.assessment_id = a.id 
            WHERE aa.user_id = ?
              AND (
-               aa.status IN ('completed', 'finished', 'passed', 'failed', 'reviewed')
+               aa.status IN ('completed', 'finished', 'passed', 'failed', 'reviewed', 'submitted', 'graded', 'evaluated')
                OR aa.completed_at IS NOT NULL
                OR aa.submitted_at IS NOT NULL
              )
            ORDER BY aa.id DESC LIMIT 50`,
           [userId]
         );
+        const qRows = [...(rawQRows || [])];
+        try {
+          const sqcRows = await query(
+            `SELECT sqc.id, sqc.quiz_id, sqc.quiz_title, sqc.score_text, sqc.completed_at,
+                    COALESCE(a.title, sqc.quiz_title, CONCAT('Quiz #', sqc.quiz_id)) AS resolved_title,
+                    COALESCE(a.category, 'Technical Quiz') AS category
+             FROM student_quiz_completions sqc
+             LEFT JOIN assessments a ON sqc.quiz_id = a.id
+             WHERE sqc.user_id = ?
+             ORDER BY sqc.completed_at DESC LIMIT 50`,
+            [userId]
+          );
+          const seenQids = new Set(
+            qRows.map((r) => Number(r.assessment_id)).filter((n) => Number.isFinite(n) && n > 0)
+          );
+          for (const c of sqcRows || []) {
+            const qid = Number(c.quiz_id) || 0;
+            if (qid > 0 && seenQids.has(qid)) continue;
+            if (qid > 0) seenQids.add(qid);
+            const s = String(c.score_text || '');
+            let pctVal = 0;
+            const frac = s.match(/(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)/);
+            const pct = s.match(/(\d+(?:\.\d+)?)\s*%/);
+            if (frac && Number(frac[2]) > 0) {
+              pctVal = Math.min(100, Math.max(0, Math.round((Number(frac[1]) / Number(frac[2])) * 100)));
+            } else if (pct) {
+              pctVal = Math.min(100, Math.max(0, Math.round(Number(pct[1]))));
+            }
+            qRows.push({
+              id: `sqc_${c.id}`,
+              assessment_id: qid || null,
+              title: c.resolved_title || (qid ? `Quiz #${qid}` : 'Quiz'),
+              category: c.category || 'Technical Quiz',
+              marks_obtained: pctVal,
+              total_marks: 100,
+              score: pctVal,
+              percentage: pctVal,
+              status: 'completed',
+              attempt_date: c.completed_at,
+            });
+          }
+        } catch (_) {}
         if (qRows && qRows.length > 0) {
           // Deduplicate by assessment_id so each distinct quiz shows only its latest/definitive completed attempt
           const seenAssessments = new Map();
