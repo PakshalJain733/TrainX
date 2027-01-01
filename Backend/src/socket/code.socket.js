@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { startInteractiveSession, runCodeInSandbox, isLanguageSupported, getCanonicalLanguage } from '../services/code.executor.service.js';
 import { query } from '../config/db.js';
-import { getDisallowedJavaScannerError, usesJavaScanner, JAVA_SCANNER_DISALLOWED_MSG, formatProgramCompileError } from '../services/codingSubmission.service.js';
+import { getDisallowedJavaScannerError, getMissingCodeRequirementError, usesJavaScanner, JAVA_SCANNER_DISALLOWED_MSG, formatProgramCompileError } from '../services/codingSubmission.service.js';
 
 function escapeRegExp(str) {
   return String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -506,38 +506,70 @@ export function registerCodeSocketHandlers(codeNs) {
       activeStdinChunks = stdinChunks;
       activeStdoutChunks = stdoutChunks;
 
-      // Block Java Scanner if the problem/task test cases require no user input
-      if (getCanonicalLanguage(language) === 'java' && usesJavaScanner(code)) {
+      // Validate Java Scanner and OOP/language requirements so Interactive Run matches Submit
+      if (getCanonicalLanguage(language) === 'java') {
         try {
           const isPractice = source === 'practice' || source === 'practice_problem' || String(task_id || '').toLowerCase().startsWith('practice');
           const isBatchTask = source === 'batch_task' || String(task_id || '').toLowerCase().startsWith('task');
           const numericProblemId = parseInt(problem_id, 10);
           const cleanTaskId = parseInt(String(task_id || problem_id || '').replace(/[^0-9]/g, ''), 10);
           let tcList = [];
+          let reqMeta = { title: '', description: '', topic: '' };
 
           if (!isNaN(numericProblemId) && isPractice) {
-            const rows = await query('SELECT input FROM coding_test_cases WHERE problem_id = ?', [numericProblemId]);
-            if (Array.isArray(rows)) tcList = rows;
+            const pRows = await query('SELECT title, description, category AS topic FROM practice_problems WHERE id = ? LIMIT 1', [numericProblemId]);
+            if (pRows?.[0]) reqMeta = pRows[0];
+            if (usesJavaScanner(code)) {
+              const rows = await query('SELECT input FROM coding_test_cases WHERE problem_id = ?', [numericProblemId]);
+              if (Array.isArray(rows)) tcList = rows;
+            }
           } else if (isBatchTask && !isNaN(cleanTaskId) && cleanTaskId > 0) {
-            const btRows = await query('SELECT test_cases FROM batch_tasks WHERE id = ? LIMIT 1', [cleanTaskId]);
-            if (btRows?.[0]?.test_cases) {
-              const parsed = typeof btRows[0].test_cases === 'string' ? JSON.parse(btRows[0].test_cases) : btRows[0].test_cases;
-              if (Array.isArray(parsed)) tcList = parsed;
+            const btRows = await query('SELECT title, description, topic, test_cases FROM batch_tasks WHERE id = ? LIMIT 1', [cleanTaskId]);
+            if (btRows?.[0]) {
+              reqMeta = {
+                title: btRows[0].title || '',
+                description: btRows[0].description || '',
+                topic: btRows[0].topic || '',
+              };
+              if (btRows[0].test_cases && usesJavaScanner(code)) {
+                const parsed = typeof btRows[0].test_cases === 'string' ? JSON.parse(btRows[0].test_cases) : btRows[0].test_cases;
+                if (Array.isArray(parsed)) tcList = parsed;
+              }
             }
           } else if (!isNaN(numericProblemId) && numericProblemId > 0) {
-            const rows = await query('SELECT input FROM coding_test_cases WHERE problem_id = ?', [numericProblemId]);
-            if (Array.isArray(rows)) tcList = rows;
+            const cpRows = await query('SELECT title, description, category AS topic FROM coding_problems WHERE id = ? LIMIT 1', [numericProblemId]);
+            if (cpRows?.[0]) reqMeta = cpRows[0];
+            if (usesJavaScanner(code)) {
+              const rows = await query('SELECT input FROM coding_test_cases WHERE problem_id = ?', [numericProblemId]);
+              if (Array.isArray(rows)) tcList = rows;
+            }
           }
 
-          const scannerErr = getDisallowedJavaScannerError({ language, code, testCases: tcList });
-          if (scannerErr) {
+          if (usesJavaScanner(code)) {
+            const scannerErr = getDisallowedJavaScannerError({ language, code, testCases: tcList });
+            if (scannerErr) {
+              activeSession = null;
+              activeSessionId = null;
+              socket.emit('code:interactive:compile_error', { sessionId, error: scannerErr || JAVA_SCANNER_DISALLOWED_MSG });
+              return;
+            }
+          }
+
+          const reqErr = getMissingCodeRequirementError({
+            language,
+            code,
+            title: reqMeta.title || '',
+            description: reqMeta.description || '',
+            topic: reqMeta.topic || '',
+          });
+          if (reqErr) {
             activeSession = null;
             activeSessionId = null;
-            socket.emit('code:interactive:compile_error', { sessionId, error: scannerErr || JAVA_SCANNER_DISALLOWED_MSG });
+            socket.emit('code:interactive:compile_error', { sessionId, error: reqErr });
             return;
           }
         } catch (chkErr) {
-          console.warn('[CodeSocket] Scanner check warning:', chkErr.message);
+          console.warn('[CodeSocket] Java validation warning:', chkErr.message);
         }
       }
 

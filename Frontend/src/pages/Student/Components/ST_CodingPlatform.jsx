@@ -1964,6 +1964,7 @@ export default function CodingPlatform() {
     }
     setIsSubmitting(true);
     setRunResult(null);
+    setInteractiveError(null);
     setConsoleStatus("running");
     if (isAuto) {
       setConsoleOutput("⚠️ Proctoring rule violation detected! Solution automatically submitted as per exam guidelines. Evaluating test cases in sandbox...");
@@ -1997,17 +1998,31 @@ export default function CodingPlatform() {
         const msg = String(data?.message || "");
         const isMaxLimit = msg.toLowerCase().includes("maximum submission limit") || Boolean(data?.attemptsUsed >= 3);
         const isBatchLocked = isBatch && (msg.toLowerCase().includes("already") || Boolean(data?.isBatchLocked));
+        let displayTitle = "Submission Failed";
+        let displayMsg = msg || "Unknown error";
         if (isMaxLimit || isBatchLocked) {
           setHasSubmitted(true);
-          setConsoleOutput(`🔒 ${msg || "Maximum submission limit reached."}`);
+          displayTitle = "Submission Locked";
+          displayMsg = msg || "Maximum submission limit reached.";
+          setConsoleOutput(`🔒 ${displayMsg}`);
         } else if (msg.includes("Docker") || msg.includes("unavailable")) {
-          setConsoleOutput(`⚠️ Compiler service is currently unavailable. Please try again later.`);
+          displayTitle = "Compiler Unavailable";
+          displayMsg = "Compiler service is currently unavailable. Please try again later.";
+          setConsoleOutput(`⚠️ ${displayMsg}`);
         } else if (msg.toLowerCase().includes("scanner class is not allowed")) {
           setConsoleStatus("ce");
+          displayTitle = "Compile Error";
+          displayMsg = msg;
           setRunResult({ verdict: "Compile Error", isError: true, errorText: msg });
           setConsoleOutput("");
         } else {
-          setConsoleOutput(`❌ Submission failed: ${msg || "Unknown error"}`);
+          setConsoleOutput(`❌ Submission failed: ${displayMsg}`);
+        }
+        if (isInteractiveMode) {
+          setInteractiveRunning(false);
+          setInteractiveVerdict(null);
+          setInteractiveLog("");
+          setInteractiveError({ title: displayTitle, message: displayMsg });
         }
         return;
       }
@@ -2214,7 +2229,14 @@ export default function CodingPlatform() {
       window.dispatchEvent(new Event("portal_coding_updated"));
     } catch (err) {
       setConsoleStatus("error");
-      setConsoleOutput(`❌ Network error: ${err.message}`);
+      const msg = err?.message || "Network error during submission.";
+      setConsoleOutput(`❌ Network error: ${msg}`);
+      if (isInteractiveMode) {
+        setInteractiveRunning(false);
+        setInteractiveVerdict(null);
+        setInteractiveLog("");
+        setInteractiveError({ title: "Network Error", message: msg });
+      }
     } finally {
       setIsSubmitting(false);
     }
