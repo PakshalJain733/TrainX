@@ -181,7 +181,7 @@ export default function StudentSkillGaps() {
             <span>My Skill Analysis & Gap Diagnostics</span>
           </h1>
           <p className="student-skillgaps-subtitle">
-            Multi-factor intelligence evaluated across your Quizzes, Coursework Tasks, Coding Practice, AI Interviews & Roadmap.
+            Multi-factor intelligence evaluated across your Quizzes, Coursework Tasks, Coding Practice & Roadmap.
           </p>
         </div>
         <div className="student-skillgaps-overall-badge">
