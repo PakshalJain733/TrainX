@@ -660,9 +660,17 @@ export const getOverallReport = async (req, res, next) => {
         }));
       }
     } else {
-      rows = status && status !== 'all'
+      const statusOrder = { 'on track': 0, moderate: 1, 'needs attention': 2 };
+      const filteredRows = status && status !== 'all'
         ? enrichedStudents.filter((r) => r.status.toLowerCase() === String(status).toLowerCase())
-        : enrichedStudents;
+        : [...enrichedStudents];
+      rows = filteredRows.sort((a, b) => {
+        const orderA = statusOrder[String(a.status || '').toLowerCase()] ?? 3;
+        const orderB = statusOrder[String(b.status || '').toLowerCase()] ?? 3;
+        if (orderA !== orderB) return orderA - orderB;
+        if ((b.overallPct ?? 0) !== (a.overallPct ?? 0)) return (b.overallPct ?? 0) - (a.overallPct ?? 0);
+        return String(a.studentName || '').localeCompare(String(b.studentName || ''));
+      });
     }
 
     const total = rows.length;
