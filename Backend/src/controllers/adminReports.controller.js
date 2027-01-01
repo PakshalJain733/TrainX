@@ -334,14 +334,15 @@ const fetchEnrichedStudents = async ({
     const roadmapItems = Number(r.roadmapItems || 0);
     const roadmapPct = r.avgRoadmapPct != null ? round1(r.avgRoadmapPct) : 0;
 
-    // Equal, transparent average across ALL tracked report fields for every student
-    // (unstarted fields like AI Roadmap or Quiz count as 0% so students who do extra
-    // work always score higher than those who skip them).
+    // Fair average across core tracked metrics (Tasks, Quiz, Attendance).
+    // Self-paced extras (Coding Practice pool & AI Roadmap) are included only once
+    // a student actually starts them, so 75 unattempted practice problems or an
+    // unstarted roadmap don't drag every student into "Needs Attention".
     const allFields = [
       assigned > 0 ? taskPct : null,
-      assignedCoding > 0 || solvedCoding > 0 ? codingPct : null,
+      solvedCoding > 0 ? codingPct : null,
       quizPct,
-      roadmapPct,
+      roadmapPct > 0 ? roadmapPct : null,
       totalAtt > 0 ? attPct : null,
     ].filter((v) => v !== null);
     const overallPct = allFields.length > 0
