@@ -112,7 +112,7 @@ export const generateStudentWeeklyReport = async (studentId, options = {}) => {
       `SELECT a.percentage, q.title, a.created_at
        FROM assessment_attempts a
        LEFT JOIN assessments q ON a.assessment_id = q.id
-       WHERE a.user_id = ? AND a.status IN ('completed', 'finished', 'passed')`,
+       WHERE a.user_id = ? AND LOWER(COALESCE(a.status, '')) NOT IN ('in_progress', 'started')`,
       [sId]
     );
   } catch (e) {}

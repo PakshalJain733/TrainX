@@ -540,7 +540,7 @@ export const getStudentDashboard = async (req, res, next) => {
       const qRows = await query(
         `SELECT percentage, marks_obtained, total_marks, score 
          FROM assessment_attempts 
-         WHERE user_id = ? AND status IN ('completed', 'finished', 'passed')`,
+         WHERE user_id = ? AND LOWER(COALESCE(status, '')) NOT IN ('in_progress', 'started')`,
         [callerId]
       );
       if (qRows && qRows.length > 0) {
@@ -591,7 +591,7 @@ export const getStudentDashboard = async (req, res, next) => {
           query(
             `SELECT COALESCE(SUM(COALESCE(marks_obtained, score, 0)), 0) AS pts
              FROM assessment_attempts
-             WHERE user_id = ? AND status IN ('completed', 'finished', 'passed')`,
+             WHERE user_id = ? AND LOWER(COALESCE(status, '')) NOT IN ('in_progress', 'started')`,
             [callerId]
           ),
         ]);

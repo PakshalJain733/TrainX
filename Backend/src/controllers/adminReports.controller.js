@@ -444,8 +444,8 @@ export const getOverallReport = async (req, res, next) => {
         ).catch(() => [{ totalTasks: 0, completedSubmissions: 0, submittedPairs: 0 }]),
         query(
           `SELECT COUNT(DISTINCT a.id) AS totalQuizzes,
-                  COUNT(DISTINCT CASE WHEN aa.status = 'completed' THEN aa.user_id END) AS participants,
-                  ROUND(AVG(CASE WHEN aa.status = 'completed' THEN aa.percentage END), 1) AS avgQuizScore
+                  COUNT(DISTINCT CASE WHEN LOWER(COALESCE(aa.status, '')) NOT IN ('in_progress', 'started') AND aa.id IS NOT NULL THEN aa.user_id END) AS participants,
+                  ROUND(AVG(CASE WHEN LOWER(COALESCE(aa.status, '')) NOT IN ('in_progress', 'started') AND aa.id IS NOT NULL THEN COALESCE(aa.percentage, CASE WHEN COALESCE(aa.total_marks, 0) > 0 THEN (COALESCE(aa.marks_obtained, aa.score, 0) / aa.total_marks) * 100 ELSE NULL END) END), 1) AS avgQuizScore
              FROM assessments a
              LEFT JOIN assessment_attempts aa ON aa.assessment_id = a.id
             WHERE ${collegeId ? 'a.college_id = ?' : '1=1'}
