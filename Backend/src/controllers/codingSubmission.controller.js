@@ -161,9 +161,26 @@ export const getAllCodingSubmissionsAdmin = async (req, res, next) => {
       return sendError(res, 'Access denied: Staff college scope is missing', 403);
     }
 
+    let student_ids;
+    if (role === 'mentor' && req.user?.id) {
+      const mentorId = parseInt(req.user.id, 10);
+      const { query } = await import('../config/db.js');
+      const idSet = new Set();
+      const [msaRows, stuRows, usrRows] = await Promise.all([
+        query('SELECT student_id FROM mentor_student_assignments WHERE mentor_id = ?', [mentorId]).catch(() => []),
+        query('SELECT user_id FROM students WHERE mentor_id = ?', [mentorId]).catch(() => []),
+        query("SELECT id FROM users WHERE mentor_id = ? AND role = 'student'", [mentorId]).catch(() => []),
+      ]);
+      (msaRows || []).forEach((r) => r.student_id && idSet.add(Number(r.student_id)));
+      (stuRows || []).forEach((r) => r.user_id && idSet.add(Number(r.user_id)));
+      (usrRows || []).forEach((r) => r.id && idSet.add(Number(r.id)));
+      student_ids = Array.from(idSet);
+    }
+
     const submissions = await getAllCodingSubmissionsService({
       problem_id,
       student_id,
+      student_ids,
       status,
       limit,
       page,

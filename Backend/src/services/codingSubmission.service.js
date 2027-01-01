@@ -1465,7 +1465,7 @@ export const getStudentSubmissionsService = async (studentId) => {
  * Fetch all coding submissions with student and problem details for Admin / Instructors
  */
 export const getAllCodingSubmissionsService = async (filters = {}) => {
-  const { problem_id, student_id, status, college_id, limit = 100, page = 1 } = filters;
+  const { problem_id, student_id, student_ids, status, college_id, limit = 100, page = 1 } = filters;
 
   let sql = `
     SELECT 
@@ -1512,6 +1512,14 @@ export const getAllCodingSubmissionsService = async (filters = {}) => {
   if (student_id) {
     sql += ' AND cs.student_id = ?';
     params.push(parseInt(student_id, 10));
+  }
+
+  if (Array.isArray(student_ids)) {
+    if (student_ids.length === 0) return [];
+    const cleanIds = student_ids.map((id) => parseInt(id, 10)).filter((id) => Number.isFinite(id));
+    if (cleanIds.length === 0) return [];
+    sql += ` AND cs.student_id IN (${cleanIds.map(() => '?').join(',')})`;
+    params.push(...cleanIds);
   }
 
   if (status) {

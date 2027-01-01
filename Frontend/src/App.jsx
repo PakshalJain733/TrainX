@@ -27,7 +27,7 @@ const Leaderboard = lazy(() => import('./pages/Student/Components/ST_Leaderboard
 const WeeklyReports = lazy(() => import('./pages/Student/Components/ST_WeeklyReports'));
 const Attendance = lazy(() => import('./pages/Student/Components/ST_Attendance'));
 const Batches = lazy(() => import('./pages/Student/Components/ST_Batches'));
-const PracticeProblems = lazy(() => import('./pages/Student/Components/ST_PracticeProblems'));
+const PracticeProblems = lazy(() => import('./pages/Student/Components/ST_PracticeHub'));
 const CodingPlatform = lazy(() => import('./pages/Student/Components/ST_CodingPlatform'));
 const Help = lazy(() => import('./pages/Student/Components/ST_Help'));
 const Notifications = lazy(() => import('./pages/Student/Components/ST_Notifications'));
@@ -45,7 +45,7 @@ const AdminLiveSessions = lazy(() => import('./pages/Admin/Components/AD_LiveSes
 const AdminAttendance = lazy(() => import('./pages/Admin/Components/AD_Attendance'));
 const AdminLearningContent = lazy(() => import('./pages/Admin/Components/AD_LearningContent'));
 const AdminQuizzes = lazy(() => import('./pages/Admin/Components/AD_Quizzes'));
-const AdminPracticeProblems = lazy(() => import('./pages/Admin/Components/AD_PracticeProblems'));
+const AdminPracticeProblems = lazy(() => import('./pages/Admin/Components/AD_PracticeHub'));
 const AdminProgress = lazy(() => import('./pages/Admin/Components/AD_Progress'));
 const AdminLeaderboard = lazy(() => import('./pages/Admin/Components/AD_Leaderboard'));
 const AdminHelp = lazy(() => import('./pages/Admin/Components/AD_Help'));
@@ -91,7 +91,7 @@ const MentorHelp = lazy(() => import('./pages/Mentor/Components/MN_Help'));
 const MentorQuizzes = lazy(() => import('./pages/Mentor/Components/MN_Quizzes'));
 const MentorPerformance = lazy(() => import('./pages/Mentor/Components/MN_Performance'));
 const MentorBroadcast = lazy(() => import('./pages/Mentor/Components/MN_Broadcast'));
-const MentorPracticeProblems = lazy(() => import('./pages/Mentor/Components/MN_PracticeProblems'));
+const MentorPracticeProblems = lazy(() => import('./pages/Mentor/Components/MN_PracticeHub'));
 
 // ── Coordinator Workspace Pages (Lazy Loaded) ──
 const CoordinatorLayout = lazy(() => import('./pages/Coordinator/Components/CO_Layout'));
@@ -223,6 +223,9 @@ function App() {
               <Route index element={<MaintenanceGuard moduleKey="mentorDashboard"><MentorOverview /></MaintenanceGuard>} />
               <Route path="students" element={<MaintenanceGuard moduleKey="mentorStudents"><MentorStudents /></MaintenanceGuard>} />
               <Route path="coding-practice" element={<MaintenanceGuard moduleKey="mentorCodingPractice"><MentorPracticeProblems /></MaintenanceGuard>} />
+              <Route path="coding-practice/plan/:planId" element={<MaintenanceGuard moduleKey="mentorCodingPractice"><MentorPracticeProblems /></MaintenanceGuard>} />
+              <Route path="practice" element={<MaintenanceGuard moduleKey="mentorCodingPractice"><MentorPracticeProblems /></MaintenanceGuard>} />
+              <Route path="practice/plan/:planId" element={<MaintenanceGuard moduleKey="mentorCodingPractice"><MentorPracticeProblems /></MaintenanceGuard>} />
               <Route path="practice-problems" element={<MaintenanceGuard moduleKey="mentorCodingPractice"><MentorPracticeProblems /></MaintenanceGuard>} />
               <Route path="quizzes" element={<MaintenanceGuard moduleKey="mentorQuizzes"><MentorQuizzes /></MaintenanceGuard>} />
               <Route path="assessments" element={<MaintenanceGuard moduleKey="mentorQuizzes"><MentorQuizzes /></MaintenanceGuard>} />

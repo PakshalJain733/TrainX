@@ -13,6 +13,7 @@ import {
   Star,
   Filter
 } from "lucide-react";
+import CustomSelect from "../../../components/ui/CustomSelect";
 import "../Styles/MN_Leaderboard.css";
 
 const getInitials = (name) => {
@@ -366,18 +367,16 @@ export default function Leaderboard() {
 
         <div className="mentor-lb-filters-right">
           {batches.length > 0 && (
-            <div className="mentor-lb-batch-select-wrap">
-              <Filter size={14} className="filter-icon" />
-              <select
+            <div style={{ minWidth: "220px" }}>
+              <CustomSelect
                 value={selectedBatch}
-                onChange={(e) => setSelectedBatch(e.target.value)}
-                className="mentor-lb-batch-select"
-              >
-                <option value="all">All Batches ({entries.length})</option>
-                {batches.map(b => (
-                  <option key={b} value={b}>{b}</option>
-                ))}
-              </select>
+                onChange={(val) => setSelectedBatch(val)}
+                icon={Filter}
+                options={[
+                  { value: "all", label: `All Batches (${entries.length})` },
+                  ...batches.map((b) => ({ value: b, label: b })),
+                ]}
+              />
             </div>
           )}
 

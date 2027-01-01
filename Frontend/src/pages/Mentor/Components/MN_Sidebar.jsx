@@ -1,5 +1,5 @@
 import { Link, useLocation } from "react-router-dom";
-import { LayoutDashboard, Users, Route, /* Bot, */ AlertTriangle, CalendarCheck, Trophy, AlertCircle, BookOpenCheck, FileCheck2, HelpCircle, LineChart, GraduationCap, Code2, Megaphone, X } from "lucide-react";
+import { LayoutDashboard, Users, Route, /* Bot, */ AlertTriangle, CalendarCheck, Trophy, AlertCircle, BookOpenCheck, FileCheck2, HelpCircle, LineChart, GraduationCap, Code2, Layers, Megaphone, X } from "lucide-react";
 import { useSystemMaintenance } from "../../../context/SystemMaintenanceContext";
 import logoImg from "../../../assets/Logo.png";
 import trainXImg from "../../../assets/TrainX.png";
@@ -47,7 +47,7 @@ const navGroups = [
     id: "training",
     label: "Academics & AI",
     items: [
-      { title: "Coding Practice", url: "/mentor/coding-practice", icon: Code2, moduleKey: "mentorCodingPractice" },
+      { title: "Practice Hub", url: "/mentor/coding-practice", icon: Layers, moduleKey: "mentorCodingPractice" },
       { title: "Quizzes", url: "/mentor/quizzes", icon: GraduationCap, moduleKey: "mentorQuizzes" },
       { title: "Study Material", url: "/mentor/study-material", icon: BookOpenCheck, moduleKey: "mentorStudyMaterial" },
       { title: "Roadmaps", url: "/mentor/roadmaps", icon: Route, moduleKey: "mentorRoadmaps" },

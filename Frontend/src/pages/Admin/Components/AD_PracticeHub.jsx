@@ -13,7 +13,7 @@ import CustomSelect from "../../../components/ui/CustomSelect";
 import LeetCodeProblemConfig from "../../../components/ui/LeetCodeProblemConfig";
 import TestCasesActionBar from "../../../components/ui/TestCasesActionBar";
 import { generateExpectedOutputForInput } from "../../../utils/testCaseActions";
-import "../Styles/AD_PracticeProblems.css";
+import "../Styles/AD_PracticeHub.css";
 
 /* ── Dropdown for Admin PracticeProblems (Uses CustomSelect) ── */
 function AdminPpSelect(props) {
@@ -102,6 +102,7 @@ const mockAssignments = [];
 export default function AdminPracticeProblems({ role = "admin" }) {
   const isMentor = role === "mentor";
   const baseEndpoint = isMentor ? "/mentor/practice-problems" : "/admin/practice-problems";
+  const routeBase = isMentor ? "/mentor/coding-practice" : "/admin/practice";
   const navigate = useNavigate();
   const { planId: routePlanId } = useParams();
 
@@ -721,7 +722,7 @@ export default function AdminPracticeProblems({ role = "admin" }) {
       showPlanToast("success", `Plan "${plan.title}" deleted.`);
       if (adminSelectedPlan && adminSelectedPlan !== "ALL" && String(adminSelectedPlan.id) === String(plan.id)) {
         setAdminSelectedPlan(null);
-        if (!isMentor) navigate("/admin/practice");
+        navigate(routeBase);
       }
       await fetchStudyPlans();
       await fetchApiProblems();
@@ -1039,7 +1040,7 @@ export default function AdminPracticeProblems({ role = "admin" }) {
                   setAdminSelectedPlan(null);
                   setStudyPlanFilter("All");
                   setTopicFilter("All");
-                  navigate("/admin/practice");
+                  navigate(routeBase);
                 }}
               >
                 <ArrowLeft size={17} />
@@ -1321,7 +1322,7 @@ export default function AdminPracticeProblems({ role = "admin" }) {
                   onClick={() => {
                     setStudyPlanFilter(String(plan.id));
                     setAdminSelectedPlan(plan);
-                    navigate(`/admin/practice/plan/${plan.id}`);
+                    navigate(`${routeBase}/plan/${plan.id}`);
                   }}
                 >
                   <div className="pp-plan-card-top">

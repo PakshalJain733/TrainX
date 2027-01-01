@@ -29,7 +29,7 @@ import { Link, useNavigate, useLocation, useParams } from "react-router-dom";
 import { Button } from "../../../components/ui/Button";
 import CustomSelect from "../../../components/ui/CustomSelect";
 import ST_PlanItemsView from "./ST_PlanItemsView";
-import "../Styles/ST_PracticeProblems.css";
+import "../Styles/ST_PracticeHub.css";
 
 const isDeadlinePassed = (dueDate) => {
   if (!dueDate || dueDate === "No Deadline" || dueDate === "N/A" || dueDate === "Flexible Deadline") return false;
