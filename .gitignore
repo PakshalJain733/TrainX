@@ -72,3 +72,7 @@ _cleanup_trash/
 load-testing/reports/*.html
 load-testing/reports/*.json
 !load-testing/reports/.gitkeep
+
+# Security audit report (delete after fixes are complete)
+AUDIT.md
+

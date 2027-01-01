@@ -44,8 +44,6 @@ export const LANGUAGE_ALIASES = {
   node: 'node',
   javascript: 'node',
   sql: 'sql',
-  go: 'go',
-  golang: 'go',
 };
 
 export const isLanguageSupported = (language) =>
@@ -61,7 +59,6 @@ export const getCanonicalLanguage = (lang) => {
   if (l === 'c') return 'c';
   if (l.includes('node') || l.includes('js') || l.includes('script') || l.includes('ts') || l.includes('type')) return 'node';
   if (l.includes('sql')) return 'sql';
-  if (l.includes('go')) return 'go';
   return LANGUAGE_ALIASES[l] || l;
 };
 
@@ -72,7 +69,6 @@ const SOURCE_FILENAMES = {
   python: 'main.py',
   node: 'main.js',
   sql: 'main.sql',
-  go: 'main.go',
 };
 
 function stripJavaCommentsAndStrings(src) {
@@ -233,12 +229,38 @@ const releaseRunSlot = () => {
   }
 };
 
-const readWorkspaceFile = async (dir, name, fallback = '') => {
+const MAX_OUTPUT_BYTES = 1024 * 1024; // 1 MB cap protects the Node.js host from infinite print loops
+
+const normalizeLineEndings = (value) =>
+  String(value ?? '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+
+const readWorkspaceFileWithMeta = async (dir, name, fallback = '', maxBytes = MAX_OUTPUT_BYTES) => {
+  let fh = null;
   try {
-    return await fs.readFile(path.join(dir, name), 'utf8');
+    fh = await fs.open(path.join(dir, name), 'r');
+    const stat = await fh.stat();
+    const truncated = stat.size > maxBytes;
+    const toRead = Math.min(stat.size, maxBytes);
+    if (toRead <= 0) return { text: '', truncated: false };
+    const buf = Buffer.allocUnsafe(toRead);
+    const { bytesRead } = await fh.read(buf, 0, toRead, 0);
+    const text = buf.toString('utf8', 0, bytesRead);
+    return {
+      text: truncated
+        ? `${text}\n... [Output truncated: exceeded ${Math.round(maxBytes / 1024)} KB limit]`
+        : text,
+      truncated,
+    };
   } catch {
-    return fallback;
+    return { text: fallback, truncated: false };
+  } finally {
+    if (fh) await fh.close().catch(() => {});
   }
+};
+
+const readWorkspaceFile = async (dir, name, fallback = '', maxBytes = MAX_OUTPUT_BYTES) => {
+  const { text } = await readWorkspaceFileWithMeta(dir, name, fallback, maxBytes);
+  return text;
 };
 
 const resolveSourceFilename = (language, code) => {
@@ -249,43 +271,7 @@ const resolveSourceFilename = (language, code) => {
   return SOURCE_FILENAMES[lang];
 };
 
-/**
- * Normalize program output for test-case comparison.
- * Rules:
- *   1. Normalize line endings (CRLF → LF)
- *   2. Trim leading/trailing whitespace from the whole string
- *   3. Trim trailing whitespace from each individual line
- *   4. Drop all trailing blank lines
- *   5. Collapse multiple consecutive blank lines into one
- *      (some judges differ here; keeping one blank line tolerates
- *       problems that intentionally print blank lines between sections)
- * Leading whitespace inside lines is preserved (indented output matters).
- */
-export const normalizeOutput = (text = '') => {
-  const clean = String(text ?? '')
-    .replace(/[\u200B-\u200D\uFEFF]/g, '')
-    .replace(/\u00A0/g, ' ')
-    .replace(/\r\n/g, '\n')
-    .replace(/\r/g, '\n')
-    .trim();
-
-  // If output represents structured JSON (array or object), normalize formatting
-  // so that whitespace differences like "[0, 1]" vs "[0,1]" never cause false negatives.
-  if ((clean.startsWith('[') && clean.endsWith(']')) || (clean.startsWith('{') && clean.endsWith('}'))) {
-    try {
-      return JSON.stringify(JSON.parse(clean));
-    } catch (_) {}
-  }
-
-  const lines = clean
-    .split('\n')
-    .map((line) => line.trimEnd()); // trim trailing spaces per line only
-  // Drop all trailing blank lines
-  while (lines.length > 0 && lines[lines.length - 1] === '') {
-    lines.pop();
-  }
-  return lines.join('\n');
-};
+export { normalizeOutput } from '../utils/outputMatcher.js';
 
 /**
  * Execute `code` in an isolated container one time.
@@ -317,9 +303,11 @@ const runCodeInSandboxUnlimited = async ({ language, code, stdin = '', timeoutSe
   }
 
   const effectiveFunctionName = functionName || function_name || null;
+  const normalizedCode = normalizeLineEndings(code);
+  const normalizedStdin = normalizeLineEndings(stdin);
   const executableCode = wrapCodeWithHarness({
     language: langKey,
-    code,
+    code: normalizedCode,
     functionName: effectiveFunctionName,
   });
 
@@ -332,7 +320,7 @@ const runCodeInSandboxUnlimited = async ({ language, code, stdin = '', timeoutSe
   const available = await isDockerAvailable();
   if (available) {
     try {
-      return await runDockerSandbox({ langKey, code: executableCode, stdin, execTimeout });
+      return await runDockerSandbox({ langKey, code: executableCode, stdin: normalizedStdin, execTimeout });
     } catch (dockerErr) {
       console.warn(`[Code Executor] Docker sandbox failed (${dockerErr.message}).`);
       if (process.env.NODE_ENV === 'production' && process.env.ALLOW_UNSAFE_HOST_SANDBOX !== 'true') {
@@ -344,7 +332,7 @@ const runCodeInSandboxUnlimited = async ({ language, code, stdin = '', timeoutSe
     throw compilerUnavailableError();
   }
 
-  return await runLocalSandbox({ langKey, code: executableCode, userCode: code, stdin, execTimeout });
+  return await runLocalSandbox({ langKey, code: executableCode, userCode: normalizedCode, stdin: normalizedStdin, execTimeout });
 };
 
 const runDockerSandbox = async ({ langKey, code, stdin, execTimeout }) => {
@@ -357,8 +345,8 @@ const runDockerSandbox = async ({ langKey, code, stdin, execTimeout }) => {
     await fs.chmod(hostDir, 0o777);
 
     const filename = resolveSourceFilename(langKey, code);
-    await fs.writeFile(path.join(hostDir, filename), code, 'utf8');
-    await fs.writeFile(path.join(hostDir, 'input.txt'), String(stdin ?? ''), 'utf8');
+    await fs.writeFile(path.join(hostDir, filename), normalizeLineEndings(code), 'utf8');
+    await fs.writeFile(path.join(hostDir, 'input.txt'), normalizeLineEndings(stdin), 'utf8');
 
     const args = [
       'run',
@@ -374,6 +362,7 @@ const runDockerSandbox = async ({ langKey, code, stdin, execTimeout }) => {
       '--read-only',
       '-e', `LANGUAGE=${langKey}`,
       '-e', `EXEC_TIMEOUT=${execTimeout}`,
+      ...(langKey === 'java' ? ['-e', `JAVA_MAIN_CLASS=${javaMainClassName(code)}`] : []),
       '-v', `${hostDir.split(path.sep).join('/')}:/workspace`,
       '-w', '/workspace',
       COMPILER_IMAGE,
@@ -391,10 +380,10 @@ const runDockerSandbox = async ({ langKey, code, stdin, execTimeout }) => {
       let childOut = '';
       let childErr = '';
       child.stdout.on('data', (d) => {
-        childOut += d.toString();
+        if (childOut.length < MAX_OUTPUT_BYTES) childOut += d.toString();
       });
       child.stderr.on('data', (d) => {
-        childErr += d.toString();
+        if (childErr.length < MAX_OUTPUT_BYTES) childErr += d.toString();
       });
 
       const watchdog = setTimeout(() => {
@@ -431,14 +420,16 @@ const runDockerSandbox = async ({ langKey, code, stdin, execTimeout }) => {
       });
     });
 
-    const [compileCode, runCode, timedOutFile, compileError, stdout, stderr] = await Promise.all([
+    const [compileCode, runCode, timedOutFile, compileError, stdoutMeta, stderr] = await Promise.all([
       readWorkspaceFile(hostDir, 'compile_code'),
       readWorkspaceFile(hostDir, 'run_code'),
       readWorkspaceFile(hostDir, 'timed_out'),
       readWorkspaceFile(hostDir, 'compile_error.txt'),
-      readWorkspaceFile(hostDir, 'run_stdout.txt'),
+      readWorkspaceFileWithMeta(hostDir, 'run_stdout.txt'),
       readWorkspaceFile(hostDir, 'run_stderr.txt'),
     ]);
+    const stdout = stdoutMeta.text;
+    const outputLimitExceeded = stdoutMeta.truncated;
 
     const filesPopulated = compileCode.trim() !== '' || stdout.trim() !== '' || stderr.trim() !== '';
     if (containerResult.code !== 0 && !filesPopulated) {
@@ -468,6 +459,7 @@ const runDockerSandbox = async ({ langKey, code, stdin, execTimeout }) => {
         exitCode: 1,
         executionTime: containerResult.executionTime,
         timedOut: false,
+        outputLimitExceeded: false,
         compilationError: true,
         sandbox: 'docker',
       };
@@ -475,10 +467,13 @@ const runDockerSandbox = async ({ langKey, code, stdin, execTimeout }) => {
 
     return {
       stdout,
-      stderr,
+      stderr: outputLimitExceeded
+        ? (stderr ? `${stderr}\n` : '') + 'Output Limit Exceeded: stdout exceeded 1 MB cap.'
+        : stderr,
       exitCode,
       executionTime: containerResult.executionTime,
       timedOut,
+      outputLimitExceeded,
       compilationError: false,
       sandbox: 'docker',
     };
@@ -500,7 +495,7 @@ const DANGEROUS_PATTERNS = [
   /\bprocess\s*\.\s*(env|kill|abort|chdir|binding|dlopen)\b/i,
   /\brequire\s*\(\s*['"`](child_process|net|dgram|http|https|tls|dns|cluster|worker_threads|vm|v8)['"`]\s*\)/i,
   /\bimport\s+.*['"`](child_process|net|dgram|http|https|tls|dns|cluster|worker_threads|vm|v8)['"`]/i,
-  /\bfs\s*\.\s*(readFile|readFileSync|readdir|readdirSync|stat|statSync|access|accessSync|promises|writeFile|writeFileSync|appendFile|appendFileSync|unlink|unlinkSync|rm|rmSync|rmdir|mkdir|chmod|chown|truncate|rename|copyFile)\b/i,
+  /\bfs\s*\.\s*(readFile(?!Sync\s*\(\s*(?:0\b|['"`]\/dev\/stdin['"`]))|readFileSync(?!\s*\(\s*(?:0\b|['"`]\/dev\/stdin['"`]))|readdir|readdirSync|stat|statSync|access|accessSync|promises|writeFile|writeFileSync|appendFile|appendFileSync|unlink|unlinkSync|rm|rmSync|rmdir|mkdir|chmod|chown|truncate|rename|copyFile)\b/i,
   /\b(fetch|XMLHttpRequest|WebSocket)\s*\(/i,
   /\b(eval|Function)\s*\(/i,
   /\b(globalThis|global)\s*\[/i,
@@ -620,7 +615,7 @@ const runLocalSandbox = async ({ langKey, code, userCode = null, stdin = '', exe
         };
       }
 
-      return await executeLocalProcess('java', ['-Xss16m', '-Xmx128m', mainClassName], hostDir, stdin, execTimeout, startedAt);
+      return await executeLocalProcess('java', ['-Dfile.encoding=UTF-8', '-Xss16m', '-Xmx192m', mainClassName], hostDir, stdin, execTimeout, startedAt);
     }
 
     if (langKey === 'c' || langKey === 'cpp') {
@@ -643,7 +638,10 @@ const runLocalSandbox = async ({ langKey, code, userCode = null, stdin = '', exe
         };
       }
 
-      const compile = spawnSync(compiler, ['-O2', sourceFile, '-o', isWindows ? 'main.exe' : 'main'], { cwd: hostDir, encoding: 'utf8', timeout: 10000 });
+      const compileArgs = isCpp
+        ? ['-O2', '-std=c++20', '-Wall', sourceFile, '-o', isWindows ? 'main.exe' : 'main']
+        : ['-O2', '-std=c11', '-Wall', sourceFile, '-o', isWindows ? 'main.exe' : 'main', '-lm'];
+      const compile = spawnSync(compiler, compileArgs, { cwd: hostDir, encoding: 'utf8', timeout: 10000 });
       if (compile.status !== 0) {
         return {
           stdout: '',
@@ -651,6 +649,7 @@ const runLocalSandbox = async ({ langKey, code, userCode = null, stdin = '', exe
           exitCode: 1,
           executionTime: Date.now() - startedAt,
           timedOut: false,
+          outputLimitExceeded: false,
           compilationError: true,
           sandbox: 'local-process',
         };
@@ -662,7 +661,9 @@ const runLocalSandbox = async ({ langKey, code, userCode = null, stdin = '', exe
     if (langKey === 'sql') {
       const checkSqlite = spawnSync(isWindows ? 'where' : 'which', ['sqlite3'], { encoding: 'utf8', timeout: 5000 });
       if (checkSqlite.status === 0) {
-        const fullSql = `${code}\n`;
+        const schemaSql = normalizeLineEndings(stdin);
+        const querySql = normalizeLineEndings(code);
+        const fullSql = schemaSql ? `${schemaSql}\n${querySql}\n` : `${querySql}\n`;
         return await executeLocalProcess('sqlite3', ['-header', '-list', ':memory:'], hostDir, fullSql, execTimeout, startedAt);
       }
       return {
@@ -671,6 +672,7 @@ const runLocalSandbox = async ({ langKey, code, userCode = null, stdin = '', exe
         exitCode: 1,
         executionTime: Date.now() - startedAt,
         timedOut: false,
+        outputLimitExceeded: false,
         compilationError: true,
         sandbox: 'local-process',
       };
@@ -694,6 +696,9 @@ const executeLocalProcess = (cmd, args, cwd, stdin, timeoutSeconds, startedAt) =
   return new Promise((resolve) => {
     let stdout = '';
     let stderr = '';
+    let stdoutBytes = 0;
+    let stderrBytes = 0;
+    let outputLimitExceeded = false;
     let settled = false;
 
     // Strip server environment variables (JWT_SECRET, DB_PASSWORD, API keys) from child process
@@ -714,16 +719,36 @@ const executeLocalProcess = (cmd, args, cwd, stdin, timeoutSeconds, startedAt) =
         exitCode: 124,
         executionTime: Date.now() - startedAt,
         timedOut: true,
+        outputLimitExceeded,
         compilationError: false,
         sandbox: 'local-process',
       });
     }, timeoutSeconds * 1000);
 
     child.stdout.on('data', (d) => {
-      if (stdout.length < 1000000) stdout += d.toString();
+      if (outputLimitExceeded) return;
+      const chunkLen = Buffer.isBuffer(d) ? d.length : Buffer.byteLength(d);
+      if (stdoutBytes + chunkLen > MAX_OUTPUT_BYTES) {
+        const remain = Math.max(0, MAX_OUTPUT_BYTES - stdoutBytes);
+        if (remain > 0) {
+          stdout += (Buffer.isBuffer(d) ? d.subarray(0, remain) : Buffer.from(d).subarray(0, remain)).toString('utf8');
+        }
+        stdout += `\n... [Output truncated: exceeded ${Math.round(MAX_OUTPUT_BYTES / 1024)} KB limit]`;
+        stdoutBytes = MAX_OUTPUT_BYTES;
+        outputLimitExceeded = true;
+        try { child.kill('SIGKILL'); } catch (_) {}
+        return;
+      }
+      stdoutBytes += chunkLen;
+      stdout += d.toString('utf8');
     });
     child.stderr.on('data', (d) => {
-      if (stderr.length < 1000000) stderr += d.toString();
+      const chunkLen = Buffer.isBuffer(d) ? d.length : Buffer.byteLength(d);
+      if (stderrBytes < MAX_OUTPUT_BYTES) {
+        const remain = Math.max(0, MAX_OUTPUT_BYTES - stderrBytes);
+        stderr += (Buffer.isBuffer(d) ? d.subarray(0, remain) : Buffer.from(d).subarray(0, remain)).toString('utf8');
+        stderrBytes += chunkLen;
+      }
     });
 
     child.on('error', (err) => {
@@ -736,6 +761,7 @@ const executeLocalProcess = (cmd, args, cwd, stdin, timeoutSeconds, startedAt) =
         exitCode: 1,
         executionTime: Date.now() - startedAt,
         timedOut: false,
+        outputLimitExceeded: false,
         compilationError: false,
         sandbox: 'local-process',
       });
@@ -747,30 +773,39 @@ const executeLocalProcess = (cmd, args, cwd, stdin, timeoutSeconds, startedAt) =
       clearTimeout(timer);
       resolve({
         stdout,
-        stderr,
+        stderr: outputLimitExceeded
+          ? (stderr ? `${stderr}\n` : '') + 'Output Limit Exceeded: stdout exceeded 1 MB cap.'
+          : stderr,
         exitCode: exitCode ?? 0,
         executionTime: Date.now() - startedAt,
         timedOut: false,
+        outputLimitExceeded,
         compilationError: false,
         sandbox: 'local-process',
       });
     });
 
+    child.stdin.on('error', () => {});
     if (stdin) {
-      child.stdin.write(stdin);
+      try {
+        child.stdin.write(stdin);
+      } catch (_) {}
     }
-    child.stdin.end();
+    try {
+      child.stdin.end();
+    } catch (_) {}
   });
 };
 
 /**
  * Derive the submission status from per-test execution results.
  */
-export const deriveSubmissionStatus = ({ timedOut, compilationError, runtimeError, passedTests, totalTests }) => {
+export const deriveSubmissionStatus = ({ timedOut, outputLimitExceeded, compilationError, runtimeError, passedTests, totalTests }) => {
   if (compilationError) return 'compilation_error';
   if (totalTests > 0 && passedTests === totalTests) return 'accepted';
   if (passedTests > 0) return 'partial';
   if (timedOut) return 'time_limit_exceeded';
+  if (outputLimitExceeded) return 'output_limit_exceeded';
   if (runtimeError) return 'runtime_error';
   return 'wrong_answer';
 };
@@ -781,12 +816,12 @@ cd /workspace || exit 2
 : > compile_error.txt
 case "\${LANGUAGE:-}" in
   c)
-    gcc -O2 -std=c11 -Wall main.c -o main 2> compile_error.txt || exit 99
+    gcc -O2 -std=c11 -Wall main.c -o main -lm 2> compile_error.txt || exit 99
     printf '%s\\n' '__TRAINX_EXEC_STARTED__' >&2
     if command -v stdbuf >/dev/null 2>&1; then exec stdbuf -o0 ./main; else exec ./main; fi
     ;;
   cpp)
-    g++ -O2 -std=c++17 -Wall main.cpp -o main 2> compile_error.txt || exit 99
+    g++ -O2 -std=c++20 -Wall main.cpp -o main 2> compile_error.txt || exit 99
     printf '%s\\n' '__TRAINX_EXEC_STARTED__' >&2
     if command -v stdbuf >/dev/null 2>&1; then exec stdbuf -o0 ./main; else exec ./main; fi
     ;;
@@ -794,10 +829,10 @@ case "\${LANGUAGE:-}" in
     JSRC=""
     for f in *.java; do [ -f "$f" ] && JSRC="$f" && break; done
     [ -z "$JSRC" ] && { echo "No .java source file found" > compile_error.txt; exit 99; }
-    javac -encoding UTF-8 -J-XX:TieredStopAtLevel=1 -J-Xss2m -J-Djava.io.tmpdir=/workspace "$JSRC" 2> compile_error.txt || exit 99
+    javac -encoding UTF-8 -J-XX:TieredStopAtLevel=1 -J-Xss16m -J-Djava.io.tmpdir=/workspace "$JSRC" 2> compile_error.txt || exit 99
     CLASS="\${JAVA_MAIN_CLASS:-\${JSRC%.java}}"
     printf '%s\\n' '__TRAINX_EXEC_STARTED__' >&2
-    exec java -Dfile.encoding=UTF-8 -XX:TieredStopAtLevel=1 -Xss2m -Xmx192m -Djava.io.tmpdir=/workspace "$CLASS"
+    exec java -Dfile.encoding=UTF-8 -XX:TieredStopAtLevel=1 -Xss16m -Xmx192m -Djava.io.tmpdir=/workspace "$CLASS"
     ;;
   python)
     python3 -m py_compile main.py 2> compile_error.txt || exit 99
@@ -834,7 +869,7 @@ export const startInteractiveSession = async ({
   onError = () => {},
 }) => {
   const langKey = LANGUAGE_ALIASES[String(language || '').toLowerCase()];
-  if (!langKey || langKey === 'sql' || langKey === 'go') {
+  if (!langKey || langKey === 'sql') {
     throw Object.assign(new Error(`Interactive console is not supported for ${language || 'unknown'}`), { statusCode: 400 });
   }
   if (!code || String(code).trim() === '') {
@@ -842,9 +877,10 @@ export const startInteractiveSession = async ({
   }
 
   const effectiveFunctionName = functionName || function_name || null;
+  const normalizedCode = normalizeLineEndings(code);
   const executableCode = wrapCodeWithHarness({
     language: langKey,
-    code,
+    code: normalizedCode,
     functionName: effectiveFunctionName,
   });
 
@@ -855,7 +891,7 @@ export const startInteractiveSession = async ({
     if (process.env.NODE_ENV === 'production' && process.env.ALLOW_UNSAFE_HOST_SANDBOX !== 'true') {
       throw compilerUnavailableError();
     }
-    const safetyCheck = isCodeSafeForHostExecution(code);
+    const safetyCheck = isCodeSafeForHostExecution(normalizedCode);
     if (!safetyCheck.safe) {
       onCompileError(safetyCheck.reason);
       return { writeStdin: () => {}, endStdin: () => {}, kill: () => {} };
@@ -868,7 +904,7 @@ export const startInteractiveSession = async ({
   await fs.chmod(hostDir, 0o777);
 
   const filename = resolveSourceFilename(langKey, executableCode);
-  await fs.writeFile(path.join(hostDir, filename), executableCode, 'utf8');
+  await fs.writeFile(path.join(hostDir, filename), normalizeLineEndings(executableCode), 'utf8');
 
   let child = null;
   let cleanedUp = false;
@@ -951,8 +987,11 @@ export const startInteractiveSession = async ({
     } else {
       const compiler = langKey === 'c' ? 'gcc' : 'g++';
       const outBin = isWindows ? 'main.exe' : './main';
+      const compArgs = langKey === 'c'
+        ? ['-O2', '-std=c11', '-Wall', filename, '-o', outBin, '-lm']
+        : ['-O2', '-std=c++20', '-Wall', filename, '-o', outBin];
       const comp = await new Promise((res) => {
-        execFile(compiler, [filename, '-o', outBin], { cwd: hostDir, timeout: 15000 }, (err, _so, se) => {
+        execFile(compiler, compArgs, { cwd: hostDir, timeout: 15000 }, (err, _so, se) => {
           res({ err, se });
         });
       });
@@ -963,6 +1002,10 @@ export const startInteractiveSession = async ({
       }
       child = spawn(path.join(hostDir, outBin), [], { cwd: hostDir, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
     }
+  }
+
+  if (child && child.stdin) {
+    child.stdin.on('error', () => {});
   }
 
   const MAX_INTERACTIVE_STDOUT_BYTES = 64 * 1024; // 64 KB cap stops infinite print loops immediately
@@ -1027,6 +1070,11 @@ export const startInteractiveSession = async ({
 
   child.on('close', async (exitCode) => {
     const executionTime = Date.now() - startedAt;
+    if (!execMarkerSeen && stderrPending) {
+      const cleaned = stderrPending.replace(EXEC_MARKER, '').trim();
+      stderrPending = '';
+      if (cleaned) onStderr(`${cleaned}\n`);
+    }
     if (exitCode === 99) {
       const ce = await readWorkspaceFile(hostDir, 'compile_error.txt');
       await cleanup();

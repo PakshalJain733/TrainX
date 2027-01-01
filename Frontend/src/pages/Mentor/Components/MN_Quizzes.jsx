@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { createPortal } from "react-dom";
 import { Plus, Trash2, GraduationCap, Sparkles, ListPlus, CheckCircle2, X, Eye, HelpCircle, BookOpen, RefreshCw, Users, Trophy, BarChart2, FileCheck2, ChevronLeft, Zap, ChevronDown, Check, UploadCloud, FileSpreadsheet, FileText, Copy, Download, FileCheck, Search, Filter, Layers, Award, Radio, MoreVertical } from "lucide-react";
-import * as XLSX from "xlsx";
+import { exportJsonToExcel, readSpreadsheetToJson } from "../../../utils/excelUtils";
 import { addSharedQuiz, getSharedQuizzes, EVENTS } from "../../../utils/sharedStore";
 import { formatLocalDateTime } from "../../../utils/dateTime";
 import LiveQuizHostModal from "../../../components/quiz/LiveQuizHostModal";
@@ -438,20 +438,12 @@ export default function MentorQuizzes() {
       }
     ];
 
-    const worksheet = XLSX.utils.json_to_sheet(templateData, {
-      header: ["Question", "Option A", "Option B", "Option C", "Option D", "Correct Option"]
+    exportJsonToExcel(templateData, {
+      sheetName: "Quiz Questions",
+      fileName: "Quiz_Questions_Template.xlsx",
+      headers: ["Question", "Option A", "Option B", "Option C", "Option D", "Correct Option"],
+      colWidths: [45, 25, 25, 25, 25, 15],
     });
-    worksheet['!cols'] = [
-      { wch: 45 },
-      { wch: 25 },
-      { wch: 25 },
-      { wch: 25 },
-      { wch: 25 },
-      { wch: 15 }
-    ];
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, "Quiz Questions");
-    XLSX.writeFile(workbook, "Quiz_Questions_Template.xlsx");
   };
 
   // Parse Uploaded Excel (.xlsx, .xls, .csv) File
@@ -460,13 +452,9 @@ export default function MentorQuizzes() {
     if (!file) return;
 
     const reader = new FileReader();
-    reader.onload = (evt) => {
+    reader.onload = async (evt) => {
       try {
-        const data = new Uint8Array(evt.target.result);
-        const workbook = XLSX.read(data, { type: "array" });
-        const firstSheetName = workbook.SheetNames[0];
-        const worksheet = workbook.Sheets[firstSheetName];
-        const jsonRows = XLSX.utils.sheet_to_json(worksheet, { defval: "" });
+        const jsonRows = await readSpreadsheetToJson(evt.target.result, file.name);
 
         if (!jsonRows || jsonRows.length === 0) {
           alert("The uploaded file appears to be empty.");

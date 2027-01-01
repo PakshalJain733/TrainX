@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { createPortal } from 'react-dom';
 import { Check, Users, UserPlus, UserCog, Search, ShieldCheck, UserCheck, GraduationCap, Mail, Building2, Calendar, Clock, CheckCircle2, XCircle, Phone, BookOpen, Key, KeyRound, Copy, ChevronDown, X, Sparkles, Trash2, Briefcase, BookOpenCheck, Zap, User, FileSpreadsheet, UploadCloud, Download, AlertCircle, Eye, EyeOff, History } from "lucide-react";
-import * as XLSX from 'xlsx';
+import { exportJsonToExcel, readSpreadsheetToJson } from '../../../utils/excelUtils';
 import EmptyState from '../../../components/ui/EmptyState';
 import CustomSelect from '../../../components/ui/CustomSelect';
 import { apiFetch } from '../../../utils/api';
@@ -1005,10 +1005,10 @@ function BulkExcelUploadModal({ isOpen, onClose, onSuccess }) {
       },
     ];
 
-    const worksheet = XLSX.utils.json_to_sheet(templateData);
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, "Student_Upload_Template");
-    XLSX.writeFile(workbook, "Student_Creation_Bulk_Template.xlsx");
+    exportJsonToExcel(templateData, {
+      sheetName: "Student_Upload_Template",
+      fileName: "Student_Creation_Bulk_Template.xlsx",
+    });
   };
 
   const processFile = (selectedFile) => {
@@ -1017,13 +1017,9 @@ function BulkExcelUploadModal({ isOpen, onClose, onSuccess }) {
     setUploadStatus(null);
 
     const reader = new FileReader();
-    reader.onload = (e) => {
+    reader.onload = async (e) => {
       try {
-        const data = new Uint8Array(e.target.result);
-        const workbook = XLSX.read(data, { type: "array" });
-        const firstSheetName = workbook.SheetNames[0];
-        const worksheet = workbook.Sheets[firstSheetName];
-        const jsonRows = XLSX.utils.sheet_to_json(worksheet, { defval: "" });
+        const jsonRows = await readSpreadsheetToJson(e.target.result, selectedFile.name);
 
         const formatted = jsonRows.map((row, idx) => {
           const name = String(row["Full Name"] || row["name"] || row["Name"] || row["fullName"] || "").trim();

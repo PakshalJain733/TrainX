@@ -105,7 +105,11 @@ function prepareStudentFile(language, code) {
   const src = String(code || '');
   if (language === 'java') {
     const hasUtil = /\bimport\s+java\.util\.\*\s*;/.test(src);
-    return hasUtil ? src : `import java.util.*; ${src}`;
+    if (hasUtil) return src;
+    if (/^\s*package\s+[\w.]+\s*;/m.test(src)) {
+      return src.replace(/^(\s*package\s+[\w.]+\s*;)/m, '$1 import java.util.*;');
+    }
+    return `import java.util.*; ${src}`;
   }
   return src;
 }
@@ -192,7 +196,7 @@ const sandboxConsole = {
   error: (...args) => { stdoutBuf += args.map(a => typeof a === 'string' ? a : JSON.stringify(a)).join(' ') + '\\n'; },
   warn: (...args) => { stdoutBuf += args.map(a => typeof a === 'string' ? a : JSON.stringify(a)).join(' ') + '\\n'; },
 };
-const ctx = vm.createContext({ console: sandboxConsole, Math, JSON, Array, Object, Map, Set, Number, String, Boolean, RegExp, parseInt, parseFloat, isNaN, isFinite, Infinity, NaN });
+const ctx = vm.createContext({ console: sandboxConsole, Math, JSON, Array, Object, Map, Set, Number, String, Boolean, RegExp, BigInt, Error, TypeError, RangeError, SyntaxError, parseInt, parseFloat, isNaN, isFinite, Infinity, NaN });
 try {
   vm.runInContext(userCode + '\\n;globalThis.__fn = typeof ${sig.functionName} === "function" ? ${sig.functionName} : null;', ctx, { filename: 'solution.js' });
 } catch (e) {
@@ -994,8 +998,8 @@ export async function runLeetCodeCasesInSandbox({
           parsedObj = {};
         }
       }
-      const orderedParams = sig.params.map((p) => {
-        if (Array.isArray(parsedObj)) return parsedObj[sig.params.indexOf(p)];
+      const orderedParams = sig.params.map((p, pIdx) => {
+        if (Array.isArray(parsedObj)) return parsedObj[pIdx];
         if (parsedObj && typeof parsedObj === 'object') return parsedObj[p.name];
         return null;
       });
@@ -1019,10 +1023,10 @@ export async function runLeetCodeCasesInSandbox({
     if (langKey === 'java') {
       await fs.writeFile(path.join(hostDir, 'Solution.java'), studentCodePrepared, 'utf8');
       await fs.writeFile(path.join(hostDir, 'Main.java'), generateJavaDriver(sig, delimiter, workDir), 'utf8');
-      shellCmd = 'javac -d /tmp /workspace/Solution.java /workspace/Main.java && exec java -cp /tmp Main';
+      shellCmd = 'javac -encoding UTF-8 -d /tmp /workspace/Solution.java /workspace/Main.java && exec java -Dfile.encoding=UTF-8 -cp /tmp Main';
       localSteps = [
-        { cmd: 'javac', args: ['-d', hostDir, path.join(hostDir, 'Solution.java'), path.join(hostDir, 'Main.java')] },
-        { cmd: 'java', args: ['-cp', hostDir, 'Main'] },
+        { cmd: 'javac', args: ['-encoding', 'UTF-8', '-d', hostDir, path.join(hostDir, 'Solution.java'), path.join(hostDir, 'Main.java')] },
+        { cmd: 'java', args: ['-Dfile.encoding=UTF-8', '-cp', hostDir, 'Main'] },
       ];
     } else if (langKey === 'python') {
       await fs.writeFile(path.join(hostDir, 'solution.py'), studentCodePrepared, 'utf8');
@@ -1038,9 +1042,9 @@ export async function runLeetCodeCasesInSandbox({
       await fs.writeFile(path.join(hostDir, 'solution.cpp'), studentCodePrepared, 'utf8');
       await fs.writeFile(path.join(hostDir, 'preinclude.hpp'), '#include <bits/stdc++.h>\nusing namespace std;\n', 'utf8');
       await fs.writeFile(path.join(hostDir, 'driver.cpp'), generateCppDriver(sig, delimiter), 'utf8');
-      shellCmd = 'g++ -O2 -std=c++17 -include /workspace/preinclude.hpp -I/workspace /workspace/driver.cpp -o /tmp/main && exec /tmp/main';
+      shellCmd = 'g++ -O2 -std=c++20 -include /workspace/preinclude.hpp -I/workspace /workspace/driver.cpp -o /tmp/main && exec /tmp/main';
       localSteps = [
-        { cmd: 'g++', args: ['-O2', '-std=c++17', '-include', path.join(hostDir, 'preinclude.hpp'), `-I${hostDir}`, path.join(hostDir, 'driver.cpp'), '-o', path.join(hostDir, 'main')] },
+        { cmd: 'g++', args: ['-O2', '-std=c++20', '-include', path.join(hostDir, 'preinclude.hpp'), `-I${hostDir}`, path.join(hostDir, 'driver.cpp'), '-o', path.join(hostDir, 'main')] },
         { cmd: path.join(hostDir, 'main'), args: [] },
       ];
     } else if (langKey === 'c') {
@@ -1061,6 +1065,7 @@ export async function runLeetCodeCasesInSandbox({
       Math.max(8, Math.ceil((Math.max(1, cases.length) * (Number(timeLimitMs) || 2000)) / 1000) + 8)
     );
     const memMb = Math.min(512, Math.max(64, Number(memoryLimitMb) || 256));
+    const MAX_LC_BUF_BYTES = 1024 * 1024;
 
     let containerRes;
     if (useDocker) {
@@ -1089,8 +1094,8 @@ export async function runLeetCodeCasesInSandbox({
         const child = spawn(getDockerBinary(), args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
         let out = '';
         let err = '';
-        child.stdout.on('data', (d) => { out += d.toString(); });
-        child.stderr.on('data', (d) => { err += d.toString(); });
+        child.stdout.on('data', (d) => { if (out.length < MAX_LC_BUF_BYTES) out += d.toString(); });
+        child.stderr.on('data', (d) => { if (err.length < MAX_LC_BUF_BYTES) err += d.toString(); });
 
         const killTimer = setTimeout(() => {
           if (settled) return;
@@ -1123,8 +1128,8 @@ export async function runLeetCodeCasesInSandbox({
           const child = spawn(step.cmd, step.args, { cwd: hostDir, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
           let out = '';
           let err = '';
-          child.stdout.on('data', (d) => { out += d.toString(); });
-          child.stderr.on('data', (d) => { err += d.toString(); });
+          child.stdout.on('data', (d) => { if (out.length < MAX_LC_BUF_BYTES) out += d.toString(); });
+          child.stderr.on('data', (d) => { if (err.length < MAX_LC_BUF_BYTES) err += d.toString(); });
           const kt = setTimeout(() => {
             if (settled) return;
             settled = true;

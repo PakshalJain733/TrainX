@@ -154,7 +154,9 @@ export default function AdminLayout() {
     };
 
     loadNotifications();
-    const interval = setInterval(loadNotifications, 8000);
+    const interval = setInterval(() => {
+      if (!document.hidden) loadNotifications();
+    }, 8000);
     window.addEventListener("adminNotifPrefsUpdated", loadNotifications);
     window.addEventListener("userProfileUpdated", loadNotifications);
     window.addEventListener("trainx_notification_received", loadNotifications);

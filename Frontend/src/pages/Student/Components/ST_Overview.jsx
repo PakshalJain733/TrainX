@@ -229,7 +229,9 @@ export default function Overview() {
     window.addEventListener("portal_attendance_updated", loadDashboardData);
     window.addEventListener("focus", loadDashboardData);
 
-    const intervalId = setInterval(loadDashboardData, 15000);
+    const intervalId = setInterval(() => {
+      if (!document.hidden) loadDashboardData();
+    }, 15000);
 
     return () => {
       window.removeEventListener("userProfileUpdated", loadUserData);

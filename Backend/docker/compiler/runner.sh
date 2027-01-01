@@ -62,7 +62,7 @@ run_program() {
 
 case "$LANG_RAW" in
   c)
-    gcc -O2 -std=c11 -Wall main.c -o main 2> compile_error.txt
+    gcc -O2 -std=c11 -Wall main.c -o main -lm 2> compile_error.txt
     cc=$?
     printf '%s' "$cc" > compile_code
     [ "$cc" -ne 0 ] && exit 0
@@ -70,7 +70,7 @@ case "$LANG_RAW" in
     ;;
 
   cpp)
-    g++ -O2 -std=c++17 -Wall main.cpp -o main 2> compile_error.txt
+    g++ -O2 -std=c++20 -Wall main.cpp -o main 2> compile_error.txt
     cc=$?
     printf '%s' "$cc" > compile_code
     [ "$cc" -ne 0 ] && exit 0
@@ -89,16 +89,16 @@ case "$LANG_RAW" in
       exit 0
     fi
     javac -encoding UTF-8 \
-          -J-Xss64m \
+          -J-Xss16m \
           -J-Djava.io.tmpdir=/workspace \
           "$JSRC" 2> compile_error.txt
     cc=$?
     printf '%s' "$cc" > compile_code
     [ "$cc" -ne 0 ] && exit 0
-    CLASS="${JSRC%.java}"
+    CLASS="${JAVA_MAIN_CLASS:-${JSRC%.java}}"
     run_program java \
       -Dfile.encoding=UTF-8 \
-      -Xss64m \
+      -Xss16m \
       -Xmx192m \
       -Djava.io.tmpdir=/workspace \
       "$CLASS"

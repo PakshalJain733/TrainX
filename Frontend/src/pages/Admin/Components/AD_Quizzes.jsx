@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { Plus, Trash2, GraduationCap, Sparkles, ListPlus, CheckCircle2, X, Eye, HelpCircle, BookOpen, RefreshCw, ChevronDown, Check, ShieldCheck, ShieldX, AlertTriangle, Send, UploadCloud, FileSpreadsheet, FileText, Copy, Download, FileCheck, Pencil, BarChart2, Users, Search, Clock, ArrowLeft, Radio, MoreVertical } from "lucide-react";
-import * as XLSX from "xlsx";
+import { exportJsonToExcel, readSpreadsheetToJson } from "../../../utils/excelUtils";
 import { Card, CardContent } from "../../../components/ui/Card";
 import { Badge } from "../../../components/ui/Badge";
 import { getSharedQuizzes, deleteSharedItem, EVENTS } from "../../../utils/sharedStore";
@@ -152,18 +152,11 @@ export default function AdminQuizzes() {
       }
     ];
 
-    const worksheet = XLSX.utils.json_to_sheet(templateData);
-    worksheet['!cols'] = [
-      { wch: 45 },
-      { wch: 25 },
-      { wch: 25 },
-      { wch: 25 },
-      { wch: 25 },
-      { wch: 15 }
-    ];
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, "Quiz Questions");
-    XLSX.writeFile(workbook, "Quiz_Questions_Template.xlsx");
+    exportJsonToExcel(templateData, {
+      sheetName: "Quiz Questions",
+      fileName: "Quiz_Questions_Template.xlsx",
+      colWidths: [45, 25, 25, 25, 25, 15],
+    });
   };
 
   // Parse Uploaded Excel (.xlsx, .xls, .csv) File
@@ -172,13 +165,9 @@ export default function AdminQuizzes() {
     if (!file) return;
 
     const reader = new FileReader();
-    reader.onload = (evt) => {
+    reader.onload = async (evt) => {
       try {
-        const data = new Uint8Array(evt.target.result);
-        const workbook = XLSX.read(data, { type: "array" });
-        const firstSheetName = workbook.SheetNames[0];
-        const worksheet = workbook.Sheets[firstSheetName];
-        const jsonRows = XLSX.utils.sheet_to_json(worksheet, { defval: "" });
+        const jsonRows = await readSpreadsheetToJson(evt.target.result, file.name);
 
         if (!jsonRows || jsonRows.length === 0) {
           alert("The uploaded file appears to be empty.");

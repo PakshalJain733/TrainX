@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate, useParams } from "react-router-dom";
-import * as XLSX from "xlsx";
+import { exportJsonToExcel, readSpreadsheetToJson } from "../../../utils/excelUtils";
 import { Check, Code, Plus, Edit, Trash2, ListChecks, Send, Eye, CheckCircle2, XCircle, Clock, Award, Search, Filter, X, FileCode, FileCode2, Layers, ChevronRight, TrendingUp, Terminal, Sparkles, ChevronDown, AlertCircle, AlertTriangle, Cpu, Zap, CheckCheck, RefreshCw, User, MessageSquare, History, RotateCcw, Briefcase, Target, Database, BookOpen, ArrowLeft, Upload, Download } from "lucide-react";
 import PlanItemsManager from "./PlanItemsManager";
 import { Card, CardContent } from "../../../components/ui/Card";
@@ -496,10 +496,10 @@ export default function AdminPracticeProblems({ role = "admin" }) {
       const key = col.toLowerCase().replace(/\s+/g, "");
       rowObj[col] = sampleValues[key] !== undefined ? sampleValues[key] : "";
     });
-    const ws = XLSX.utils.json_to_sheet([rowObj]);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, "CodingProblems");
-    XLSX.writeFile(wb, "coding_problems_template.xlsx");
+    exportJsonToExcel([rowObj], {
+      sheetName: "CodingProblems",
+      fileName: "coding_problems_template.xlsx",
+    });
   };
 
   const handleCodingBulkFileChange = async (e) => {
@@ -508,9 +508,7 @@ export default function AdminPracticeProblems({ role = "admin" }) {
     setCodingBulkFileName(file.name);
     try {
       const buf = await file.arrayBuffer();
-      const wb = XLSX.read(buf, { type: "array" });
-      const sheet = wb.Sheets[wb.SheetNames[0]];
-      const json = XLSX.utils.sheet_to_json(sheet, { defval: "" });
+      const json = await readSpreadsheetToJson(buf, file.name);
       const parsed = json
         .map((r) => {
           const norm = {};
