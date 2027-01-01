@@ -771,30 +771,55 @@ export const submitCodeAndSaveService = async ({ student_id, problem_id, code, l
     }
   } else {
   const scannerErr = getDisallowedJavaScannerError({ language, code, testCases });
-  if (scannerErr) {
-    const err = new Error(scannerErr);
-    err.statusCode = 400;
-    throw err;
-  }
-  const reqErr = getMissingCodeRequirementError({
-    language,
-    code,
-    title: batchTaskRecord?.title || problem?.title || '',
-    description: batchTaskRecord?.description || problem?.description || '',
-    topic: batchTaskRecord?.topic || problem?.topic || '',
-  });
-  if (reqErr) {
-    const err = new Error(reqErr);
-    err.statusCode = 400;
-    throw err;
-  }
-  const allRuns = await Promise.all(
-    testCases.map((tc) =>
-      runCodeInSandbox({ language, code, stdin: tc.input || '', timeoutSeconds })
-    )
-  );
+  const reqErr = !scannerErr
+    ? getMissingCodeRequirementError({
+        language,
+        code,
+        title: batchTaskRecord?.title || problem?.title || '',
+        description: batchTaskRecord?.description || problem?.description || '',
+        topic: batchTaskRecord?.topic || problem?.topic || '',
+      })
+    : null;
+  const preCheckErr = scannerErr || reqErr;
 
-  for (let tcIdx = 0; tcIdx < testCases.length; tcIdx++) {
+  // For normal submissions, reject with 400 so the student can fix their code.
+  // For proctoring auto-submissions, STILL persist the failed attempt (0 pts)
+  // so the task is permanently locked and the student cannot reopen and keep coding.
+  if (preCheckErr && !auto_submitted && !violation_reason) {
+    const err = new Error(preCheckErr);
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const allRuns = preCheckErr
+    ? []
+    : await Promise.all(
+        testCases.map((tc) =>
+          runCodeInSandbox({ language, code, stdin: tc.input || '', timeoutSeconds })
+        )
+      );
+
+  if (preCheckErr) {
+    overallCompilationError = true;
+    lcFormattedError = preCheckErr;
+    const tc0 = testCases[0];
+    if (tc0) {
+      executed.push({
+        test_case_id: tc0.id,
+        test_case_number: 1,
+        is_hidden: Boolean(tc0.is_hidden),
+        passed: false,
+        execution_time_ms: 0,
+        error: preCheckErr,
+        ...(Boolean(tc0.is_hidden) ? {} : {
+          input: tc0.input,
+          expected_output: tc0.expected_output,
+          actual_output: '',
+          stderr: preCheckErr,
+        }),
+      });
+    }
+  } else for (let tcIdx = 0; tcIdx < testCases.length; tcIdx++) {
     const tc = testCases[tcIdx];
     const tcNumber = tcIdx + 1;
     if (overallCompilationError || overallTimedOut) break;

@@ -1856,7 +1856,7 @@ export default function CodingPlatform() {
   const handleSubmit = async (opts = {}) => {
     const isAuto = opts?.isAutoSubmit === true;
 
-    if (isSubmitting || isRunning) return;
+    if (isSubmitting || (isRunning && !isAuto)) return;
     if (hasSubmitted && !isAuto && !isRetakeActive) {
       setConsoleStatus("error");
       setConsoleOutput(
