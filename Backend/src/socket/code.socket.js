@@ -313,6 +313,7 @@ async function evaluateInteractiveOutcome({ language, code, functionName, proble
 
     let passedCount = 0;
     let firstPublicFailExp = null;
+    const caseResults = [];
     for (let i = 0; i < casesToEvaluate.length; i++) {
       const tc = casesToEvaluate[i];
       const tcIn = String(tc.input ?? '');
@@ -320,11 +321,12 @@ async function evaluateInteractiveOutcome({ language, code, functionName, proble
       const exp = String(tc.expected_output ?? tc.expectedOutput ?? tc.output ?? '').replace(/\r\n/g, '\n').replace(/^\n+|\s+$/g, '');
       let actualOut = '';
       let okExec = true;
+      let tcRes = null;
       if (i === matchedIdx) {
         actualOut = stdoutText;
       } else {
         try {
-          const tcRes = await runCodeInSandbox({
+          tcRes = await runCodeInSandbox({
             language,
             code,
             stdin: tcIn,
@@ -336,11 +338,30 @@ async function evaluateInteractiveOutcome({ language, code, functionName, proble
           okExec = false;
         }
       }
-      if (okExec && matchesInteractiveExpected(actualOut, exp, outputMatching)) {
+      const casePassed = okExec && matchesInteractiveExpected(actualOut, exp, outputMatching);
+      let failReason = null;
+      if (!casePassed) {
+        if (tcRes?.compilationError) {
+          failReason = 'Compilation Error';
+        } else if (tcRes?.timedOut) {
+          failReason = 'Time Limit Exceeded';
+        } else if (!okExec) {
+          failReason = `Runtime Error (exit code ${tcRes?.exitCode ?? 1})`;
+        } else {
+          failReason = 'Output did not match expected output';
+        }
+      }
+      if (casePassed) {
         passedCount += 1;
       } else if (!isHiddenTc && firstPublicFailExp === null) {
         firstPublicFailExp = exp;
       }
+      caseResults.push({
+        test_case_number: i + 1,
+        is_hidden: isHiddenTc,
+        passed: casePassed,
+        reason: failReason,
+      });
     }
 
     const totalCount = casesToEvaluate.length;
@@ -352,6 +373,7 @@ async function evaluateInteractiveOutcome({ language, code, functionName, proble
       testCasesRan: totalCount,
       passedCount,
       totalCount,
+      caseResults,
       summary: `${passedCount}/${totalCount} Test Case${totalCount === 1 ? '' : 's'} Passed`,
       sampleMatchMessage: allPassed
         ? `All ${totalCount}/${totalCount} Test Cases Passed!`
@@ -603,6 +625,7 @@ export function registerCodeSocketHandlers(codeNs) {
                   testCasesRan: evalRes.testCasesRan ?? null,
                   passedCount: evalRes.passedCount ?? null,
                   totalCount: evalRes.totalCount ?? null,
+                  caseResults: evalRes.caseResults || null,
                 });
               } else {
                 socket.emit('code:interactive:evaluating', { sessionId });
@@ -634,6 +657,7 @@ export function registerCodeSocketHandlers(codeNs) {
                   testCasesRan: evalRes.testCasesRan ?? null,
                   passedCount: evalRes.passedCount ?? null,
                   totalCount: evalRes.totalCount ?? null,
+                  caseResults: evalRes.caseResults || null,
                 });
               }
             } else {

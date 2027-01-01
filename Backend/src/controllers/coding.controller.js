@@ -12,7 +12,7 @@ import { runLeetCodeCasesInSandbox, compareLeetCodeValues } from '../services/le
  */
 export const runCodeController = async (req, res, next) => {
   try {
-    const { language, code, stdin = '', function_name, functionName, problem_id, source, task_id, skipReference, execution_mode, executionMode, testCases: reqCases, function_signature: reqSig } = req.body || {};
+    const { language, code, stdin = '', function_name, functionName, problem_id, source, task_id, skipReference, execution_mode, executionMode, testCases: reqCases, function_signature: reqSig, run_problem_cases } = req.body || {};
 
     if (!language || !isLanguageSupported(language)) {
       return sendError(res, 'Unsupported or missing language', 400);
@@ -195,6 +195,48 @@ export const runCodeController = async (req, res, next) => {
           compilationError: true,
           timedOut: false,
           executionTime: 0,
+        });
+      }
+    }
+
+    if (run_problem_cases) {
+      let dbCases = [];
+      try {
+        if (isBatchTask && !isNaN(cleanTaskId) && cleanTaskId > 0) {
+          const btRows = await query('SELECT test_cases FROM batch_tasks WHERE id = ? LIMIT 1', [cleanTaskId]);
+          if (btRows && btRows[0]?.test_cases) {
+            const parsed = typeof btRows[0].test_cases === 'string' ? JSON.parse(btRows[0].test_cases) : btRows[0].test_cases;
+            if (Array.isArray(parsed)) dbCases = parsed;
+          }
+        } else if (!isNaN(numericProblemId) && numericProblemId > 0) {
+          const tcRows = await query('SELECT id, input, expected_output, is_hidden FROM coding_test_cases WHERE problem_id = ? ORDER BY id ASC', [numericProblemId]);
+          if (Array.isArray(tcRows)) dbCases = tcRows;
+        }
+      } catch (tcErr) {
+        console.warn('[runCodeController] run_problem_cases lookup warning:', tcErr.message);
+      }
+
+      if (dbCases.length > 0) {
+        const normalizedCases = dbCases.map((tc, idx) => ({
+          id: tc.id || idx + 1,
+          input: tc.input || '',
+          expected_output: tc.expected_output ?? tc.expectedOutput ?? tc.output ?? '',
+          is_hidden: Boolean(tc.is_hidden === true || tc.is_hidden === 1 || String(tc.is_hidden).toLowerCase() === 'true' || tc.isHidden === true || String(tc.isHidden) === 'true'),
+        }));
+        const evalRes = await evaluateCodeInSandbox({
+          submittedCode: code,
+          language,
+          testCases: normalizedCases,
+          function_name: fnName,
+        });
+        return sendSuccess(res, 'Test cases evaluated successfully', {
+          run_problem_cases: true,
+          passed_test_cases: evalRes.passed_test_cases || 0,
+          total_test_cases: evalRes.total_test_cases || normalizedCases.length,
+          compilation_error: evalRes.compilation_error || null,
+          timed_out: Boolean(evalRes.timed_out),
+          runtime_error: evalRes.runtime_error || null,
+          results: Array.isArray(evalRes.results) ? evalRes.results : [],
         });
       }
     }

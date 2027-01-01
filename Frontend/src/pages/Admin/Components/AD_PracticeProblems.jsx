@@ -742,9 +742,12 @@ export default function AdminPracticeProblems({ role = "admin" }) {
     if (routePlanId) {
       const matched = studyPlans.find((sp) => String(sp.id) === String(routePlanId));
       if (matched) {
+        const isPlanSwitch = String(adminSelectedPlan?.id || "") !== String(matched.id);
         setAdminSelectedPlan(matched);
         setStudyPlanFilter(String(matched.id));
-        setActiveTab("bank");
+        if (isPlanSwitch) {
+          setActiveTab("bank");
+        }
       }
     } else if (adminSelectedPlan !== "ALL") {
       setAdminSelectedPlan(null);
@@ -933,13 +936,16 @@ export default function AdminPracticeProblems({ role = "admin" }) {
     setFormTestCase({ input: "", output: "", isHidden: false });
   };
 
-  const handleDeleteProblem = async (id) => {
+  const handleDeleteProblem = async (id, title) => {
     if (!id) return;
     try {
       await apiFetch(`${baseEndpoint}/${id}`, { method: "DELETE" });
+      showPlanToast("success", title ? `Deleted "${title}" permanently.` : "Problem deleted permanently.");
       await fetchApiProblems();
+      await fetchStudyPlans();
     } catch (err) {
       console.error("Failed to delete problem from DB:", err);
+      showPlanToast("error", err?.message || "Failed to delete problem.");
     }
   };
 

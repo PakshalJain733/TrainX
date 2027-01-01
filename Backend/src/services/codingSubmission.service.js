@@ -267,11 +267,24 @@ export const evaluateCodeInSandbox = async ({ submittedCode: code, language, tes
     );
     if (casePassed) passed += 1;
 
+    let failureReason = null;
+    if (!casePassed) {
+      if (runResult.timedOut) {
+        failureReason = 'Time Limit Exceeded';
+      } else if (runResult.exitCode !== 0) {
+        const errLine = runResult.stderr ? String(runResult.stderr).trim().split(/\r?\n/)[0].slice(0, 140) : '';
+        failureReason = `Runtime Error (exit code ${runResult.exitCode})${!Boolean(tc.is_hidden) && errLine ? `: ${errLine}` : ''}`;
+      } else {
+        failureReason = 'Output did not match expected output';
+      }
+    }
+
     const base = {
       test_case_id: tc.id,
       test_case_number: i + 1,
       is_hidden: Boolean(tc.is_hidden),
       passed: casePassed,
+      failure_reason: failureReason,
       execution_time_ms: runResult.executionTime,
     };
     if (Boolean(tc.is_hidden)) {
@@ -289,7 +302,14 @@ export const evaluateCodeInSandbox = async ({ submittedCode: code, language, tes
 
   for (let i = results.length; i < testCases.length; i++) {
     const tc = testCases[i];
-    const base = { test_case_id: tc.id, test_case_number: i + 1, is_hidden: Boolean(tc.is_hidden), passed: false, not_evaluated: true };
+    const base = {
+      test_case_id: tc.id,
+      test_case_number: i + 1,
+      is_hidden: Boolean(tc.is_hidden),
+      passed: false,
+      not_evaluated: true,
+      failure_reason: compilationError ? 'Skipped due to compilation error' : (timedOut ? 'Skipped after previous Time Limit Exceeded' : 'Not evaluated'),
+    };
     results.push(Boolean(tc.is_hidden) ? base : { ...base, input: tc.input, expected_output: tc.expected_output, actual_output: null });
   }
 

@@ -858,11 +858,13 @@ export const createPracticeProblemModel = async ({
   return null;
 };
 
-// Delete a practice problem
+// Delete a practice problem permanently (cleaning up dependent records first)
 export const deletePracticeProblemModel = async (id) => {
   const numId = parseInt(id, 10);
-  try {
-    await query('DELETE FROM coding_test_cases WHERE problem_id = ?', [numId]);
-  } catch (e) { }
+  if (!Number.isFinite(numId)) return null;
+  await query('DELETE FROM practice_problem_submissions WHERE problem_id = ?', [numId]).catch(() => {});
+  await query('DELETE FROM coding_submissions WHERE problem_id = ?', [numId]).catch(() => {});
+  await query("DELETE FROM coding_retake_permissions WHERE target_type = 'practice' AND target_id = ?", [numId]).catch(() => {});
+  await query('DELETE FROM coding_test_cases WHERE problem_id = ?', [numId]).catch(() => {});
   return await query('DELETE FROM practice_problems WHERE id = ?', [numId]);
 };

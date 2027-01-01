@@ -1188,7 +1188,7 @@ export default function CodingPlatform() {
       setInteractiveStarted(false);
     });
 
-    sock.on("code:interactive:exit", ({ sessionId, exitCode, timedOut, verdict, expectedOutput, errorDetail, sampleMatchMessage, summary, testCasesRan, passedCount, totalCount } = {}) => {
+    sock.on("code:interactive:exit", ({ sessionId, exitCode, timedOut, verdict, expectedOutput, errorDetail, sampleMatchMessage, summary, testCasesRan, passedCount, totalCount, caseResults } = {}) => {
       if (sessionId && activeInteractiveSessionIdRef.current && sessionId !== activeInteractiveSessionIdRef.current) return;
       if (interactiveReadyTimerRef.current) { clearTimeout(interactiveReadyTimerRef.current); interactiveReadyTimerRef.current = null; }
       setInteractiveRunning(false);
@@ -1197,7 +1197,7 @@ export default function CodingPlatform() {
       const isFail = timedOut || exitCode !== 0 || verdict === "Wrong Answer";
       setInteractiveStatus(isFail ? "error" : "done");
       setConsoleStatus(timedOut ? "tle" : isFail ? "error" : "success");
-      setInteractiveVerdict((verdict || summary) ? { verdict, expectedOutput, errorDetail, sampleMatchMessage, summary, testCasesRan, passedCount, totalCount } : null);
+      setInteractiveVerdict((verdict || summary) ? { verdict, expectedOutput, errorDetail, sampleMatchMessage, summary, testCasesRan, passedCount, totalCount, caseResults } : null);
       if (timedOut) {
         setInteractiveError({
           title: "Time Limit Exceeded",
@@ -1211,13 +1211,13 @@ export default function CodingPlatform() {
       }
     });
 
-    sock.on("code:interactive:verdict", ({ sessionId, verdict, expectedOutput, errorDetail, sampleMatchMessage, summary, testCasesRan, passedCount, totalCount } = {}) => {
+    sock.on("code:interactive:verdict", ({ sessionId, verdict, expectedOutput, errorDetail, sampleMatchMessage, summary, testCasesRan, passedCount, totalCount, caseResults } = {}) => {
       if (sessionId && activeInteractiveSessionIdRef.current && sessionId !== activeInteractiveSessionIdRef.current) return;
       if (!verdict && !summary) return;
       const isFail = verdict === "Wrong Answer";
       setInteractiveStatus(isFail ? "error" : "done");
       setConsoleStatus(isFail ? "error" : "success");
-      setInteractiveVerdict({ verdict, expectedOutput, errorDetail, sampleMatchMessage, summary, testCasesRan, passedCount, totalCount });
+      setInteractiveVerdict({ verdict, expectedOutput, errorDetail, sampleMatchMessage, summary, testCasesRan, passedCount, totalCount, caseResults });
     });
 
     sock.on("code:interactive:stopped", () => {
@@ -1523,6 +1523,71 @@ export default function CodingPlatform() {
       customInput.trim() !== String(sampleTc.input).trim();
 
     try {
+      if (!useCustomInput && taskData?.id) {
+        const evalResp = await fetch(`${API_BASE}/code/run`, {
+          method: "POST",
+          headers: getAuthHeaders(),
+          body: JSON.stringify({
+            language: selectedLang,
+            code: typeof code === "string" ? code : String(code ?? ""),
+            stdin: "",
+            function_name: taskData?.function_name || taskData?.functionName || null,
+            problem_id: taskData?.id,
+            source: isBatch ? 'batch_task' : 'practice_problem',
+            task_id: taskId,
+            run_problem_cases: true,
+          }),
+        });
+        const evalJson = await evalResp.json();
+        const evalData = evalJson?.data || evalJson;
+        if (!evalResp.ok) {
+          setConsoleStatus("error");
+          if (evalJson?.message?.includes("Docker") || evalJson?.message?.includes("unavailable")) {
+            setConsoleOutput(`⚠️ Compiler service is currently unavailable. Please try again later.`);
+          } else {
+            setConsoleOutput(`❌ Error: ${evalJson?.message || "Unknown error"}`);
+          }
+          return;
+        }
+        if (evalData?.run_problem_cases && Array.isArray(evalData.results) && evalData.results.length > 0) {
+          if (evalData.compilation_error) {
+            setConsoleStatus("ce");
+            setRunResult({ verdict: "Compile Error", isError: true, errorText: evalData.compilation_error || "Syntax error." });
+            setConsoleOutput("");
+            return;
+          }
+          const cases = evalData.results.map((r, idx) => {
+            const isHid = Boolean(r.is_hidden || r.isHidden);
+            return {
+              input: isHid ? "" : (r.input ?? ""),
+              output: isHid ? (r.passed ? "Accepted" : "Failed") : (r.actual_output ?? r.stderr ?? r.error ?? "(no output)"),
+              expected: isHid ? null : (r.expected_output ?? null),
+              passed: Boolean(r.passed),
+              reason: r.failure_reason || r.error || (r.passed ? null : (evalData.timed_out ? "Time Limit Exceeded" : "Output did not match expected output")),
+              isHidden: isHid,
+              caseNumber: r.test_case_number || idx + 1,
+            };
+          });
+          const passedCount = evalData.passed_test_cases ?? cases.filter((c) => c.passed).length;
+          const totalCount = evalData.total_test_cases ?? cases.length;
+          const allPassed = passedCount === totalCount;
+          const firstFailIdx = cases.findIndex((c) => !c.passed);
+
+          setActiveCaseIdx(firstFailIdx >= 0 ? firstFailIdx : 0);
+          setConsoleStatus(allPassed ? "success" : "error");
+          setRunResult({
+            verdict: allPassed
+              ? `Accepted (${passedCount}/${totalCount} Test Cases Passed)`
+              : `Wrong Answer (${passedCount}/${totalCount} Test Cases Passed)`,
+            isError: false,
+            matched: allPassed,
+            cases,
+          });
+          setConsoleOutput("");
+          return;
+        }
+      }
+
       if (!useCustomInput && publicTcs.length > 0) {
         const responses = await Promise.all(publicTcs.map((tc) => runSingleCode(tc.input ?? "", true)));
         const firstBad = responses.find((r) => !r.res.ok);
@@ -2836,6 +2901,14 @@ export default function CodingPlatform() {
                       const tcResults = Array.isArray(execDetails?.results)
                         ? execDetails.results
                         : (Array.isArray(s.results) ? s.results : []);
+                      const failedCaseReasons = tcResults
+                        .filter((tc) => !tc?.passed)
+                        .map((tc, idx) => {
+                          const label = (tc?.is_hidden || tc?.isHidden) ? `Hidden #${tc?.test_case_number || idx + 1}` : `Case #${tc?.test_case_number || idx + 1}`;
+                          const rsn = tc?.failure_reason || tc?.error || (execDetails?.timed_out ? "Time Limit Exceeded" : null);
+                          return rsn ? `${label}: ${rsn}` : null;
+                        })
+                        .filter(Boolean);
                       const rawReason = s.error_message || s.compilation_error || execDetails?.compilation_error || s.feedback || "";
                       const failureReason = totalCount === 0
                         ? (rawReason || "0 test cases ran — No evaluation test cases configured for this problem.")
@@ -2844,7 +2917,11 @@ export default function CodingPlatform() {
                         : isTle
                         ? (rawReason || "Time Limit Exceeded — Execution timed out before finishing all test cases.")
                         : !isAccepted
-                        ? (rawReason || `${Math.max(1, totalCount - passedCount)} of ${totalCount} test case(s) failed (output mismatch or runtime error).`)
+                        ? (failedCaseReasons.length > 0
+                            ? failedCaseReasons.join(" • ")
+                            : (rawReason || (execDetails?.timed_out
+                                ? "Time Limit Exceeded on a test case."
+                                : `${Math.max(1, totalCount - passedCount)} of ${totalCount} test case(s) failed (output mismatch or runtime error).`)))
                         : "";
                       return (
                         <div
@@ -3425,7 +3502,7 @@ export default function CodingPlatform() {
                                 }}
                               >
                                 <span>{c.passed ? '✓' : '✗'}</span>
-                                <span>Case {idx + 1}</span>
+                                <span>{c.isHidden ? `Hidden #${c.caseNumber || idx + 1}` : `Case ${c.caseNumber || idx + 1}`}</span>
                               </button>
                             );
                           })}
@@ -3441,6 +3518,29 @@ export default function CodingPlatform() {
                           : runResult.matched;
                         return (
                       <div style={{ display: 'flex', flexDirection: 'column' }}>
+                        {activeCase.isHidden ? (
+                          <div className="cp-io-row">
+                            <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: activeMatched ? '#15803d' : '#b91c1c', paddingTop: '2px' }}>
+                              Hidden Case
+                            </span>
+                            <div style={{ fontSize: '12.5px', fontWeight: 600, color: activeMatched ? '#059669' : '#dc2626' }}>
+                              {activeMatched
+                                ? 'Accepted — Hidden test case passed.'
+                                : `Failed — ${activeCase.reason || 'Output did not match expected output.'}`}
+                            </div>
+                          </div>
+                        ) : (
+                        <>
+                        {activeMatched === false && activeCase.reason && (
+                          <div className="cp-io-row cp-io-row--border" style={{ background: '#fef2f2' }}>
+                            <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: '#b91c1c', paddingTop: '2px' }}>
+                              Reason
+                            </span>
+                            <div style={{ fontSize: '12.5px', fontWeight: 600, color: '#dc2626' }}>
+                              {activeCase.reason}
+                            </div>
+                          </div>
+                        )}
                         {activeCase.input ? (
                           <div className="cp-io-row cp-io-row--border">
                             <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: '#64748b', paddingTop: '2px' }}>
@@ -3481,6 +3581,8 @@ export default function CodingPlatform() {
                               {activeCase.expected}
                             </pre>
                           </div>
+                        )}
+                        </>
                         )}
                       </div>
                         );
@@ -3617,6 +3719,48 @@ export default function CodingPlatform() {
                               </span>
                             )}
                           </span>
+                          {Array.isArray(interactiveVerdict.caseResults) && interactiveVerdict.caseResults.length > 0 && (
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '4px' }}>
+                              {interactiveVerdict.caseResults.map((tc, idx) => {
+                                const tcPassed = Boolean(tc?.passed);
+                                const tcNum = tc?.test_case_number || idx + 1;
+                                const isHid = Boolean(tc?.is_hidden || tc?.isHidden);
+                                return (
+                                  <span
+                                    key={idx}
+                                    title={tc?.reason || (tcPassed ? 'Accepted' : 'Failed')}
+                                    style={{
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      gap: '4px',
+                                      padding: '3px 9px',
+                                      borderRadius: '6px',
+                                      fontSize: '11.5px',
+                                      fontWeight: 700,
+                                      background: tcPassed ? '#dcfce7' : '#fee2e2',
+                                      color: tcPassed ? '#15803d' : '#b91c1c',
+                                      border: `1px solid ${tcPassed ? '#bbf7d0' : '#fecaca'}`,
+                                    }}
+                                  >
+                                    {tcPassed ? <CheckCircle2 size={12} /> : <XCircle size={12} />}
+                                    <span>{isHid ? `Hidden #${tcNum}` : `Case #${tcNum}`}</span>
+                                    <span style={{ fontWeight: 600 }}>{tcPassed ? 'Accepted' : 'Failed'}</span>
+                                  </span>
+                                );
+                              })}
+                            </div>
+                          )}
+                          {Array.isArray(interactiveVerdict.caseResults) && interactiveVerdict.caseResults.some((tc) => !tc?.passed && tc?.reason) && (
+                            <div style={{ marginTop: '4px', display: 'flex', flexDirection: 'column', gap: '2px', fontSize: '12px', color: '#991b1b' }}>
+                              {interactiveVerdict.caseResults
+                                .filter((tc) => !tc?.passed && tc?.reason)
+                                .map((tc, idx) => (
+                                  <div key={idx}>
+                                    <strong>{tc.is_hidden ? `Hidden #${tc.test_case_number}` : `Case #${tc.test_case_number}`}:</strong> {tc.reason}
+                                  </div>
+                                ))}
+                            </div>
+                          )}
                           {interactiveVerdict.hiddenFailed && (
                             <span style={{ fontSize: '12.5px', color: '#991b1b', fontWeight: 600 }}>
                               Hidden test case failed
