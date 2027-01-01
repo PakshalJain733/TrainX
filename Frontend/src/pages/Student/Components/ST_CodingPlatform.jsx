@@ -7,6 +7,7 @@ import { useSystemMaintenance } from "../../../context/SystemMaintenanceContext"
 import { EVENTS } from "../../../utils/sharedStore";
 import { formatLocalDate, formatLocalDateTime } from "../../../utils/dateTime";
 import { apiFetch } from "../../../utils/api";
+import { matchesExpectedOutput, normalizeBooleanFlag, sanitizeOutputText } from "../../../utils/outputMatcher";
 import PreTaskSystemCheckModal from "./PreTaskSystemCheckModal";
 import "../Styles/ST_CodingPlatform.css";
 
@@ -1273,34 +1274,40 @@ export default function CodingPlatform() {
   }, [isLeetCodeMode, taskData?.id, lcSignature]);
 
   const lcAllCases = React.useMemo(() => [...lcBaseCases, ...lcCustomCases], [lcBaseCases, lcCustomCases]);
-  const getLcDraftKey = (langKey) => `lc_code_${taskData?.id || taskId || "default"}_${langKey}`;
+  const getLcDraftKey = (langKey) => getDraftKey(langKey);
 
   useEffect(() => {
     if (!taskData?.id) return;
     const starterObj = parseJsonSafe(taskData?.starter_code, null);
     const hasCustomStarter = Boolean(starterObj && typeof starterObj === "object" && starterObj[selectedLang]);
-    if (!isLeetCodeMode && !hasCustomStarter) return;
-    const saved = localStorage.getItem(getLcDraftKey(selectedLang));
+    const legacyKey = `lc_code_${taskData?.id || taskId || "default"}_${selectedLang}`;
+    let saved = null;
+    try {
+      saved = localStorage.getItem(getDraftKey(selectedLang));
+      if (saved === null && isLeetCodeMode) {
+        saved = localStorage.getItem(legacyKey);
+      }
+    } catch { /* ignore */ }
     if (saved !== null) {
       setCode(saved);
     } else if (hasCustomStarter) {
       setCode(starterObj[selectedLang]);
-    } else if (hasValidLcSignature) {
+    } else if (isLeetCodeMode && hasValidLcSignature) {
       setCode("");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isLeetCodeMode, taskData?.id, taskData?.starter_code, selectedLang, hasValidLcSignature]);
+  }, [isLeetCodeMode, isBatch, taskData?.id, taskData?.starter_code, selectedLang, hasValidLcSignature]);
 
   useEffect(() => {
-    if (!isLeetCodeMode || !taskData?.id) return;
+    if (!taskData?.id || isCompilerLocked) return;
     const timer = setTimeout(() => {
       try {
-        localStorage.setItem(getLcDraftKey(selectedLang), typeof code === "string" ? code : String(code ?? ""));
+        localStorage.setItem(getDraftKey(selectedLang), typeof code === "string" ? code : String(code ?? ""));
       } catch { /* ignore */ }
     }, 450);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [code, isLeetCodeMode, taskData?.id, selectedLang]);
+  }, [code, isBatch, isCompilerLocked, taskData?.id, selectedLang]);
 
   useEffect(() => {
     if (isInteractiveMode) {
@@ -1345,13 +1352,21 @@ export default function CodingPlatform() {
     if (sock.connected) {
       sock.emit("code:interactive:start", startPayload);
     } else {
+      sock.off("connect");
+      sock.off("connect_error");
       sock.once("connect", () => {
         sock.emit("code:interactive:start", startPayload);
       });
       sock.once("connect_error", (err) => {
         setInteractiveRunning(false);
         setInteractiveStatus("error");
-        setInteractiveLog(`Connection error: ${err?.message || "Could not connect to interactive runner."}`);
+        setConsoleStatus("error");
+        setInteractiveVerdict(null);
+        setInteractiveLog("");
+        setInteractiveError({
+          title: "Connection Error",
+          message: err?.message || "Could not connect to interactive runner.",
+        });
       });
     }
   };
@@ -1371,26 +1386,38 @@ export default function CodingPlatform() {
     }, 2500);
   };
 
+  const showRunError = (title, msg) => {
+    setConsoleStatus("error");
+    setConsoleOutput(msg);
+    if (isInteractiveMode) {
+      setInteractiveRunning(false);
+      setInteractiveVerdict(null);
+      setInteractiveLog("");
+      setInteractiveError({ title, message: msg });
+    }
+  };
+
   const handleRun = async () => {
     if (isRunning || isSubmitting) return;
     if (hasSubmitted && !isRetakeActive) {
-      setConsoleStatus("error");
-      setConsoleOutput(
+      showRunError(
+        "Compiler Locked",
         isBatch
-          ? "🔒 You have already submitted this batch task. The compiler is locked."
-          : "🔒 Maximum submission limit reached (3 attempts allowed per problem)."
+          ? "You have already submitted this batch task. The compiler is locked."
+          : "Maximum submission limit reached (3 attempts allowed per problem)."
       );
       return;
     }
     if (!isModuleActive("codingCompiler")) {
-      setConsoleStatus("error");
-      setConsoleOutput(`⚠️ Compiler service disabled:\n${getModuleConfig("codingCompiler")?.message || "Code Execution is currently undergoing maintenance."}`);
+      showRunError(
+        "Compiler Disabled",
+        getModuleConfig("codingCompiler")?.message || "Code Execution is currently undergoing maintenance."
+      );
       return;
     }
     const currentCode = (typeof code === "string" ? code : String(code ?? "")).trim();
     if (!currentCode) {
-      setConsoleOutput("⚠️  Write some code before running.");
-      setConsoleStatus("error");
+      showRunError("Empty Code", "Write some code before running.");
       return;
     }
     if (isLeetCodeMode) {
@@ -1459,35 +1486,8 @@ export default function CodingPlatform() {
       return;
     }
     const publicTcs = (taskData?.testCases || taskData?.test_cases || [])
-      .filter((tc) => !(tc.is_hidden === true || tc.is_hidden === 1 || String(tc.is_hidden).toLowerCase() === 'true' || tc.isHidden === true || String(tc.isHidden) === 'true'));
+      .filter((tc) => !normalizeBooleanFlag(tc.is_hidden ?? tc.isHidden));
     const sampleTc = publicTcs[0];
-
-    if (useCustomInput && sampleTc?.input != null) {
-      const sampleRaw = String(sampleTc.input).trim();
-      const sampleLines = sampleRaw ? sampleRaw.split(/\r?\n/).filter((l) => l.trim() !== "") : [];
-      const customRaw = String(customInput || "").trim();
-      const customLines = customRaw ? customRaw.split(/\r?\n/).filter((l) => l.trim() !== "") : [];
-
-      if (sampleLines.length > 1) {
-        const expectedCount = sampleLines.length;
-        const providedCount =
-          customLines.length === 1 && customRaw
-            ? customRaw.split(/\s+/).filter(Boolean).length
-            : customLines.length;
-
-        if (providedCount !== expectedCount) {
-          setConsoleTab("output");
-          setConsoleStatus("error");
-          setRunResult({
-            verdict: "Invalid Testcase",
-            isError: true,
-            errorText: `Expected ${expectedCount} input value(s), but received ${providedCount}.`,
-          });
-          setConsoleOutput("");
-          return;
-        }
-      }
-    }
 
     setIsRunning(true);
     setRunResult(null);
@@ -1562,43 +1562,13 @@ export default function CodingPlatform() {
           return;
         }
 
-        const cleanRawOut = (val) =>
-          String(val ?? "")
-            .replace(/[\u200B-\u200D\uFEFF]/g, "")
-            .replace(/\u00A0/g, " ")
-            .replace(/\r\n/g, "\n")
-            .replace(/\r/g, "\n")
-            .replace(/^\n+|\s+$/g, "");
-
-        const matchesClientExpected = (actRaw, expRaw, mode = "flexible") => {
-          const a = cleanRawOut(actRaw);
-          const e = cleanRawOut(expRaw);
-          if (!e.trim()) return a.trim() === e.trim();
-          if (a === e) return true;
-          if (mode === "exact") return false;
-          if (e.includes("\n")) {
-            const trimEdges = (arr) => {
-              let s = 0;
-              while (s < arr.length && arr[s].trim() === "") s++;
-              let end = arr.length - 1;
-              while (end >= s && arr[end].trim() === "") end--;
-              return arr.slice(s, end + 1).map((l) => l.replace(/[ \t]+$/g, ""));
-            };
-            const aLines = trimEdges(a.split("\n"));
-            const eLines = trimEdges(e.split("\n"));
-            if (aLines.length !== eLines.length) return false;
-            return eLines.every((el, i) => aLines[i] === el || (i === 0 && el === el.trimStart() && aLines[i].trimStart() === el));
-          }
-          return a.replace(/\s+/g, "") === e.replace(/\s+/g, "");
-        };
-
         const tcMatchMode = (taskData?.output_matching || taskData?.outputMatching) === "exact" ? "exact" : "flexible";
         const cases = publicTcs.map((tc, i) => {
           const rawStdout = results[i].stdout;
-          const out = cleanRawOut(rawStdout) || "(no output)";
+          const out = sanitizeOutputText(rawStdout) || "(no output)";
           const expRaw = tc?.expected_output ?? tc?.expectedOutput ?? tc?.output ?? null;
-          const exp = expRaw != null ? cleanRawOut(expRaw) : null;
-          const passed = exp !== null ? matchesClientExpected(rawStdout, expRaw, tcMatchMode) : true;
+          const exp = expRaw != null ? sanitizeOutputText(expRaw) : null;
+          const passed = exp !== null ? matchesExpectedOutput(rawStdout, expRaw, tcMatchMode) : true;
           return {
             input: tc.input ?? "",
             output: out,
@@ -1668,49 +1638,21 @@ export default function CodingPlatform() {
         });
         setConsoleOutput("");
       } else {
-        const cleanRawOut = (val) =>
-          String(val ?? "")
-            .replace(/[\u200B-\u200D\uFEFF]/g, "")
-            .replace(/\u00A0/g, " ")
-            .replace(/\r\n/g, "\n")
-            .replace(/\r/g, "\n")
-            .replace(/^\n+|\s+$/g, "");
-        const matchesClientExpected = (actRaw, expRaw, mode = "flexible") => {
-          const a = cleanRawOut(actRaw);
-          const e = cleanRawOut(expRaw);
-          if (!e.trim()) return a.trim() === e.trim();
-          if (a === e) return true;
-          if (mode === "exact") return false;
-          if (e.includes("\n")) {
-            const trimEdges = (arr) => {
-              let s = 0;
-              while (s < arr.length && arr[s].trim() === "") s++;
-              let end = arr.length - 1;
-              while (end >= s && arr[end].trim() === "") end--;
-              return arr.slice(s, end + 1).map((l) => l.replace(/[ \t]+$/g, ""));
-            };
-            const aLines = trimEdges(a.split("\n"));
-            const eLines = trimEdges(e.split("\n"));
-            if (aLines.length !== eLines.length) return false;
-            return eLines.every((el, i) => aLines[i] === el || (i === 0 && el === el.trimStart() && aLines[i].trimStart() === el));
-          }
-          return a.replace(/\s+/g, "") === e.replace(/\s+/g, "");
-        };
         const matchMode = (taskData?.output_matching || taskData?.outputMatching) === "exact" ? "exact" : "flexible";
-        const rawOut = cleanRawOut(result.stdout);
+        const rawOut = sanitizeOutputText(result.stdout);
         const outputText = rawOut.trim() ? rawOut : "(no output)";
         const dynamicExpected =
           result.hasReferenceSolution && result.expectedOutput != null
-            ? cleanRawOut(result.expectedOutput)
+            ? sanitizeOutputText(result.expectedOutput)
             : null;
         const rawCaseExpected = sampleTc?.expected_output ?? sampleTc?.expectedOutput ?? null;
         const expectedText =
           dynamicExpected !== null
             ? dynamicExpected
-            : (rawCaseExpected != null ? cleanRawOut(rawCaseExpected) : null);
+            : (rawCaseExpected != null ? sanitizeOutputText(rawCaseExpected) : null);
 
         if (dynamicExpected !== null) {
-          const matched = matchesClientExpected(rawOut, dynamicExpected, matchMode);
+          const matched = matchesExpectedOutput(rawOut, dynamicExpected, matchMode);
           if (!matched) {
             setConsoleStatus("error");
             setRunResult({
@@ -1731,9 +1673,9 @@ export default function CodingPlatform() {
           }
         } else if (isCustomDifferent && sampleCheck?.res?.ok) {
           const sampleResData = sampleCheck.data?.data || sampleCheck.data;
-          const sampleOut = cleanRawOut(sampleResData?.stdout) || "(no output)";
-          const sampleMatched = expectedText !== null ? matchesClientExpected(sampleOut, expectedText, matchMode) : null;
-          const customMatched = expectedText !== null ? matchesClientExpected(rawOut, expectedText, matchMode) : null;
+          const sampleOut = sanitizeOutputText(sampleResData?.stdout) || "(no output)";
+          const sampleMatched = expectedText !== null ? matchesExpectedOutput(sampleOut, expectedText, matchMode) : null;
+          const customMatched = expectedText !== null ? matchesExpectedOutput(rawOut, expectedText, matchMode) : null;
 
           if (sampleMatched === false || customMatched === false) {
             setConsoleStatus("error");
@@ -1757,7 +1699,7 @@ export default function CodingPlatform() {
             });
           }
         } else {
-          const matched = expectedText !== null ? matchesClientExpected(rawOut, expectedText, matchMode) : null;
+          const matched = expectedText !== null ? matchesExpectedOutput(rawOut, expectedText, matchMode) : null;
 
           if (matched === false) {
             setConsoleStatus("error");
@@ -1793,17 +1735,19 @@ export default function CodingPlatform() {
 
     if (isSubmitting || isRunning) return;
     if (hasSubmitted && !isAuto && !isRetakeActive) {
-      setConsoleStatus("error");
-      setConsoleOutput(
+      showRunError(
+        "Submission Locked",
         isBatch
-          ? "🔒 You have already submitted this batch task. The compiler is locked and reattempts are not allowed."
-          : "🔒 Maximum submission limit reached (3 attempts allowed per problem)."
+          ? "You have already submitted this batch task. The compiler is locked and reattempts are not allowed."
+          : "Maximum submission limit reached (3 attempts allowed per problem)."
       );
       return;
     }
     if (!isAuto && !isModuleActive("codingCompiler")) {
-      setConsoleStatus("error");
-      setConsoleOutput(`⚠️ Compiler service disabled:\n${getModuleConfig("codingCompiler")?.message || "Code Execution and Submission is currently undergoing maintenance."}`);
+      showRunError(
+        "Compiler Disabled",
+        getModuleConfig("codingCompiler")?.message || "Code Execution and Submission is currently undergoing maintenance."
+      );
       return;
     }
     let currentCode = (typeof code === "string" ? code : String(code ?? "")).trim();
@@ -1811,14 +1755,12 @@ export default function CodingPlatform() {
       if (isAuto) {
         currentCode = STARTER_TEMPLATES[selectedLang] || "// Auto-submitted due to tab switch";
       } else {
-        setConsoleOutput("⚠️  Write some code before submitting.");
-        setConsoleStatus("error");
+        showRunError("Empty Code", "Write some code before submitting.");
         return;
       }
     }
     if (!taskData?.id) {
-      setConsoleOutput("⚠️  No problem ID found. Cannot submit.");
-      setConsoleStatus("error");
+      showRunError("Missing Problem ID", "No problem ID found. Cannot submit.");
       return;
     }
 
@@ -1884,8 +1826,10 @@ export default function CodingPlatform() {
 
     if (isBatch && (submissions.length >= 1 || taskData?.alreadySubmitted) && !isRetakeActive) {
       setHasSubmitted(true);
-      setConsoleOutput("🔒 You have already submitted this batch task. The compiler is locked and reattempts are not allowed.");
-      setConsoleStatus("error");
+      showRunError(
+        "Submission Locked",
+        "You have already submitted this batch task. The compiler is locked and reattempts are not allowed."
+      );
       return;
     }
     if (isLeetCodeMode && !hasValidLcSignature) {
@@ -1896,6 +1840,12 @@ export default function CodingPlatform() {
         formattedError: "This problem has no function signature configured. Ask your trainer to set it up.",
       });
       return;
+    }
+    if (interactiveRunning && interactiveSocketRef.current) {
+      try { interactiveSocketRef.current.emit("code:interactive:stop"); } catch (_) {}
+      setInteractiveRunning(false);
+      setInteractiveStarted(false);
+      setInteractiveWaitingOutput(false);
     }
     setIsSubmitting(true);
     setRunResult(null);
@@ -2068,16 +2018,23 @@ export default function CodingPlatform() {
             }
           }
         } else if (result.compilation_error) {
+          setInteractiveLog("");
+          setInteractiveVerdict(null);
           setInteractiveError({ title: "Compile Error", message: result.formattedError || "Compilation failed. Fix syntax errors and try again." });
         } else if (result.timed_out) {
-          setInteractiveError({ title: "Time Limit Exceeded", message: "Your code took too long to execute." });
+          setInteractiveLog("");
+          setInteractiveVerdict(null);
+          setInteractiveError({ title: "Time Limit Exceeded", message: result.formattedError || "Your code took too long to execute." });
         } else if (passed === total && total > 0) {
+          setInteractiveError(null);
           setInteractiveVerdict({ verdict: "Accepted", expectedOutput: null, errorDetail: null });
         } else {
+          const firstErr = (result.test_results || []).find((tc) => !tc.passed && !tc.not_evaluated);
+          setInteractiveError(null);
           setInteractiveVerdict({
-            verdict: "Wrong Answer",
+            verdict: firstErr?.reason || (status === "runtime_error" ? "Runtime Error" : "Wrong Answer"),
             expectedOutput: null,
-            errorDetail: "Your program exited with an error during submission.",
+            errorDetail: result.formattedError || firstErr?.stderr?.trim() || "Your program did not pass evaluation during submission.",
           });
         }
       } else {
@@ -2096,6 +2053,13 @@ export default function CodingPlatform() {
             verdict: "Time Limit Exceeded",
             isError: true,
             errorText: result.formattedError || "Your code exceeded the execution time limit.",
+          });
+          setConsoleOutput("");
+        } else if (result.output_limit_exceeded || statusLower === "output_limit_exceeded") {
+          setRunResult({
+            verdict: "Output Limit Exceeded",
+            isError: true,
+            errorText: "Your program produced more than 1 MB of output and was truncated.",
           });
           setConsoleOutput("");
         } else if (statusLower === "runtime_error") {
@@ -3016,6 +2980,13 @@ export default function CodingPlatform() {
             <div className="cp-editor-area cp-editor-area--monaco">
               <MonacoCodeEditor
                 value={typeof code === "string" ? code : String(code ?? "")}
+                modelKey={`${isBatch ? "batch_task" : "practice_problem"}:${taskData?.id || taskId || "default"}:${selectedLang}`}
+                diagnostics={
+                  interactiveError?.message ||
+                  (runResult?.isError ? runResult?.errorText : "") ||
+                  (lcResult?.compileError || lcResult?.runtimeError ? lcResult?.formattedError : "") ||
+                  ""
+                }
                 onChange={(val) => {
                   if (isCompilerLocked) return;
                   const strVal = typeof val === "string" ? val : (val?.target?.value ?? "");

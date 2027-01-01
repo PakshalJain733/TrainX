@@ -2,195 +2,14 @@ import crypto from 'node:crypto';
 import { startInteractiveSession, runCodeInSandbox, isLanguageSupported, getCanonicalLanguage } from '../services/code.executor.service.js';
 import { query } from '../config/db.js';
 import { getDisallowedJavaScannerError, getMissingCodeRequirementError, usesJavaScanner, JAVA_SCANNER_DISALLOWED_MSG, formatProgramCompileError } from '../services/codingSubmission.service.js';
+import {
+  matchesExpectedOutput,
+  normalizeBooleanFlag,
+  parseTestCasesField,
+  resolveTaskSource,
+} from '../utils/outputMatcher.js';
 
-function escapeRegExp(str) {
-  return String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-function sanitizeOutputText(text) {
-  return String(text ?? '')
-    .replace(/[\u200B-\u200D\uFEFF]/g, '')
-    .replace(/\u00A0/g, ' ')
-    .replace(/\r\n/g, '\n')
-    .replace(/\r/g, '\n')
-    .replace(/^\n+/g, '') // strip leading blank newlines only; preserve leading spaces on line 1
-    .replace(/\s+$/g, '');
-}
-
-export function matchesInteractiveExpected(stdoutText, expectedOutput, matchingMode = 'flexible') {
-  const rawActual = sanitizeOutputText(stdoutText);
-  const rawExpected = sanitizeOutputText(expectedOutput);
-  if (!rawExpected.trim()) return rawActual.trim() === rawExpected.trim();
-  if (rawActual === rawExpected) return true;
-
-  const isMultiLine = rawExpected.includes('\n');
-
-  if (matchingMode === 'exact') {
-    return rawActual === rawExpected;
-  }
-
-  // Multi-line outputs (e.g. pattern printing, tables): compare line-by-line so
-  // different shapes (left triangle vs centered pyramid) never match.
-  if (isMultiLine) {
-    const stripEmptyEdgeLines = (lines) => {
-      let start = 0;
-      while (start < lines.length && lines[start].trim() === '') start++;
-      let end = lines.length - 1;
-      while (end >= start && lines[end].trim() === '') end--;
-      return lines.slice(start, end + 1).map((l) => l.replace(/\s+$/g, ''));
-    };
-
-    const PROMPT_LINE_RE = /^(?:please\s+)?(?:enter|input|type|provide|give)\b[^:\n]*:\s*$/i;
-    const PROMPT_PREFIX_RE = /^(?:please\s+)?(?:enter|input|type|provide|give)\b[^:\n]*:\s*/i;
-
-    const stripLeadingPrompts = (lines) => {
-      let idx = 0;
-      while (idx < lines.length && (lines[idx].trim() === '' || PROMPT_LINE_RE.test(lines[idx].trim()))) {
-        idx++;
-      }
-      return lines.slice(idx);
-    };
-
-    const compareLines = (aLines, eLines) => {
-      if (aLines.length !== eLines.length) return false;
-      return eLines.every((expLine, idx) => {
-        const actLine = aLines[idx];
-        if (actLine === expLine) return true;
-        // Allow line 0 leading spaces/prompt tolerance if expected line 0 was trimmed on save
-        if (idx === 0 && expLine === expLine.trimStart() && actLine.trimStart() === expLine) return true;
-        return false;
-      });
-    };
-
-    const actLines = stripEmptyEdgeLines(rawActual.split('\n'));
-    const expLines = stripEmptyEdgeLines(rawExpected.split('\n'));
-    if (compareLines(actLines, expLines)) return true;
-
-    // Flexible multi-line spacing normalization:
-    // - Ignores blank/empty lines between sections
-    // - Preserves leading indentation (so star patterns/pyramids remain distinct)
-    // - Strips trailing spaces and collapses multiple internal spaces/tabs
-    // - Normalizes optional spaces adjacent to punctuation (e.g. "position(1-9):" vs "position (1-9):")
-    const normalizeFlexibleLine = (line) => {
-      const m = String(line ?? '').match(/^([ \t]*)(.*)$/);
-      const leading = m ? m[1] : '';
-      const body = (m ? m[2] : '')
-        .replace(/\s+$/g, '')
-        .replace(/[ \t]+/g, ' ')
-        .replace(/[ \t]*([(),:;])[ \t]*/g, '$1');
-      return leading + body;
-    };
-
-    const compareFlexibleMultiLine = (aLines, eLines) => {
-      const aNonEmpty = aLines.filter((l) => l.trim() !== '').map(normalizeFlexibleLine);
-      const eNonEmpty = eLines.filter((l) => l.trim() !== '').map(normalizeFlexibleLine);
-      if (aNonEmpty.length !== eNonEmpty.length) return false;
-      return eNonEmpty.every((expLine, idx) => {
-        const actLine = aNonEmpty[idx];
-        if (actLine === expLine) return true;
-        if (idx === 0 && expLine === expLine.trimStart() && actLine.trimStart() === expLine) return true;
-        return false;
-      });
-    };
-
-    if (compareFlexibleMultiLine(actLines, expLines)) return true;
-
-    // Special flexible matcher for "Random Numbers:" tasks (e.g. Java Random class):
-    // Accept any valid sequence of N integers in [1, 100] regardless of seed,
-    // header wording, or whether printed one-per-line vs space-separated.
-    // STRICTLY rejects header-only output (0 numbers), wrong count, non-integers,
-    // or out-of-range values (< 1 or > 100).
-    const RANDOM_HEADER_RE = /^(?:here\s+are\s+|generated\s+|the\s+)?(?:\d+\s+|five\s+)?random\s+numbers?(?:\s+(?:are|generated|between\s+1\s+and\s+100))?\s*:?\s*/i;
-    const RANDOM_HEADER_LINE_RE = /^(?:here\s+are\s+|generated\s+|the\s+)?(?:\d+\s+|five\s+)?random\s+numbers?(?:\s+(?:are|generated|between\s+1\s+and\s+100))?\s*:?\s*$/i;
-
-    const extractRandomNumbers = (lines) => {
-      if (!lines || lines.length === 0) return null;
-      const tokens = [];
-      let foundHeader = false;
-      for (let i = 0; i < lines.length; i++) {
-        let trimmed = lines[i].trim();
-        if (!trimmed) continue;
-        if (i === 0 && RANDOM_HEADER_LINE_RE.test(trimmed)) {
-          foundHeader = true;
-          continue;
-        }
-        if (i === 0 && RANDOM_HEADER_RE.test(trimmed)) {
-          foundHeader = true;
-          trimmed = trimmed.replace(RANDOM_HEADER_RE, '').trim();
-          if (!trimmed) continue;
-        }
-        const parts = trimmed.split(/[\s,]+/).filter(Boolean);
-        for (const p of parts) {
-          if (!/^-?\d+$/.test(p)) return null;
-          const n = parseInt(p, 10);
-          if (n < 1 || n > 100) return null;
-          tokens.push(n);
-        }
-      }
-      if (tokens.length === 0) return null;
-      return { foundHeader, tokens };
-    };
-
-    const actBodyLines = stripEmptyEdgeLines(stripLeadingPrompts(actLines));
-    const expBodyLines = stripEmptyEdgeLines(stripLeadingPrompts(expLines));
-    const expParsedRandom = extractRandomNumbers(expBodyLines);
-    if (expParsedRandom && expParsedRandom.foundHeader) {
-      const actParsedRandom = extractRandomNumbers(actBodyLines);
-      if (actParsedRandom && actParsedRandom.tokens.length === expParsedRandom.tokens.length) {
-        return true;
-      }
-      // Do not fall through to accept header-only or wrong-count random outputs
-      return false;
-    }
-
-    // In flexible mode, treat leading input prompt lines (e.g. "Enter 8 elements:")
-    // as optional on both sides so students pass whether or not they print them.
-    const actNoPrompt = actBodyLines;
-    const expNoPrompt = expBodyLines;
-    if (actNoPrompt.length > 0 && expNoPrompt.length > 0) {
-      if (compareLines(actNoPrompt, expNoPrompt)) return true;
-      if (compareFlexibleMultiLine(actNoPrompt, expNoPrompt)) return true;
-
-      // Also handle one or more inline prompts like:
-      // System.out.print("Enter rows: "); System.out.print("Enter columns: "); ...
-      const stripInlinePrompts = (line) => {
-        let cur = String(line ?? '');
-        while (PROMPT_PREFIX_RE.test(cur)) {
-          const next = cur.replace(PROMPT_PREFIX_RE, '');
-          if (next === cur) break;
-          cur = next;
-        }
-        return cur;
-      };
-
-      const actStrippedFirst = [...actNoPrompt];
-      const expStrippedFirst = [...expNoPrompt];
-      const actRem = stripInlinePrompts(actStrippedFirst[0]);
-      const expRem = stripInlinePrompts(expStrippedFirst[0]);
-      if (actRem.trim() !== '' && expRem.trim() !== '') {
-        actStrippedFirst[0] = actRem;
-        expStrippedFirst[0] = expRem;
-        if (compareLines(actStrippedFirst, expStrippedFirst)) return true;
-      }
-    }
-
-    return false;
-  }
-
-  // Single-line flexible matching
-  const actual = rawActual.trim();
-  const expected = rawExpected.trim();
-  if (actual === expected) return true;
-  const flexActual = actual.replace(/\s+/g, '');
-  const flexExpected = expected.replace(/\s+/g, '');
-  if (flexActual === flexExpected) return true;
-
-  const lines = actual.split('\n').map((l) => l.trim()).filter(Boolean);
-  const lastLine = lines.length > 0 ? lines[lines.length - 1] : actual;
-  if (lastLine === expected) return true;
-  const trailingRe = new RegExp(`(?:^|[\\s:=])${escapeRegExp(expected)}$`);
-  return trailingRe.test(lastLine);
-}
+export const matchesInteractiveExpected = matchesExpectedOutput;
 
 function extractSampleFromDescription(desc) {
   if (!desc || typeof desc !== 'string') return { input: null, expected: null };
@@ -203,10 +22,8 @@ function extractSampleFromDescription(desc) {
 }
 
 async function fetchInteractiveProblemMeta({ language, problem_id, source, task_id }) {
-  const isPractice = source === 'practice' || source === 'practice_problem' || String(task_id || '').toLowerCase().startsWith('practice');
-  const isBatchTask = source === 'batch_task' || String(task_id || '').toLowerCase().startsWith('task');
-  const numericProblemId = parseInt(problem_id, 10);
-  const cleanTaskId = parseInt(String(task_id || problem_id || '').replace(/[^0-9]/g, ''), 10);
+  const { isExplicitPractice: isPractice, isExplicitBatch: isBatchTask, numericProblemId, cleanTaskId } =
+    resolveTaskSource({ source, task_id, problem_id });
 
   let refSolution = null;
   let refLanguage = null;
@@ -217,13 +34,15 @@ async function fetchInteractiveProblemMeta({ language, problem_id, source, task_
   let allCases = [];
   let hasAnyTestCases = false;
   let outputMatching = 'flexible';
+  let timeLimitMs = 5000;
 
   try {
     if (!isNaN(numericProblemId) && isPractice) {
-      const pRows = await query('SELECT language, description, reference_solution, reference_language, output_matching FROM practice_problems WHERE id = ? LIMIT 1', [numericProblemId]);
+      const pRows = await query('SELECT language, description, reference_solution, reference_language, output_matching, time_limit_ms FROM practice_problems WHERE id = ? LIMIT 1', [numericProblemId]);
       if (pRows && pRows.length > 0) {
         problemDescription = pRows[0].description || null;
         if (pRows[0].output_matching === 'exact') outputMatching = 'exact';
+        if (pRows[0].time_limit_ms) timeLimitMs = parseInt(pRows[0].time_limit_ms, 10) || 5000;
         if (pRows[0].reference_solution && String(pRows[0].reference_solution).trim()) {
           refSolution = pRows[0].reference_solution;
           refLanguage = pRows[0].reference_language || pRows[0].language || language;
@@ -236,7 +55,7 @@ async function fetchInteractiveProblemMeta({ language, problem_id, source, task_
       if (allTcRows && allTcRows.length > 0) {
         hasAnyTestCases = true;
         allCases = allTcRows;
-        visibleCases = allTcRows.filter((tc) => !tc.is_hidden);
+        visibleCases = allTcRows.filter((tc) => !normalizeBooleanFlag(tc.is_hidden));
         if (visibleCases.length > 0) {
           const trimmedTcIn = visibleCases[0].input != null ? String(visibleCases[0].input).trim() : '';
           sampleInput = trimmedTcIn !== '' ? String(visibleCases[0].input) : null;
@@ -246,31 +65,28 @@ async function fetchInteractiveProblemMeta({ language, problem_id, source, task_
       }
     } else if (!isNaN(cleanTaskId) && cleanTaskId > 0) {
       if (isBatchTask) {
-        const btRows = await query('SELECT language, description, test_cases, reference_solution, reference_language, output_matching FROM batch_tasks WHERE id = ? LIMIT 1', [cleanTaskId]);
+        const btRows = await query('SELECT language, description, test_cases, reference_solution, reference_language, output_matching, time_limit_ms FROM batch_tasks WHERE id = ? LIMIT 1', [cleanTaskId]);
         if (btRows && btRows.length > 0) {
           problemDescription = btRows[0].description || null;
           if (btRows[0].output_matching === 'exact') outputMatching = 'exact';
+          if (btRows[0].time_limit_ms) timeLimitMs = parseInt(btRows[0].time_limit_ms, 10) || 5000;
           if (btRows[0].reference_solution && String(btRows[0].reference_solution).trim()) {
             refSolution = btRows[0].reference_solution;
             refLanguage = btRows[0].reference_language || btRows[0].language || language;
           }
-          if (btRows[0].test_cases) {
-            try {
-              const parsed = typeof btRows[0].test_cases === 'string' ? JSON.parse(btRows[0].test_cases) : btRows[0].test_cases;
-              if (Array.isArray(parsed) && parsed.length > 0) {
-                hasAnyTestCases = true;
-                allCases = parsed;
-                visibleCases = parsed.filter((tc) => !(tc.is_hidden === true || tc.is_hidden === 1 || String(tc.is_hidden).toLowerCase() === 'true' || tc.isHidden === true || String(tc.isHidden) === 'true'));
-              }
-              const pub = visibleCases[0] || null;
-              if (pub) {
-                const trimmedIn = pub.input != null ? String(pub.input).trim() : '';
-                sampleInput = trimmedIn !== '' ? String(pub.input) : null;
-                const exp = pub.expected_output ?? pub.expectedOutput ?? pub.output;
-                const cleanExp = exp != null ? String(exp).replace(/\r\n/g, '\n').replace(/^\n+|\s+$/g, '') : '';
-                sampleExpected = cleanExp.trim() !== '' ? cleanExp : null;
-              }
-            } catch (_) {}
+          const parsed = parseTestCasesField(btRows[0].test_cases);
+          if (parsed.length > 0) {
+            hasAnyTestCases = true;
+            allCases = parsed;
+            visibleCases = parsed.filter((tc) => !normalizeBooleanFlag(tc.is_hidden ?? tc.isHidden));
+            const pub = visibleCases[0] || null;
+            if (pub) {
+              const trimmedIn = pub.input != null ? String(pub.input).trim() : '';
+              sampleInput = trimmedIn !== '' ? String(pub.input) : null;
+              const exp = pub.expected_output ?? pub.expectedOutput ?? pub.output;
+              const cleanExp = exp != null ? String(exp).replace(/\r\n/g, '\n').replace(/^\n+|\s+$/g, '') : '';
+              sampleExpected = cleanExp.trim() !== '' ? cleanExp : null;
+            }
           }
         }
       }
@@ -286,21 +102,24 @@ async function fetchInteractiveProblemMeta({ language, problem_id, source, task_
     console.warn('[CodeSocket] Problem metadata lookup warning:', err.message);
   }
 
-  return { refSolution, refLanguage, sampleInput, sampleExpected, problemDescription, visibleCases, allCases, hasAnyTestCases, outputMatching };
+  return { refSolution, refLanguage, sampleInput, sampleExpected, problemDescription, visibleCases, allCases, hasAnyTestCases, outputMatching, timeLimitMs };
 }
 
 async function evaluateInteractiveOutcome({ language, code, functionName, problem_id, source, task_id, stdinText, stdoutText, preloadedMeta = null }) {
+  const meta = preloadedMeta || await fetchInteractiveProblemMeta({ language, problem_id, source, task_id });
   const {
     refSolution,
     refLanguage,
-    sampleInput,
-    sampleExpected,
     problemDescription,
     visibleCases,
     allCases = [],
     hasAnyTestCases,
     outputMatching,
-  } = preloadedMeta || await fetchInteractiveProblemMeta({ language, problem_id, source, task_id });
+    timeLimitMs = 5000,
+  } = meta;
+  let sampleInput = meta.sampleInput;
+  let sampleExpected = meta.sampleExpected;
+  const timeoutSeconds = Math.min(Math.max(Math.round((Number(timeLimitMs) || 5000) / 1000), 5), 10);
 
   const casesToEvaluate = allCases.length > 0 ? allCases : visibleCases;
 
@@ -311,51 +130,71 @@ async function evaluateInteractiveOutcome({ language, code, functionName, proble
       return tcIn === typedNorm;
     });
 
-    let passedCount = 0;
-    let firstPublicFailExp = null;
-    for (let i = 0; i < casesToEvaluate.length; i++) {
-      const tc = casesToEvaluate[i];
-      const tcIn = String(tc.input ?? '');
-      const isHiddenTc = Boolean(tc.is_hidden === true || tc.is_hidden === 1 || String(tc.is_hidden).toLowerCase() === 'true' || tc.isHidden === true || String(tc.isHidden) === 'true');
-      const exp = String(tc.expected_output ?? tc.expectedOutput ?? tc.output ?? '').replace(/\r\n/g, '\n').replace(/^\n+|\s+$/g, '');
-      let actualOut = '';
-      let okExec = true;
-      if (i === matchedIdx) {
-        actualOut = stdoutText;
-      } else {
+    const evalResults = await Promise.all(
+      casesToEvaluate.map(async (tc, i) => {
+        const tcIn = String(tc.input ?? '');
+        const isHiddenTc = normalizeBooleanFlag(tc.is_hidden ?? tc.isHidden);
+        const exp = String(tc.expected_output ?? tc.expectedOutput ?? tc.output ?? '').replace(/\r\n/g, '\n').replace(/^\n+|\s+$/g, '');
+        if (i === matchedIdx) {
+          return {
+            passed: matchesExpectedOutput(stdoutText, exp, outputMatching),
+            isHiddenTc,
+            exp,
+          };
+        }
         try {
           const tcRes = await runCodeInSandbox({
             language,
             code,
             stdin: tcIn,
+            timeoutSeconds,
             function_name: functionName,
           });
-          okExec = Boolean(tcRes && !tcRes.compilationError && !tcRes.timedOut && tcRes.exitCode === 0);
-          actualOut = String(tcRes?.stdout ?? '');
+          const isOle = Boolean(tcRes?.outputLimitExceeded);
+          const okExec = Boolean(tcRes && !tcRes.compilationError && !tcRes.timedOut && !isOle && tcRes.exitCode === 0);
+          const actualOut = String(tcRes?.stdout ?? '');
+          return {
+            passed: okExec && matchesExpectedOutput(actualOut, exp, outputMatching),
+            outputLimitExceeded: isOle,
+            isHiddenTc,
+            exp,
+          };
         } catch {
-          okExec = false;
+          return { passed: false, outputLimitExceeded: false, isHiddenTc, exp };
         }
-      }
-      if (okExec && matchesInteractiveExpected(actualOut, exp, outputMatching)) {
+      })
+    );
+
+    let passedCount = 0;
+    let anyOle = false;
+    let firstPublicFailExp = null;
+    for (const r of evalResults) {
+      if (r.outputLimitExceeded) anyOle = true;
+      if (r.passed) {
         passedCount += 1;
-      } else if (!isHiddenTc && firstPublicFailExp === null) {
-        firstPublicFailExp = exp;
+      } else if (!r.isHiddenTc && firstPublicFailExp === null) {
+        firstPublicFailExp = r.exp;
       }
     }
 
     const totalCount = casesToEvaluate.length;
     const allPassed = passedCount === totalCount;
+    const failVerdict = anyOle ? 'Output Limit Exceeded' : 'Wrong Answer';
     return {
-      verdict: allPassed ? 'Accepted' : 'Wrong Answer',
-      expectedOutput: firstPublicFailExp,
-      errorDetail: allPassed ? null : (firstPublicFailExp ? `Expected Output: ${firstPublicFailExp}` : `${totalCount - passedCount} hidden test case(s) failed`),
+      verdict: allPassed ? 'Accepted' : failVerdict,
+      expectedOutput: anyOle ? null : firstPublicFailExp,
+      errorDetail: allPassed
+        ? null
+        : anyOle
+          ? 'Output Limit Exceeded: stdout exceeded 1 MB cap.'
+          : (firstPublicFailExp ? `Expected Output: ${firstPublicFailExp}` : `${totalCount - passedCount} hidden test case(s) failed`),
       testCasesRan: totalCount,
       passedCount,
       totalCount,
       summary: `${passedCount}/${totalCount} Test Case${totalCount === 1 ? '' : 's'} Passed`,
       sampleMatchMessage: allPassed
         ? `All ${totalCount}/${totalCount} Test Cases Passed!`
-        : `${passedCount}/${totalCount} Test Cases Passed — ${totalCount - passedCount} test case(s) failed`,
+        : `${passedCount}/${totalCount} Test Cases Passed — ${anyOle ? 'Output Limit Exceeded' : `${totalCount - passedCount} test case(s) failed`}`,
     };
   }
 
@@ -365,11 +204,12 @@ async function evaluateInteractiveOutcome({ language, code, functionName, proble
         language: refLanguage || language,
         code: refSolution,
         stdin: stdinText,
+        timeoutSeconds,
         function_name: functionName,
       });
       if (refRes && !refRes.compilationError && !refRes.timedOut && refRes.exitCode === 0) {
         const expectedOutput = String(refRes.stdout ?? '').replace(/\r\n/g, '\n').replace(/^\n+|\s+$/g, '');
-        const isMatch = matchesInteractiveExpected(stdoutText, expectedOutput, outputMatching);
+        const isMatch = matchesExpectedOutput(stdoutText, expectedOutput, outputMatching);
         return {
           verdict: isMatch ? 'Accepted' : 'Wrong Answer',
           expectedOutput,
@@ -411,7 +251,7 @@ async function evaluateInteractiveOutcome({ language, code, functionName, proble
   }
 
   if (sampleExpected !== null) {
-    const customMatched = matchesInteractiveExpected(stdoutText, sampleExpected, outputMatching);
+    const customMatched = matchesExpectedOutput(stdoutText, sampleExpected, outputMatching);
     if (!customMatched) {
       return {
         verdict: 'Wrong Answer',
@@ -427,10 +267,11 @@ async function evaluateInteractiveOutcome({ language, code, functionName, proble
           language,
           code,
           stdin: String(sampleInput),
+          timeoutSeconds,
           function_name: functionName,
         });
         const sampleOut = String(sampleRes?.stdout ?? '').trim();
-        if (!sampleRes || sampleRes.exitCode !== 0 || !matchesInteractiveExpected(sampleOut, sampleExpected)) {
+        if (!sampleRes || sampleRes.exitCode !== 0 || !matchesExpectedOutput(sampleOut, sampleExpected, outputMatching)) {
           return {
             verdict: 'Wrong Answer',
             expectedOutput: null,
@@ -487,10 +328,8 @@ export function registerCodeSocketHandlers(codeNs) {
       // Validate Java Scanner and OOP/language requirements so Interactive Run matches Submit
       if (getCanonicalLanguage(language) === 'java') {
         try {
-          const isPractice = source === 'practice' || source === 'practice_problem' || String(task_id || '').toLowerCase().startsWith('practice');
-          const isBatchTask = source === 'batch_task' || String(task_id || '').toLowerCase().startsWith('task');
-          const numericProblemId = parseInt(problem_id, 10);
-          const cleanTaskId = parseInt(String(task_id || problem_id || '').replace(/[^0-9]/g, ''), 10);
+          const { isExplicitPractice: isPractice, isExplicitBatch: isBatchTask, numericProblemId, cleanTaskId } =
+            resolveTaskSource({ source, task_id, problem_id });
           let tcList = [];
           let reqMeta = { title: '', description: '', topic: '' };
 
@@ -510,8 +349,7 @@ export function registerCodeSocketHandlers(codeNs) {
                 topic: btRows[0].topic || '',
               };
               if (btRows[0].test_cases && usesJavaScanner(code)) {
-                const parsed = typeof btRows[0].test_cases === 'string' ? JSON.parse(btRows[0].test_cases) : btRows[0].test_cases;
-                if (Array.isArray(parsed)) tcList = parsed;
+                tcList = parseTestCasesField(btRows[0].test_cases);
               }
             }
           } else if (!isNaN(numericProblemId) && numericProblemId > 0) {
@@ -589,10 +427,6 @@ export function registerCodeSocketHandlers(codeNs) {
               activeSession = null;
               activeSessionId = null;
             }
-            let verdict = null;
-            let expectedOutput = null;
-            let errorDetail = null;
-            let sampleMatchMessage = null;
             const stdinText = stdinChunks.join('');
             // Preserve leading spaces on line 1 (critical for centered/hollow patterns);
             // only strip leading blank newlines and trailing whitespace.
@@ -600,13 +434,17 @@ export function registerCodeSocketHandlers(codeNs) {
             const meta = await metaPromise;
 
             if (exitCode === 0 && !timedOut) {
-              const typedNorm = String(stdinText ?? '').replace(/\r\n/g, '\n').replace(/\s+$/, '');
-              const matchedVisible = meta?.hasAnyTestCases && meta.visibleCases.some((tc) => {
-                const tcIn = String(tc.input ?? '').replace(/\r\n/g, '\n').replace(/\s+$/, '');
-                return tcIn === typedNorm;
-              });
+              try {
+                const typedNorm = String(stdinText ?? '').replace(/\r\n/g, '\n').replace(/\s+$/, '');
+                const matchedVisible = meta?.hasAnyTestCases && meta.visibleCases.some((tc) => {
+                  const tcIn = String(tc.input ?? '').replace(/\r\n/g, '\n').replace(/\s+$/, '');
+                  return tcIn === typedNorm;
+                });
 
-              if (matchedVisible || !meta?.refSolution) {
+                if (!matchedVisible && meta?.refSolution) {
+                  socket.emit('code:interactive:evaluating', { sessionId });
+                }
+
                 const evalRes = await evaluateInteractiveOutcome({
                   language,
                   code,
@@ -618,58 +456,44 @@ export function registerCodeSocketHandlers(codeNs) {
                   stdoutText,
                   preloadedMeta: meta,
                 });
-                verdict = evalRes.verdict;
-                expectedOutput = evalRes.expectedOutput;
-                errorDetail = evalRes.errorDetail;
-                sampleMatchMessage = evalRes.sampleMatchMessage || null;
                 socket.emit('code:interactive:exit', {
                   sessionId,
                   exitCode,
                   timedOut,
                   executionTime,
-                  verdict,
-                  expectedOutput,
-                  errorDetail,
-                  sampleMatchMessage,
+                  verdict: evalRes.verdict,
+                  expectedOutput: evalRes.expectedOutput,
+                  errorDetail: evalRes.errorDetail,
+                  sampleMatchMessage: evalRes.sampleMatchMessage || null,
                   summary: evalRes.summary || null,
                   testCasesRan: evalRes.testCasesRan ?? null,
                   passedCount: evalRes.passedCount ?? null,
                   totalCount: evalRes.totalCount ?? null,
                 });
-              } else {
-                socket.emit('code:interactive:evaluating', { sessionId });
-                const evalRes = await evaluateInteractiveOutcome({
-                  language,
-                  code,
-                  functionName: functionName || function_name,
-                  problem_id,
-                  source,
-                  task_id,
-                  stdinText,
-                  stdoutText,
-                  preloadedMeta: meta,
-                });
-                verdict = evalRes.verdict;
-                expectedOutput = evalRes.expectedOutput;
-                errorDetail = evalRes.errorDetail;
-                sampleMatchMessage = evalRes.sampleMatchMessage || null;
+              } catch (evalErr) {
+                console.error('[CodeSocket] Interactive evaluation error:', evalErr);
                 socket.emit('code:interactive:exit', {
                   sessionId,
                   exitCode,
                   timedOut,
                   executionTime,
-                  verdict,
-                  expectedOutput,
-                  errorDetail,
-                  sampleMatchMessage,
-                  summary: evalRes.summary || null,
-                  testCasesRan: evalRes.testCasesRan ?? null,
-                  passedCount: evalRes.passedCount ?? null,
-                  totalCount: evalRes.totalCount ?? null,
+                  verdict: null,
+                  expectedOutput: null,
+                  errorDetail: evalErr?.message || 'Evaluation failed unexpectedly.',
+                  sampleMatchMessage: null,
                 });
               }
             } else {
-              socket.emit('code:interactive:exit', { sessionId, exitCode, timedOut, executionTime, verdict, expectedOutput, errorDetail, sampleMatchMessage });
+              socket.emit('code:interactive:exit', {
+                sessionId,
+                exitCode,
+                timedOut,
+                executionTime,
+                verdict: null,
+                expectedOutput: null,
+                errorDetail: null,
+                sampleMatchMessage: null,
+              });
             }
           },
           onError: (message) => {

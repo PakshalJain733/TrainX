@@ -1,6 +1,11 @@
 import { sendSuccess, sendError } from '../utils/response.js';
-import { runCodeInSandbox, isLanguageSupported, getCanonicalLanguage, normalizeOutput } from '../services/code.executor.service.js';
-import { matchesInteractiveExpected } from '../socket/code.socket.js';
+import { runCodeInSandbox, isLanguageSupported, getCanonicalLanguage } from '../services/code.executor.service.js';
+import {
+  matchesExpectedOutput,
+  normalizeBooleanFlag,
+  parseTestCasesField,
+  resolveTaskSource,
+} from '../utils/outputMatcher.js';
 import { submitCodeAndSaveService, getStudentSubmissionsService, evaluateCodeInSandbox, getDisallowedJavaScannerError, getMissingCodeRequirementError, usesJavaScanner, JAVA_SCANNER_DISALLOWED_MSG } from '../services/codingSubmission.service.js';
 import { query } from '../config/db.js';
 import { generateAllStarterTemplates, normalizeSignature, SUPPORTED_TYPES } from '../services/leetcodeSignature.service.js';
@@ -21,10 +26,8 @@ export const runCodeController = async (req, res, next) => {
       return sendError(res, 'code is required', 400);
     }
 
-    const isPractice = source === 'practice' || source === 'practice_problem' || String(task_id || '').toLowerCase().startsWith('practice');
-    const isBatchTask = source === 'batch_task';
-    const numericProblemId = parseInt(problem_id, 10);
-    const cleanTaskId = parseInt(String(task_id || problem_id || '').replace(/[^0-9]/g, ''), 10);
+    const { isExplicitPractice: isPractice, isExplicitBatch: isBatchTask, numericProblemId, cleanTaskId } =
+      resolveTaskSource({ source, task_id, problem_id });
 
     let refSolution = null;
     let refLanguage = null;
@@ -32,7 +35,7 @@ export const runCodeController = async (req, res, next) => {
 
     if (!isNaN(numericProblemId) && isPractice) {
       try {
-        const pRows = await query('SELECT title, description, language, reference_solution, reference_language, execution_mode, function_signature, any_order, float_tolerance, time_limit_ms, memory_limit_mb FROM practice_problems WHERE id = ? LIMIT 1', [numericProblemId]);
+        const pRows = await query('SELECT title, description, category AS topic, language, reference_solution, reference_language, execution_mode, function_signature, any_order, float_tolerance, time_limit_ms, memory_limit_mb FROM practice_problems WHERE id = ? LIMIT 1', [numericProblemId]);
         if (pRows && pRows.length > 0) {
           dbMeta = pRows[0];
           if (pRows[0].language) {
@@ -55,7 +58,7 @@ export const runCodeController = async (req, res, next) => {
     } else if (!isNaN(cleanTaskId) && cleanTaskId > 0) {
       try {
         if (isBatchTask) {
-          const btRows = await query('SELECT title, description, language, reference_solution, reference_language, execution_mode, function_signature, any_order, float_tolerance, time_limit_ms, memory_limit_mb FROM batch_tasks WHERE id = ? LIMIT 1', [cleanTaskId]);
+          const btRows = await query('SELECT title, description, topic, language, reference_solution, reference_language, execution_mode, function_signature, any_order, float_tolerance, time_limit_ms, memory_limit_mb FROM batch_tasks WHERE id = ? LIMIT 1', [cleanTaskId]);
           if (btRows && btRows.length > 0) {
             dbMeta = btRows[0];
             if (!skipReference && btRows[0].reference_solution && String(btRows[0].reference_solution).trim()) {
@@ -65,7 +68,7 @@ export const runCodeController = async (req, res, next) => {
           }
         }
         if (!skipReference && !refSolution && !isNaN(numericProblemId)) {
-          const cpRows = await query('SELECT reference_solution, reference_language, execution_mode, function_signature, any_order, float_tolerance, time_limit_ms, memory_limit_mb FROM coding_problems WHERE id = ? LIMIT 1', [numericProblemId]);
+          const cpRows = await query('SELECT title, description, category AS topic, reference_solution, reference_language, execution_mode, function_signature, any_order, float_tolerance, time_limit_ms, memory_limit_mb FROM coding_problems WHERE id = ? LIMIT 1', [numericProblemId]);
           if (cpRows && cpRows.length > 0) {
             if (!dbMeta) dbMeta = cpRows[0];
             if (cpRows[0].reference_solution && String(cpRows[0].reference_solution).trim()) {
@@ -157,8 +160,7 @@ export const runCodeController = async (req, res, next) => {
           if (isBatchTask && !isNaN(cleanTaskId) && cleanTaskId > 0) {
             const btRows = await query('SELECT test_cases FROM batch_tasks WHERE id = ? LIMIT 1', [cleanTaskId]);
             if (btRows?.[0]?.test_cases) {
-              const parsed = typeof btRows[0].test_cases === 'string' ? JSON.parse(btRows[0].test_cases) : btRows[0].test_cases;
-              if (Array.isArray(parsed)) problemTestCases = parsed;
+              problemTestCases = parseTestCasesField(btRows[0].test_cases);
             }
           } else if (!isNaN(numericProblemId) && numericProblemId > 0) {
             const tcRows = await query('SELECT input FROM coding_test_cases WHERE problem_id = ?', [numericProblemId]);
@@ -186,6 +188,7 @@ export const runCodeController = async (req, res, next) => {
         code,
         title: dbMeta.title || '',
         description: dbMeta.description || '',
+        topic: dbMeta.topic || '',
       });
       if (reqErr) {
         return sendSuccess(res, 'Code executed successfully', {
@@ -335,7 +338,7 @@ export const mySubmissionsController = async (req, res, next) => {
  */
 export const evaluateCodeController = async (req, res, next) => {
   try {
-    const { language, code, test_cases, testCases, function_name, functionName } = req.body || {};
+    const { language, code, test_cases, testCases, function_name, functionName, output_matching = 'flexible' } = req.body || {};
 
     if (!language || !isLanguageSupported(language)) {
       return sendError(res, 'Unsupported or missing language', 400);
@@ -351,9 +354,9 @@ export const evaluateCodeController = async (req, res, next) => {
 
     const normalizedCases = rawCases.map((tc, idx) => ({
       id: tc.id || idx + 1,
-      input: tc.input || '',
-      expected_output: tc.expected_output || tc.output || '',
-      is_hidden: Boolean(tc.is_hidden || tc.isHidden),
+      input: tc.input ?? '',
+      expected_output: tc.expected_output ?? tc.expectedOutput ?? tc.output ?? '',
+      is_hidden: normalizeBooleanFlag(tc.is_hidden ?? tc.isHidden),
     }));
 
     const result = await evaluateCodeInSandbox({
@@ -361,6 +364,7 @@ export const evaluateCodeController = async (req, res, next) => {
       language,
       testCases: normalizedCases,
       function_name: function_name || functionName || null,
+      output_matching: output_matching === 'exact' ? 'exact' : 'flexible',
     });
 
     const passed = result.passed_test_cases || 0;
@@ -421,87 +425,109 @@ export const validateCodeController = async (req, res, next) => {
       execution_mode = 'leetcode',
       output_matching = 'flexible',
       language,
+      reference_language,
       code,
+      reference_solution,
       function_signature,
       testCases = [],
       any_order = false,
       float_tolerance = 1e-6,
-      time_limit_ms = 2000,
+      time_limit_ms = 5000,
       memory_limit_mb = 256,
     } = req.body || {};
 
-    if (!language || !isLanguageSupported(language)) {
+    const effectiveLanguage = reference_language || language;
+    const effectiveCode = reference_solution ?? code;
+
+    if (!effectiveLanguage || !isLanguageSupported(effectiveLanguage)) {
       return sendError(res, 'Unsupported or missing language', 400);
     }
-    if (!code || !String(code).trim()) {
+    if (!effectiveCode || !String(effectiveCode).trim()) {
       return sendError(res, 'Reference solution code is required', 400);
     }
 
     if (execution_mode !== 'leetcode') {
       const rawCases = Array.isArray(testCases) ? testCases : [];
-      const scannerErr = getDisallowedJavaScannerError({ language, code, testCases: rawCases });
+      const scannerErr = getDisallowedJavaScannerError({ language: effectiveLanguage, code: effectiveCode, testCases: rawCases });
       if (scannerErr) {
         const results = rawCases.map((tc, idx) => ({
           index: idx,
           passed: false,
+          isHidden: normalizeBooleanFlag(tc.isHidden ?? tc.is_hidden),
           input: tc.input || '',
           actualOutput: scannerErr,
           expectedOutput: String(tc.expectedOutput ?? tc.expected_output ?? tc.output ?? '').trim(),
           error: scannerErr,
         }));
-        return sendSuccess(res, 'Validation completed', {
-          allPassed: false,
-          total: rawCases.length,
-          passedCount: 0,
-          results,
+        return res.status(422).json({
+          success: false,
+          message: 'Validation failed',
+          data: {
+            allPassed: false,
+            total: rawCases.length,
+            passedCount: 0,
+            results,
+          },
         });
       }
+      const timeoutSeconds = Math.min(Math.max(Math.round((parseInt(time_limit_ms, 10) || 5000) / 1000), 5), 10);
       const runs = await Promise.all(
         rawCases.map((tc) =>
-          runCodeInSandbox({ language, code, stdin: tc.input || '', timeoutSeconds: 10 })
+          runCodeInSandbox({ language: effectiveLanguage, code: effectiveCode, stdin: tc.input ?? '', timeoutSeconds })
         )
       );
+      const matchMode = output_matching === 'exact' ? 'exact' : 'flexible';
       const results = runs.map((r, idx) => {
         const tc = rawCases[idx] || {};
         const rawExpected = String(tc.expectedOutput ?? tc.expected_output ?? tc.output ?? '').replace(/\r\n/g, '\n').replace(/^\n+|\s+$/g, '');
-        const actual = normalizeOutput(r.stdout);
-        const expNorm = normalizeOutput(rawExpected);
-        const hasErr = Boolean(r.compilationError || r.timedOut || r.exitCode !== 0);
-        const isJsonOut = (expNorm.startsWith('[') && expNorm.endsWith(']')) || (expNorm.startsWith('{') && expNorm.endsWith('}'));
-        const matchMode = output_matching === 'exact' ? 'exact' : 'flexible';
-        const passed = !hasErr && (
-          isJsonOut
-            ? actual === expNorm
-            : matchesInteractiveExpected(r.stdout, rawExpected, matchMode)
-        );
+        const isOle = Boolean(r.outputLimitExceeded);
+        const hasErr = Boolean(r.compilationError || r.timedOut || isOle || r.exitCode !== 0);
+        const passed = !hasErr && matchesExpectedOutput(r.stdout, rawExpected, matchMode);
         return {
           index: idx,
           passed,
-          input: tc.input || '',
+          isHidden: normalizeBooleanFlag(tc.isHidden ?? tc.is_hidden),
+          outputLimitExceeded: isOle,
+          input: tc.input ?? '',
           actualOutput: r.compilationError ? (r.stderr || 'Compile Error') : (r.timedOut ? 'Time Limit Exceeded' : String(r.stdout ?? '').replace(/\r\n/g, '\n').replace(/^\n+|\s+$/g, '')),
           expectedOutput: rawExpected,
-          error: r.compilationError ? 'Compile Error' : (r.timedOut ? 'Time Limit Exceeded' : (r.exitCode !== 0 ? (r.stderr || 'Runtime Error') : null)),
+          error: r.compilationError
+            ? 'Compile Error'
+            : r.timedOut
+              ? 'Time Limit Exceeded'
+              : isOle
+                ? 'Output Limit Exceeded'
+                : (r.exitCode !== 0 ? (r.stderr || 'Runtime Error') : null),
         };
       });
       const allPassed = results.every((r) => r.passed);
-      return sendSuccess(res, 'Validation completed', {
+      const payload = {
         allPassed,
+        output_matching: matchMode,
         total: rawCases.length,
         passedCount: results.filter((r) => r.passed).length,
         results,
-      });
+      };
+      if (!allPassed) {
+        return res.status(422).json({
+          success: false,
+          message: `Validation failed: ${payload.passedCount}/${payload.total} test cases passed`,
+          data: payload,
+        });
+      }
+      return sendSuccess(res, 'Validation completed', payload);
     }
 
     const normCases = (Array.isArray(testCases) ? testCases : []).map((tc) => ({
       input: tc.input || '{}',
       expectedOutput: tc.expectedOutput ?? tc.expected_output ?? '',
-      isHidden: Boolean(tc.isHidden ?? tc.is_hidden),
-      isSecret: Boolean(tc.isSecret ?? tc.is_secret),
+      isHidden: normalizeBooleanFlag(tc.isHidden ?? tc.is_hidden),
+      isSecret: normalizeBooleanFlag(tc.isSecret ?? tc.is_secret),
     }));
 
     const result = await runLeetCodeCasesInSandbox({
-      language,
-      code,
+      language: effectiveLanguage,
+      code: effectiveCode,
       functionSignature: function_signature || {},
       cases: normCases,
       anyOrder: Boolean(any_order),
@@ -511,10 +537,18 @@ export const validateCodeController = async (req, res, next) => {
       stopOnFail: true,
     });
 
-    return sendSuccess(res, 'Validation completed', {
+    const payload = {
       ...result,
       total: normCases.length,
-    });
+    };
+    if (!result.allPassed) {
+      return res.status(422).json({
+        success: false,
+        message: `Validation failed: ${result.passedCount ?? 0}/${normCases.length} test cases passed`,
+        data: payload,
+      });
+    }
+    return sendSuccess(res, 'Validation completed', payload);
   } catch (error) {
     next(error);
   }
