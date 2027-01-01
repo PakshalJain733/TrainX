@@ -2,7 +2,7 @@ import ExcelJS from "exceljs";
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import tpoHeaderBanner from "../assets/tpo-header.png";
-import { getLocalTodayISO } from "./dateTime";
+import { getLocalTodayDDMMYYYY, formatDateDDMMYYYY } from "./dateTime";
 
 function colLetter(n) {
   let s = "";
@@ -117,7 +117,7 @@ function addFormattedTableSheet(workbook, { sheetName, title, subtitle, trainerN
       worksheet.mergeCells(`${colLetter(seg3Start)}6:${lastCol}6`);
     }
     const dateCell = worksheet.getCell(`${colLetter(seg3Start)}6`);
-    dateCell.value = `Date: ${reportDate || getLocalTodayISO()}`;
+    dateCell.value = `Date: ${reportDate ? formatDateDDMMYYYY(reportDate) : getLocalTodayDDMMYYYY()}`;
     dateCell.font = { bold: true, size: 10.5, color: { argb: "FF1E3A8A" } };
     dateCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFEFF6FF" } };
     dateCell.alignment = { horizontal: "center", vertical: "middle" };
@@ -300,7 +300,7 @@ export async function exportReportToPdf({ fileName, title, subtitle, collegeName
   doc.setFontSize(9.5);
   doc.setTextColor(71, 85, 105);
   doc.text(String(subtitle || collegeName || "TrainX Training & Placement Department"), marginX, cursorY);
-  doc.text(`Generated: ${getLocalTodayISO()}   |   Total Records: ${rows.length}`, pageWidth - marginX, cursorY, {
+  doc.text(`Generated: ${getLocalTodayDDMMYYYY()}   |   Total Records: ${rows.length}`, pageWidth - marginX, cursorY, {
     align: "right",
   });
   cursorY += 6;

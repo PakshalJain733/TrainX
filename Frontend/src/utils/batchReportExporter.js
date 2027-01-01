@@ -1,7 +1,7 @@
 import ExcelJS from "exceljs";
 import tpoHeaderBanner from "../assets/tpo-header.png";
 import { apiFetch } from "./api";
-import { getLocalTodayISO } from "./dateTime";
+import { getLocalTodayDDMMYYYY } from "./dateTime";
 
 function colLetter(n) {
   let s = "";
@@ -240,7 +240,7 @@ export async function downloadBatchTaskReport(batchId, batchName = "", departmen
 
   worksheet.mergeCells(`${rightStart}7:${lastCol}7`);
   const dateRightCell = worksheet.getCell(`${rightStart}7`);
-  dateRightCell.value = `Date: ${getLocalTodayISO()}`;
+  dateRightCell.value = `Date: ${getLocalTodayDDMMYYYY()}`;
   dateRightCell.font = { bold: true, size: 11, color: { argb: "FF0F172A" } };
   dateRightCell.alignment = { horizontal: "right", vertical: "middle", indent: 1 };
 

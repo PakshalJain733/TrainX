@@ -1149,6 +1149,7 @@ export const getMentorDefaulters = async (req, res, next) => {
           totalTasks: ts.totalTasks,
           overallScore: s.overallScore,
           lastTestScore: s.assessment,
+          quizzesAttempted: s.assessmentAttempts ?? 0,
           missedAssignments: null,
           riskLevel,
           reason: reasons.join(' · '),
@@ -1191,6 +1192,7 @@ export const getMentorDefaulters = async (req, res, next) => {
           totalTasks: ts.totalTasks,
           overallScore: liveStudent?.overallScore ?? null,
           lastTestScore: liveStudent?.assessment ?? null,
+          quizzesAttempted: liveStudent?.assessmentAttempts ?? 0,
           missedAssignments: null,
           riskLevel: resolveDefaulterRiskLevel({
             batchJoined: ts.batchJoined,

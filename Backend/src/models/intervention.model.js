@@ -220,7 +220,10 @@ export const getAllDefaultersModel = async (filters = {}) => {
               FROM quiz_attempts qa
               WHERE qa.user_id = u.id
               ORDER BY qa.completed_at DESC, qa.id DESC
-              LIMIT 1) as live_last_test_score
+              LIMIT 1) as live_last_test_score,
+             (SELECT COUNT(*)
+              FROM assessment_attempts aa
+              WHERE aa.user_id = u.id) as quiz_attempts_count
       FROM defaulters d
       JOIN users u ON d.user_id = u.id
       LEFT JOIN students s ON s.user_id = u.id
@@ -289,6 +292,7 @@ export const getAllDefaultersModel = async (filters = {}) => {
           attendance: attendanceVal,
           missedAssignments: missedVal,
           lastTestScore: lastTestVal,
+          quizzesAttempted: Number(r.quiz_attempts_count ?? 0),
           reasons: parsedReasons,
           reason: Array.isArray(parsedReasons) ? parsedReasons.join(', ') : String(parsedReasons || ''),
           weak_areas: parsedWeakAreas,

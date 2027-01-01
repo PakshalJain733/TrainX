@@ -750,26 +750,30 @@ export default function AD_Reports() {
         mentors: mentorMode === "overall" ? "Mentor Overall & Ranks Report" : "Mentor's Mentees Report",
       };
       const title = tabTitles[activeTab];
-      const todayLocal = new Date().toLocaleDateString("en-CA");
+      const now = new Date();
+      const todayLocal = `${String(now.getDate()).padStart(2, "0")}-${String(now.getMonth() + 1).padStart(2, "0")}-${now.getFullYear()}`;
+      const toDDMMYYYY = (s) => String(s || "").replace(/(\d{4})-(\d{2})-(\d{2})/g, "$3-$2-$1");
+      const startFmt = toDDMMYYYY(filters.startDate);
+      const endFmt = toDDMMYYYY(filters.endDate);
       const reportDateForFile =
-        filters.startDate && filters.endDate
-          ? filters.startDate === filters.endDate
-            ? filters.startDate
-            : `${filters.startDate}_to_${filters.endDate}`
-          : filters.startDate
-          ? `from_${filters.startDate}`
-          : filters.endDate
-          ? `until_${filters.endDate}`
+        startFmt && endFmt
+          ? startFmt === endFmt
+            ? startFmt
+            : `${startFmt}_to_${endFmt}`
+          : startFmt
+          ? `from_${startFmt}`
+          : endFmt
+          ? `until_${endFmt}`
           : todayLocal;
       const reportDateLabel =
-        filters.startDate && filters.endDate
-          ? filters.startDate === filters.endDate
-            ? filters.startDate
-            : `${filters.startDate} to ${filters.endDate}`
-          : filters.startDate
-          ? `From ${filters.startDate}`
-          : filters.endDate
-          ? `Until ${filters.endDate}`
+        startFmt && endFmt
+          ? startFmt === endFmt
+            ? startFmt
+            : `${startFmt} to ${endFmt}`
+          : startFmt
+          ? `From ${startFmt}`
+          : endFmt
+          ? `Until ${endFmt}`
           : todayLocal;
       const fileName = `TrainX_${activeTab}_${reportDateForFile}`;
 

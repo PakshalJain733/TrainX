@@ -1,5 +1,6 @@
 import ExcelJS from "exceljs";
 import tpoHeaderBanner from "../assets/tpo-header.png";
+import { formatDateDDMMYYYY } from "./dateTime";
 
 /**
  * Exports a session attendance roster to a formatted TPO-header Excel (.xlsx) sheet.
@@ -155,7 +156,7 @@ export async function exportRosterToExcel(record, departmentFilter = "ALL") {
 
   worksheet.mergeCells("D7:E7");
   const dateRightCell = worksheet.getCell("D7");
-  dateRightCell.value = `Date: ${record.date || ""}`;
+  dateRightCell.value = `Date: ${formatDateDDMMYYYY(record.date, "")}`;
   dateRightCell.font = { bold: true, size: 11, color: { argb: "FF0F172A" } };
   dateRightCell.alignment = { horizontal: "right", vertical: "middle", indent: 1 };
 
@@ -219,7 +220,7 @@ export async function exportRosterToExcel(record, departmentFilter = "ALL") {
   const link = document.createElement("a");
   link.href = url;
   const deptFilePart = isDeptFiltered ? `_${normalizedDept.replace(/[^a-zA-Z0-9_-]/g, "_")}` : "";
-  link.download = `Attendance_${record.batchCode || "Batch"}${deptFilePart}_${record.date || "Sheet"}.xlsx`;
+  link.download = `Attendance_${record.batchCode || "Batch"}${deptFilePart}_${formatDateDDMMYYYY(record.date, "Sheet")}.xlsx`;
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);

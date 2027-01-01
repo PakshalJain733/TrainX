@@ -17,6 +17,32 @@ export function getLocalTodayISO(date = new Date()) {
 }
 
 /**
+ * Returns today's date (or the given Date's local calendar date) as `DD-MM-YYYY`
+ * for user-facing downloaded reports and exports.
+ */
+export function getLocalTodayDDMMYYYY(date = new Date()) {
+  const d = date instanceof Date && !Number.isNaN(date.getTime()) ? date : new Date();
+  return `${pad2(d.getDate())}-${pad2(d.getMonth() + 1)}-${d.getFullYear()}`;
+}
+
+/**
+ * Formats any `YYYY-MM-DD` string (or string containing `YYYY-MM-DD` dates, or Date)
+ * into `DD-MM-YYYY` format for downloaded reports.
+ */
+export function formatDateDDMMYYYY(val, fallback = "") {
+  if (!val) return fallback;
+  if (val instanceof Date) {
+    return Number.isNaN(val.getTime()) ? fallback : getLocalTodayDDMMYYYY(val);
+  }
+  const str = String(val).trim();
+  if (!str) return fallback;
+  if (/\d{4}-\d{2}-\d{2}/.test(str)) {
+    return str.replace(/(\d{4})-(\d{2})-(\d{2})/g, "$3-$2-$1");
+  }
+  return str;
+}
+
+/**
  * Safely parses any portal date value (`Date`, `YYYY-MM-DD`, MySQL `YYYY-MM-DD HH:MM:SS`,
  * or ISO timestamp `...Z` / `+05:30`).
  * - Date-only strings (`YYYY-MM-DD`) are parsed as **local calendar midnight**

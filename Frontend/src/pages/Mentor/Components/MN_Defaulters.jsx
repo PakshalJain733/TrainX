@@ -260,15 +260,22 @@ export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
   const handleDownloadReport = async () => {
     setDownloading(true);
     try {
-      const todayLocal = new Date().toLocaleDateString("en-CA");
+      const now = new Date();
+      const todayLocal = `${String(now.getDate()).padStart(2, "0")}-${String(now.getMonth() + 1).padStart(2, "0")}-${now.getFullYear()}`;
       let currentUserName = "";
       try {
         const u = JSON.parse(sessionStorage.getItem("user") || localStorage.getItem("user") || "{}");
         currentUserName = u?.name || "";
       } catch {}
 
+      const batchNames = [...new Set(
+        filteredDefaulters
+          .map((r) => textValue(firstValue(r, ["batch", "batchName", "batch_name"])))
+          .filter((b) => b && !/^(not joined|unassigned|not enrolled)$/i.test(b))
+      )];
+      const batchLabel = batchNames.length === 1 ? batchNames[0] : (batchNames.length > 1 ? "All Batches" : "Batch");
       let sheetName = "Defaulters";
-      let title = "Confirmed Defaulters Report";
+      let title = `${batchLabel} Defaulters`;
       let fileName = `TrainX_Defaulters_${todayLocal}`;
       let columns = [];
       let rows = [];
@@ -324,7 +331,15 @@ export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
                     return missed === null ? "N/A" : `${missed} missed`;
                   })(),
           },
-          { key: "lastTestScore", label: "Last Test Score", width: 16, accessor: (r) => formatNumber(firstValue(r, ["lastTestScore", "last_test_score", "overall_score"]), "%") },
+          {
+            key: "quizzesAttempted",
+            label: "No. of Quiz Attempted",
+            width: 20,
+            accessor: (r) => {
+              const cnt = firstValue(r, ["quizzesAttempted", "quizzes_attempted", "assessmentAttempts", "quiz_attempts_count"]);
+              return cnt !== null && cnt !== undefined ? String(cnt) : "0";
+            },
+          },
           {
             key: "reason",
             label: "Defaulter Reason",
@@ -335,7 +350,6 @@ export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
               return Array.isArray(rawReason) ? (rawReason.join(", ") || "N/A") : (textValue(rawReason) || "N/A");
             },
           },
-          { key: "riskLevel", label: "Risk Level", width: 16, accessor: (r) => resolveStudentRiskLevel(r) },
         ];
         rows = filteredDefaulters;
       }
@@ -641,15 +655,22 @@ export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
                     const handleDownloadReport = async () => {
     setDownloading(true);
     try {
-      const todayLocal = new Date().toLocaleDateString("en-CA");
+      const now = new Date();
+      const todayLocal = `${String(now.getDate()).padStart(2, "0")}-${String(now.getMonth() + 1).padStart(2, "0")}-${now.getFullYear()}`;
       let currentUserName = "";
       try {
         const u = JSON.parse(sessionStorage.getItem("user") || localStorage.getItem("user") || "{}");
         currentUserName = u?.name || "";
       } catch {}
 
+      const batchNames = [...new Set(
+        filteredDefaulters
+          .map((r) => textValue(firstValue(r, ["batch", "batchName", "batch_name"])))
+          .filter((b) => b && !/^(not joined|unassigned|not enrolled)$/i.test(b))
+      )];
+      const batchLabel = batchNames.length === 1 ? batchNames[0] : (batchNames.length > 1 ? "All Batches" : "Batch");
       let sheetName = "Defaulters";
-      let title = "Confirmed Defaulters Report";
+      let title = `${batchLabel} Defaulters`;
       let fileName = `TrainX_Defaulters_${todayLocal}`;
       let columns = [];
       let rows = [];
@@ -705,7 +726,15 @@ export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
                     return missed === null ? "N/A" : `${missed} missed`;
                   })(),
           },
-          { key: "lastTestScore", label: "Last Test Score", width: 16, accessor: (r) => formatNumber(firstValue(r, ["lastTestScore", "last_test_score", "overall_score"]), "%") },
+          {
+            key: "quizzesAttempted",
+            label: "No. of Quiz Attempted",
+            width: 20,
+            accessor: (r) => {
+              const cnt = firstValue(r, ["quizzesAttempted", "quizzes_attempted", "assessmentAttempts", "quiz_attempts_count"]);
+              return cnt !== null && cnt !== undefined ? String(cnt) : "0";
+            },
+          },
           {
             key: "reason",
             label: "Defaulter Reason",
@@ -716,7 +745,6 @@ export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
               return Array.isArray(rawReason) ? (rawReason.join(", ") || "N/A") : (textValue(rawReason) || "N/A");
             },
           },
-          { key: "riskLevel", label: "Risk Level", width: 16, accessor: (r) => resolveStudentRiskLevel(r) },
         ];
         rows = filteredDefaulters;
       }
@@ -981,7 +1009,7 @@ export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
                   <th>Batch</th>
                   <th>Attendance</th>
                   <th>Tasks Completed</th>
-                  <th>Last Test Score</th>
+                  <th>Quiz Attempted</th>
                   <th>Defaulter Reason</th>
                   <th>Risk Level</th>
                 </tr>
@@ -999,22 +1027,30 @@ export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
                         const missed = asNumber(firstValue(student, ["missedAssignments", "missed_assignments"]));
                         return missed === null ? "N/A" : `${missed} missed`;
                       })();
-                  const lastTestScore = formatNumber(firstValue(student, ["lastTestScore", "last_test_score", "overall_score"]), "%");
+                  const quizzesAttemptedVal = firstValue(student, ["quizzesAttempted", "quizzes_attempted", "assessmentAttempts", "quiz_attempts_count"]);
+                  const quizzesAttempted = quizzesAttemptedVal !== null && quizzesAttemptedVal !== undefined ? String(quizzesAttemptedVal) : "0";
                   const rawReason = student.reason ?? student.reasons;
                   const reason = Array.isArray(rawReason) ? (rawReason.join(", ") || "N/A") : (textValue(rawReason) || "N/A");
                   const risk = resolveStudentRiskLevel(student);
                   const handleDownloadReport = async () => {
     setDownloading(true);
     try {
-      const todayLocal = new Date().toLocaleDateString("en-CA");
+      const now = new Date();
+      const todayLocal = `${String(now.getDate()).padStart(2, "0")}-${String(now.getMonth() + 1).padStart(2, "0")}-${now.getFullYear()}`;
       let currentUserName = "";
       try {
         const u = JSON.parse(sessionStorage.getItem("user") || localStorage.getItem("user") || "{}");
         currentUserName = u?.name || "";
       } catch {}
 
+      const batchNames = [...new Set(
+        filteredDefaulters
+          .map((r) => textValue(firstValue(r, ["batch", "batchName", "batch_name"])))
+          .filter((b) => b && !/^(not joined|unassigned|not enrolled)$/i.test(b))
+      )];
+      const batchLabel = batchNames.length === 1 ? batchNames[0] : (batchNames.length > 1 ? "All Batches" : "Batch");
       let sheetName = "Defaulters";
-      let title = "Confirmed Defaulters Report";
+      let title = `${batchLabel} Defaulters`;
       let fileName = `TrainX_Defaulters_${todayLocal}`;
       let columns = [];
       let rows = [];
@@ -1070,7 +1106,15 @@ export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
                     return missed === null ? "N/A" : `${missed} missed`;
                   })(),
           },
-          { key: "lastTestScore", label: "Last Test Score", width: 16, accessor: (r) => formatNumber(firstValue(r, ["lastTestScore", "last_test_score", "overall_score"]), "%") },
+          {
+            key: "quizzesAttempted",
+            label: "No. of Quiz Attempted",
+            width: 20,
+            accessor: (r) => {
+              const cnt = firstValue(r, ["quizzesAttempted", "quizzes_attempted", "assessmentAttempts", "quiz_attempts_count"]);
+              return cnt !== null && cnt !== undefined ? String(cnt) : "0";
+            },
+          },
           {
             key: "reason",
             label: "Defaulter Reason",
@@ -1081,7 +1125,6 @@ export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
               return Array.isArray(rawReason) ? (rawReason.join(", ") || "N/A") : (textValue(rawReason) || "N/A");
             },
           },
-          { key: "riskLevel", label: "Risk Level", width: 16, accessor: (r) => resolveStudentRiskLevel(r) },
         ];
         rows = filteredDefaulters;
       }
@@ -1122,7 +1165,7 @@ export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
                       <td style={{ color: "#334155", fontWeight: 500 }}>{batch}</td>
                       <td style={{ color: "#e11d48", fontWeight: 800 }}>{attendance}</td>
                       <td style={{ color: "#334155", fontWeight: 700 }}>{tasksDone}</td>
-                      <td style={{ color: "#0f172a", fontWeight: 800 }}>{lastTestScore}</td>
+                      <td style={{ color: "#0f172a", fontWeight: 800 }}>{quizzesAttempted}</td>
                       <td style={{ color: "#be123c", fontWeight: 600, maxWidth: "280px", lineHeight: 1.4 }}>{reason}</td>
                       <td>
                         <span className={`mentor-defaulter-risk-badge ${riskClass(risk)}`}>
