@@ -1109,7 +1109,17 @@ export const getMentorDefaulters = async (req, res, next) => {
       getApprovedMentorDefaulters({ mentorId }).catch(() => []),
     ]);
 
-    const taskStatsMap = await loadStudentBatchTaskStats(students);
+    const [taskStatsMap, publishedQuizzes] = await Promise.all([
+      loadStudentBatchTaskStats(students),
+      query(`SELECT id, college_id, batch_id FROM assessments WHERE is_published = 1 OR status = 'published'`).catch(() => []),
+    ]);
+    const getTotalQuizzesFor = (collegeId, batchId) => {
+      return (publishedQuizzes || []).filter((a) => {
+        const colOk = !a.college_id || !collegeId || Number(a.college_id) === Number(collegeId);
+        const batchOk = !a.batch_id || (batchId && Number(a.batch_id) === Number(batchId));
+        return colOk && batchOk;
+      }).length;
+    };
     const reqByStudent = new Map((myRequests || []).map((r) => [Number(r.student_id), r]));
 
     // Defaulters require real attendance history: students without a single
@@ -1150,6 +1160,7 @@ export const getMentorDefaulters = async (req, res, next) => {
           overallScore: s.overallScore,
           lastTestScore: s.assessment,
           quizzesAttempted: s.assessmentAttempts ?? 0,
+          totalQuizzes: getTotalQuizzesFor(s.collegeId, s.batchId),
           missedAssignments: null,
           riskLevel,
           reason: reasons.join(' · '),
@@ -1193,6 +1204,7 @@ export const getMentorDefaulters = async (req, res, next) => {
           overallScore: liveStudent?.overallScore ?? null,
           lastTestScore: liveStudent?.assessment ?? null,
           quizzesAttempted: liveStudent?.assessmentAttempts ?? 0,
+          totalQuizzes: getTotalQuizzesFor(liveStudent?.collegeId ?? reqRow.college_id, liveStudent?.batchId ?? reqRow.current_batch_id),
           missedAssignments: null,
           riskLevel: resolveDefaulterRiskLevel({
             batchJoined: ts.batchJoined,

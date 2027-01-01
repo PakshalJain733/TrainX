@@ -337,7 +337,10 @@ export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
             width: 20,
             accessor: (r) => {
               const cnt = firstValue(r, ["quizzesAttempted", "quizzes_attempted", "assessmentAttempts", "quiz_attempts_count"]);
-              return cnt !== null && cnt !== undefined ? String(cnt) : "0";
+              const tot = firstValue(r, ["totalQuizzes", "total_quizzes", "total_quizzes_count"]);
+              const a = cnt !== null && cnt !== undefined ? Number(cnt) : 0;
+              const t = tot !== null && tot !== undefined ? Number(tot) : 0;
+              return `${a} / ${t}`;
             },
           },
           {
@@ -732,7 +735,10 @@ export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
             width: 20,
             accessor: (r) => {
               const cnt = firstValue(r, ["quizzesAttempted", "quizzes_attempted", "assessmentAttempts", "quiz_attempts_count"]);
-              return cnt !== null && cnt !== undefined ? String(cnt) : "0";
+              const tot = firstValue(r, ["totalQuizzes", "total_quizzes", "total_quizzes_count"]);
+              const a = cnt !== null && cnt !== undefined ? Number(cnt) : 0;
+              const t = tot !== null && tot !== undefined ? Number(tot) : 0;
+              return `${a} / ${t}`;
             },
           },
           {
@@ -1028,7 +1034,8 @@ export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
                         return missed === null ? "N/A" : `${missed} missed`;
                       })();
                   const quizzesAttemptedVal = firstValue(student, ["quizzesAttempted", "quizzes_attempted", "assessmentAttempts", "quiz_attempts_count"]);
-                  const quizzesAttempted = quizzesAttemptedVal !== null && quizzesAttemptedVal !== undefined ? String(quizzesAttemptedVal) : "0";
+                  const totalQuizzesVal = firstValue(student, ["totalQuizzes", "total_quizzes", "total_quizzes_count"]);
+                  const quizzesAttempted = `${quizzesAttemptedVal !== null && quizzesAttemptedVal !== undefined ? quizzesAttemptedVal : 0} / ${totalQuizzesVal !== null && totalQuizzesVal !== undefined ? totalQuizzesVal : 0}`;
                   const rawReason = student.reason ?? student.reasons;
                   const reason = Array.isArray(rawReason) ? (rawReason.join(", ") || "N/A") : (textValue(rawReason) || "N/A");
                   const risk = resolveStudentRiskLevel(student);
@@ -1112,7 +1119,10 @@ export default function Defaulters({ apiEndpoint = "/mentor/defaulters" }) {
             width: 20,
             accessor: (r) => {
               const cnt = firstValue(r, ["quizzesAttempted", "quizzes_attempted", "assessmentAttempts", "quiz_attempts_count"]);
-              return cnt !== null && cnt !== undefined ? String(cnt) : "0";
+              const tot = firstValue(r, ["totalQuizzes", "total_quizzes", "total_quizzes_count"]);
+              const a = cnt !== null && cnt !== undefined ? Number(cnt) : 0;
+              const t = tot !== null && tot !== undefined ? Number(tot) : 0;
+              return `${a} / ${t}`;
             },
           },
           {

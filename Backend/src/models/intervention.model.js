@@ -221,9 +221,14 @@ export const getAllDefaultersModel = async (filters = {}) => {
               WHERE qa.user_id = u.id
               ORDER BY qa.completed_at DESC, qa.id DESC
               LIMIT 1) as live_last_test_score,
-             (SELECT COUNT(*)
+             (SELECT COUNT(DISTINCT aa.assessment_id)
               FROM assessment_attempts aa
-              WHERE aa.user_id = u.id) as quiz_attempts_count
+              WHERE aa.user_id = u.id AND aa.status = 'completed') as quiz_attempts_count,
+             (SELECT COUNT(*)
+              FROM assessments a
+              WHERE (a.is_published = 1 OR a.status = 'published')
+                AND (a.college_id IS NULL OR a.college_id = COALESCE(s.college_id, u.college_id))
+                AND (a.batch_id IS NULL OR a.batch_id = COALESCE(s.batch_id, sb.batch_id))) as total_quizzes_count
       FROM defaulters d
       JOIN users u ON d.user_id = u.id
       LEFT JOIN students s ON s.user_id = u.id
@@ -293,6 +298,7 @@ export const getAllDefaultersModel = async (filters = {}) => {
           missedAssignments: missedVal,
           lastTestScore: lastTestVal,
           quizzesAttempted: Number(r.quiz_attempts_count ?? 0),
+          totalQuizzes: Number(r.total_quizzes_count ?? 0),
           reasons: parsedReasons,
           reason: Array.isArray(parsedReasons) ? parsedReasons.join(', ') : String(parsedReasons || ''),
           weak_areas: parsedWeakAreas,
