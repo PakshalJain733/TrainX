@@ -1696,6 +1696,7 @@ input[type="datetime-local"].form-input-admin {
   width: fit-content;
   max-width: 100%;
   flex-wrap: wrap;
+  margin: 14px 0 16px;
 }
 
 .pp-modern-tab {
@@ -2592,6 +2593,7 @@ input[type="datetime-local"].form-input-admin {
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
+  margin-bottom: 16px;
 }
 
 .pp-bank-filters {

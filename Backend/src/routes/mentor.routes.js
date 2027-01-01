@@ -45,9 +45,6 @@ import {
   deleteAdminBroadcast,
   getAdminStudyPlans,
   getAdminStudyPlanById,
-  createAdminStudyPlan,
-  updateAdminStudyPlan,
-  deleteAdminStudyPlan,
   getAdminPlanItems,
   bulkCreateAdminPlanItems,
   createAdminPlanItem,
@@ -93,9 +90,6 @@ router.patch('/profile', mentorOnly, updateMentorProfile);
 router.use('/practice-problems', requireFeature('mentorCodingPractice'));
 router.get('/practice-problems/study-plans', mentorOnly, getAdminStudyPlans);
 router.get('/practice-problems/study-plans/:id', mentorOnly, getAdminStudyPlanById);
-router.post('/practice-problems/study-plans', mentorOnly, createAdminStudyPlan);
-router.put('/practice-problems/study-plans/:id', mentorOnly, updateAdminStudyPlan);
-router.delete('/practice-problems/study-plans/:id', mentorOnly, deleteAdminStudyPlan);
 router.get('/practice-problems/study-plans/:planId/items', mentorOnly, getAdminPlanItems);
 router.post('/practice-problems/study-plans/:planId/items/bulk', mentorOnly, bulkCreateAdminPlanItems);
 router.post('/practice-problems/study-plans/:planId/items', mentorOnly, createAdminPlanItem);

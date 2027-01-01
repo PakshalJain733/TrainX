@@ -1423,16 +1423,6 @@ export default function AdminPracticeProblems({ role = "admin" }) {
             </div>
 
             <div className="admin-users-filters pp-bank-filters">
-              <div className="pp-plan-select-wrap">
-                <AdminPpSelect
-                  value={topicFilter}
-                  onChange={(val) => setTopicFilter(val)}
-                  options={[
-                    { value: "All", label: "All Topics" },
-                    ...availableTopics.map((t) => ({ value: t, label: t })),
-                  ]}
-                />
-              </div>
               {(isMentor || adminSelectedPlan === "ALL") && (
                 <div className="pp-plan-select-wrap">
                   <AdminPpSelect

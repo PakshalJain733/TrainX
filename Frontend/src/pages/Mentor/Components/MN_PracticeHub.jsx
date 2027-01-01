@@ -622,7 +622,7 @@ export default function MentorPracticeProblems({ role = "mentor" }) {
       const defaultBatchName = isMentor && batches.length > 0 ? batches[0].name : (isMentor ? "" : "All Batches");
       const defaultBatchId = isMentor && batches.length > 0 ? (batches[0].batchId || parseInt(String(batches[0].id).replace(/^b-/i, ''), 10) || batches[0].id) : null;
       const targetPlanId =
-        !isMentor && adminSelectedPlan && adminSelectedPlan !== "ALL"
+        adminSelectedPlan && adminSelectedPlan !== "ALL"
           ? adminSelectedPlan.id
           : (studyPlans.find((sp) => (sp.planType || "coding") === "coding")?.id || null);
 
@@ -739,7 +739,6 @@ export default function MentorPracticeProblems({ role = "mentor" }) {
   }, []);
 
   useEffect(() => {
-    if (isMentor) return;
     if (routePlanId) {
       const matched = studyPlans.find((sp) => String(sp.id) === String(routePlanId));
       if (matched) {
@@ -1013,7 +1012,6 @@ export default function MentorPracticeProblems({ role = "mentor" }) {
   });
 
   const isViewingNonCodingPlan =
-    !isMentor &&
     adminSelectedPlan &&
     adminSelectedPlan !== "ALL" &&
     adminSelectedPlan.planType &&
@@ -1029,7 +1027,7 @@ export default function MentorPracticeProblems({ role = "mentor" }) {
       )}
       <div className={isMentor ? "ui-section-header-MN" : "ui-section-header-AD"}>
         <div className={isMentor ? "ui-section-main" : "ui-section-main-AD"}>
-          {!isMentor && adminSelectedPlan ? (
+          {adminSelectedPlan ? (
             <div style={{ display: "flex", alignItems: "center", gap: "14px", flexWrap: "wrap" }}>
               <button
                 type="button"
@@ -1073,22 +1071,15 @@ export default function MentorPracticeProblems({ role = "mentor" }) {
             <div>
               <h2 className="ui-section-title">
                 <Terminal size={22} className="ui-section-title-icon" />
-                <span>{isMentor ? "Mentor Coding Practice Management" : "Practice Hub"}</span>
+                <span>Practice Hub</span>
               </h2>
               <p className="ui-section-desc">
-                {isMentor
-                  ? "Build algorithmic question banks, configure test cases, and assign coding tasks to student batches."
-                  : "Create independent practice plans for Coding Problems, Interview Questions, MCQs, and General Practice."}
+                Create independent practice plans for Coding Problems, Interview Questions, MCQs, and General Practice.
               </p>
             </div>
           )}
           <div className="ui-section-action" style={{ display: "flex", gap: "10px", alignItems: "center", flexWrap: "wrap" }}>
-            {!isMentor && adminSelectedPlan && adminSelectedPlan !== "ALL" && (
-              <button type="button" className="pp-btn-secondary-add" onClick={() => handleOpenEditPlan(adminSelectedPlan)}>
-                <Edit size={14} /> Edit Plan
-              </button>
-            )}
-            {(isMentor || (adminSelectedPlan && !isViewingNonCodingPlan)) && (
+            {adminSelectedPlan && !isViewingNonCodingPlan && (
               <>
                 <button
                   type="button"
@@ -1115,7 +1106,7 @@ export default function MentorPracticeProblems({ role = "mentor" }) {
                 >
                   <Sparkles size={16} /> Generate with AI
                 </button>
-                {(isMentor || adminSelectedPlan === "ALL" || adminSelectedPlan?.allowBulkUpload !== false) && (
+                {(adminSelectedPlan === "ALL" || adminSelectedPlan?.allowBulkUpload !== false) && (
                   <button
                     type="button"
                     className="pp-btn-secondary-add"
@@ -1139,7 +1130,7 @@ export default function MentorPracticeProblems({ role = "mentor" }) {
                       batch: defaultBatchName,
                       batchId: defaultBatchId,
                       studyPlanId:
-                        !isMentor && adminSelectedPlan && adminSelectedPlan !== "ALL"
+                        adminSelectedPlan && adminSelectedPlan !== "ALL"
                           ? String(adminSelectedPlan.id)
                           : (studyPlans.find((sp) => (sp.planType || "coding") === "coding")?.id ? String(studyPlans.find((sp) => (sp.planType || "coding") === "coding").id) : ""),
                     });
@@ -1151,22 +1142,13 @@ export default function MentorPracticeProblems({ role = "mentor" }) {
                 </button>
               </>
             )}
-            {!isMentor && !adminSelectedPlan && (
-              <button
-                type="button"
-                className="admin-btn-add"
-                onClick={handleOpenAddPlan}
-              >
-                <Plus size={16} /> Create New Plan
-              </button>
-            )}
           </div>
         </div>
       </div>
 
 
-      {/* Workspace Tabs: Mentor always sees tabs; Admin sees tabs only inside a Coding plan */}
-      {(isMentor || (adminSelectedPlan && !isViewingNonCodingPlan)) && (
+      {/* Workspace Tabs: shown inside a Coding plan */}
+      {adminSelectedPlan && !isViewingNonCodingPlan && (
         <div className="pp-tabs-wrapper">
           <button
             className={`pp-modern-tab ${activeTab === "bank" ? "active" : ""}`}
@@ -1174,18 +1156,8 @@ export default function MentorPracticeProblems({ role = "mentor" }) {
           >
             <Code size={16} />
             <span>Problem Bank</span>
-            <span className="pp-tab-counter">{isMentor ? problems.length : filteredProblems.length}</span>
+            <span className="pp-tab-counter">{filteredProblems.length}</span>
           </button>
-          {isMentor && (
-            <button
-              className={`pp-modern-tab ${activeTab === "plans" ? "active" : ""}`}
-              onClick={() => setActiveTab("plans")}
-            >
-              <Layers size={16} />
-              <span>Study Plans &amp; Tracks</span>
-              <span className="pp-tab-counter">{studyPlans.length}</span>
-            </button>
-          )}
           <button
             className={`pp-modern-tab ${activeTab === "history" ? "active" : ""}`}
             onClick={() => setActiveTab("history")}
@@ -1205,8 +1177,8 @@ export default function MentorPracticeProblems({ role = "mentor" }) {
         </div>
       )}
 
-      {/* ─── TAB 1: PRACTICE PLANS HUB (ADMIN) ──────────────────────────────── */}
-      {!isMentor && !adminSelectedPlan && (() => {
+      {/* ─── TAB 1: PRACTICE PLANS HUB ──────────────────────────────────────── */}
+      {!adminSelectedPlan && (() => {
         const activePlansCount = studyPlans.filter((sp) => (sp.status || "active") === "active").length;
         const totalQuestionsCount = studyPlans.reduce((acc, sp) => {
           const pType = sp.planType || "coding";
@@ -1334,24 +1306,6 @@ export default function MentorPracticeProblems({ role = "mentor" }) {
                         {isActivePlan ? "Active" : "Inactive"}
                       </span>
                     </div>
-                    <div className="action-btns-row" onClick={(e) => e.stopPropagation()}>
-                      <button
-                        type="button"
-                        className="btn-table-action"
-                        onClick={() => handleOpenEditPlan(plan)}
-                        title="Edit Plan"
-                      >
-                        <Edit size={14} />
-                      </button>
-                      <button
-                        type="button"
-                        className="btn-table-action btn-table-action--delete"
-                        onClick={() => handleDeleteStudyPlan(plan)}
-                        title="Delete Plan"
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </div>
                   </div>
                   <div className="pp-plan-card-body">
                     <h4 className="pp-plan-card-title">{plan.title}</h4>
@@ -1369,21 +1323,6 @@ export default function MentorPracticeProblems({ role = "mentor" }) {
                 </div>
               );
             })}
-
-            {/* Quick Create Plan Card */}
-            <button
-              type="button"
-              className="pp-plan-create-card"
-              onClick={handleOpenAddPlan}
-            >
-              <div className="pp-plan-create-icon">
-                <Plus size={22} />
-              </div>
-              <div className="pp-plan-create-title">Create New Plan</div>
-              <div className="pp-plan-create-sub">
-                Add Coding Problems, Interview Questions, MCQs, or General Practice
-              </div>
-            </button>
           </div>
         </div>
         );
@@ -1397,7 +1336,7 @@ export default function MentorPracticeProblems({ role = "mentor" }) {
         />
       )}
 
-      {activeTab === "bank" && (isMentor || (adminSelectedPlan && !isViewingNonCodingPlan)) && (
+      {activeTab === "bank" && adminSelectedPlan && !isViewingNonCodingPlan && (
         <>
           {/* Toolbar */}
           <div className="admin-users-toolbar pp-bank-toolbar">
@@ -1423,17 +1362,7 @@ export default function MentorPracticeProblems({ role = "mentor" }) {
             </div>
 
             <div className="admin-users-filters pp-bank-filters">
-              <div className="pp-plan-select-wrap">
-                <AdminPpSelect
-                  value={topicFilter}
-                  onChange={(val) => setTopicFilter(val)}
-                  options={[
-                    { value: "All", label: "All Topics" },
-                    ...availableTopics.map((t) => ({ value: t, label: t })),
-                  ]}
-                />
-              </div>
-              {(isMentor || adminSelectedPlan === "ALL") && (
+              {adminSelectedPlan === "ALL" && (
                 <div className="pp-plan-select-wrap">
                   <AdminPpSelect
                     value={studyPlanFilter}
