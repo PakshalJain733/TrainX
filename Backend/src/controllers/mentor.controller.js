@@ -281,7 +281,7 @@ const loadMentorMetrics = async (userIds = []) => {
         `SELECT user_id, ROUND(AVG(percentage), 1) AS avg_percentage, COUNT(*) AS attempts
            FROM assessment_attempts
           WHERE user_id IN (${placeholders})
-            AND status = 'completed'
+            AND LOWER(COALESCE(status, '')) NOT IN ('in_progress', 'started')
           GROUP BY user_id`,
         userIds
       ).then((rows) => {

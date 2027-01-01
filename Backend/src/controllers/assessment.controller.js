@@ -1108,17 +1108,17 @@ export const markQuizCompleted = async (req, res, next) => {
         if (Array.isArray(existingAttempts) && existingAttempts.length > 0) {
           await query(
             `UPDATE assessment_attempts 
-             SET score = ?, marks_obtained = ?, total_marks = ?, percentage = ?, correct_count = ?, correct_answers = ?, attempted_questions = ?, total_questions = ?, status = 'completed', completed_at = NOW(), submitted_at = NOW() 
+             SET score = ?, marks_obtained = ?, total_marks = ?, percentage = ?, correct_count = ?, correct_answers = ?, total_questions = ?, status = 'completed', completed_at = NOW(), submitted_at = NOW() 
              WHERE id = ?`,
-            [marksObt, marksObt, totalM, pct, scoreQ, scoreQ, totalQ, totalQ, existingAttempts[0].id]
-          ).catch(() => {});
+            [marksObt, marksObt, totalM, pct, scoreQ, scoreQ, totalQ, existingAttempts[0].id]
+          ).catch((e) => console.warn('[markQuizCompleted UPDATE attempt warning]', e.message));
         } else {
           await query(
             `INSERT INTO assessment_attempts 
-             (assessment_id, user_id, score, marks_obtained, total_marks, percentage, correct_count, correct_answers, attempted_questions, total_questions, status, started_at, completed_at, submitted_at) 
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'completed', NOW(), NOW(), NOW())`,
-            [resolvedAssessmentId, userId, marksObt, marksObt, totalM, pct, scoreQ, scoreQ, totalQ, totalQ]
-          ).catch(() => {});
+             (assessment_id, user_id, score, marks_obtained, total_marks, percentage, correct_count, correct_answers, total_questions, status, started_at, completed_at, submitted_at) 
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'completed', NOW(), NOW(), NOW())`,
+            [resolvedAssessmentId, userId, marksObt, marksObt, totalM, pct, scoreQ, scoreQ, totalQ]
+          ).catch((e) => console.warn('[markQuizCompleted INSERT attempt warning]', e.message));
         }
       }
     } catch (syncErr) {

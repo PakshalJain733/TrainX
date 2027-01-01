@@ -44,7 +44,7 @@ export const getStudentPerformanceService = async (userId) => {
   const attempts = await query(
     `SELECT percentage, marks_obtained, total_marks, status, submitted_at, started_at
      FROM assessment_attempts
-     WHERE user_id = ? AND status = 'completed'
+     WHERE user_id = ? AND LOWER(COALESCE(status, '')) NOT IN ('in_progress', 'started')
      ORDER BY id DESC`,
     [numId]
   );

@@ -164,7 +164,7 @@ function SkillGapAnalyticsSection({ onClose }) {
       {loading ? (
         <div className="sg-loading-state">
           <RefreshCw className="spa-icon-spin" />
-          <span>Analyzing performance across Coding Practice Sums, Coding Tasks, Quizzes & AI Interviews...</span>
+          <span>Analyzing performance across Coding Practice Sums, Coding Tasks & Quizzes...</span>
         </div>
       ) : allEvaluatedSkills.length === 0 ? (
         <div className="empty-state-box">
@@ -552,7 +552,7 @@ function DynamicProgressLineGraph({
               {timeframe === "weekly" ? "Weekly Learning Progress" : (timeframe === "monthly" ? "Monthly Learning Progress" : "Overall Cumulative Progress")}
             </h3>
             <p className="progress-hero-desc">
-              Multi-activity tracking evaluated across Attendance, Coding, Batch Tasks, Quizzes, AI Roadmap, and AI Interviews.
+              Multi-activity tracking evaluated across Attendance, Coding, Batch Tasks, Quizzes, and AI Roadmap.
             </p>
           </div>
         </div>

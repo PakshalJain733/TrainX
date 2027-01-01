@@ -1,5 +1,6 @@
 import mysql from 'mysql2/promise';
 import bcrypt from 'bcryptjs';
+import { syncQuizCompletionsToAttempts } from '../utils/quizSync.js';
 
 export async function initializeDatabase() {
   try {
@@ -1061,6 +1062,17 @@ export async function initializeDatabase() {
         FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
     `);
+
+    // 30a. Ensure every completed quiz in student_quiz_completions is mirrored
+    // into assessment_attempts so every module across the portal stays in sync.
+    try {
+      const syncRes = await syncQuizCompletionsToAttempts(conn);
+      if (syncRes?.synced > 0) {
+        console.log(`[init_db] Backfilled ${syncRes.synced} missing quiz completion(s) into assessment_attempts.`);
+      }
+    } catch (syncErr) {
+      console.warn('[init_db] Quiz completion sync warning:', syncErr.message);
+    }
 
     
     // 30b. Ensure Batch Trainers and Career Gateway Sync Log Tables

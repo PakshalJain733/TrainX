@@ -84,5 +84,17 @@ check(
   codingPlatform.includes('preventCopyPaste={!isLocalhost && !allowCopyPaste && !isMentorView}')
 );
 
+const assessmentCtrl = readText('Backend/src/controllers/assessment.controller.js');
+check(
+  'assessment.controller.js markQuizCompleted does not silently fail on attempted_questions',
+  !assessmentCtrl.includes('markQuizCompleted') || !assessmentCtrl.slice(assessmentCtrl.indexOf('markQuizCompleted')).includes('attempted_questions')
+);
+
+const initDb = readText('Backend/src/config/init_db.js');
+check(
+  'init_db.js runs idempotent syncQuizCompletionsToAttempts backfill',
+  initDb.includes('syncQuizCompletionsToAttempts')
+);
+
 console.log(`\nRegression suite summary: ${passed} passed, ${failed} failed.`);
 if (failed > 0) process.exit(1);
