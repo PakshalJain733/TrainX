@@ -58,11 +58,10 @@ export default function PreTaskSystemCheckModal({
     );
     const isBrowserFullscreen = Boolean(
       typeof window !== "undefined" &&
-        ((window.matchMedia && window.matchMedia("(display-mode: fullscreen)").matches) ||
-          (window.screen?.width &&
-            window.screen?.height &&
-            window.innerWidth >= window.screen.width - 2 &&
-            window.innerHeight >= window.screen.height - 2))
+        window.screen?.width &&
+        window.screen?.height &&
+        window.innerWidth >= window.screen.width - 2 &&
+        window.innerHeight >= window.screen.height - 2
     );
     const isCurrentlyFullscreen = isDomFullscreen || isBrowserFullscreen;
 
