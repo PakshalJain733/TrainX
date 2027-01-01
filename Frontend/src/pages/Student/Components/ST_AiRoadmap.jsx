@@ -3644,9 +3644,35 @@ export default function AIRoadmap() {
                             </span>
                           </div>
                           <div className="roadmap-example-code-box roadmap-example-code-box--output">
-                            <pre className="roadmap-example-pre">
-                              <code>{formatSampleCode(practice.sampleOutput, 'output')}</code>
-                            </pre>
+                            {(() => {
+                              const rawExpected = String(practice.sampleOutput || "").trim();
+                              const isHtmlMarkup =
+                                (compilerLanguage === 'html' || compilerLanguage === 'react') &&
+                                /<\s*(!doctype|html|head|body|header|main|section|div|h[1-6]|nav|form|table|ul|ol|p|style)\b/i.test(rawExpected);
+                              if (isHtmlMarkup) {
+                                return (
+                                  <iframe
+                                    title="Expected Output Preview"
+                                    sandbox=""
+                                    srcDoc={rawExpected}
+                                    style={{
+                                      width: "100%",
+                                      minHeight: "260px",
+                                      maxHeight: "420px",
+                                      border: "none",
+                                      borderRadius: "8px",
+                                      background: "#ffffff",
+                                      display: "block",
+                                    }}
+                                  />
+                                );
+                              }
+                              return (
+                                <pre className="roadmap-example-pre">
+                                  <code>{formatSampleCode(practice.sampleOutput, 'output')}</code>
+                                </pre>
+                              );
+                            })()}
                           </div>
                         </div>
                       </div>

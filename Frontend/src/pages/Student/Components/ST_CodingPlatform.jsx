@@ -3092,6 +3092,7 @@ export default function CodingPlatform() {
             ) : null}
             <div className="cp-editor-area cp-editor-area--monaco">
               <MonacoCodeEditor
+                key={`${taskId || 'default'}-${isCompilerLocked ? 'locked' : 'open'}`}
                 value={typeof code === "string" ? code : String(code ?? "")}
                 onChange={(val) => {
                   if (isCompilerLocked) return;
