@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { sendSuccess, sendError } from '../utils/response.js';
 import {
   upsertGoogleFormEnrollment,
@@ -5,28 +6,32 @@ import {
   updateC2CPaymentStatus,
 } from '../models/c2c.model.js';
 
+const safeSecretMatch = (provided, expected) => {
+  if (!provided || !expected) return false;
+  const a = Buffer.from(String(provided).trim(), 'utf8');
+  const b = Buffer.from(String(expected).trim(), 'utf8');
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+};
+
 /**
  * Webhook endpoint for receiving Google Form submissions via Apps Script.
  * POST /api/v1/c2c/google-form/webhook
  */
 export const handleGoogleFormWebhook = async (req, res, next) => {
   try {
-    const isProd = process.env.NODE_ENV === 'production';
-    const expectedSecret = process.env.C2C_WEBHOOK_SECRET || (isProd ? null : 'TrainX_C2C_Webhook_Secret_Key_2026');
-    if (!expectedSecret) {
+    const expectedSecret = process.env.C2C_WEBHOOK_SECRET;
+    if (!expectedSecret || String(expectedSecret).trim().length === 0) {
       return sendError(res, 'Server misconfiguration: C2C_WEBHOOK_SECRET must be configured in environment.', 500);
     }
-    
-    // Extract secret from header, query param, or body
+
+    // Accept webhook secret via headers only (never query strings or body, which can leak to logs)
     const providedSecret =
       req.headers['x-c2c-secret'] ||
       req.headers['x-c2c-webhook-secret'] ||
-      req.headers['authorization']?.replace(/^Bearer\s+/i, '') ||
-      req.query.secret ||
-      req.body.webhook_secret ||
-      req.body.secret;
+      req.headers['authorization']?.replace(/^Bearer\s+/i, '');
 
-    if (!providedSecret || String(providedSecret).trim() !== String(expectedSecret).trim()) {
+    if (!safeSecretMatch(providedSecret, expectedSecret)) {
       return sendError(res, 'Unauthorized: Invalid or missing C2C webhook secret.', 401);
     }
 

@@ -1,8 +1,19 @@
+import crypto from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import { sendError } from '../../../../utils/response.js';
 import { authenticateToken } from '../../../../middleware/auth.middleware.js';
 import { authorizeRoles } from '../../../../middleware/role.middleware.js';
 import { ROLES } from '../../../../utils/constants.js';
+
+const safeApiKeyMatch = (validApiKeys, token) => {
+  if (!token) return false;
+  const candidate = Buffer.from(String(token).trim(), 'utf8');
+  return validApiKeys.some((key) => {
+    const expected = Buffer.from(String(key).trim(), 'utf8');
+    if (candidate.length !== expected.length) return false;
+    return crypto.timingSafeEqual(candidate, expected);
+  });
+};
 
 /**
  * Middleware to authenticate inbound service-to-service requests from Career Gateway.
@@ -47,8 +58,8 @@ export const authenticateCareerGatewayService = (req, res, next) => {
 
   const token = authHeader.replace(/^Bearer\s+/i, '').trim();
 
-  // Mode 1: Static Bearer API Key check
-  const isDirectKeyMatch = validApiKeys.some(key => key.trim() === token);
+  // Mode 1: Static Bearer API Key check (constant-time)
+  const isDirectKeyMatch = safeApiKeyMatch(validApiKeys, token);
   if (isDirectKeyMatch) {
     req.serviceAuth = {
       type: 'api_key',
@@ -117,7 +128,7 @@ export const authenticateServiceOrAdmin = (req, res, next) => {
     serviceSecret,
   ].filter(k => k && typeof k === 'string' && k.trim().length > 0);
 
-  if (validApiKeys.some(key => key.trim() === token)) {
+  if (safeApiKeyMatch(validApiKeys, token)) {
     req.serviceAuth = {
       type: 'api_key',
       sub: 'career-gateway-integration-service',

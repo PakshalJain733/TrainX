@@ -31,7 +31,7 @@ function AdminBatchSelect({ value, options = [], onChange, placeholder = 'Select
       const rect = triggerRef.current.getBoundingClientRect();
       const viewportHeight = window.innerHeight;
       const spaceBelowViewport = viewportHeight - rect.bottom;
-      
+
       const container = triggerRef.current.closest(
         ".modal-body, .modal-dialog, .modal-content, dialog, [role='dialog'], form"
       );
@@ -529,7 +529,18 @@ export default function AdminBatches() {
     try {
       await apiFetch(`/batches/tasks/${taskId}`, { method: "DELETE" });
       setBatchFeedback({ type: "success", message: "Task deleted successfully!" });
-      useEffect(() => {
+      if (selectedBatch) {
+        fetchBatchTasks(selectedBatch.id);
+      }
+    } catch (err) {
+      console.error("Failed to delete task:", err);
+      setBatchFeedback({ type: "error", message: "Failed to delete task." });
+    } finally {
+      setDeletingTaskId(null);
+    }
+  };
+
+  useEffect(() => {
     if (!batchSlug) {
       if (selectedBatch) setSelectedBatch(null);
       return;
@@ -543,17 +554,6 @@ export default function AdminBatches() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [batchSlug, batches]);
-
-  if (selectedBatch) {
-        fetchBatchTasks(selectedBatch.id);
-      }
-    } catch (err) {
-      console.error("Failed to delete task:", err);
-      setBatchFeedback({ type: "error", message: "Failed to delete task." });
-    } finally {
-      setDeletingTaskId(null);
-    }
-  };
 
   const handleViewSubmissions = async (task) => {
     setActiveTaskForSubmissions(task);
@@ -709,14 +709,14 @@ export default function AdminBatches() {
         const d = res.data;
         const mappedTestCases = Array.isArray(d.testCases) && d.testCases.length > 0
           ? d.testCases.map((tc) => ({
-              input: tc.input ?? "",
-              expectedOutput: tc.expectedOutput ?? tc.expected_output ?? tc.output ?? "",
-              isHidden: Boolean(tc.isHidden ?? tc.is_hidden),
-            }))
+            input: tc.input ?? "",
+            expectedOutput: tc.expectedOutput ?? tc.expected_output ?? tc.output ?? "",
+            isHidden: Boolean(tc.isHidden ?? tc.is_hidden),
+          }))
           : [
-              { input: "", expectedOutput: "", isHidden: false },
-              { input: "", expectedOutput: "", isHidden: true },
-            ];
+            { input: "", expectedOutput: "", isHidden: false },
+            { input: "", expectedOutput: "", isHidden: true },
+          ];
         const extraSample = [
           d.sampleInput ? `\n\nSample Input:\n${d.sampleInput}` : "",
           d.sampleOutput ? `\n\nSample Output:\n${d.sampleOutput}` : "",
@@ -1039,8 +1039,8 @@ export default function AdminBatches() {
               {downloadingReport
                 ? "Generating Report..."
                 : rosterDeptFilter !== "ALL"
-                ? `Download Report (${rosterDeptFilter})`
-                : "Download Report"}
+                  ? `Download Report (${rosterDeptFilter})`
+                  : "Download Report"}
             </button>
           </div>
         </div>
@@ -1112,172 +1112,172 @@ export default function AdminBatches() {
             });
 
             return (
-            <div className="batch-tab-section">
-              <div className="batch-tab-header" style={{ marginBottom: "20px", display: "flex", justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: "12px" }}>
-                <div>
-                  <h3 className="batch-tab-title" style={{ fontSize: "18px", fontWeight: "800", color: "#0f172a", margin: "0 0 4px" }}>Batch Student Roster</h3>
-                  <p className="batch-tab-sub" style={{ fontSize: "13.5px", color: "#64748b", margin: 0 }}>
-                    All active students currently enrolled in <strong style={{ color: "#334155" }}>{selectedBatch.name}</strong>
-                  </p>
-                </div>
-                <div className="batch-roster-controls">
-                  <div className="batch-roster-search-wrap">
-                    <Search size={15} style={{ position: "absolute", left: "12px", top: "50%", transform: "translateY(-50%)", color: "#94a3b8", pointerEvents: "none" }} />
-                    <input
-                      type="text"
-                      value={rosterSearchQuery}
-                      onChange={(e) => setRosterSearchQuery(e.target.value)}
-                      placeholder="Search students..."
+              <div className="batch-tab-section">
+                <div className="batch-tab-header" style={{ marginBottom: "20px", display: "flex", justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: "12px" }}>
+                  <div>
+                    <h3 className="batch-tab-title" style={{ fontSize: "18px", fontWeight: "800", color: "#0f172a", margin: "0 0 4px" }}>Batch Student Roster</h3>
+                    <p className="batch-tab-sub" style={{ fontSize: "13.5px", color: "#64748b", margin: 0 }}>
+                      All active students currently enrolled in <strong style={{ color: "#334155" }}>{selectedBatch.name}</strong>
+                    </p>
+                  </div>
+                  <div className="batch-roster-controls">
+                    <div className="batch-roster-search-wrap">
+                      <Search size={15} style={{ position: "absolute", left: "12px", top: "50%", transform: "translateY(-50%)", color: "#94a3b8", pointerEvents: "none" }} />
+                      <input
+                        type="text"
+                        value={rosterSearchQuery}
+                        onChange={(e) => setRosterSearchQuery(e.target.value)}
+                        placeholder="Search students..."
+                        style={{
+                          width: "100%",
+                          padding: "8px 32px 8px 36px",
+                          borderRadius: "10px",
+                          border: "1px solid #cbd5e1",
+                          fontSize: "13px",
+                          color: "#0f172a",
+                          background: "#ffffff",
+                          outline: "none",
+                          boxSizing: "border-box"
+                        }}
+                        onFocus={(e) => (e.target.style.borderColor = "#4f46e5")}
+                        onBlur={(e) => (e.target.style.borderColor = "#cbd5e1")}
+                      />
+                      {rosterSearchQuery && (
+                        <button
+                          type="button"
+                          onClick={() => setRosterSearchQuery("")}
+                          title="Clear search"
+                          style={{
+                            position: "absolute",
+                            right: "8px",
+                            top: "50%",
+                            transform: "translateY(-50%)",
+                            background: "transparent",
+                            border: "none",
+                            color: "#94a3b8",
+                            cursor: "pointer",
+                            display: "flex",
+                            alignItems: "center",
+                            padding: "2px"
+                          }}
+                        >
+                          <X size={14} />
+                        </button>
+                      )}
+                    </div>
+                    <select
+                      value={rosterDeptFilter}
+                      onChange={(e) => setRosterDeptFilter(e.target.value)}
+                      title="Filter by Department for Roster & Report"
                       style={{
-                        width: "100%",
-                        padding: "8px 32px 8px 36px",
+                        padding: "8px 12px",
                         borderRadius: "10px",
                         border: "1px solid #cbd5e1",
                         fontSize: "13px",
+                        fontWeight: "600",
                         color: "#0f172a",
                         background: "#ffffff",
                         outline: "none",
-                        boxSizing: "border-box"
+                        cursor: "pointer"
                       }}
-                      onFocus={(e) => (e.target.style.borderColor = "#4f46e5")}
-                      onBlur={(e) => (e.target.style.borderColor = "#cbd5e1")}
-                    />
-                    {rosterSearchQuery && (
-                      <button
-                        type="button"
-                        onClick={() => setRosterSearchQuery("")}
-                        title="Clear search"
-                        style={{
-                          position: "absolute",
-                          right: "8px",
-                          top: "50%",
-                          transform: "translateY(-50%)",
-                          background: "transparent",
-                          border: "none",
-                          color: "#94a3b8",
-                          cursor: "pointer",
-                          display: "flex",
-                          alignItems: "center",
-                          padding: "2px"
-                        }}
-                      >
-                        <X size={14} />
-                      </button>
-                    )}
+                    >
+                      <option value="ALL">All Departments</option>
+                      {deptOptions.map((dept) => (
+                        <option key={dept} value={dept}>
+                          {dept}
+                        </option>
+                      ))}
+                    </select>
+                    <span style={{ fontSize: "12.5px", fontWeight: "700", color: "#4f46e5", background: "#eef2ff", padding: "6px 14px", borderRadius: "20px", border: "1px solid #c7d2fe", display: "inline-flex", alignItems: "center", gap: "6px" }}>
+                      <Users size={14} /> {filteredRosterStudents.length} {filteredRosterStudents.length === 1 ? "Student" : "Students"} {rosterDeptFilter !== "ALL" ? `(${rosterDeptFilter})` : "Enrolled"}
+                    </span>
                   </div>
-                  <select
-                    value={rosterDeptFilter}
-                    onChange={(e) => setRosterDeptFilter(e.target.value)}
-                    title="Filter by Department for Roster & Report"
-                    style={{
-                      padding: "8px 12px",
-                      borderRadius: "10px",
-                      border: "1px solid #cbd5e1",
-                      fontSize: "13px",
-                      fontWeight: "600",
-                      color: "#0f172a",
-                      background: "#ffffff",
-                      outline: "none",
-                      cursor: "pointer"
-                    }}
-                  >
-                    <option value="ALL">All Departments</option>
-                    {deptOptions.map((dept) => (
-                      <option key={dept} value={dept}>
-                        {dept}
-                      </option>
-                    ))}
-                  </select>
-                  <span style={{ fontSize: "12.5px", fontWeight: "700", color: "#4f46e5", background: "#eef2ff", padding: "6px 14px", borderRadius: "20px", border: "1px solid #c7d2fe", display: "inline-flex", alignItems: "center", gap: "6px" }}>
-                    <Users size={14} /> {filteredRosterStudents.length} {filteredRosterStudents.length === 1 ? "Student" : "Students"} {rosterDeptFilter !== "ALL" ? `(${rosterDeptFilter})` : "Enrolled"}
-                  </span>
                 </div>
-              </div>
-              {batchStudents.length === 0 ? (
-                <div className="admin-empty-state-card" style={{ padding: "60px 20px" }}>
-                  <Users size={44} className="admin-empty-state-icon" />
-                  <p className="admin-empty-state-title" style={{ fontSize: "16px" }}>No students currently enrolled</p>
-                  <p className="admin-empty-state-sub" style={{ fontSize: "14px" }}>Students can use code <strong style={{ color: "#4f46e5" }}>{selectedBatch.joinCode}</strong> to self-enroll into this batch.</p>
-                </div>
-              ) : filteredRosterStudents.length === 0 ? (
-                <div className="admin-empty-state-card" style={{ padding: "48px 20px" }}>
-                  <Search size={40} className="admin-empty-state-icon" />
-                  <p className="admin-empty-state-title" style={{ fontSize: "16px" }}>No matching students found</p>
-                  <p className="admin-empty-state-sub" style={{ fontSize: "14px", marginBottom: "14px" }}>
-                    No enrolled student matched &quot;{rosterSearchQuery}&quot;.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => setRosterSearchQuery("")}
-                    style={{
-                      padding: "7px 16px",
-                      borderRadius: "8px",
-                      border: "1px solid #cbd5e1",
-                      background: "#ffffff",
-                      color: "#334155",
-                      fontSize: "13px",
-                      fontWeight: 600,
-                      cursor: "pointer"
-                    }}
-                  >
-                    Clear Search
-                  </button>
-                </div>
-              ) : (
-                <div className="admin-users-table-card">
-                  <div className="admin-users-table-responsive">
-                    <table className="admin-users-table">
-                      <thead>
-                        <tr>
-                          <th>Student Details</th>
-                          <th>Roll No / ID</th>
-                          <th>Department</th>
-                          <th>Email Address</th>
-                          <th style={{ textAlign: "right" }}>Enrollment Status</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {filteredRosterStudents.map((st) => (
-                          <tr key={st.id}>
-                            <td>
-                              <div className="user-cell">
-                                <div className="user-avatar">{getInitials(st.name || st.fullName)}</div>
-                                <div>
-                                  <div className="user-name-title">{st.name || st.fullName || "Student"}</div>
-                                  <div className="user-email-sub">{st.email || "No email registered"}</div>
-                                </div>
-                              </div>
-                            </td>
-                            <td>
-                              <span className="roster-badge-roll">
-                                {st.roll_number || st.rollNo || "N/A"}
-                              </span>
-                            </td>
-                            <td>
-                              <span className="roster-badge-dept">
-                                <GraduationCap size={13} />
-                                <span>{st.department || "COMPS"}</span>
-                              </span>
-                            </td>
-                            <td>
-                              <div style={{ display: "flex", alignItems: "center", gap: "6px", color: "#475569", fontSize: "13px" }}>
-                                <Mail size={13} style={{ color: "#94a3b8", flexShrink: 0 }} />
-                                <span>{st.email}</span>
-                              </div>
-                            </td>
-                            <td style={{ textAlign: "right" }}>
-                              <span className="status-badge status-badge--active">
-                                <span className="status-dot"></span> Active
-                              </span>
-                            </td>
+                {batchStudents.length === 0 ? (
+                  <div className="admin-empty-state-card" style={{ padding: "60px 20px" }}>
+                    <Users size={44} className="admin-empty-state-icon" />
+                    <p className="admin-empty-state-title" style={{ fontSize: "16px" }}>No students currently enrolled</p>
+                    <p className="admin-empty-state-sub" style={{ fontSize: "14px" }}>Students can use code <strong style={{ color: "#4f46e5" }}>{selectedBatch.joinCode}</strong> to self-enroll into this batch.</p>
+                  </div>
+                ) : filteredRosterStudents.length === 0 ? (
+                  <div className="admin-empty-state-card" style={{ padding: "48px 20px" }}>
+                    <Search size={40} className="admin-empty-state-icon" />
+                    <p className="admin-empty-state-title" style={{ fontSize: "16px" }}>No matching students found</p>
+                    <p className="admin-empty-state-sub" style={{ fontSize: "14px", marginBottom: "14px" }}>
+                      No enrolled student matched &quot;{rosterSearchQuery}&quot;.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setRosterSearchQuery("")}
+                      style={{
+                        padding: "7px 16px",
+                        borderRadius: "8px",
+                        border: "1px solid #cbd5e1",
+                        background: "#ffffff",
+                        color: "#334155",
+                        fontSize: "13px",
+                        fontWeight: 600,
+                        cursor: "pointer"
+                      }}
+                    >
+                      Clear Search
+                    </button>
+                  </div>
+                ) : (
+                  <div className="admin-users-table-card">
+                    <div className="admin-users-table-responsive">
+                      <table className="admin-users-table">
+                        <thead>
+                          <tr>
+                            <th>Student Details</th>
+                            <th>Roll No / ID</th>
+                            <th>Department</th>
+                            <th>Email Address</th>
+                            <th style={{ textAlign: "right" }}>Enrollment Status</th>
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                        </thead>
+                        <tbody>
+                          {filteredRosterStudents.map((st) => (
+                            <tr key={st.id}>
+                              <td>
+                                <div className="user-cell">
+                                  <div className="user-avatar">{getInitials(st.name || st.fullName)}</div>
+                                  <div>
+                                    <div className="user-name-title">{st.name || st.fullName || "Student"}</div>
+                                    <div className="user-email-sub">{st.email || "No email registered"}</div>
+                                  </div>
+                                </div>
+                              </td>
+                              <td>
+                                <span className="roster-badge-roll">
+                                  {st.roll_number || st.rollNo || "N/A"}
+                                </span>
+                              </td>
+                              <td>
+                                <span className="roster-badge-dept">
+                                  <GraduationCap size={13} />
+                                  <span>{st.department || "COMPS"}</span>
+                                </span>
+                              </td>
+                              <td>
+                                <div style={{ display: "flex", alignItems: "center", gap: "6px", color: "#475569", fontSize: "13px" }}>
+                                  <Mail size={13} style={{ color: "#94a3b8", flexShrink: 0 }} />
+                                  <span>{st.email}</span>
+                                </div>
+                              </td>
+                              <td style={{ textAlign: "right" }}>
+                                <span className="status-badge status-badge--active">
+                                  <span className="status-dot"></span> Active
+                                </span>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
                   </div>
-                </div>
-              )}
-            </div>
+                )}
+              </div>
             );
           })()}
 
@@ -2167,348 +2167,348 @@ export default function AdminBatches() {
 
                   {/* Scrollable Wrapper for Summary + Table on Short/Mobile Viewports */}
                   <div className="submissions-modal-scroll-area" style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0, overflowY: "auto" }}>
-                  {/* Summary KPI Banner & Filters Bar */}
-                  <div className="submissions-modal-summary" style={{
-                    padding: "16px 28px",
-                    background: "#ffffff",
-                    borderBottom: "1px solid #e2e8f0",
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: "14px",
-                    flexShrink: 0
-                  }}>
-                    {/* KPI Cards Row */}
-                    <div className="form-grid-3 submissions-kpi-grid" style={{ gap: "14px" }}>
-                      <div style={{
-                        background: "#f8fafc",
-                        border: "1px solid #e2e8f0",
-                        borderRadius: "12px",
-                        padding: "12px 18px",
-                        display: "flex",
-                        alignItems: "center",
-                        gap: "14px"
-                      }}>
-                        <div style={{ width: "36px", height: "36px", borderRadius: "10px", background: "#e0e7ff", color: "#4f46e5", display: "flex", alignItems: "center", justifyContent: "center" }}>
-                          <Users size={20} />
+                    {/* Summary KPI Banner & Filters Bar */}
+                    <div className="submissions-modal-summary" style={{
+                      padding: "16px 28px",
+                      background: "#ffffff",
+                      borderBottom: "1px solid #e2e8f0",
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: "14px",
+                      flexShrink: 0
+                    }}>
+                      {/* KPI Cards Row */}
+                      <div className="form-grid-3 submissions-kpi-grid" style={{ gap: "14px" }}>
+                        <div style={{
+                          background: "#f8fafc",
+                          border: "1px solid #e2e8f0",
+                          borderRadius: "12px",
+                          padding: "12px 18px",
+                          display: "flex",
+                          alignItems: "center",
+                          gap: "14px"
+                        }}>
+                          <div style={{ width: "36px", height: "36px", borderRadius: "10px", background: "#e0e7ff", color: "#4f46e5", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                            <Users size={20} />
+                          </div>
+                          <div>
+                            <div style={{ fontSize: "11px", fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>Total Submissions</div>
+                            <div style={{ fontSize: "20px", fontWeight: 800, color: "#0f172a" }}>{totalSubmissionsCount}</div>
+                          </div>
                         </div>
-                        <div>
-                          <div style={{ fontSize: "11px", fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>Total Submissions</div>
-                          <div style={{ fontSize: "20px", fontWeight: 800, color: "#0f172a" }}>{totalSubmissionsCount}</div>
-                        </div>
-                      </div>
 
-                      <div style={{
-                        background: "#f0fdf4",
-                        border: "1px solid #bbf7d0",
-                        borderRadius: "12px",
-                        padding: "12px 18px",
-                        display: "flex",
-                        alignItems: "center",
-                        gap: "14px"
-                      }}>
-                        <div style={{ width: "36px", height: "36px", borderRadius: "10px", background: "#dcfce7", color: "#16a34a", display: "flex", alignItems: "center", justifyContent: "center" }}>
-                          <CheckCircle2 size={20} />
+                        <div style={{
+                          background: "#f0fdf4",
+                          border: "1px solid #bbf7d0",
+                          borderRadius: "12px",
+                          padding: "12px 18px",
+                          display: "flex",
+                          alignItems: "center",
+                          gap: "14px"
+                        }}>
+                          <div style={{ width: "36px", height: "36px", borderRadius: "10px", background: "#dcfce7", color: "#16a34a", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                            <CheckCircle2 size={20} />
+                          </div>
+                          <div>
+                            <div style={{ fontSize: "11px", fontWeight: 700, color: "#15803d", textTransform: "uppercase" }}>Pass Rate</div>
+                            <div style={{ fontSize: "20px", fontWeight: 800, color: "#166534" }}>
+                              {passedSubmissionsCount} / {totalSubmissionsCount} ({passRatePercent}%)
+                            </div>
+                          </div>
                         </div>
-                        <div>
-                          <div style={{ fontSize: "11px", fontWeight: 700, color: "#15803d", textTransform: "uppercase" }}>Pass Rate</div>
-                          <div style={{ fontSize: "20px", fontWeight: 800, color: "#166534" }}>
-                            {passedSubmissionsCount} / {totalSubmissionsCount} ({passRatePercent}%)
+
+                        <div style={{
+                          background: "#f8fafc",
+                          border: "1px solid #e2e8f0",
+                          borderRadius: "12px",
+                          padding: "12px 18px",
+                          display: "flex",
+                          alignItems: "center",
+                          gap: "14px"
+                        }}>
+                          <div style={{ width: "36px", height: "36px", borderRadius: "10px", background: "#fef3c7", color: "#d97706", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                            <Award size={20} />
+                          </div>
+                          <div>
+                            <div style={{ fontSize: "11px", fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>Average Score</div>
+                            <div style={{ fontSize: "20px", fontWeight: 800, color: "#0f172a" }}>
+                              {avgScoreVal} <span style={{ fontSize: "13px", fontWeight: 600, color: "#64748b" }}>/ {maxPossiblePoints} pts</span>
+                            </div>
                           </div>
                         </div>
                       </div>
 
-                      <div style={{
-                        background: "#f8fafc",
-                        border: "1px solid #e2e8f0",
-                        borderRadius: "12px",
-                        padding: "12px 18px",
-                        display: "flex",
-                        alignItems: "center",
-                        gap: "14px"
-                      }}>
-                        <div style={{ width: "36px", height: "36px", borderRadius: "10px", background: "#fef3c7", color: "#d97706", display: "flex", alignItems: "center", justifyContent: "center" }}>
-                          <Award size={20} />
+                      {/* Filter and Search Bar */}
+                      <div className="submissions-filter-bar" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "16px", flexWrap: "wrap" }}>
+                        <div className="submissions-search-wrap" style={{ position: "relative", flex: "1 1 260px", maxWidth: "450px", minWidth: 0 }}>
+                          <Search size={16} style={{ position: "absolute", left: "12px", top: "50%", transform: "translateY(-50%)", color: "#94a3b8" }} />
+                          <input
+                            type="text"
+                            value={submissionSearch}
+                            onChange={(e) => setSubmissionSearch(e.target.value)}
+                            placeholder="Search student name, email, or roll number..."
+                            style={{
+                              width: "100%",
+                              padding: "8px 14px 8px 36px",
+                              borderRadius: "10px",
+                              border: "1px solid #cbd5e1",
+                              fontSize: "13px",
+                              outline: "none",
+                              background: "#ffffff",
+                              transition: "border-color 0.15s ease"
+                            }}
+                            onFocus={(e) => (e.target.style.borderColor = "#4f46e5")}
+                            onBlur={(e) => (e.target.style.borderColor = "#cbd5e1")}
+                          />
                         </div>
-                        <div>
-                          <div style={{ fontSize: "11px", fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>Average Score</div>
-                          <div style={{ fontSize: "20px", fontWeight: 800, color: "#0f172a" }}>
-                            {avgScoreVal} <span style={{ fontSize: "13px", fontWeight: 600, color: "#64748b" }}>/ {maxPossiblePoints} pts</span>
-                          </div>
+
+                        {/* Filter Tabs */}
+                        <div className="submissions-filter-tabs" style={{ display: "flex", alignItems: "center", gap: "6px", background: "#f1f5f9", padding: "4px", borderRadius: "10px", overflowX: "auto", WebkitOverflowScrolling: "touch", maxWidth: "100%" }}>
+                          {[
+                            { id: "all", label: `All (${totalSubmissionsCount})` },
+                            { id: "passed", label: `Passed (${passedSubmissionsCount})` },
+                            { id: "failed", label: `Needs Review (${totalSubmissionsCount - passedSubmissionsCount})` },
+                          ].map((tab) => (
+                            <button
+                              key={tab.id}
+                              type="button"
+                              onClick={() => setSubmissionFilter(tab.id)}
+                              style={{
+                                padding: "6px 14px",
+                                borderRadius: "8px",
+                                border: "none",
+                                fontSize: "12.5px",
+                                fontWeight: submissionFilter === tab.id ? 700 : 500,
+                                background: submissionFilter === tab.id ? "#ffffff" : "transparent",
+                                color: submissionFilter === tab.id ? "#4f46e5" : "#64748b",
+                                boxShadow: submissionFilter === tab.id ? "0 1px 3px rgba(0,0,0,0.08)" : "none",
+                                cursor: "pointer",
+                                transition: "all 0.15s ease"
+                              }}
+                            >
+                              {tab.label}
+                            </button>
+                          ))}
                         </div>
                       </div>
                     </div>
 
-                    {/* Filter and Search Bar */}
-                    <div className="submissions-filter-bar" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "16px", flexWrap: "wrap" }}>
-                      <div className="submissions-search-wrap" style={{ position: "relative", flex: "1 1 260px", maxWidth: "450px", minWidth: 0 }}>
-                        <Search size={16} style={{ position: "absolute", left: "12px", top: "50%", transform: "translateY(-50%)", color: "#94a3b8" }} />
-                        <input
-                          type="text"
-                          value={submissionSearch}
-                          onChange={(e) => setSubmissionSearch(e.target.value)}
-                          placeholder="Search student name, email, or roll number..."
-                          style={{
-                            width: "100%",
-                            padding: "8px 14px 8px 36px",
-                            borderRadius: "10px",
-                            border: "1px solid #cbd5e1",
-                            fontSize: "13px",
-                            outline: "none",
-                            background: "#ffffff",
-                            transition: "border-color 0.15s ease"
-                          }}
-                          onFocus={(e) => (e.target.style.borderColor = "#4f46e5")}
-                          onBlur={(e) => (e.target.style.borderColor = "#cbd5e1")}
-                        />
-                      </div>
-
-                      {/* Filter Tabs */}
-                      <div className="submissions-filter-tabs" style={{ display: "flex", alignItems: "center", gap: "6px", background: "#f1f5f9", padding: "4px", borderRadius: "10px", overflowX: "auto", WebkitOverflowScrolling: "touch", maxWidth: "100%" }}>
-                        {[
-                          { id: "all", label: `All (${totalSubmissionsCount})` },
-                          { id: "passed", label: `Passed (${passedSubmissionsCount})` },
-                          { id: "failed", label: `Needs Review (${totalSubmissionsCount - passedSubmissionsCount})` },
-                        ].map((tab) => (
+                    {/* Modal Content / Submissions Table */}
+                    <div className="submissions-modal-body" style={{ padding: "20px 28px", overflowY: "auto", flex: 1, minHeight: "180px", background: "#f8fafc" }}>
+                      {loadingSubmissions ? (
+                        <div style={{ textAlign: "center", padding: "80px 0", color: "#64748b" }}>
+                          <RefreshCw size={32} style={{ animation: "spin 1s linear infinite", color: "#4f46e5", marginBottom: "12px" }} />
+                          <p style={{ fontSize: "14px", fontWeight: 600 }}>Loading student submissions...</p>
+                        </div>
+                      ) : taskSubmissions.length === 0 ? (
+                        <div className="admin-empty-state-card" style={{ padding: "60px 20px", background: "#ffffff", borderRadius: "14px", border: "1px dashed #cbd5e1", textAlign: "center" }}>
+                          <FileText size={48} style={{ color: "#94a3b8", margin: "0 auto 14px" }} />
+                          <p className="admin-empty-state-title" style={{ fontSize: "16px", fontWeight: 700, color: "#1e293b" }}>No submissions yet</p>
+                          <p className="admin-empty-state-sub" style={{ fontSize: "13px", color: "#64748b" }}>Students in {selectedBatch?.name || "this batch"} have not submitted code for this task yet.</p>
+                        </div>
+                      ) : filteredSubs.length === 0 ? (
+                        <div className="admin-empty-state-card" style={{ padding: "50px 20px", background: "#ffffff", borderRadius: "14px", border: "1px dashed #cbd5e1", textAlign: "center" }}>
+                          <Search size={40} style={{ color: "#94a3b8", margin: "0 auto 12px" }} />
+                          <p style={{ fontSize: "15px", fontWeight: 700, color: "#1e293b", margin: 0 }}>No matching submissions</p>
+                          <p style={{ fontSize: "13px", color: "#64748b", margin: "4px 0 12px 0" }}>No students match &quot;{submissionSearch}&quot; with filter &quot;{submissionFilter}&quot;.</p>
                           <button
-                            key={tab.id}
                             type="button"
-                            onClick={() => setSubmissionFilter(tab.id)}
+                            onClick={() => { setSubmissionSearch(""); setSubmissionFilter("all"); }}
                             style={{
                               padding: "6px 14px",
-                              borderRadius: "8px",
+                              background: "#e0e7ff",
+                              color: "#4338ca",
                               border: "none",
-                              fontSize: "12.5px",
-                              fontWeight: submissionFilter === tab.id ? 700 : 500,
-                              background: submissionFilter === tab.id ? "#ffffff" : "transparent",
-                              color: submissionFilter === tab.id ? "#4f46e5" : "#64748b",
-                              boxShadow: submissionFilter === tab.id ? "0 1px 3px rgba(0,0,0,0.08)" : "none",
-                              cursor: "pointer",
-                              transition: "all 0.15s ease"
+                              borderRadius: "6px",
+                              fontSize: "12px",
+                              fontWeight: 600,
+                              cursor: "pointer"
                             }}
                           >
-                            {tab.label}
+                            Clear Filters
                           </button>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
+                        </div>
+                      ) : (
+                        <div className="submissions-table-scroll" style={{ background: "#ffffff", borderRadius: "14px", border: "1px solid #e2e8f0", overflowX: "auto", WebkitOverflowScrolling: "touch", boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
+                          <table className="submissions-table" style={{ width: "100%", minWidth: "780px", borderCollapse: "collapse", textAlign: "left" }}>
+                            <thead>
+                              <tr style={{ background: "#f8fafc", borderBottom: "1px solid #e2e8f0", fontSize: "12px", color: "#475569", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.5px" }}>
+                                <th style={{ padding: "14px 20px" }}>Student Details</th>
+                                <th style={{ padding: "14px 18px" }}>Roll Number</th>
+                                <th style={{ padding: "14px 18px" }}>Submission Result</th>
+                                <th style={{ padding: "14px 18px" }}>Marks & Test Cases</th>
+                                <th style={{ padding: "14px 18px" }}>Submitted At</th>
+                                <th style={{ padding: "14px 20px", textAlign: "center" }}>Action</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {filteredSubs.map((sub, idx) => {
+                                const isPassed = sub.status === "Passed" || sub.status === "Completed";
+                                const isPartial = sub.status === "Partial";
+                                const marksVal = sub.marks_obtained ?? sub.score ?? 0;
+                                const maxPoints = sub.total_marks || maxPossiblePoints;
+                                const scorePercent = maxPoints > 0 ? Math.round((marksVal / maxPoints) * 100) : 0;
 
-                  {/* Modal Content / Submissions Table */}
-                  <div className="submissions-modal-body" style={{ padding: "20px 28px", overflowY: "auto", flex: 1, minHeight: "180px", background: "#f8fafc" }}>
-                    {loadingSubmissions ? (
-                      <div style={{ textAlign: "center", padding: "80px 0", color: "#64748b" }}>
-                        <RefreshCw size={32} style={{ animation: "spin 1s linear infinite", color: "#4f46e5", marginBottom: "12px" }} />
-                        <p style={{ fontSize: "14px", fontWeight: 600 }}>Loading student submissions...</p>
-                      </div>
-                    ) : taskSubmissions.length === 0 ? (
-                      <div className="admin-empty-state-card" style={{ padding: "60px 20px", background: "#ffffff", borderRadius: "14px", border: "1px dashed #cbd5e1", textAlign: "center" }}>
-                        <FileText size={48} style={{ color: "#94a3b8", margin: "0 auto 14px" }} />
-                        <p className="admin-empty-state-title" style={{ fontSize: "16px", fontWeight: 700, color: "#1e293b" }}>No submissions yet</p>
-                        <p className="admin-empty-state-sub" style={{ fontSize: "13px", color: "#64748b" }}>Students in {selectedBatch?.name || "this batch"} have not submitted code for this task yet.</p>
-                      </div>
-                    ) : filteredSubs.length === 0 ? (
-                      <div className="admin-empty-state-card" style={{ padding: "50px 20px", background: "#ffffff", borderRadius: "14px", border: "1px dashed #cbd5e1", textAlign: "center" }}>
-                        <Search size={40} style={{ color: "#94a3b8", margin: "0 auto 12px" }} />
-                        <p style={{ fontSize: "15px", fontWeight: 700, color: "#1e293b", margin: 0 }}>No matching submissions</p>
-                        <p style={{ fontSize: "13px", color: "#64748b", margin: "4px 0 12px 0" }}>No students match &quot;{submissionSearch}&quot; with filter &quot;{submissionFilter}&quot;.</p>
-                        <button
-                          type="button"
-                          onClick={() => { setSubmissionSearch(""); setSubmissionFilter("all"); }}
-                          style={{
-                            padding: "6px 14px",
-                            background: "#e0e7ff",
-                            color: "#4338ca",
-                            border: "none",
-                            borderRadius: "6px",
-                            fontSize: "12px",
-                            fontWeight: 600,
-                            cursor: "pointer"
-                          }}
-                        >
-                          Clear Filters
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="submissions-table-scroll" style={{ background: "#ffffff", borderRadius: "14px", border: "1px solid #e2e8f0", overflowX: "auto", WebkitOverflowScrolling: "touch", boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
-                        <table className="submissions-table" style={{ width: "100%", minWidth: "780px", borderCollapse: "collapse", textAlign: "left" }}>
-                          <thead>
-                            <tr style={{ background: "#f8fafc", borderBottom: "1px solid #e2e8f0", fontSize: "12px", color: "#475569", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.5px" }}>
-                              <th style={{ padding: "14px 20px" }}>Student Details</th>
-                              <th style={{ padding: "14px 18px" }}>Roll Number</th>
-                              <th style={{ padding: "14px 18px" }}>Submission Result</th>
-                              <th style={{ padding: "14px 18px" }}>Marks & Test Cases</th>
-                              <th style={{ padding: "14px 18px" }}>Submitted At</th>
-                              <th style={{ padding: "14px 20px", textAlign: "center" }}>Action</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {filteredSubs.map((sub, idx) => {
-                              const isPassed = sub.status === "Passed" || sub.status === "Completed";
-                              const isPartial = sub.status === "Partial";
-                              const marksVal = sub.marks_obtained ?? sub.score ?? 0;
-                              const maxPoints = sub.total_marks || maxPossiblePoints;
-                              const scorePercent = maxPoints > 0 ? Math.round((marksVal / maxPoints) * 100) : 0;
+                                return (
+                                  <tr
+                                    key={sub.id || idx}
+                                    style={{
+                                      borderBottom: idx === filteredSubs.length - 1 ? "none" : "1px solid #f1f5f9",
+                                      transition: "background 0.15s ease"
+                                    }}
+                                    onMouseEnter={(e) => (e.currentTarget.style.background = "#f8fafc")}
+                                    onMouseLeave={(e) => (e.currentTarget.style.background = "#ffffff")}
+                                  >
+                                    {/* Student Details */}
+                                    <td style={{ padding: "16px 20px" }}>
+                                      <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+                                        <div style={{
+                                          width: "38px",
+                                          height: "38px",
+                                          borderRadius: "50%",
+                                          background: "linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%)",
+                                          color: "#ffffff",
+                                          fontWeight: 700,
+                                          fontSize: "13px",
+                                          display: "flex",
+                                          alignItems: "center",
+                                          justifyContent: "center",
+                                          flexShrink: 0
+                                        }}>
+                                          {getInitials(sub.name)}
+                                        </div>
+                                        <div>
+                                          <div style={{ fontSize: "14px", fontWeight: 700, color: "#0f172a" }}>
+                                            {sub.name || "Student"}
+                                          </div>
+                                          <div style={{ fontSize: "12px", color: "#64748b" }}>
+                                            {sub.email}
+                                          </div>
+                                        </div>
+                                      </div>
+                                    </td>
 
-                              return (
-                                <tr
-                                  key={sub.id || idx}
-                                  style={{
-                                    borderBottom: idx === filteredSubs.length - 1 ? "none" : "1px solid #f1f5f9",
-                                    transition: "background 0.15s ease"
-                                  }}
-                                  onMouseEnter={(e) => (e.currentTarget.style.background = "#f8fafc")}
-                                  onMouseLeave={(e) => (e.currentTarget.style.background = "#ffffff")}
-                                >
-                                  {/* Student Details */}
-                                  <td style={{ padding: "16px 20px" }}>
-                                    <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-                                      <div style={{
-                                        width: "38px",
-                                        height: "38px",
-                                        borderRadius: "50%",
-                                        background: "linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%)",
-                                        color: "#ffffff",
+                                    {/* Roll Number */}
+                                    <td style={{ padding: "16px 18px" }}>
+                                      <span style={{
+                                        fontFamily: "monospace",
                                         fontWeight: 700,
-                                        fontSize: "13px",
-                                        display: "flex",
-                                        alignItems: "center",
-                                        justifyContent: "center",
-                                        flexShrink: 0
+                                        fontSize: "12px",
+                                        background: "#f1f5f9",
+                                        color: "#334155",
+                                        padding: "4px 10px",
+                                        borderRadius: "6px",
+                                        border: "1px solid #e2e8f0"
                                       }}>
-                                        {getInitials(sub.name)}
-                                      </div>
-                                      <div>
-                                        <div style={{ fontSize: "14px", fontWeight: 700, color: "#0f172a" }}>
-                                          {sub.name || "Student"}
-                                        </div>
-                                        <div style={{ fontSize: "12px", color: "#64748b" }}>
-                                          {sub.email}
-                                        </div>
-                                      </div>
-                                    </div>
-                                  </td>
-
-                                  {/* Roll Number */}
-                                  <td style={{ padding: "16px 18px" }}>
-                                    <span style={{
-                                      fontFamily: "monospace",
-                                      fontWeight: 700,
-                                      fontSize: "12px",
-                                      background: "#f1f5f9",
-                                      color: "#334155",
-                                      padding: "4px 10px",
-                                      borderRadius: "6px",
-                                      border: "1px solid #e2e8f0"
-                                    }}>
-                                      {sub.roll_number || "N/A"}
-                                    </span>
-                                  </td>
-
-                                  {/* Submission Result */}
-                                  <td style={{ padding: "16px 18px" }}>
-                                    <span style={{
-                                      display: "inline-flex",
-                                      alignItems: "center",
-                                      gap: "6px",
-                                      padding: "5px 12px",
-                                      borderRadius: "9999px",
-                                      fontSize: "12px",
-                                      fontWeight: 700,
-                                      background: isPassed ? "#dcfce7" : isPartial ? "#fef3c7" : "#fee2e2",
-                                      color: isPassed ? "#15803d" : isPartial ? "#b45309" : "#b91c1c",
-                                      border: `1px solid ${isPassed ? "#bbf7d0" : isPartial ? "#fde68a" : "#fecaca"}`
-                                    }}>
-                                      <span style={{
-                                        width: "7px",
-                                        height: "7px",
-                                        borderRadius: "50%",
-                                        background: "currentColor"
-                                      }} />
-                                      {sub.status || "Submitted"}
-                                    </span>
-                                  </td>
-
-                                  {/* Marks & Feedback */}
-                                  <td style={{ padding: "16px 18px" }}>
-                                    <div style={{ display: "flex", alignItems: "baseline", gap: "6px" }}>
-                                      <span style={{
-                                        fontSize: "15px",
-                                        fontWeight: 800,
-                                        color: isPassed ? "#15803d" : isPartial ? "#b45309" : "#b91c1c"
-                                      }}>
-                                        {marksVal} / {maxPoints} pts
+                                        {sub.roll_number || "N/A"}
                                       </span>
-                                      <span style={{ fontSize: "11.5px", color: "#64748b", fontWeight: 600 }}>
-                                        ({scorePercent}%)
-                                      </span>
-                                    </div>
-                                    {sub.feedback && (
-                                      <div style={{
-                                        fontSize: "11.5px",
-                                        color: "#64748b",
-                                        marginTop: "4px",
-                                        maxWidth: "260px",
-                                        overflow: "hidden",
-                                        textOverflow: "ellipsis",
-                                        whiteSpace: "nowrap"
-                                      }} title={sub.feedback}>
-                                        {sub.feedback}
-                                      </div>
-                                    )}
-                                  </td>
+                                    </td>
 
-                                  {/* Submitted At */}
-                                  <td style={{ padding: "16px 18px", fontSize: "12.5px", color: "#64748b" }}>
-                                    {sub.submitted_at ? formatLocalDateTime(sub.submitted_at, "N/A") : "N/A"}
-                                  </td>
-
-                                  {/* Action: View Code */}
-                                  <td style={{ padding: "16px 20px", textAlign: "center" }}>
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setViewingCodeSubmission(sub);
-                                        setCodeCopied(false);
-                                        setSubmissionFeedbackText(sub.instructor_feedback || "");
-                                        setFeedbackSaveSuccess(false);
-                                      }}
-                                      style={{
+                                    {/* Submission Result */}
+                                    <td style={{ padding: "16px 18px" }}>
+                                      <span style={{
                                         display: "inline-flex",
                                         alignItems: "center",
                                         gap: "6px",
-                                        padding: "8px 16px",
-                                        background: "linear-gradient(135deg, #4f46e5 0%, #4338ca 100%)",
-                                        color: "#ffffff",
-                                        border: "none",
-                                        borderRadius: "8px",
-                                        fontSize: "12.5px",
+                                        padding: "5px 12px",
+                                        borderRadius: "9999px",
+                                        fontSize: "12px",
                                         fontWeight: 700,
-                                        cursor: "pointer",
-                                        boxShadow: "0 2px 6px rgba(79, 70, 229, 0.25)",
-                                        transition: "all 0.15s ease",
-                                        whiteSpace: "nowrap"
-                                      }}
-                                      onMouseEnter={(e) => {
-                                        e.currentTarget.style.transform = "translateY(-1px)";
-                                        e.currentTarget.style.boxShadow = "0 4px 10px rgba(79, 70, 229, 0.35)";
-                                      }}
-                                      onMouseLeave={(e) => {
-                                        e.currentTarget.style.transform = "translateY(0)";
-                                        e.currentTarget.style.boxShadow = "0 2px 6px rgba(79, 70, 229, 0.25)";
-                                      }}
-                                    >
-                                      <Code2 size={15} />
-                                      View Code
-                                    </button>
-                                  </td>
-                                </tr>
-                              );
-                            })}
-                          </tbody>
-                        </table>
-                      </div>
-                    )}
-                  </div>
+                                        background: isPassed ? "#dcfce7" : isPartial ? "#fef3c7" : "#fee2e2",
+                                        color: isPassed ? "#15803d" : isPartial ? "#b45309" : "#b91c1c",
+                                        border: `1px solid ${isPassed ? "#bbf7d0" : isPartial ? "#fde68a" : "#fecaca"}`
+                                      }}>
+                                        <span style={{
+                                          width: "7px",
+                                          height: "7px",
+                                          borderRadius: "50%",
+                                          background: "currentColor"
+                                        }} />
+                                        {sub.status || "Submitted"}
+                                      </span>
+                                    </td>
+
+                                    {/* Marks & Feedback */}
+                                    <td style={{ padding: "16px 18px" }}>
+                                      <div style={{ display: "flex", alignItems: "baseline", gap: "6px" }}>
+                                        <span style={{
+                                          fontSize: "15px",
+                                          fontWeight: 800,
+                                          color: isPassed ? "#15803d" : isPartial ? "#b45309" : "#b91c1c"
+                                        }}>
+                                          {marksVal} / {maxPoints} pts
+                                        </span>
+                                        <span style={{ fontSize: "11.5px", color: "#64748b", fontWeight: 600 }}>
+                                          ({scorePercent}%)
+                                        </span>
+                                      </div>
+                                      {sub.feedback && (
+                                        <div style={{
+                                          fontSize: "11.5px",
+                                          color: "#64748b",
+                                          marginTop: "4px",
+                                          maxWidth: "260px",
+                                          overflow: "hidden",
+                                          textOverflow: "ellipsis",
+                                          whiteSpace: "nowrap"
+                                        }} title={sub.feedback}>
+                                          {sub.feedback}
+                                        </div>
+                                      )}
+                                    </td>
+
+                                    {/* Submitted At */}
+                                    <td style={{ padding: "16px 18px", fontSize: "12.5px", color: "#64748b" }}>
+                                      {sub.submitted_at ? formatLocalDateTime(sub.submitted_at, "N/A") : "N/A"}
+                                    </td>
+
+                                    {/* Action: View Code */}
+                                    <td style={{ padding: "16px 20px", textAlign: "center" }}>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setViewingCodeSubmission(sub);
+                                          setCodeCopied(false);
+                                          setSubmissionFeedbackText(sub.instructor_feedback || "");
+                                          setFeedbackSaveSuccess(false);
+                                        }}
+                                        style={{
+                                          display: "inline-flex",
+                                          alignItems: "center",
+                                          gap: "6px",
+                                          padding: "8px 16px",
+                                          background: "linear-gradient(135deg, #4f46e5 0%, #4338ca 100%)",
+                                          color: "#ffffff",
+                                          border: "none",
+                                          borderRadius: "8px",
+                                          fontSize: "12.5px",
+                                          fontWeight: 700,
+                                          cursor: "pointer",
+                                          boxShadow: "0 2px 6px rgba(79, 70, 229, 0.25)",
+                                          transition: "all 0.15s ease",
+                                          whiteSpace: "nowrap"
+                                        }}
+                                        onMouseEnter={(e) => {
+                                          e.currentTarget.style.transform = "translateY(-1px)";
+                                          e.currentTarget.style.boxShadow = "0 4px 10px rgba(79, 70, 229, 0.35)";
+                                        }}
+                                        onMouseLeave={(e) => {
+                                          e.currentTarget.style.transform = "translateY(0)";
+                                          e.currentTarget.style.boxShadow = "0 2px 6px rgba(79, 70, 229, 0.25)";
+                                        }}
+                                      >
+                                        <Code2 size={15} />
+                                        View Code
+                                      </button>
+                                    </td>
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                    </div>
                   </div>
 
                   {/* Modal Footer */}

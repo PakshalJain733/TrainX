@@ -898,23 +898,32 @@ export const sendAdminCredentialsEmail = async ({
 
 /**
  * Send Student Credentials Email on Bulk Upload
- * Sends immediate login credentials with default password '12345678'
+ * Requires an explicitly generated password (never a hardcoded default).
  */
 export const sendStudentCredentialsEmail = async ({
   to,
   name,
-  password = '12345678',
+  password,
   roll_number = '',
   department = '',
   collegeName = '',
 }) => {
   try {
+    if (!password || typeof password !== 'string' || password.trim().length === 0) {
+      throw new Error('Refusing to send credentials email without a generated password.');
+    }
+    const safeName = String(name || 'Student')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
     const frontendBase = (process.env.FRONTEND_URL || 'https://trainingportal.getflytechnologies.com').replace(/\/+$/, '');
     const loginUrl = `${frontendBase}/`;
 
     const contentHtml = `
       <div style="font-size: 20px; color: #0f172a; font-weight: 700; margin-bottom: 12px;">
-        Welcome to Campus Training Portal, ${name}!
+        Welcome to Campus Training Portal, ${safeName}!
       </div>
       <p style="margin: 0 0 20px 0; color: #475569; font-size: 15px; line-height: 1.6;">
         Your student training account has been registered and activated. You can now log in directly to access your courses, practice problems, mock assessments, and campus training sessions.

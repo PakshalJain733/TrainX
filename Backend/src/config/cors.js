@@ -17,14 +17,6 @@ const STATIC_ALLOWED_ORIGINS = new Set([
   'https://trainingportal.getflytechnologies.com',
   'https://api.trainingportal.getflytechnologies.com',
   'https://trainx-6w8m.onrender.com',
-  'http://localhost:5173',
-  'http://127.0.0.1:5173',
-  'http://localhost:3000',
-  'http://127.0.0.1:3000',
-  'http://localhost:4173',
-  'http://127.0.0.1:4173',
-  'http://localhost:5000',
-  'http://127.0.0.1:5000',
 ]);
 
 /**
@@ -66,8 +58,8 @@ export const isOriginAllowed = (origin) => {
     return true;
   }
 
-  // 6. In development / testing, allow any localhost or 127.0.0.1 port
-  if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(normalized)) {
+  // 6. In development / testing only, allow any localhost or 127.0.0.1 port
+  if (process.env.NODE_ENV !== 'production' && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(normalized)) {
     return true;
   }
 

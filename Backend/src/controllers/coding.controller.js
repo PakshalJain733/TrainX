@@ -29,14 +29,21 @@ export const runCodeController = async (req, res, next) => {
     const { isExplicitPractice: isPractice, isExplicitBatch: isBatchTask, numericProblemId, cleanTaskId } =
       resolveTaskSource({ source, task_id, problem_id });
 
+    const userRole = String(req.user?.role || '').toLowerCase();
+    const isSuperAdmin = userRole.includes('super');
+    const userCollegeId = req.user?.college_id || req.user?.collegeId ? Number(req.user.college_id || req.user.collegeId) : null;
+
     let refSolution = null;
     let refLanguage = null;
     let dbMeta = null;
 
     if (!isNaN(numericProblemId) && isPractice) {
       try {
-        const pRows = await query('SELECT title, description, category AS topic, language, reference_solution, reference_language, execution_mode, function_signature, any_order, float_tolerance, time_limit_ms, memory_limit_mb FROM practice_problems WHERE id = ? LIMIT 1', [numericProblemId]);
+        const pRows = await query('SELECT college_id, title, description, category AS topic, language, reference_solution, reference_language, execution_mode, function_signature, any_order, float_tolerance, time_limit_ms, memory_limit_mb FROM practice_problems WHERE id = ? LIMIT 1', [numericProblemId]);
         if (pRows && pRows.length > 0) {
+          if (!isSuperAdmin && userCollegeId && pRows[0].college_id && Number(pRows[0].college_id) !== userCollegeId) {
+            return sendError(res, 'Access denied: this practice problem belongs to another college.', 403);
+          }
           dbMeta = pRows[0];
           if (pRows[0].language) {
             const canonicalRequired = getCanonicalLanguage(pRows[0].language);
@@ -58,8 +65,17 @@ export const runCodeController = async (req, res, next) => {
     } else if (!isNaN(cleanTaskId) && cleanTaskId > 0) {
       try {
         if (isBatchTask) {
-          const btRows = await query('SELECT title, description, topic, language, reference_solution, reference_language, execution_mode, function_signature, any_order, float_tolerance, time_limit_ms, memory_limit_mb FROM batch_tasks WHERE id = ? LIMIT 1', [cleanTaskId]);
+          const btRows = await query(
+            `SELECT bt.title, bt.description, bt.topic, bt.language, bt.reference_solution, bt.reference_language, bt.execution_mode, bt.function_signature, bt.any_order, bt.float_tolerance, bt.time_limit_ms, bt.memory_limit_mb, b.college_id
+             FROM batch_tasks bt
+             LEFT JOIN batches b ON bt.batch_id = b.id
+             WHERE bt.id = ? LIMIT 1`,
+            [cleanTaskId]
+          );
           if (btRows && btRows.length > 0) {
+            if (!isSuperAdmin && userCollegeId && btRows[0].college_id && Number(btRows[0].college_id) !== userCollegeId) {
+              return sendError(res, 'Access denied: this task belongs to another college.', 403);
+            }
             dbMeta = btRows[0];
             if (!skipReference && btRows[0].reference_solution && String(btRows[0].reference_solution).trim()) {
               refSolution = btRows[0].reference_solution;
@@ -158,11 +174,26 @@ export const runCodeController = async (req, res, next) => {
       if (problemTestCases.length === 0) {
         try {
           if (isBatchTask && !isNaN(cleanTaskId) && cleanTaskId > 0) {
-            const btRows = await query('SELECT test_cases FROM batch_tasks WHERE id = ? LIMIT 1', [cleanTaskId]);
-            if (btRows?.[0]?.test_cases) {
-              problemTestCases = parseTestCasesField(btRows[0].test_cases);
+            const btRows = await query(
+              `SELECT bt.test_cases, b.college_id
+               FROM batch_tasks bt
+               JOIN batches b ON b.id = bt.batch_id
+               WHERE bt.id = ? LIMIT 1`,
+              [cleanTaskId]
+            );
+            if (btRows?.[0]) {
+              if (!isSuperAdmin && userCollegeId && btRows[0].college_id && Number(btRows[0].college_id) !== userCollegeId) {
+                return sendError(res, 'Access denied for this task.', 403);
+              }
+              if (btRows[0].test_cases) {
+                problemTestCases = parseTestCasesField(btRows[0].test_cases);
+              }
             }
           } else if (!isNaN(numericProblemId) && numericProblemId > 0) {
+            const pCheck = await query('SELECT college_id FROM practice_problems WHERE id = ? LIMIT 1', [numericProblemId]);
+            if (pCheck?.[0] && !isSuperAdmin && userCollegeId && pCheck[0].college_id && Number(pCheck[0].college_id) !== userCollegeId) {
+              return sendError(res, 'Access denied for this problem.', 403);
+            }
             const tcRows = await query('SELECT input FROM coding_test_cases WHERE problem_id = ?', [numericProblemId]);
             if (Array.isArray(tcRows)) problemTestCases = tcRows;
           }

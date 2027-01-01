@@ -46,8 +46,9 @@ import careerGatewayRoutes from './modules/integrations/careerGateway/careerGate
 import { apiMetricsMiddleware } from './services/systemMetrics.service.js';
 
 import { errorHandler } from './middleware/error.middleware.js';
+import { authenticateToken } from './middleware/auth.middleware.js';
 import { sendSuccess, sendError } from './utils/response.js';
-import { pool } from './config/db.js';
+import { pool, query } from './config/db.js';
 
 import path from 'path';
 import fs from 'fs';
@@ -85,12 +86,20 @@ app.use(
   })
 );
 
-// Frame protection allowing authorized frontends to embed document viewers
+// Frame protection allowing only authorized frontends to embed document viewers
+const frameAncestorsList = [
+  "'self'",
+  'https://*.trainx-vppcoe.tech',
+  'https://trainx-vppcoe.tech',
+  'https://*.getflytechnologies.com',
+  'https://getflytechnologies.com',
+  'https://trainx.vercel.app',
+  'https://campus-training-portal.vercel.app',
+  ...(nodeEnv !== 'production' ? ['http://localhost:*', 'http://127.0.0.1:*'] : []),
+].join(' ');
+
 app.use((req, res, next) => {
-  res.setHeader(
-    'Content-Security-Policy',
-    "frame-ancestors 'self' https://*.getflytechnologies.com https://getflytechnologies.com https://*.vercel.app http://localhost:* http://127.0.0.1:*"
-  );
+  res.setHeader('Content-Security-Policy', `frame-ancestors ${frameAncestorsList}`);
   next();
 });
 
@@ -99,9 +108,32 @@ app.use(express.urlencoded({ extended: true, limit: '5mb' }));
 app.use(apiMetricsMiddleware);
 
 // Security Rate Limiters (skip preflight OPTIONS and preserve CORS headers on 429)
+const isAuthAttemptRequest = (req) => {
+  if (req.method === 'OPTIONS' || req.method === 'GET' || req.method === 'HEAD') return false;
+  const url = req.originalUrl || req.path || '';
+  return /\/(login|login-password|send-otp|verify-otp|verify-email-otp|reset-password-otp|register\/send-otp|register-institution|activate-with-code)/i.test(url);
+};
+
+// Per-IP limiter to block email-spraying attacks from a single source IP
+export const authIpLimiter = rateLimit({
+  windowMs: 10 * 60 * 1000, // 10 minutes
+  max: nodeEnv === 'production' ? 120 : 4000,
+  keyGenerator: (req) => String(req.ip || 'unknown'),
+  validate: { default: false, xForwardedForHeader: false },
+  standardHeaders: true,
+  legacyHeaders: false,
+  skip: (req) => !isAuthAttemptRequest(req),
+  handler: (req, res, next, options) => {
+    res.status(options.statusCode).json({
+      success: false,
+      message: 'Too many authentication requests from this network. Please try again after 10 minutes.',
+    });
+  },
+});
+
 export const authLimiter = rateLimit({
   windowMs: 10 * 60 * 1000, // 10 minutes
-  max: nodeEnv === 'production' ? 40 : 2000, // Rate limit for authentication attempts (per IP/identifier)
+  max: nodeEnv === 'production' ? 40 : 2000, // Rate limit for authentication attempts (per account/identifier)
   keyGenerator: (req) => {
     // Key by email/token when available so students on shared campus IP don't lock each other out
     const identifier = req.body?.email || req.body?.mobile || req.body?.identifier || (req.headers.authorization ? req.headers.authorization.slice(-16) : req.ip);
@@ -110,18 +142,32 @@ export const authLimiter = rateLimit({
   validate: { default: false, xForwardedForHeader: false },
   standardHeaders: true,
   legacyHeaders: false,
-  skip: (req) => {
-    // Never rate limit GET, HEAD, or OPTIONS requests (e.g. /auth/me, /colleges, /broadcast)
-    if (req.method === 'OPTIONS' || req.method === 'GET' || req.method === 'HEAD') return true;
-    const url = req.originalUrl || req.path || '';
-    // Only throttle actual authentication & institution-request attempt endpoints
-    const isAuthAttempt = /\/(login|login-password|send-otp|verify-otp|verify-email-otp|reset-password-otp|register\/send-otp|register-institution)/i.test(url);
-    return !isAuthAttempt;
-  },
+  skip: (req) => !isAuthAttemptRequest(req),
   handler: (req, res, next, options) => {
     res.status(options.statusCode).json({
       success: false,
       message: 'Too many authentication attempts. Please try again after 10 minutes.',
+    });
+  },
+});
+
+export const codeExecLimiter = rateLimit({
+  windowMs: 1 * 60 * 1000, // 1 minute
+  max: nodeEnv === 'production' ? 30 : 300,
+  keyGenerator: (req) => {
+    const userId = req.user?.userId || req.user?.id;
+    if (userId) return `code_user_${userId}`;
+    if (req.headers.authorization) return `code_tok_${req.headers.authorization.slice(-24)}`;
+    return `code_ip_${req.ip}`;
+  },
+  validate: { default: false, xForwardedForHeader: false },
+  standardHeaders: true,
+  legacyHeaders: false,
+  skip: (req) => req.method === 'OPTIONS' || req.method === 'GET' || req.method === 'HEAD',
+  handler: (req, res, next, options) => {
+    res.status(options.statusCode).json({
+      success: false,
+      message: 'Code execution rate limit reached. Please wait a moment before running again.',
     });
   },
 });
@@ -164,16 +210,73 @@ const uploadPaths = [
   path.resolve(__dirname, '../../uploads'),
 ];
 
-const handleUploadsFile = (req, res, next) => {
+const verifyUploadOwnership = async (filename, user) => {
+  const role = String(user?.role || '').toLowerCase();
+  if (role.includes('super')) return true;
+
+  const userCollegeId = user?.college_id || user?.collegeId ? Number(user.college_id || user.collegeId) : null;
+  const userId = Number(user?.userId || user?.id);
+  const exactUrl = `/uploads/${filename}`;
+
+  try {
+    const leaveRows = await query(
+      'SELECT user_id, college_id FROM leave_requests WHERE attachment = ? LIMIT 1',
+      [exactUrl]
+    );
+    if (leaveRows && leaveRows.length > 0) {
+      const row = leaveRows[0];
+      if (role === 'student') {
+        return Number(row.user_id) === userId;
+      }
+      return Boolean(userCollegeId && row.college_id && Number(row.college_id) === userCollegeId);
+    }
+
+    const materialRows = await query(
+      `SELECT sm.uploaded_by, u.college_id
+       FROM study_materials sm
+       LEFT JOIN users u ON sm.uploaded_by = u.id
+       WHERE sm.file_url = ? LIMIT 1`,
+      [exactUrl]
+    );
+    if (materialRows && materialRows.length > 0) {
+      const row = materialRows[0];
+      return Boolean(
+        (userCollegeId && row.college_id && Number(row.college_id) === userCollegeId) ||
+        Number(row.uploaded_by) === userId
+      );
+    }
+  } catch (err) {
+    console.error('[Uploads Ownership Check] DB error:', err.message);
+    return false;
+  }
+
+  return false;
+};
+
+const ACTIVE_UPLOAD_EXTENSIONS = new Set(['.html', '.htm', '.xhtml', '.svg', '.js', '.mjs', '.cjs', '.xml']);
+
+const handleUploadsFile = async (req, res, next) => {
   const rawFilename = req.params.filename || req.params[0];
   if (!rawFilename) return next();
 
   // Prevent path traversal attacks
   const filename = path.basename(rawFilename);
+  const ext = path.extname(filename).toLowerCase();
+
+  const authorized = await verifyUploadOwnership(filename, req.user);
+  if (!authorized) {
+    return res.status(403).json({
+      success: false,
+      message: 'Access denied: you do not have permission to access this file.',
+    });
+  }
 
   for (const uploadDir of uploadPaths) {
     const fullPath = path.join(uploadDir, filename);
     if (fs.existsSync(fullPath) && fs.statSync(fullPath).isFile()) {
+      if (ACTIVE_UPLOAD_EXTENSIONS.has(ext)) {
+        res.setHeader('Content-Disposition', `attachment; filename="${filename.replace(/"/g, '')}"`);
+      }
       return res.sendFile(fullPath);
     }
   }
@@ -220,22 +323,11 @@ const handleUploadsFile = (req, res, next) => {
 const uploadHeadersMiddleware = (req, res, next) => {
   res.removeHeader('X-Frame-Options');
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader(
-    'Content-Security-Policy',
-    "frame-ancestors 'self' https://*.getflytechnologies.com https://getflytechnologies.com https://*.vercel.app http://localhost:* http://127.0.0.1:*"
-  );
+  res.setHeader('Content-Security-Policy', `frame-ancestors ${frameAncestorsList}`);
   next();
 };
 
-app.use(['/uploads', '/api/v1/uploads', '/api/uploads'], uploadHeadersMiddleware);
-
-uploadPaths.forEach((p) => {
-  if (fs.existsSync(p)) {
-    app.use('/uploads', express.static(p));
-    app.use('/api/v1/uploads', express.static(p));
-    app.use('/api/uploads', express.static(p));
-  }
-});
+app.use(['/uploads', '/api/v1/uploads', '/api/uploads'], uploadHeadersMiddleware, authenticateToken);
 
 app.get('/uploads/:filename', handleUploadsFile);
 app.get('/api/v1/uploads/:filename', handleUploadsFile);
@@ -252,8 +344,8 @@ app.use('/api/v1/system', systemHealthRoutes);
 app.use('/api/system/health', systemHealthRoutes);
 
 // Mount Module Routes under /api/v1 (Section 11)
-app.use('/api/v1/auth', authLimiter, authRoutes);
-app.use('/api/v1', authLimiter, authRoutes);
+app.use('/api/v1/auth', authIpLimiter, authLimiter, authRoutes);
+app.use('/api/v1', authIpLimiter, authLimiter, authRoutes);
 app.use('/api/v1/students', studentRoutes);
 app.use('/api/v1/student', studentRoutes);
 app.use('/api/v1/practice-problems', studentRoutes);
@@ -281,9 +373,9 @@ app.use('/api/v1/drives', driveRoutes);
 app.use('/api/v1/mock-drives', driveRoutes);
 app.use('/api/v1/reports', reportRoutes);
 app.use('/api/v1/shared-content', sharedContentRoutes);
-app.use('/api/v1/secure-codes', authLimiter, secureCodeRoutes);
-app.use('/api/v1/code', codingRoutes);
-app.use('/api/v1/coding', codingRoutes);
+app.use('/api/v1/secure-codes', authIpLimiter, authLimiter, secureCodeRoutes);
+app.use('/api/v1/code', codeExecLimiter, codingRoutes);
+app.use('/api/v1/coding', codeExecLimiter, codingRoutes);
 app.use('/api/v1/coding-submissions', codingSubmissionRoutes);
 app.use('/api/v1/mentor', mentorRoutes);
 app.use('/api/v1/coordinator', coordinatorRoutes);

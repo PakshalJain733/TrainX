@@ -8,7 +8,12 @@ export async function initializeDatabase() {
     const dbUser = process.env.DB_USER || 'root';
     const dbPassword = process.env.DB_PASSWORD || '';
     const dbName = process.env.DB_NAME || 'training_portal_db';
-    const dbSsl = process.env.DB_SSL === 'true' ? { rejectUnauthorized: false } : undefined;
+    const dbSsl = process.env.DB_SSL === 'true'
+      ? {
+          rejectUnauthorized: process.env.DB_SSL_REJECT_UNAUTHORIZED === 'false' ? false : true,
+          ...(process.env.DB_SSL_CA ? { ca: process.env.DB_SSL_CA } : {}),
+        }
+      : undefined;
     const connectTimeout = parseInt(process.env.DB_CONNECT_TIMEOUT || '15000', 10);
 
     // 0. Connect to MySQL server first to ensure database exists (zero-touch VPS setup)

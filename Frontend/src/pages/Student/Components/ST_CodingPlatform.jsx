@@ -1274,6 +1274,7 @@ export default function CodingPlatform() {
   }, [isLeetCodeMode, taskData?.id, lcSignature]);
 
   const lcAllCases = React.useMemo(() => [...lcBaseCases, ...lcCustomCases], [lcBaseCases, lcCustomCases]);
+  const getDraftKey = (langKey) => `code_draft_${isBatch ? "task" : "practice"}_${taskData?.id || taskId || "default"}_${langKey}`;
   const getLcDraftKey = (langKey) => getDraftKey(langKey);
 
   useEffect(() => {

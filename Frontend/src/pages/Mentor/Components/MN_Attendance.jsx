@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { useSearchParams } from 'react-router-dom';
 import { CalendarCheck, Users, Save, CheckCircle2, AlertTriangle, RefreshCw, ShieldCheck, Lock, Info, FileText, Check, X, Clock, Calendar, Paperclip, ExternalLink } from "lucide-react";
 import { apiFetch, getApiBaseUrl } from '../../../utils/api';
+import { openProtectedFile } from '../../../utils/openProtectedFile';
 import { getLocalTodayISO } from '../../../utils/dateTime';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '../../../components/ui/Card';
 import { Button } from '../../../components/ui/Button';
@@ -391,14 +392,13 @@ export default function Attendance() {
                                 </span>
                                 {leave.attachment && (
                                   /^(\/uploads\/|https?:\/\/)/i.test(leave.attachment) ? (
-                                    <a
-                                      href={leave.attachment.startsWith("http") ? leave.attachment : `${getApiBaseUrl().replace(/\/api(?:\/v\d+)?\/?$/i, "")}${leave.attachment}`}
-                                      target="_blank"
-                                      rel="noopener noreferrer"
-                                      style={{ fontSize: '11px', color: '#2563eb', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '3px', marginTop: '3px', textDecoration: 'underline' }}
+                                    <button
+                                      type="button"
+                                      onClick={() => openProtectedFile(leave.attachment)}
+                                      style={{ fontSize: '11px', color: '#2563eb', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '3px', marginTop: '3px', textDecoration: 'underline', background: 'none', border: 'none', padding: 0, cursor: 'pointer' }}
                                     >
                                       <Paperclip size={12} /> View Proof
-                                    </a>
+                                    </button>
                                   ) : (
                                     <span style={{ fontSize: '11px', color: '#2563eb', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '3px', marginTop: '3px' }}>
                                       <Paperclip size={12} /> {leave.attachment}

@@ -170,8 +170,10 @@ export default function DesktopNotificationListener() {
     // Initial sync
     syncRoleNotifications();
 
-    // Poll every 5 seconds for fast real-time announcements & instant calls
-    const interval = setInterval(syncRoleNotifications, 5000);
+    // Poll every 5 seconds for fast real-time announcements & instant calls (pause when tab hidden)
+    const interval = setInterval(() => {
+      if (!document.hidden) syncRoleNotifications();
+    }, 5000);
 
     return () => {
       window.removeEventListener("click", handleFirstGesture);

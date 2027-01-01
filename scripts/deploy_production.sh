@@ -144,6 +144,18 @@ else
   npm install --engine-strict=false
 fi
 
+# Rebuild isolated code runner Docker image so runner.sh updates take effect automatically
+if command -v docker >/dev/null 2>&1 && [ -f "${BACKEND_DIR}/docker/compiler/Dockerfile" ]; then
+  log_info "Rebuilding trainx-code-runner Docker image..."
+  if docker build -t trainx-code-runner "${BACKEND_DIR}/docker/compiler"; then
+    log_success "trainx-code-runner Docker image rebuilt successfully."
+  else
+    log_warn "docker build for trainx-code-runner failed (check Docker daemon/permissions). Continuing deploy with existing image."
+  fi
+else
+  log_warn "Docker CLI not found or Dockerfile missing; skipping trainx-code-runner image rebuild."
+fi
+
 # Reload PM2 application with zero downtime
 log_info "Reloading PM2 application: ${PM2_APP_NAME}..."
 if command -v pm2 >/dev/null 2>&1; then
