@@ -799,21 +799,24 @@ export const createUserAdmin = async (req, res, next) => {
 
     // Check if user already exists in DB (registered first on portal, or pre-added)
     let existing = null;
+    let matchedBy = null;
     if (cleanEmail) {
       existing = await findUserByEmailOrMobile(cleanEmail);
+      if (existing) matchedBy = 'email';
     }
     if (!existing && cleanMobile) {
       existing = await findUserByEmailOrMobile(cleanMobile);
+      if (existing) matchedBy = 'mobile';
     }
 
     if (existing) {
       // Only block duplicate creation if the user has already activated their account and configured a password
       if (isUserActivated(existing)) {
-        return sendError(
-          res,
-          `An active user account already exists with this email address (${existing.email || cleanEmail}).`,
-          409
-        );
+        const conflictMsg =
+          matchedBy === 'mobile'
+            ? `An active user account already exists with this mobile number (${cleanMobile}) — linked to ${existing.email}.`
+            : `An active user account already exists with this email address (${existing.email || cleanEmail}).`;
+        return sendError(res, conflictMsg, 409);
       }
 
       // Requirement: If user was pre-added or registers with updated name, sync details

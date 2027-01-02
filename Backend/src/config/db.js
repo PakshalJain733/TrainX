@@ -13,6 +13,9 @@ const dbSsl = process.env.DB_SSL === 'true'
     } 
   : undefined;
 const connectTimeout = parseInt(process.env.DB_CONNECT_TIMEOUT || '15000', 10);
+const isLocalDbHost = ['localhost', '127.0.0.1', '::1'].includes(String(dbHost).trim().toLowerCase());
+const allowPublicKeyRetrieval =
+  !dbSsl && (process.env.DB_ALLOW_PUBLIC_KEY_RETRIEVAL === 'true' || isLocalDbHost);
 
 export const pool = mysql.createPool({
   host: dbHost,
@@ -26,6 +29,7 @@ export const pool = mysql.createPool({
   enableKeepAlive: true,
   keepAliveInitialDelay: 10000,
   ...(dbSsl ? { ssl: dbSsl } : {}),
+  ...(allowPublicKeyRetrieval ? { allowPublicKeyRetrieval: true } : {}),
   connectTimeout: connectTimeout,
 });
 

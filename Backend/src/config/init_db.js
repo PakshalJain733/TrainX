@@ -16,6 +16,9 @@ export async function initializeDatabase() {
         }
       : undefined;
     const connectTimeout = parseInt(process.env.DB_CONNECT_TIMEOUT || '15000', 10);
+    const isLocalDbHost = ['localhost', '127.0.0.1', '::1'].includes(String(dbHost).trim().toLowerCase());
+    const allowPublicKeyRetrieval =
+      !dbSsl && (process.env.DB_ALLOW_PUBLIC_KEY_RETRIEVAL === 'true' || isLocalDbHost);
 
     // 0. Connect to MySQL server first to ensure database exists (zero-touch VPS setup)
     try {
@@ -25,6 +28,7 @@ export async function initializeDatabase() {
         user: dbUser,
         password: dbPassword,
         ...(dbSsl ? { ssl: dbSsl } : {}),
+        ...(allowPublicKeyRetrieval ? { allowPublicKeyRetrieval: true } : {}),
         connectTimeout: connectTimeout,
       });
       await adminConn.query(`CREATE DATABASE IF NOT EXISTS \`${dbName}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`);
@@ -40,6 +44,7 @@ export async function initializeDatabase() {
       password: dbPassword,
       database: dbName,
       ...(dbSsl ? { ssl: dbSsl } : {}),
+      ...(allowPublicKeyRetrieval ? { allowPublicKeyRetrieval: true } : {}),
       connectTimeout: connectTimeout,
     });
 
