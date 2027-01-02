@@ -263,11 +263,18 @@ export default function PracticeProblems() {
   const getProblemSection = (prob) => {
     const lang = String(prob?.language || "").toLowerCase();
     const topic = String(prob?.topic || "").toLowerCase();
-    if (lang.includes("sql") || /\b(sql|mysql|database|query|queries|join|table|dbms)\b/.test(topic)) {
+    if (
+      lang.includes("sql") ||
+      /\b(sql|mysql|database|dbms)\b/.test(topic) ||
+      (!lang.includes("java") && /\b(query|queries|joins?|table)\b/.test(topic))
+    ) {
       return "MySQL & SQL";
     }
     if (/\b(dsa|data structure|algorithm|linked list|binary tree|bst|tree|graph|dp|dynamic programming|recursion|sorting|searching|stack|queue|heap|hash|greedy|backtracking|trie|sliding window|two pointer)\b/.test(topic)) {
       return "DSA";
+    }
+    if (/\b(oop|oops|object|objects|class|classes|constructor|constructors|inheritance|polymorphism|encapsulation|abstraction|interface|interfaces|package|packages)\b/.test(topic)) {
+      return "OOPs";
     }
     if (lang.includes("java") && !lang.includes("script")) {
       return "Java";
@@ -281,7 +288,7 @@ export default function PracticeProblems() {
     if (lang.includes("node") || lang.includes("js") || lang.includes("script")) {
       return "JavaScript";
     }
-    if (/\b(java|oop|inheritance|encapsulation|polymorphism|abstraction|constructor|multithread|thread|interface|exception)\b/.test(topic)) {
+    if (/\b(java|multithread|thread|threads|exception|loop|loops|operator|operators|variable|variables|array|arrays|string|strings)\b/.test(topic)) {
       return "Java";
     }
     if (/\b(python)\b/.test(topic)) {
@@ -292,8 +299,9 @@ export default function PracticeProblems() {
 
   const sectionDefinitions = [
     { key: "Java", label: "Java", icon: "Code2" },
-    { key: "MySQL & SQL", label: "MySQL & SQL", icon: "Database" },
+    { key: "OOPs", label: "OOPs", icon: "Layers" },
     { key: "DSA", label: "DSA", icon: "Layers" },
+    { key: "MySQL & SQL", label: "MySQL & SQL", icon: "Database" },
     { key: "Python", label: "Python", icon: "Code2" },
     { key: "C / C++", label: "C / C++", icon: "Code2" },
     { key: "JavaScript", label: "JavaScript", icon: "Code2" },
@@ -527,10 +535,12 @@ export default function PracticeProblems() {
                     className="sp-compact-card"
                     onClick={() => {
                       setSelectedSection(sec.key);
+                      setSelectedStudyPlan("All");
                       setSelectedTopic("All");
                       setSelectedDifficulty("All");
                       setStatusFilter("All");
                       setViewMode("problems");
+                      navigate("/student/practice", { state: { viewMode: "problems" } });
                     }}
                   >
                     <div className="sp-compact-icon">
@@ -562,10 +572,12 @@ export default function PracticeProblems() {
                     className="sp-compact-card"
                     onClick={() => {
                       setSelectedSection("All");
+                      setSelectedStudyPlan("All");
                       setSelectedTopic("All");
                       setSelectedDifficulty(item.diff);
                       setStatusFilter("All");
                       setViewMode("problems");
+                      navigate("/student/practice", { state: { viewMode: "problems" } });
                     }}
                   >
                     <div className={`sp-diff-dot sp-diff-${item.diff.toLowerCase()}`}>
