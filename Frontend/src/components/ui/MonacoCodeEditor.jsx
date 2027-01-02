@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Editor, { loader } from "@monaco-editor/react";
 import * as monaco from "monaco-editor";
 import editorWorker from "monaco-editor/editor/editor.worker?worker";
@@ -41,11 +41,86 @@ const LANGUAGE_MAP = {
   html: "html",
   css: "css",
   json: "json",
-  go: "go",
-  golang: "go",
   php: "php",
   rust: "rust",
 };
+
+const DIAGNOSTIC_OWNER = "trainx-compiler";
+
+/**
+ * Parse line/column diagnostics from gcc, g++, javac (including arbitrary JAVA_MAIN_CLASS
+ * filenames), python3, node, and sqlite3 stderr/compile output into Monaco markers.
+ */
+export function parseCompilerDiagnostics(language, errorText, sourceCode = "") {
+  const text = String(errorText || "").replace(/\r\n/g, "\n").trim();
+  if (!text) return [];
+  const lines = String(sourceCode || "").split("\n");
+  const maxLine = Math.max(1, lines.length);
+  const clampLine = (n) => Math.min(Math.max(1, Number(n) || 1), maxLine);
+  const clampCol = (lineNum, colNum) => {
+    const len = (lines[lineNum - 1] || "").length;
+    return Math.min(Math.max(1, Number(colNum) || 1), Math.max(1, len + 1));
+  };
+  const lang = String(language || "").toLowerCase();
+  const markers = [];
+  const seen = new Set();
+
+  const pushMarker = (lineNum, colNum, message, severity = "error") => {
+    const l = clampLine(lineNum);
+    const c = clampCol(l, colNum);
+    const endCol = Math.max(c + 1, (lines[l - 1] || "").length + 1);
+    const msg = String(message || "Syntax or compilation error").trim();
+    const key = `${l}:${c}:${severity}:${msg}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    markers.push({
+      startLineNumber: l,
+      startColumn: c,
+      endLineNumber: l,
+      endColumn: endCol,
+      message: msg,
+      severity: severity === "warning" ? 4 : 8, // MarkerSeverity.Warning / MarkerSeverity.Error
+    });
+  };
+
+  // Formatted LeetCode-style output: "Line N: error: msg"
+  for (const m of text.matchAll(/^Line\s+(\d+):\s*(error|warning):\s*(.+)$/gim)) {
+    pushMarker(m[1], 1, m[3], m[2].toLowerCase());
+  }
+
+  if (lang === "c" || lang === "cpp" || lang === "c++") {
+    // gcc / g++: main.c:12:5: error: expected ';' before '}' token
+    for (const m of text.matchAll(/(?:^|\n)(?:\/workspace\/)?[^:\n]+\.(?:c|cc|cpp|cxx|h|hpp):(\d+):(\d+):\s*(?:fatal\s+)?(error|warning):\s*(.+)/gi)) {
+      pushMarker(m[1], m[2], m[4], m[3].toLowerCase());
+    }
+  } else if (lang === "java") {
+    // javac: Main.java:12: error: ';' expected (supports any JAVA_MAIN_CLASS filename)
+    for (const m of text.matchAll(/(?:^|\n)(?:\/workspace\/)?[A-Za-z_$][A-Za-z0-9_$]*\.java:(\d+):\s*(error|warning):\s*(.+)/gi)) {
+      pushMarker(m[1], 1, m[3], m[2].toLowerCase());
+    }
+  } else if (lang === "python" || lang === "py") {
+    // Python traceback / py_compile: File "main.py", line 7
+    const fileMatches = [...text.matchAll(/File\s+"[^"]*\.py",\s+line\s+(\d+)/gi)];
+    if (fileMatches.length > 0) {
+      const lastLine = text.split("\n").map((s) => s.trim()).filter(Boolean).pop() || "Python error";
+      pushMarker(fileMatches[fileMatches.length - 1][1], 1, lastLine, "error");
+    }
+  } else if (lang === "node" || lang === "js" || lang === "javascript") {
+    // Node.js: main.js:5 or main.js:5:12
+    const m = text.match(/(?:^|\n|at\s+[^\n]*\()(?:\/workspace\/)?[^:\n]+\.js:(\d+)(?::(\d+))?/i);
+    if (m) {
+      const errLine = text.split("\n").find((l) => /(SyntaxError|ReferenceError|TypeError|RangeError|Error):/.test(l)) || text.split("\n")[0];
+      pushMarker(m[1], m[2] || 1, errLine, "error");
+    }
+  } else if (lang === "sql") {
+    // sqlite3: Parse error near line 3: near "SELCT": syntax error / Error: near line 3: ...
+    for (const m of text.matchAll(/(?:Parse\s+)?[Ee]rror(?:\s+near\s+line\s+|\s*:\s*near\s+line\s+)(\d+):\s*(.+)/g)) {
+      pushMarker(m[1], 1, m[2], "error");
+    }
+  }
+
+  return markers;
+}
 
 export default function MonacoCodeEditor({
   value = "",
@@ -60,10 +135,14 @@ export default function MonacoCodeEditor({
   onMount,
   preventCopyPaste = true,
   onClipboardBlocked,
+  modelKey = "",
+  diagnostics = "",
 }) {
   const editorRef = useRef(null);
+  const monacoRef = useRef(null);
   const [clipboardWarning, setClipboardWarning] = useState("");
   const monacoLang = LANGUAGE_MAP[String(language).toLowerCase()] || language || "javascript";
+  const modelPath = modelKey ? `trainx://editor/${encodeURIComponent(modelKey)}` : undefined;
 
   const showBlockedWarning = (action = "paste") => {
     const msg = action === "paste"
@@ -158,8 +237,9 @@ export default function MonacoCodeEditor({
     });
   };
 
-  const handleEditorDidMount = (editor, monaco) => {
+  const handleEditorDidMount = (editor, monacoInstance) => {
     editorRef.current = editor;
+    monacoRef.current = monacoInstance;
 
     if (preventCopyPaste) {
       // 1. Intercept keyboard shortcuts (Ctrl+V, Cmd+V, Shift+Insert, Ctrl+C, Cmd+C, Ctrl+X, Cmd+X)
@@ -195,16 +275,16 @@ export default function MonacoCodeEditor({
       });
 
       // 2. Override Monaco internal clipboard commands
-      editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyV, () => {
+      editor.addCommand(monacoInstance.KeyMod.CtrlCmd | monacoInstance.KeyCode.KeyV, () => {
         showBlockedWarning("paste");
       });
-      editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyC, () => {
+      editor.addCommand(monacoInstance.KeyMod.CtrlCmd | monacoInstance.KeyCode.KeyC, () => {
         showBlockedWarning("copy");
       });
-      editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyX, () => {
+      editor.addCommand(monacoInstance.KeyMod.CtrlCmd | monacoInstance.KeyCode.KeyX, () => {
         showBlockedWarning("cut");
       });
-      editor.addCommand(monaco.KeyMod.Shift | monaco.KeyCode.Insert, () => {
+      editor.addCommand(monacoInstance.KeyMod.Shift | monacoInstance.KeyCode.Insert, () => {
         showBlockedWarning("paste");
       });
 
@@ -264,6 +344,55 @@ export default function MonacoCodeEditor({
     ...options,
   };
 
+  // Clear prior markers and dispose unused Monaco models whenever problem/language changes
+  useEffect(() => {
+    const m = monacoRef.current || monaco;
+    const editor = editorRef.current;
+    if (!m || !editor) return;
+    const activeModel = editor.getModel?.();
+    if (activeModel) {
+      m.editor.setModelMarkers(activeModel, DIAGNOSTIC_OWNER, []);
+    }
+    const allModels = m.editor.getModels?.() || [];
+    for (const mdl of allModels) {
+      if (activeModel && mdl !== activeModel && String(mdl.uri?.toString() || "").startsWith("trainx://editor/")) {
+        m.editor.setModelMarkers(mdl, DIAGNOSTIC_OWNER, []);
+        try { mdl.dispose(); } catch { /* ignore */ }
+      }
+    }
+  }, [modelPath, monacoLang]);
+
+  // Apply parsed compiler diagnostics inline on the active model
+  useEffect(() => {
+    const m = monacoRef.current || monaco;
+    const editor = editorRef.current;
+    if (!m || !editor) return;
+    const activeModel = editor.getModel?.();
+    if (!activeModel) return;
+    if (!diagnostics || (typeof diagnostics === "string" && !diagnostics.trim())) {
+      m.editor.setModelMarkers(activeModel, DIAGNOSTIC_OWNER, []);
+      return;
+    }
+    const markers = Array.isArray(diagnostics)
+      ? diagnostics
+      : parseCompilerDiagnostics(language, diagnostics, value);
+    m.editor.setModelMarkers(activeModel, DIAGNOSTIC_OWNER, markers);
+  }, [diagnostics, language, value, modelPath]);
+
+  // Dispose owned Monaco models on unmount
+  useEffect(() => {
+    return () => {
+      const m = monacoRef.current || monaco;
+      const allModels = m?.editor?.getModels?.() || [];
+      for (const mdl of allModels) {
+        if (String(mdl.uri?.toString() || "").startsWith("trainx://editor/")) {
+          m.editor.setModelMarkers(mdl, DIAGNOSTIC_OWNER, []);
+          try { mdl.dispose(); } catch { /* ignore */ }
+        }
+      }
+    };
+  }, []);
+
   return (
     <div className={`monaco-editor-shell ${className}`} style={{ height, position: "relative" }}>
       {clipboardWarning && (
@@ -292,6 +421,8 @@ export default function MonacoCodeEditor({
       <Editor
         height="100%"
         width="100%"
+        path={modelPath}
+        saveViewState={false}
         language={monacoLang}
         value={value}
         beforeMount={handleBeforeMount}

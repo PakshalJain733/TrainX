@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { createPortal } from "react-dom";
-import * as XLSX from "xlsx";
+import { exportJsonToExcel, readSpreadsheetToJson } from "../../../utils/excelUtils";
 import {
   Plus,
   Search,
@@ -256,10 +256,10 @@ export default function PlanItemsManager({ plan, baseEndpoint = "/admin/practice
         const key = col.toLowerCase().replace(/\s+/g, "");
         rowObj[col] = sampleValues[key] !== undefined ? sampleValues[key] : "";
       });
-      const ws = XLSX.utils.json_to_sheet([rowObj]);
-      const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, "Questions");
-      XLSX.writeFile(wb, `${(plan?.title || "practice").replace(/\s+/g, "_")}_template.xlsx`);
+      exportJsonToExcel([rowObj], {
+        sheetName: "Questions",
+        fileName: `${(plan?.title || "practice").replace(/\s+/g, "_")}_template.xlsx`,
+      });
       return;
     }
 
@@ -287,10 +287,10 @@ export default function PlanItemsManager({ plan, baseEndpoint = "/admin/practice
             Explanation: "Mention static vs dynamic binding in interviews.",
           },
         ];
-    const ws = XLSX.utils.json_to_sheet(sampleData);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, "Questions");
-    XLSX.writeFile(wb, `${(plan?.title || "practice").replace(/\s+/g, "_")}_template.xlsx`);
+    exportJsonToExcel(sampleData, {
+      sheetName: "Questions",
+      fileName: `${(plan?.title || "practice").replace(/\s+/g, "_")}_template.xlsx`,
+    });
   };
 
   const handleBulkFileChange = async (e) => {
@@ -299,9 +299,7 @@ export default function PlanItemsManager({ plan, baseEndpoint = "/admin/practice
     setBulkFileName(file.name);
     try {
       const buf = await file.arrayBuffer();
-      const wb = XLSX.read(buf, { type: "array" });
-      const firstSheet = wb.Sheets[wb.SheetNames[0]];
-      const json = XLSX.utils.sheet_to_json(firstSheet, { defval: "" });
+      const json = await readSpreadsheetToJson(buf, file.name);
       const parsed = json
         .map((r) => {
           const norm = {};

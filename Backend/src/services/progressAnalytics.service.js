@@ -85,7 +85,7 @@ export const calculateStudentProgressAnalytics = async (userId) => {
       'publishedQuizzes'
     );
 
-    const quizAttempts = await safeQuery(
+    const rawQuizAttempts = await safeQuery(
       `SELECT aa.*
        FROM assessment_attempts aa
        WHERE aa.user_id = ?
@@ -97,6 +97,53 @@ export const calculateStudentProgressAnalytics = async (userId) => {
       [numId],
       'quizAttempts'
     );
+
+    const quizCompletions = await safeQuery(
+      `SELECT sqc.id, sqc.quiz_id, sqc.quiz_title, sqc.score_text, sqc.completed_at
+       FROM student_quiz_completions sqc
+       WHERE sqc.user_id = ?
+       ORDER BY sqc.completed_at ASC`,
+      [numId],
+      'studentQuizCompletions'
+    );
+
+    const parseCompletionPct = (scoreText) => {
+      const s = String(scoreText || '');
+      const frac = s.match(/(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)/);
+      if (frac && Number(frac[2]) > 0) {
+        return Math.min(100, Math.max(0, Math.round((Number(frac[1]) / Number(frac[2])) * 100)));
+      }
+      const pct = s.match(/(\d+(?:\.\d+)?)\s*%/);
+      if (pct) {
+        return Math.min(100, Math.max(0, Math.round(Number(pct[1]))));
+      }
+      return 0;
+    };
+
+    const existingAttemptIds = new Set(
+      (rawQuizAttempts || [])
+        .map((a) => Number(a.assessment_id))
+        .filter((n) => Number.isFinite(n) && n > 0)
+    );
+    const quizAttempts = [...(rawQuizAttempts || [])];
+    for (const c of quizCompletions || []) {
+      const qid = Number(c.quiz_id) || 0;
+      if (qid > 0 && existingAttemptIds.has(qid)) continue;
+      if (qid > 0) existingAttemptIds.add(qid);
+      const pctVal = parseCompletionPct(c.score_text);
+      quizAttempts.push({
+        id: `sqc_${c.id}`,
+        assessment_id: qid || null,
+        title: c.quiz_title || (qid ? `Quiz #${qid}` : 'Quiz'),
+        percentage: pctVal,
+        score: pctVal,
+        marks_obtained: pctVal,
+        total_marks: 100,
+        status: 'completed',
+        submitted_at: c.completed_at,
+        started_at: c.completed_at,
+      });
+    }
 
     // 3. Fetch Practice Problems and Accepted Submissions
     const allPracticeProblems = await safeQuery(
@@ -492,22 +539,6 @@ export const calculateStudentProgressAnalytics = async (userId) => {
         status: b.roadmap.total > 0 ? 'active' : 'idle',
         color: '#8b5cf6',
         badgeColor: 'purple',
-      },
-      {
-        id: 'ai_interview',
-        title: 'AI Interview',
-        icon: 'Bot',
-        numerator: b.interview.score ?? 0,
-        denominator: 100,
-        ratioLabel: b.interview.hasData ? `${b.interview.score}% Score` : 'Not Attempted',
-        percentage: b.interview.hasData ? (b.interview.score ?? 0) : 0,
-        subtext: b.interview.hasData
-          ? (b.interview.delta !== 0 ? `${b.interview.delta > 0 ? '+' : ''}${b.interview.delta}% vs prior` : 'Latest score')
-          : 'Pending first interview',
-        status: b.interview.hasData ? 'active' : 'unattempted',
-        color: '#f59e0b',
-        badgeColor: 'amber',
-        hasData: b.interview.hasData,
       },
     ];
 

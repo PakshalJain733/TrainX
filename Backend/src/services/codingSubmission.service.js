@@ -17,7 +17,13 @@ import { query } from '../config/db.js';
 import { formatISTDateTime } from '../utils/dateTime.js';
 import { isTaskPublished } from '../utils/taskSchedule.js';
 import { runLeetCodeCasesInSandbox, formatLeetCodeError } from './leetcodeDriver.service.js';
-import { matchesInteractiveExpected } from '../socket/code.socket.js';
+import {
+  matchesExpectedOutput,
+  normalizeBooleanFlag,
+  normalizeTestCase,
+  parseTestCasesField,
+  resolveTaskSource,
+} from '../utils/outputMatcher.js';
 
 export function formatProgramCompileError(language, rawStderr, code) {
   const clean = String(rawStderr || '')
@@ -61,25 +67,37 @@ function stripJavaCodeNoise(code) {
     .replace(/'(?:\\.|[^'\\])*'/g, "''");
 }
 
+function stripSampleAndExampleSections(text) {
+  return String(text || '')
+    .replace(/\b(?:sample\s+input|sample\s+output|sample\s+test\s+cases|example\s+input|example\s+output|test\s+case\s+\d+)\s*:[\s\S]*?(?=\n\s*\n(?:[A-Z]|$)|$)/gi, ' ');
+}
+
+function isPrecededByNegationOrExample(text, index) {
+  const before = text.slice(Math.max(0, index - 40), index).toLowerCase();
+  return /\b(?:without|do\s+not|don'?t|avoid|not\s+using|no\s+|e\.g\.|for\s+example|such\s+as|like\s+)\s*[,(:]?\s*$/.test(before);
+}
+
 /**
  * Universal anti-hardcoding & requirement verification for Java tasks.
- * Automatically reads the task title, topic, and description and enforces
- * explicitly requested OOP/language features (classes, methods, inheritance,
- * interfaces, abstraction, exception handling, loops, and Random).
+ * Automatically reads the task title, topic, and description (excluding sample
+ * I/O sections, negations, and "e.g." examples) and enforces explicitly
+ * requested OOP/language features.
  */
 export function getMissingCodeRequirementError({ language, code, title = '', description = '', topic = '' }) {
   if (getCanonicalLanguage(language) !== 'java') return null;
-  const rawPrompt = `${title}\n${topic}\n${description}`;
+  const rawPrompt = `${title}\n${topic}\n${stripSampleAndExampleSections(description)}`;
   const promptText = rawPrompt.toLowerCase();
   if (!promptText.trim()) return null;
 
   const stripped = stripJavaCodeNoise(code);
 
   // 1. Inheritance checks
-  const isMultilevel = /\bmultilevel\s+inheritance\b/.test(promptText);
+  const multilevelMatch = promptText.match(/\bmultilevel\s+inheritance\b/);
+  const isMultilevel = Boolean(multilevelMatch && !isPrecededByNegationOrExample(promptText, multilevelMatch.index));
+  const inhMatch = promptText.match(/\binheritance\b|\binherits\b|\bextends\b|\bsubclass\b|\bchild\s+class\b|\bparent\s+class\b/);
   const asksInheritance =
     isMultilevel ||
-    /\binheritance\b|\binherits\b|\bextends\b|\bsubclass\b|\bchild\s+class\b|\bparent\s+class\b/.test(promptText);
+    Boolean(inhMatch && !isPrecededByNegationOrExample(promptText, inhMatch.index));
   if (asksInheritance) {
     const extendsMatches = stripped.match(/\bextends\b/g) || [];
     if (isMultilevel && extendsMatches.length < 2) {
@@ -91,50 +109,62 @@ export function getMissingCodeRequirementError({ language, code, title = '', des
   }
 
   // 2. Interface / implements check
-  if (/\b(?:create\s+an?\s+interface|implements\s+an?\s+interface|use\s+the\s+implements\s+keyword)\b/.test(promptText)) {
+  const ifaceMatch = promptText.match(/\b(?:create\s+an?\s+interface|implements\s+an?\s+interface|use\s+the\s+implements\s+keyword)\b/);
+  if (ifaceMatch && !isPrecededByNegationOrExample(promptText, ifaceMatch.index)) {
     if (!/\binterface\b/.test(stripped) || !/\bimplements\b/.test(stripped)) {
       return "Requirement not met: This task requires defining an 'interface' and using 'implements'. Hardcoded output is not allowed.";
     }
   }
 
   // 3. Abstract class check
-  if (/\babstract\s+class\b|\babstract\s+method\b/.test(promptText)) {
+  const absMatch = promptText.match(/\babstract\s+class\b|\babstract\s+method\b/);
+  if (absMatch && !isPrecededByNegationOrExample(promptText, absMatch.index)) {
     if (!/\babstract\b/.test(stripped)) {
       return "Requirement not met: This task requires using the 'abstract' keyword as described. Hardcoded output is not allowed.";
     }
   }
 
   // 4. Exception handling check
-  if (/\bexception\s+handling\b|\btry\s*[-/]\s*catch\b|\btry\s+and\s+catch\b/.test(promptText)) {
+  const excMatch = promptText.match(/\bexception\s+handling\b|\btry\s*[-/]\s*catch\b|\btry\s+and\s+catch\b/);
+  if (excMatch && !isPrecededByNegationOrExample(promptText, excMatch.index)) {
     if (!/\btry\b/.test(stripped) || !/\bcatch\b/.test(stripped)) {
       return "Requirement not met: This task requires exception handling using 'try' and 'catch'. Hardcoded output is not allowed.";
     }
   }
 
   // 5. Random numbers check
-  if (/\brandom\s+numbers?\b|\bjava\.util\.random\b|\brandom\s+class\b/.test(promptText)) {
+  const randMatch = promptText.match(/\brandom\s+numbers?\b|\bjava\.util\.random\b|\brandom\s+class\b/);
+  if (randMatch && !isPrecededByNegationOrExample(promptText, randMatch.index)) {
     if (!/\bRandom\b/.test(stripped) && !/\bMath\s*\.\s*random\s*\(/.test(stripped)) {
       return "Requirement not met: This task requires generating random numbers using Random or Math.random(). Hardcoded numbers are not allowed.";
     }
   }
 
   // 6. Explicit loop check (only when prompt clearly asks for a loop)
-  if (/\b(?:using\s+a\s+loop|use\s+a\s+(?:for|while|do-while)\s+loop|using\s+(?:a\s+)?(?:for|while)\s+loop)\b/.test(promptText)) {
-    if (!/\b(?:for|while|do)\s*[\s(]/.test(stripped)) {
+  const loopMatch = promptText.match(/\b(?:using\s+a\s+loop|use\s+a\s+(?:for|while|do-while)\s+loop|using\s+(?:a\s+)?(?:for|while)\s+loop)\b/);
+  if (loopMatch && !isPrecededByNegationOrExample(promptText, loopMatch.index)) {
+    if (!/\b(?:for|while)\s*\(|\bdo\s*(?:\{|\s)/.test(stripped)) {
       return "Requirement not met: This task requires using a loop (for / while / do-while). Hardcoded output is not allowed.";
     }
   }
 
   // 7. Explicitly named classes (e.g. "Create a class `Grandfather`" or "class Animal")
-  const STOP_CLASSES = new Set(['A', 'An', 'The', 'Parent', 'Child', 'Base', 'Sub', 'Super', 'Derived', 'Main', 'That', 'Which', 'With', 'And', 'Or', 'To', 'In', 'Of', 'For', 'Each', 'Is', 'It']);
+  const STOP_CLASSES = new Set([
+    'A', 'An', 'The', 'Parent', 'Child', 'Base', 'Sub', 'Super', 'Derived', 'Main',
+    'That', 'Which', 'With', 'And', 'Or', 'To', 'In', 'Of', 'For', 'Each', 'Is', 'It',
+    'Java', 'Public', 'Private', 'Static', 'Final', 'Simple', 'Custom', 'New', 'Single',
+    'Separate', 'Example', 'Sample', 'Program', 'Code', 'Task', 'File', 'Solution',
+  ]);
   const classReqRe = /\b(?:[Cc]reate|[Dd]efine|[Aa]dd|[Ww]rite)\s+(?:(?:a|an)\s+)?[Cc]lass\s+[`'"]?([A-Z][A-Za-z0-9_]*)[`'"]?/g;
   const requiredClasses = new Set();
   let cm;
   while ((cm = classReqRe.exec(rawPrompt)) !== null) {
-    if (!STOP_CLASSES.has(cm[1])) requiredClasses.add(cm[1]);
+    if (!STOP_CLASSES.has(cm[1]) && !isPrecededByNegationOrExample(rawPrompt, cm.index)) {
+      requiredClasses.add(cm[1]);
+    }
   }
   for (const cls of requiredClasses) {
-    const clsDefRe = new RegExp(`\\bclass\\s+${cls}\\b`);
+    const clsDefRe = new RegExp(`\\b(?:class|record|interface|enum)\\s+${cls}\\b`);
     if (!clsDefRe.test(stripped)) {
       return `Requirement not met: Your code must define the class '${cls}' as requested. Hardcoded output is not allowed.`;
     }
@@ -145,7 +175,9 @@ export function getMissingCodeRequirementError({ language, code, title = '', des
   const requiredMethods = new Set();
   let mm;
   while ((mm = methodReqRe.exec(rawPrompt)) !== null) {
-    if (mm[1] !== 'main') requiredMethods.add(mm[1]);
+    if (mm[1] !== 'main' && !isPrecededByNegationOrExample(rawPrompt, mm.index)) {
+      requiredMethods.add(mm[1]);
+    }
   }
   for (const meth of requiredMethods) {
     const methDefRe = new RegExp(`\\b${meth}\\s*\\(`);
@@ -165,8 +197,9 @@ export function getMissingCodeRequirementError({ language, code, title = '', des
  * read-only root, non-root user). Hidden expected outputs are never included
  * in the returned results.
  */
-export const evaluateCodeInSandbox = async ({ submittedCode: code, language, testCases = [], function_name, functionName }) => {
+export const evaluateCodeInSandbox = async ({ submittedCode: code, language, testCases = [], function_name, functionName, output_matching = 'flexible' }) => {
   const effectiveFunctionName = function_name || functionName || null;
+  const matchMode = output_matching === 'exact' ? 'exact' : 'flexible';
   if (testCases.length === 0) {
     return {
       sandbox: 'docker',
@@ -192,14 +225,15 @@ export const evaluateCodeInSandbox = async ({ submittedCode: code, language, tes
       execution_time_ms: 0,
       error: scannerErr,
       results: testCases.map((tc, i) => {
+        const isHidden = normalizeBooleanFlag(tc.is_hidden ?? tc.isHidden);
         const base = {
           test_case_id: tc.id,
           test_case_number: i + 1,
-          is_hidden: Boolean(tc.is_hidden),
+          is_hidden: isHidden,
           passed: false,
           execution_time_ms: 0,
         };
-        return Boolean(tc.is_hidden)
+        return isHidden
           ? base
           : { ...base, input: tc.input, expected_output: tc.expected_output, actual_output: '', stderr: scannerErr };
       }),
@@ -210,6 +244,7 @@ export const evaluateCodeInSandbox = async ({ submittedCode: code, language, tes
   let passed = 0;
   let compilationError = false;
   let timedOut = false;
+  let outputLimitExceeded = false;
   let runtimeError = false;
   let totalExecutionMs = 0;
 
@@ -229,6 +264,7 @@ export const evaluateCodeInSandbox = async ({ submittedCode: code, language, tes
     const tc = testCases[i];
     if (compilationError || timedOut) break;
 
+    const isHidden = normalizeBooleanFlag(tc.is_hidden ?? tc.isHidden);
     const runResult = allRuns[i];
     totalExecutionMs += runResult.executionTime;
 
@@ -237,7 +273,7 @@ export const evaluateCodeInSandbox = async ({ submittedCode: code, language, tes
       results.push({
         test_case_id: tc.id,
         test_case_number: i + 1,
-        is_hidden: Boolean(tc.is_hidden),
+        is_hidden: isHidden,
         passed: false,
         execution_time_ms: runResult.executionTime,
       });
@@ -248,23 +284,18 @@ export const evaluateCodeInSandbox = async ({ submittedCode: code, language, tes
       results.push({
         test_case_id: tc.id,
         test_case_number: i + 1,
-        is_hidden: Boolean(tc.is_hidden),
+        is_hidden: isHidden,
         passed: false,
         timed_out: true,
         execution_time_ms: runResult.executionTime,
       });
       break;
     }
-    if (runResult.exitCode !== 0) runtimeError = true;
+    const isOle = Boolean(runResult.outputLimitExceeded);
+    if (isOle) outputLimitExceeded = true;
+    if (!isOle && runResult.exitCode !== 0) runtimeError = true;
 
-    const actual = normalizeOutput(runResult.stdout);
-    const expected = normalizeOutput(tc.expected_output);
-    const isJsonOutput = (expected.startsWith('[') && expected.endsWith(']')) || (expected.startsWith('{') && expected.endsWith('}'));
-    const casePassed = runResult.exitCode === 0 && (
-      isJsonOutput
-        ? actual === expected
-        : matchesInteractiveExpected(runResult.stdout, tc.expected_output, 'flexible')
-    );
+    const casePassed = !isOle && runResult.exitCode === 0 && matchesExpectedOutput(runResult.stdout, tc.expected_output, matchMode);
     if (casePassed) passed += 1;
 
     let failureReason = null;
@@ -282,12 +313,13 @@ export const evaluateCodeInSandbox = async ({ submittedCode: code, language, tes
     const base = {
       test_case_id: tc.id,
       test_case_number: i + 1,
-      is_hidden: Boolean(tc.is_hidden),
+      is_hidden: isHidden,
       passed: casePassed,
       failure_reason: failureReason,
+      ...(isOle ? { output_limit_exceeded: true, reason: 'Output Limit Exceeded' } : {}),
       execution_time_ms: runResult.executionTime,
     };
-    if (Boolean(tc.is_hidden)) {
+    if (isHidden) {
       results.push(base);
     } else {
       results.push({
@@ -302,15 +334,16 @@ export const evaluateCodeInSandbox = async ({ submittedCode: code, language, tes
 
   for (let i = results.length; i < testCases.length; i++) {
     const tc = testCases[i];
+    const isHidden = normalizeBooleanFlag(tc.is_hidden ?? tc.isHidden);
     const base = {
       test_case_id: tc.id,
       test_case_number: i + 1,
-      is_hidden: Boolean(tc.is_hidden),
+      is_hidden: isHidden,
       passed: false,
       not_evaluated: true,
       failure_reason: compilationError ? 'Skipped due to compilation error' : (timedOut ? 'Skipped after previous Time Limit Exceeded' : 'Not evaluated'),
     };
-    results.push(Boolean(tc.is_hidden) ? base : { ...base, input: tc.input, expected_output: tc.expected_output, actual_output: null });
+    results.push(isHidden ? base : { ...base, input: tc.input, expected_output: tc.expected_output, actual_output: null });
   }
 
   return {
@@ -319,6 +352,7 @@ export const evaluateCodeInSandbox = async ({ submittedCode: code, language, tes
     passed_test_cases: passed,
     compilation_error: compilationError,
     timed_out: timedOut,
+    output_limit_exceeded: outputLimitExceeded,
     runtime_error: runtimeError,
     execution_time_ms: totalExecutionMs,
     results,
@@ -361,12 +395,12 @@ export const submitCodeAndSaveService = async ({ student_id, problem_id, code, l
     throw error;
   }
 
-  const numericProblemId = parseInt(problem_id, 10);
-  const cleanTaskId = task_id ? String(task_id).replace(/[^0-9]/g, '') : null;
-  const numericTaskId = cleanTaskId ? parseInt(cleanTaskId, 10) : null;
-
-  const isExplicitPractice = source === 'practice' || source === 'practice_problem' || String(task_id || '').toLowerCase().startsWith('practice');
-  const isExplicitBatch = source === 'batch_task' || String(task_id || '').toLowerCase().startsWith('task-');
+  const {
+    isExplicitPractice,
+    isExplicitBatch,
+    numericProblemId,
+    numericTaskId,
+  } = resolveTaskSource({ source, task_id, problem_id });
 
   // ── ATTEMPT LIMIT: Maximum 3 submissions allowed per practice problem ──
   const targetStudentId = student.id || student_id;
@@ -422,14 +456,15 @@ export const submitCodeAndSaveService = async ({ student_id, problem_id, code, l
           id: pRows[0].id,
           title: pRows[0].title,
           description: pRows[0].description,
+          topic: pRows[0].category || '',
           total_marks: pRows[0].points || 100,
-          time_limit_ms: 3000,
+          time_limit_ms: parseInt(pRows[0].time_limit_ms, 10) || 5000,
           execution_mode: pRows[0].execution_mode || 'testcase',
           output_matching: pRows[0].output_matching || 'flexible',
         };
         const tcRows = await query('SELECT * FROM coding_test_cases WHERE problem_id = ? ORDER BY id ASC', [numericProblemId]);
         if (tcRows && tcRows.length > 0) {
-          testCases = tcRows;
+          testCases = tcRows.map((tc, idx) => normalizeTestCase(tc, idx, tcRows.length, pRows[0].id));
         }
       }
     } catch (e) {
@@ -452,26 +487,13 @@ export const submitCodeAndSaveService = async ({ student_id, problem_id, code, l
             id: batchTaskRecord.id,
             title: batchTaskRecord.title,
             description: batchTaskRecord.description || '',
+            topic: batchTaskRecord.topic || '',
             total_marks: batchTaskRecord.points || 100,
-            time_limit_ms: 3000,
+            time_limit_ms: parseInt(batchTaskRecord.time_limit_ms, 10) || 5000,
           };
-          let rawCases = [];
-          if (batchTaskRecord.test_cases) {
-            try {
-              rawCases = typeof batchTaskRecord.test_cases === 'string' ? JSON.parse(batchTaskRecord.test_cases) : batchTaskRecord.test_cases;
-            } catch (_) {
-              rawCases = [];
-            }
-          }
-          if (Array.isArray(rawCases) && rawCases.length > 0) {
-            testCases = rawCases.map((tc, idx) => ({
-              id: tc.id || idx + 1,
-              problem_id: batchTaskRecord.id,
-              input: tc.input || '',
-              expected_output: tc.expectedOutput || tc.expected_output || tc.output || '',
-              is_hidden: Boolean(tc.isHidden || tc.is_hidden),
-              weightage: tc.weightage || Math.round(100 / rawCases.length),
-            }));
+          const rawCases = parseTestCasesField(batchTaskRecord.test_cases);
+          if (rawCases.length > 0) {
+            testCases = rawCases.map((tc, idx) => normalizeTestCase(tc, idx, rawCases.length, batchTaskRecord.id));
           }
         }
       }
@@ -499,14 +521,15 @@ export const submitCodeAndSaveService = async ({ student_id, problem_id, code, l
           id: pRows[0].id,
           title: pRows[0].title,
           description: pRows[0].description,
+          topic: pRows[0].category || '',
           total_marks: pRows[0].points || 100,
-          time_limit_ms: 3000,
+          time_limit_ms: parseInt(pRows[0].time_limit_ms, 10) || 5000,
           execution_mode: pRows[0].execution_mode || 'testcase',
           output_matching: pRows[0].output_matching || 'flexible',
         };
         const tcRows = await query('SELECT * FROM coding_test_cases WHERE problem_id = ? ORDER BY id ASC', [numericProblemId]);
         if (tcRows && tcRows.length > 0) {
-          testCases = tcRows;
+          testCases = tcRows.map((tc, idx) => normalizeTestCase(tc, idx, tcRows.length, pRows[0].id));
         }
       }
     } catch (e) {
@@ -646,6 +669,7 @@ export const submitCodeAndSaveService = async ({ student_id, problem_id, code, l
   const totalTests = testCases.length;
   let passedTests = 0;
   let overallTimedOut = false;
+  let overallOutputLimitExceeded = false;
   let overallCompilationError = false;
   let overallRuntimeError = false;
   let totalExecutionMs = 0;
@@ -854,28 +878,25 @@ export const submitCodeAndSaveService = async ({ student_id, problem_id, code, l
       break;
     }
 
-    const runtimeError = runResult.exitCode !== 0;
+    const isOle = Boolean(runResult.outputLimitExceeded);
+    if (isOle) overallOutputLimitExceeded = true;
+    const runtimeError = !isOle && runResult.exitCode !== 0;
     if (runtimeError) overallRuntimeError = true;
 
-    const actual = normalizeOutput(runResult.stdout);
-    const expected = normalizeOutput(tc.expected_output);
     const outputMatchingMode = (batchTaskRecord?.output_matching || problem?.output_matching) === 'exact' ? 'exact' : 'flexible';
-    const isJsonOutput = (expected.startsWith('[') && expected.endsWith(']')) || (expected.startsWith('{') && expected.endsWith('}'));
-    const passed = !runtimeError && (
-      isJsonOutput
-        ? actual === expected
-        : matchesInteractiveExpected(runResult.stdout, tc.expected_output, outputMatchingMode)
-    );
+    const passed = !isOle && !runtimeError && matchesExpectedOutput(runResult.stdout, tc.expected_output, outputMatchingMode);
 
     if (passed) passedTests += 1;
 
+    const caseReason = isOle ? 'Output Limit Exceeded' : (runtimeError ? 'Runtime Error' : undefined);
     if (Boolean(tc.is_hidden)) {
       executed.push({
         test_case_id: tc.id,
         test_case_number: tcNumber,
         is_hidden: true,
         passed,
-        reason: runtimeError ? 'Runtime Error' : undefined,
+        ...(isOle ? { output_limit_exceeded: true } : {}),
+        reason: caseReason,
         execution_time_ms: runResult.executionTime,
       });
     } else {
@@ -884,7 +905,8 @@ export const submitCodeAndSaveService = async ({ student_id, problem_id, code, l
         test_case_number: tcNumber,
         is_hidden: false,
         passed,
-        reason: runtimeError ? 'Runtime Error' : undefined,
+        ...(isOle ? { output_limit_exceeded: true } : {}),
+        reason: caseReason,
         execution_time_ms: runResult.executionTime,
         input: tc.input,
         expected_output: tc.expected_output,
@@ -923,6 +945,7 @@ export const submitCodeAndSaveService = async ({ student_id, problem_id, code, l
 
   const status = deriveSubmissionStatus({
     timedOut: overallTimedOut,
+    outputLimitExceeded: overallOutputLimitExceeded,
     compilationError: overallCompilationError,
     runtimeError: overallRuntimeError,
     passedTests,
@@ -1240,6 +1263,7 @@ export const submitCodeAndSaveService = async ({ student_id, problem_id, code, l
     execution_time_ms: totalExecutionMs,
     compilation_error: overallCompilationError,
     timed_out: overallTimedOut,
+    output_limit_exceeded: overallOutputLimitExceeded,
     test_results: executed,
     submission: safeSubmission || null,
     is_overdue: isOverdueSubmission,

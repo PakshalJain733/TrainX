@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { createPortal } from "react-dom";
 import QRCode from "qrcode";
-import * as XLSX from "xlsx";
+import { exportJsonToExcel } from "../../../utils/excelUtils";
+import { openProtectedFile } from "../../../utils/openProtectedFile";
 import ExcelJS from "exceljs";
 import { exportRosterToExcel } from "../../../utils/attendanceSheetExporter";
 import { CheckCircle2, XCircle, QrCode, RefreshCw, Copy, Check, Calendar, CalendarCheck, Users, ShieldCheck, Download, Clock, Info, Sparkles, X, History, Eye, FileText, ArrowLeft, Zap, FileSpreadsheet, ChevronDown, Search, Trash2 } from "lucide-react";
@@ -35,17 +36,12 @@ const exportAllHistoryToExcel = (records) => {
     "Saved At": rec.savedAt
   }));
 
-  const worksheet = XLSX.utils.json_to_sheet(excelData);
-  worksheet["!cols"] = [
-    { wch: 6 }, { wch: 14 }, { wch: 14 },
-    { wch: 30 }, { wch: 16 }, { wch: 16 },
-    { wch: 16 }, { wch: 20 }, { wch: 18 }, { wch: 24 }
-  ];
-
-  const workbook = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(workbook, worksheet, "Attendance History");
   const fileName = `All_Attendance_History_${getLocalTodayISO()}.xlsx`;
-  XLSX.writeFile(workbook, fileName);
+  exportJsonToExcel(excelData, {
+    sheetName: "Attendance History",
+    fileName,
+    colWidths: [6, 14, 14, 30, 16, 16, 16, 20, 18, 24],
+  });
 };
 
 export default function AdminAttendance() {
@@ -475,7 +471,7 @@ export default function AdminAttendance() {
         session_date: sessionDate,
       }),
     }).catch(() => {});
-  }, [selectedBatchCode, refreshIntervalSec, batches, sessionDate]);
+  }, [selectedBatchCode, refreshIntervalSec, batches, sessionDate, setQrCodePayload, setTimeLeft]);
 
   // Manual regenerate button resets auto-refresh counter
   const handleManualRegenerate = () => {
@@ -1180,14 +1176,13 @@ export default function AdminAttendance() {
                                 </span>
                                 {leave.attachment && (
                                   /^(\/uploads\/|https?:\/\/)/i.test(leave.attachment) ? (
-                                    <a
-                                      href={leave.attachment.startsWith("http") ? leave.attachment : `${getApiBaseUrl().replace(/\/api(?:\/v\d+)?\/?$/i, "")}${leave.attachment}`}
-                                      target="_blank"
-                                      rel="noopener noreferrer"
-                                      style={{ fontSize: "11px", color: "#2563eb", fontWeight: "600", display: "inline-flex", alignItems: "center", gap: "3px", marginTop: "2px", textDecoration: "underline" }}
+                                    <button
+                                      type="button"
+                                      onClick={() => openProtectedFile(leave.attachment)}
+                                      style={{ fontSize: "11px", color: "#2563eb", fontWeight: "600", display: "inline-flex", alignItems: "center", gap: "3px", marginTop: "2px", textDecoration: "underline", background: "none", border: "none", padding: 0, cursor: "pointer" }}
                                     >
                                       📎 View Proof
-                                    </a>
+                                    </button>
                                   ) : (
                                     <span style={{ fontSize: "11px", color: "#2563eb", fontWeight: "600", display: "inline-flex", alignItems: "center", gap: "3px", marginTop: "2px" }}>
                                       📎 {leave.attachment}

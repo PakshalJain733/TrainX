@@ -103,7 +103,9 @@ export default function MentorLayout() {
     };
 
     loadMentorNotifs();
-    const interval = setInterval(loadMentorNotifs, 8000);
+    const interval = setInterval(() => {
+      if (!document.hidden) loadMentorNotifs();
+    }, 8000);
     window.addEventListener("portal_broadcast_updated", loadMentorNotifs);
     window.addEventListener("new_broadcast_notification", loadMentorNotifs);
 

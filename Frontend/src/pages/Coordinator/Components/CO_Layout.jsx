@@ -104,7 +104,9 @@ export default function CoordinatorLayout() {
     };
 
     loadCoordinatorNotifs();
-    const interval = setInterval(loadCoordinatorNotifs, 8000);
+    const interval = setInterval(() => {
+      if (!document.hidden) loadCoordinatorNotifs();
+    }, 8000);
     window.addEventListener("portal_broadcast_updated", loadCoordinatorNotifs);
     window.addEventListener("new_broadcast_notification", loadCoordinatorNotifs);
 

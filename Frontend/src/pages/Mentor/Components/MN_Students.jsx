@@ -109,8 +109,6 @@ export default function Students() {
     };
   }, []);
 
-  const GOOGLE_CALENDAR_API_KEY = import.meta.env.VITE_GOOGLE_CALENDAR_API_KEY || "";
-
   const generateGoogleMeetLink = () => {
     const chars = 'abcdefghijklmnopqrstuvwxyz';
     const part = (len) => Array.from({ length: len }, () => chars[Math.floor(Math.random() * chars.length)]).join('');

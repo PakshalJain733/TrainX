@@ -2,7 +2,7 @@ import React, { useMemo, useState, useEffect, useRef, useCallback } from "react"
 import { createPortal } from "react-dom";
 import { useSearchParams } from "react-router-dom";
 import { Users, UserPlus, Search, Filter, Edit2, Edit3, Zap, User, Trash2, Copy, CheckCircle2, XCircle, Sparkles, Shield, GraduationCap, Briefcase, UserCheck, RefreshCw, X, AlertCircle, ChevronDown, UserCog, BookOpenCheck, FileSpreadsheet, UploadCloud, Download, Check, History, Clock, KeyRound, Building2, ShieldAlert, Repeat, UserX, UserMinus, Plus, Mail, MoreVertical } from "lucide-react";
-import * as XLSX from "xlsx";
+import { exportJsonToExcel, readSpreadsheetToJson } from "../../../utils/excelUtils";
 import { Card, CardContent } from "../../../components/ui/Card";
 import { Badge } from "../../../components/ui/Badge";
 import { apiFetch } from "../../../utils/api";
@@ -1646,10 +1646,10 @@ function BulkExcelUploadModal({ isOpen, onClose, onSuccess, departments = [] }) 
       },
     ];
 
-    const worksheet = XLSX.utils.json_to_sheet(templateData);
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, "Student_Upload_Template");
-    XLSX.writeFile(workbook, "Student_Creation_Bulk_Template.xlsx");
+    exportJsonToExcel(templateData, {
+      sheetName: "Student_Upload_Template",
+      fileName: "Student_Creation_Bulk_Template.xlsx",
+    });
   };
 
   const handleDownloadRejected = () => {
@@ -1666,11 +1666,11 @@ function BulkExcelUploadModal({ isOpen, onClose, onSuccess, departments = [] }) 
       "Rejection Reason": item.reason || "Rejected – Department not created for this college",
     }));
 
-    const worksheet = XLSX.utils.json_to_sheet(exportData);
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, "Rejected_Students");
     const timestamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
-    XLSX.writeFile(workbook, `Rejected_Students_${timestamp}.xlsx`);
+    exportJsonToExcel(exportData, {
+      sheetName: "Rejected_Students",
+      fileName: `Rejected_Students_${timestamp}.xlsx`,
+    });
   };
 
   const processFile = (selectedFile) => {
@@ -1680,13 +1680,9 @@ function BulkExcelUploadModal({ isOpen, onClose, onSuccess, departments = [] }) 
     setUploadResult(null);
 
     const reader = new FileReader();
-    reader.onload = (e) => {
+    reader.onload = async (e) => {
       try {
-        const data = new Uint8Array(e.target.result);
-        const workbook = XLSX.read(data, { type: "array" });
-        const firstSheetName = workbook.SheetNames[0];
-        const worksheet = workbook.Sheets[firstSheetName];
-        const jsonRows = XLSX.utils.sheet_to_json(worksheet, { defval: "" });
+        const jsonRows = await readSpreadsheetToJson(e.target.result, selectedFile.name);
 
         const seenEmails = new Set();
         const seenRolls = new Set();
@@ -2800,12 +2796,12 @@ export default function AdminUsers() {
       };
     });
 
-    const worksheet = XLSX.utils.json_to_sheet(rows);
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, "Users Report");
     const dateTag = getLocalTodayISO();
     const filterTag = userStatusFilter !== "all" ? `_${userStatusFilter}` : roleFilter !== "all" ? `_${roleFilter}` : "";
-    XLSX.writeFile(workbook, `TrainX_Users_Report${filterTag}_${dateTag}.xlsx`);
+    exportJsonToExcel(rows, {
+      sheetName: "Users Report",
+      fileName: `TrainX_Users_Report${filterTag}_${dateTag}.xlsx`,
+    });
     setActionToast({
       type: "success",
       message: `Generated report with ${rows.length} user(s) and all details.`,
