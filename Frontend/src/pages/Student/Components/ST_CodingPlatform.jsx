@@ -1189,7 +1189,7 @@ export default function CodingPlatform() {
       setInteractiveStarted(false);
     });
 
-    sock.on("code:interactive:exit", ({ sessionId, exitCode, timedOut, verdict, expectedOutput, errorDetail, sampleMatchMessage, summary, testCasesRan, passedCount, totalCount, caseResults } = {}) => {
+    sock.on("code:interactive:exit", ({ sessionId, exitCode, timedOut, verdict, expectedOutput, failedCase, hiddenFailed, errorDetail, sampleMatchMessage, summary, testCasesRan, passedCount, totalCount, caseResults } = {}) => {
       if (sessionId && activeInteractiveSessionIdRef.current && sessionId !== activeInteractiveSessionIdRef.current) return;
       if (interactiveReadyTimerRef.current) { clearTimeout(interactiveReadyTimerRef.current); interactiveReadyTimerRef.current = null; }
       setInteractiveRunning(false);
@@ -1198,7 +1198,7 @@ export default function CodingPlatform() {
       const isFail = timedOut || exitCode !== 0 || verdict === "Wrong Answer";
       setInteractiveStatus(isFail ? "error" : "done");
       setConsoleStatus(timedOut ? "tle" : isFail ? "error" : "success");
-      setInteractiveVerdict((verdict || summary) ? { verdict, expectedOutput, errorDetail, sampleMatchMessage, summary, testCasesRan, passedCount, totalCount, caseResults } : null);
+      setInteractiveVerdict((verdict || summary) ? { verdict, expectedOutput, failedCase, hiddenFailed, errorDetail, sampleMatchMessage, summary, testCasesRan, passedCount, totalCount, caseResults } : null);
       if (timedOut) {
         setInteractiveError({
           title: "Time Limit Exceeded",
@@ -1212,13 +1212,13 @@ export default function CodingPlatform() {
       }
     });
 
-    sock.on("code:interactive:verdict", ({ sessionId, verdict, expectedOutput, errorDetail, sampleMatchMessage, summary, testCasesRan, passedCount, totalCount, caseResults } = {}) => {
+    sock.on("code:interactive:verdict", ({ sessionId, verdict, expectedOutput, failedCase, hiddenFailed, errorDetail, sampleMatchMessage, summary, testCasesRan, passedCount, totalCount, caseResults } = {}) => {
       if (sessionId && activeInteractiveSessionIdRef.current && sessionId !== activeInteractiveSessionIdRef.current) return;
       if (!verdict && !summary) return;
       const isFail = verdict === "Wrong Answer";
       setInteractiveStatus(isFail ? "error" : "done");
       setConsoleStatus(isFail ? "error" : "success");
-      setInteractiveVerdict({ verdict, expectedOutput, errorDetail, sampleMatchMessage, summary, testCasesRan, passedCount, totalCount, caseResults });
+      setInteractiveVerdict({ verdict, expectedOutput, failedCase, hiddenFailed, errorDetail, sampleMatchMessage, summary, testCasesRan, passedCount, totalCount, caseResults });
     });
 
     sock.on("code:interactive:stopped", () => {
@@ -3768,8 +3768,12 @@ export default function CodingPlatform() {
                               <div><strong style={{ color: '#64748b' }}>Expected:</strong> <span style={{ color: '#16a34a', whiteSpace: 'pre-wrap' }}>{interactiveVerdict.failedCase.expectedOutput || '(empty)'}</span></div>
                             </div>
                           )}
-                          {interactiveVerdict.verdict !== 'Accepted' && !interactiveVerdict.failedCase && !interactiveVerdict.hiddenFailed && !interactiveVerdict.sampleMatchMessage && (
-                            <span style={{ fontSize: '12.5px', color: '#991b1b', lineHeight: 1.45 }}>
+                          {interactiveVerdict.verdict !== 'Accepted' && !interactiveVerdict.failedCase && !interactiveVerdict.hiddenFailed && (
+                            (interactiveVerdict.expectedOutput != null && !(typeof interactiveVerdict.sampleMatchMessage === 'string' && interactiveVerdict.sampleMatchMessage.includes(String(interactiveVerdict.expectedOutput)))) ||
+                            (interactiveVerdict.errorDetail && !interactiveVerdict.sampleMatchMessage) ||
+                            !interactiveVerdict.sampleMatchMessage
+                          ) && (
+                            <span style={{ fontSize: '12.5px', color: '#991b1b', lineHeight: 1.45, whiteSpace: 'pre-wrap' }}>
                               {interactiveVerdict.errorDetail || (interactiveVerdict.expectedOutput != null ? `Expected Output: ${interactiveVerdict.expectedOutput}` : 'Output did not match expected result. Check your logic and try again.')}
                             </span>
                           )}

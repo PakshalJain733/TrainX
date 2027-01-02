@@ -143,6 +143,9 @@ async function evaluateInteractiveOutcome({ language, code, functionName, proble
             reason: passed ? null : 'Output did not match expected output',
             outputLimitExceeded: false,
             isHiddenTc,
+            input: tcIn,
+            actualOutput: String(stdoutText ?? ''),
+            stderr: '',
             exp,
           };
         }
@@ -178,6 +181,9 @@ async function evaluateInteractiveOutcome({ language, code, functionName, proble
             reason,
             outputLimitExceeded: isOle,
             isHiddenTc,
+            input: tcIn,
+            actualOutput: actualOut,
+            stderr: String(tcRes?.stderr ?? ''),
             exp,
           };
         } catch {
@@ -187,6 +193,9 @@ async function evaluateInteractiveOutcome({ language, code, functionName, proble
             reason: 'Runtime Error',
             outputLimitExceeded: false,
             isHiddenTc,
+            input: tcIn,
+            actualOutput: '',
+            stderr: '',
             exp,
           };
         }
@@ -196,6 +205,8 @@ async function evaluateInteractiveOutcome({ language, code, functionName, proble
     let passedCount = 0;
     let anyOle = false;
     let firstPublicFailExp = null;
+    let firstPublicFailCase = null;
+    let anyHiddenFail = false;
     const caseResults = [];
     for (const r of evalResults) {
       if (r.outputLimitExceeded) anyOle = true;
@@ -203,6 +214,14 @@ async function evaluateInteractiveOutcome({ language, code, functionName, proble
         passedCount += 1;
       } else if (!r.isHiddenTc && firstPublicFailExp === null) {
         firstPublicFailExp = r.exp;
+        firstPublicFailCase = {
+          input: r.input,
+          actualOutput: r.actualOutput,
+          expectedOutput: r.exp,
+          stderr: r.stderr,
+        };
+      } else if (r.isHiddenTc) {
+        anyHiddenFail = true;
       }
       caseResults.push({
         test_case_number: r.test_case_number,
@@ -218,6 +237,8 @@ async function evaluateInteractiveOutcome({ language, code, functionName, proble
     return {
       verdict: allPassed ? 'Accepted' : failVerdict,
       expectedOutput: anyOle ? null : firstPublicFailExp,
+      failedCase: anyOle ? null : firstPublicFailCase,
+      hiddenFailed: !allPassed && !firstPublicFailCase && anyHiddenFail,
       errorDetail: allPassed
         ? null
         : anyOle
@@ -499,6 +520,8 @@ export function registerCodeSocketHandlers(codeNs) {
                   executionTime,
                   verdict: evalRes.verdict,
                   expectedOutput: evalRes.expectedOutput,
+                  failedCase: evalRes.failedCase || null,
+                  hiddenFailed: Boolean(evalRes.hiddenFailed),
                   errorDetail: evalRes.errorDetail,
                   sampleMatchMessage: evalRes.sampleMatchMessage || null,
                   summary: evalRes.summary || null,
