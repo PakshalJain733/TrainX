@@ -259,6 +259,8 @@ export default function PracticeProblems() {
 
   const difficulties = ["All", "Easy", "Medium", "Hard"];
   const [selectedSection, setSelectedSection] = useState("All");
+  const [currentPage, setCurrentPage] = useState(1);
+  const ITEMS_PER_PAGE = 15;
 
   const getProblemSection = (prob) => {
     const lang = String(prob?.language || "").toLowerCase();
@@ -340,6 +342,17 @@ export default function PracticeProblems() {
       (statusFilter === "Unsolved" && !prob.solved);
     return matchesSearch && matchesDiff && matchesTopic && matchesSection && matchesPlan && matchesCompany && matchesStatus;
   });
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchTerm, selectedDifficulty, selectedTopic, selectedSection, selectedStudyPlan, selectedCompany, statusFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredProblems.length / ITEMS_PER_PAGE));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedProblems = filteredProblems.slice(
+    (safePage - 1) * ITEMS_PER_PAGE,
+    safePage * ITEMS_PER_PAGE
+  );
 
   const totalProblemsCount = problemsList.length;
   const solvedCount = problemsList.filter((p) => p.solved).length;
@@ -806,7 +819,7 @@ export default function PracticeProblems() {
                       </td>
                     </tr>
                   ) : (
-                    filteredProblems.map((prob) => {
+                    paginatedProblems.map((prob) => {
                       const isSolved = prob.solved || prob.solveStatus === "Solved";
                       const isPartial = prob.solveStatus === "Partial";
                       const hasAttempted = prob.solveStatus === "Attempted";
@@ -920,6 +933,81 @@ export default function PracticeProblems() {
                 </tbody>
               </table>
             </div>
+            {filteredProblems.length > ITEMS_PER_PAGE && (
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  flexWrap: "wrap",
+                  gap: "12px",
+                  padding: "14px 18px",
+                  borderTop: "1px solid #e2e8f0",
+                  background: "#f8fafc",
+                }}
+              >
+                <span style={{ fontSize: "13px", color: "#64748b", fontWeight: 500 }}>
+                  Showing {(safePage - 1) * ITEMS_PER_PAGE + 1}–{Math.min(safePage * ITEMS_PER_PAGE, filteredProblems.length)} of {filteredProblems.length} problems
+                </span>
+                <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+                  <button
+                    type="button"
+                    disabled={safePage <= 1}
+                    onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                    style={{
+                      padding: "6px 12px",
+                      borderRadius: "8px",
+                      border: "1px solid #cbd5e1",
+                      background: safePage <= 1 ? "#f1f5f9" : "#ffffff",
+                      color: safePage <= 1 ? "#94a3b8" : "#334155",
+                      fontSize: "13px",
+                      fontWeight: 600,
+                      cursor: safePage <= 1 ? "not-allowed" : "pointer",
+                    }}
+                  >
+                    Previous
+                  </button>
+                  {Array.from({ length: totalPages }, (_, idx) => idx + 1).map((pageNum) => (
+                    <button
+                      key={pageNum}
+                      type="button"
+                      onClick={() => setCurrentPage(pageNum)}
+                      style={{
+                        minWidth: "34px",
+                        height: "34px",
+                        padding: "0 8px",
+                        borderRadius: "8px",
+                        border: pageNum === safePage ? "1px solid #2563eb" : "1px solid #cbd5e1",
+                        background: pageNum === safePage ? "#2563eb" : "#ffffff",
+                        color: pageNum === safePage ? "#ffffff" : "#334155",
+                        fontSize: "13px",
+                        fontWeight: 700,
+                        cursor: "pointer",
+                      }}
+                    >
+                      {pageNum}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    disabled={safePage >= totalPages}
+                    onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                    style={{
+                      padding: "6px 12px",
+                      borderRadius: "8px",
+                      border: "1px solid #cbd5e1",
+                      background: safePage >= totalPages ? "#f1f5f9" : "#ffffff",
+                      color: safePage >= totalPages ? "#94a3b8" : "#334155",
+                      fontSize: "13px",
+                      fontWeight: 600,
+                      cursor: safePage >= totalPages ? "not-allowed" : "pointer",
+                    }}
+                  >
+                    Next
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
 
