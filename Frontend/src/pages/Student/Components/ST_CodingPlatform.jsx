@@ -3763,6 +3763,13 @@ export default function CodingPlatform() {
                           )}
                           {interactiveVerdict.failedCase && (
                             <div style={{ marginTop: '6px', display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '12px', fontFamily: 'Consolas, monospace', background: '#ffffff', padding: '8px 10px', borderRadius: '6px', border: '1px solid #fecaca' }}>
+                              {interactiveVerdict.failedCase.caseNumber != null && (
+                                <div style={{ fontFamily: 'inherit', fontWeight: 700, color: '#991b1b', fontSize: '11.5px', marginBottom: '2px' }}>
+                                  {interactiveVerdict.failedCase.isHidden
+                                    ? `Hidden #${interactiveVerdict.failedCase.caseNumber} Failed`
+                                    : `Case #${interactiveVerdict.failedCase.caseNumber} Failed`}
+                                </div>
+                              )}
                               <div><strong style={{ color: '#64748b' }}>Input:</strong> <span style={{ color: '#0f172a', whiteSpace: 'pre-wrap' }}>{interactiveVerdict.failedCase.input || '(empty)'}</span></div>
                               <div><strong style={{ color: '#64748b' }}>Your Output:</strong> <span style={{ color: '#dc2626', whiteSpace: 'pre-wrap' }}>{interactiveVerdict.failedCase.actualOutput || interactiveVerdict.failedCase.stderr || '(empty)'}</span></div>
                               <div><strong style={{ color: '#64748b' }}>Expected:</strong> <span style={{ color: '#16a34a', whiteSpace: 'pre-wrap' }}>{interactiveVerdict.failedCase.expectedOutput || '(empty)'}</span></div>

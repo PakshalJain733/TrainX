@@ -206,7 +206,8 @@ async function evaluateInteractiveOutcome({ language, code, functionName, proble
     let anyOle = false;
     let firstPublicFailExp = null;
     let firstPublicFailCase = null;
-    let anyHiddenFail = false;
+    let firstHiddenFailExp = null;
+    let firstHiddenFailCase = null;
     const caseResults = [];
     for (const r of evalResults) {
       if (r.outputLimitExceeded) anyOle = true;
@@ -215,13 +216,23 @@ async function evaluateInteractiveOutcome({ language, code, functionName, proble
       } else if (!r.isHiddenTc && firstPublicFailExp === null) {
         firstPublicFailExp = r.exp;
         firstPublicFailCase = {
+          caseNumber: r.test_case_number,
+          isHidden: false,
           input: r.input,
           actualOutput: r.actualOutput,
           expectedOutput: r.exp,
           stderr: r.stderr,
         };
-      } else if (r.isHiddenTc) {
-        anyHiddenFail = true;
+      } else if (r.isHiddenTc && firstHiddenFailExp === null) {
+        firstHiddenFailExp = r.exp;
+        firstHiddenFailCase = {
+          caseNumber: r.test_case_number,
+          isHidden: true,
+          input: r.input,
+          actualOutput: r.actualOutput,
+          expectedOutput: r.exp,
+          stderr: r.stderr,
+        };
       }
       caseResults.push({
         test_case_number: r.test_case_number,
@@ -231,19 +242,21 @@ async function evaluateInteractiveOutcome({ language, code, functionName, proble
       });
     }
 
+    const chosenFailCase = firstPublicFailCase || firstHiddenFailCase;
+    const chosenFailExp = firstPublicFailExp ?? firstHiddenFailExp;
     const totalCount = casesToEvaluate.length;
     const allPassed = passedCount === totalCount;
     const failVerdict = anyOle ? 'Output Limit Exceeded' : 'Wrong Answer';
     return {
       verdict: allPassed ? 'Accepted' : failVerdict,
-      expectedOutput: anyOle ? null : firstPublicFailExp,
-      failedCase: anyOle ? null : firstPublicFailCase,
-      hiddenFailed: !allPassed && !firstPublicFailCase && anyHiddenFail,
+      expectedOutput: anyOle ? null : chosenFailExp,
+      failedCase: anyOle ? null : chosenFailCase,
+      hiddenFailed: false,
       errorDetail: allPassed
         ? null
         : anyOle
           ? 'Output Limit Exceeded: stdout exceeded 1 MB cap.'
-          : (firstPublicFailExp ? `Expected Output: ${firstPublicFailExp}` : `${totalCount - passedCount} hidden test case(s) failed`),
+          : (chosenFailExp ? `Expected Output: ${chosenFailExp}` : `${totalCount - passedCount} test case(s) failed`),
       testCasesRan: totalCount,
       passedCount,
       totalCount,
